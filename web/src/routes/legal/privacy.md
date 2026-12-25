@@ -1,0 +1,22 @@
+# What we store
+
+When you sign in with GitHub or Discord we store your user number there, user name, display name and the address of your profile picture. We do not ask for your email address, and we never see your password.
+
+We also store:
+
+- the projects, versions, files, reports and appeals you submit;
+- when your sessions and API tokens were made and when they expire, with the secrets kept only as hashes;
+- your two-factor secret, encrypted, if you turn two-factor on;
+- a record of security and moderation actions.
+
+# When you only visit
+
+You can search and download without an account. Your IP address is used for about a minute to limit how many requests one visitor makes. There are no advertising or tracking cookies.
+
+# Cookies
+
+One cookie keeps you signed in. Another exists for up to ten minutes while you sign in.
+
+# Your rights
+
+You can ask for a copy of your data and for your account to be deleted. *To be decided with a lawyer: how long each record is kept, who processes data for us and where, transfers abroad, users under age, and a contact for privacy requests.*

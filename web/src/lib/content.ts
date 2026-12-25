@@ -1,0 +1,45 @@
+export const TYPES = {
+	mod: { one: 'Mod', many: 'Mods' },
+	plugin: { one: 'Plugin', many: 'Plugins' },
+	modpack: { one: 'Modpack', many: 'Modpacks' },
+	resourcepack: { one: 'Resource pack', many: 'Resource packs' },
+	datapack: { one: 'Data pack', many: 'Data packs' }
+} as const;
+export type ProjectType = keyof typeof TYPES;
+
+const LOADER_NAMES: Record<string, string> = {
+	fabric: 'Fabric',
+	neoforge: 'NeoForge',
+	forge: 'Forge',
+	quilt: 'Quilt',
+	paper: 'Paper',
+	spigot: 'Spigot'
+};
+export const LOADERS = Object.keys(LOADER_NAMES);
+export const loaderName = (loader: string) => LOADER_NAMES[loader] ?? loader;
+
+/** Suggestions only: the filter takes any version. */
+export const GAME_VERSIONS = [
+	...['26.1', '1.21.11', '1.21.10', '1.21.8', '1.21.5', '1.21.4', '1.21.1', '1.20.6', '1.20.4', '1.20.1'],
+	...['1.19.4', '1.19.2', '1.18.2', '1.16.5', '1.12.2', '1.8.9']
+];
+
+export const SIDES = { client: 'Client', server: 'Server', both: 'Client and server' } as const;
+
+const collator = new Intl.Collator('en', { numeric: true });
+export const newestFirst = (versions: string[]) => versions.toSorted((a, b) => collator.compare(b, a));
+
+/** The first few of a list and how many more there are. */
+export function shorten(items: string[], keep: number): string {
+	const rest = items.length - keep;
+	return items.slice(0, keep).join(', ') + (rest > 0 ? ` +${rest}` : '');
+}
+
+const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
+export const formatDate = (iso: string) => dates.format(new Date(iso));
+
+export function formatBytes(bytes: number): string {
+	if (bytes < 1024) return `${bytes} B`;
+	const kib = bytes / 1024;
+	return kib < 1024 ? `${kib.toFixed(1)} KiB` : `${(kib / 1024).toFixed(1)} MiB`;
+}

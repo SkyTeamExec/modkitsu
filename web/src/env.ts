@@ -1,0 +1,21 @@
+import { building } from '$app/env';
+import { defineEnvVars } from '@sveltejs/kit/env';
+
+// The build evaluates these too, without an environment.
+const url = (value: string | undefined) => (building ? '' : new URL(value ?? '').href.replace(/\/$/, ''));
+
+function hex(value: string | undefined): Buffer {
+	if (building) return Buffer.alloc(0);
+	if (!value || !/^([0-9a-f]{2}){16,}$/i.test(value)) throw new Error('must be at least 16 bytes in hex');
+	return Buffer.from(value, 'hex');
+}
+
+// ORIGIN, PORT and ADDRESS_HEADER belong to adapter-node.
+export const variables = defineEnvVars({
+	IDENTITY_URL: { schema: url, description: 'identity service, reached inside the cluster' },
+	CATALOG_URL: { schema: url, description: 'catalog service' },
+	SEARCH_URL: { schema: url, description: 'search service' },
+	IMAGES_URL: { schema: url, description: 'where browsers reach imgproxy; an origin of its own' },
+	IMGPROXY_KEY: { schema: hex, description: 'hex key imgproxy checks signatures with' },
+	IMGPROXY_SALT: { schema: hex, description: 'hex salt imgproxy checks signatures with' }
+});

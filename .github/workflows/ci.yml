@@ -85,6 +85,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      actions: read # which run succeeded last
       id-token: write # the identity cosign signs with: no key to keep
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -98,8 +99,11 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build, scan, push and sign changed services
         env:
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          # Compare with the last commit that got all its images, not with the last push:
+          # that one may have failed. Empty if there is none.
+          BEFORE=$(gh run list --workflow ci --branch main --event push --status success --limit 1 --json headSha --jq '.[].headSha')
           mkdir sbom
           trivy() {
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$RUNNER_TEMP/trivy:/root/.cache" \
@@ -115,8 +119,7 @@ jobs:
               cosign sign --yes "$digest" &&
               cosign attest --yes --type cyclonedx --predicate "sbom/$1.cdx.json" "$digest"
           }
-          # One bad image must not keep the others from being built: the next push
-          # only looks at what changed since this commit.
+          # One bad image does not keep the others from being published.
           failed=
           # Shared code changed, or no previous commit to compare with: build everything.
           if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null ||
@@ -126,7 +129,7 @@ jobs:
             services=$(git diff --name-only "$BEFORE" HEAD -- services | cut -d/ -f2 | sort -u)
           fi
           for s in $services; do
-            [ -d "services/$s" ] || continue # deleted service
+            [ -f "services/$s/main.go" ] || continue # deleted, or only tests (pipeline)
             image=ghcr.io/${GITHUB_REPOSITORY,,}/$s:$GITHUB_SHA
             file=Dockerfile
             [ ! -f "services/$s/Dockerfile" ] || file=services/$s/Dockerfile

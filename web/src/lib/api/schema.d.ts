@@ -1542,7 +1542,8 @@ export interface paths {
 		 * Search public projects by keyword and meaning
 		 * @description With q and sort=relevance, keyword and meaning results are fused; meaning is left out
 		 *     if it takes longer than 150 ms, and at most about 200 results can be paged through.
-		 *     sort=downloads or updated orders the keyword matches.
+		 *     sort=downloads or updated orders the keyword matches; its pages go on where the
+		 *     last one ended, so new results do not repeat earlier ones, and have no depth limit.
 		 */
 		get: {
 			parameters: {

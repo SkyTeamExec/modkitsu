@@ -53,7 +53,9 @@ CREATE TABLE mfa_credentials (
   confirmed_at   timestamptz,
   last_used_step bigint,          -- a code is accepted once
   attempts       int NOT NULL DEFAULT 0,
-  window_start   timestamptz NOT NULL DEFAULT now()
+  window_start   timestamptz NOT NULL DEFAULT now(),
+  failures       int NOT NULL DEFAULT 0,  -- wrong codes since failed_since, capped per day
+  failed_since   timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE api_tokens (

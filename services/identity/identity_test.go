@@ -421,7 +421,13 @@ func TestTOTP(t *testing.T) {
 	c.want(t, "GET", "/v1/me/tokens", "", 200, "")
 	c.want(t, "POST", "/v1/auth/mfa", next, 422, "invalid_code")
 
-	c.want(t, "DELETE", "/v1/me/mfa/totp", "", 204, "")
+	// Disabling takes a fresh code: a stolen session alone is not enough.
+	c.want(t, "DELETE", "/v1/me/mfa/totp", "", 400, "invalid_json")
+	c.want(t, "DELETE", "/v1/me/mfa/totp", `{"code":"abc"}`, 422, "invalid_code")
+	c.want(t, "DELETE", "/v1/me/mfa/totp", next, 422, "invalid_code")
+	a.exec(t, "UPDATE mfa_credentials SET last_used_step = NULL") // instead of waiting for the next step
+	c.want(t, "DELETE", "/v1/me/mfa/totp", code(t, secret, 0), 204, "")
+	c.want(t, "DELETE", "/v1/me/mfa/totp", code(t, secret, 0), 409, "mfa_not_enabled")
 	if me = c.want(t, "GET", "/v1/me", "", 200, ""); me.body["mfa_enabled"] != false || me.body["mfa_passed"] != false {
 		t.Errorf("after disable = %s", me.raw)
 	}
@@ -432,6 +438,36 @@ func TestTOTP(t *testing.T) {
 		c.want(t, "POST", "/v1/me/mfa/totp/confirm", `{"code":"abc"}`, 422, "invalid_code")
 	}
 	c.want(t, "POST", "/v1/me/mfa/totp/confirm", code(t, secret, 0), 429, "too_many_attempts")
+}
+
+func TestTOTPDailyCap(t *testing.T) {
+	a := start(t)
+	c := a.login(t, "github", "alice")
+	secret := c.want(t, "POST", "/v1/me/mfa/totp", "", 201, "").s("secret")
+	c.csrf = c.want(t, "POST", "/v1/me/mfa/totp/confirm", code(t, secret, -1), 200, "").s("csrf_token")
+	// Ages the short window, as if the guesser waited it out.
+	wait := func() { a.exec(t, "UPDATE mfa_credentials SET window_start = now() - interval '1 hour'") }
+	for i := range maxTOTPFailures {
+		if i%maxTOTPAttempts == 0 {
+			wait()
+		}
+		path, method := "/v1/auth/mfa", "POST"
+		if i%2 == 0 {
+			path, method = "/v1/me/mfa/totp", "DELETE" // one limit for both
+		}
+		c.want(t, method, path, `{"code":"abc"}`, 422, "invalid_code")
+	}
+	wait()
+	c.want(t, "POST", "/v1/auth/mfa", code(t, secret, 0), 429, "too_many_attempts")
+	c.want(t, "DELETE", "/v1/me/mfa/totp", code(t, secret, 0), 429, "too_many_attempts")
+	if n := a.str(t, "SELECT count(*)::text FROM audit_log WHERE action = 'mfa.locked'"); n != "1" {
+		t.Errorf("lockout audited %s times", n)
+	}
+	a.exec(t, "UPDATE mfa_credentials SET failed_since = now() - interval '25 hours'")
+	c.csrf = c.want(t, "POST", "/v1/auth/mfa", code(t, secret, 0), 200, "").s("csrf_token")
+	if n := a.str(t, "SELECT failures::text FROM mfa_credentials"); n != "0" {
+		t.Errorf("a correct code counted as a failure: %s", n)
+	}
 }
 
 func TestTokens(t *testing.T) {

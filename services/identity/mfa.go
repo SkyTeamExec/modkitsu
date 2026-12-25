@@ -24,12 +24,14 @@ const (
 	totpPeriod      = 30
 	totpDigits      = 6
 	maxTOTPAttempts = 10 // per totpWindow
+	maxTOTPFailures = 30 // per failureWindow
 	totpWindow      = 5 * time.Minute
+	failureWindow   = 24 * time.Hour
 )
 
 var (
 	errBadCode    = errors.New("wrong or already used code")
-	errTooMany    = errors.New("too many attempts, wait a few minutes")
+	errTooMany    = errors.New("too many attempts, try again later")
 	errNoSuchMFA  = errors.New("no two-factor enrolment in this state")
 	base32Secret  = base32.StdEncoding.WithPadding(base32.NoPadding)
 	purposeOfTOTP = func(id uuid.UUID) string { return "totp:" + id.String() }
@@ -59,42 +61,55 @@ func matchTOTP(secret []byte, code string, now time.Time) (int64, bool) {
 	return 0, false
 }
 
-// useCode checks and consumes a code. The attempt is counted in the database
-// first, so guessing stays limited when Redis is down.
+// useCode checks and consumes a code. The guess is counted in the database
+// first, so both limits hold under concurrency and without Redis, and nothing is
+// verified when they cannot be counted. A correct code takes its guess back.
 func (a *api) useCode(ctx context.Context, userID uuid.UUID, code string, confirmed bool) error {
-	var attempts int
+	var attempts, failures int
 	var sealed []byte
+	// The right-hand sides see the old row. A guess refused by the short window
+	// is not verified, so it is not a failure either.
 	err := a.pool.QueryRow(ctx, `UPDATE mfa_credentials SET
 			attempts = CASE WHEN window_start < now() - $3::interval THEN 1 ELSE attempts + 1 END,
-			window_start = CASE WHEN window_start < now() - $3::interval THEN now() ELSE window_start END
-		WHERE user_id = $1 AND (confirmed_at IS NOT NULL) = $2 RETURNING attempts, totp_secret`,
-		userID, confirmed, totpWindow).Scan(&attempts, &sealed)
+			window_start = CASE WHEN window_start < now() - $3::interval THEN now() ELSE window_start END,
+			failures = CASE WHEN failed_since < now() - $4::interval THEN 0 ELSE failures END
+				+ CASE WHEN window_start < now() - $3::interval OR attempts < $5 THEN 1 ELSE 0 END,
+			failed_since = CASE WHEN failures = 0 OR failed_since < now() - $4::interval THEN now() ELSE failed_since END
+		WHERE user_id = $1 AND (confirmed_at IS NOT NULL) = $2 RETURNING attempts, failures, totp_secret`,
+		userID, confirmed, totpWindow, failureWindow, maxTOTPAttempts).Scan(&attempts, &failures, &sealed)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return errNoSuchMFA
 	case err != nil:
 		return fmt.Errorf("count attempt: %w", err)
-	case attempts > maxTOTPAttempts:
+	case attempts > maxTOTPAttempts || failures > maxTOTPFailures:
 		return errTooMany
 	}
 	secret, err := a.open(sealed, purposeOfTOTP(userID))
 	if err != nil {
 		return fmt.Errorf("decrypt totp secret: %w", err)
 	}
-	step, ok := matchTOTP(secret, code, time.Now())
-	if !ok {
-		return errBadCode
+	if step, ok := matchTOTP(secret, code, time.Now()); ok {
+		// Atomic, so two requests cannot both spend the same code.
+		tag, err := a.pool.Exec(ctx, `UPDATE mfa_credentials
+			SET last_used_step = $2, attempts = 0, failures = greatest(failures - 1, 0)
+			WHERE user_id = $1 AND (last_used_step IS NULL OR last_used_step < $2)`, userID, step)
+		if err != nil {
+			return fmt.Errorf("record code: %w", err)
+		}
+		if tag.RowsAffected() == 1 {
+			return nil
+		}
 	}
-	// Atomic, so two requests cannot both spend the same code.
-	tag, err := a.pool.Exec(ctx, `UPDATE mfa_credentials SET last_used_step = $2, attempts = 0
-		WHERE user_id = $1 AND (last_used_step IS NULL OR last_used_step < $2)`, userID, step)
-	if err != nil {
-		return fmt.Errorf("record code: %w", err)
+	// Each guess got its own number, so the lockout is recorded once.
+	if failures == maxTOTPFailures {
+		if err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+			return audit(ctx, tx, &userID, "mfa.locked", &userID, nil)
+		}); err != nil {
+			return err
+		}
 	}
-	if tag.RowsAffected() == 0 {
-		return errBadCode
-	}
-	return nil
+	return errBadCode
 }
 
 // readCode decodes the body and spends the code; on failure it has answered.
@@ -190,7 +205,11 @@ func (a *api) elevated(w http.ResponseWriter, r *http.Request, csrf string, err 
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"csrf_token": csrf})
 }
 
+// disableTOTP asks for a code so that a stolen session cannot remove the factor.
 func (a *api) disableTOTP(w http.ResponseWriter, r *http.Request) {
+	if !a.readCode(w, r, true, "mfa_not_enabled") {
+		return
+	}
 	id := caller(r).UserID
 	err := pgx.BeginFunc(r.Context(), a.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(r.Context(), "DELETE FROM mfa_credentials WHERE user_id = $1", id)

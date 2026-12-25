@@ -113,12 +113,24 @@ paths:
         "409": {description: already enabled}
         default: {$ref: "#/components/responses/problem"}
     delete:
-      summary: Disable two-factor
+      summary: Disable two-factor; requires a current code
       security: [{session: []}]
       parameters:
         - $ref: "#/components/parameters/csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, description: six digit TOTP code}
       responses:
         "204": {description: disabled}
+        "409": {description: not enabled}
+        "422": {description: wrong or used code}
+        "429": {description: too many attempts (10 per 5 minutes, 30 wrong per 24 hours)}
         default: {$ref: "#/components/responses/problem"}
   /v1/me/mfa/totp/confirm:
     post:

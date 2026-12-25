@@ -1,0 +1,10 @@
+# Load test only, on top of deploy/compose.yaml; run through run.sh, which uses its
+# own compose project so the synthetic data never mixes with development data.
+services:
+  # One change to the dev gateway (made by run.sh): the client address it is given
+  # is believed, so k6 can stand for many users without raising any rate limit.
+  envoy:
+    volumes: !override ["${LOAD_OUT:?run through run.sh}/envoy.yaml:/etc/envoy/envoy.yaml:ro"]
+    depends_on: !reset {}
+  clickhouse:
+    mem_limit: 3g

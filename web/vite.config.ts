@@ -13,7 +13,7 @@ export default defineConfig({
 			adapter: adapter(),
 			csp: {
 				mode: 'nonce',
-				// hooks.server.ts adds the image origin, which is only known at run time.
+				// hooks.server.ts adds the origins of images and uploads, which are only known at run time.
 				directives: {
 					'default-src': ['none'],
 					'script-src': ['self'],

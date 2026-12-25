@@ -19,6 +19,14 @@
 		label: many,
 		icon: type as IconName
 	}));
+	let own: Entry[] = $derived([
+		{ href: '/dashboard', label: 'Your projects', icon: 'dashboard' },
+		{ href: '/settings', label: 'Settings', icon: 'settings' },
+		// Only a shortcut: every service checks the role itself.
+		...(data.user && ['moderator', 'admin'].includes(data.user.role)
+			? [{ href: '/moderation', label: 'Moderation', icon: 'moderation' } as const]
+			: [])
+	]);
 	let here = $derived.by(() => {
 		const type = page.url.searchParams.get('type');
 		return page.url.pathname + (page.url.pathname === '/search' && type ? `?type=${type}` : '');
@@ -37,7 +45,9 @@
 	<ul>
 		{#each entries as { href, label, icon } (href)}
 			<li>
-				<a {href} aria-current={here === href ? 'page' : undefined}><Icon name={icon} />{label}</a>
+				<a {href} aria-current={here === href ? 'page' : here.startsWith(`${href}/`) ? 'true' : undefined}>
+					<Icon name={icon} />{label}
+				</a>
 			</li>
 		{/each}
 	</ul>
@@ -54,6 +64,10 @@
 		{@render links(main)}
 		<h2>Browse by type</h2>
 		{@render links(types)}
+		{#if data.user}
+			<h2>Your account</h2>
+			{@render links(own)}
+		{/if}
 	</nav>
 
 	<div class="page">

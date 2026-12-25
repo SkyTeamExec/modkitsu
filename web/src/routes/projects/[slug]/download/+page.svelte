@@ -1,12 +1,12 @@
 <script lang="ts">
 	import Badge from '#lib/components/Badge.svelte';
+	import Copy from '#lib/components/Copy.svelte';
 	import Dependencies from '#lib/components/Dependencies.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Fox from '#lib/components/Fox.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { formatBytes, formatDate, loaderName, newestFirst, SIDES } from '#lib/content.ts';
-	import { toast } from '#lib/toast.svelte.ts';
 
 	let { data } = $props();
 	let v = $derived(data.version);
@@ -23,15 +23,6 @@
 			.filter(Boolean)
 			.join(' and ')
 	);
-
-	async function copy(text: string) {
-		try {
-			await navigator.clipboard.writeText(text);
-			toast('SHA-512 copied');
-		} catch {
-			toast('Your browser blocked copying. Select the text instead.');
-		}
-	}
 </script>
 
 <svelte:head><title>Download {data.project.title} {v?.version_number ?? ''} | ModKitsu</title></svelte:head>
@@ -121,9 +112,7 @@
 						{/if}
 						<div class="hash">
 							<p><span class="muted">SHA-512</span> <code>{file.sha512}</code></p>
-							<button type="button" class="needs-js" onclick={() => copy(file.sha512)}>
-								<Icon name="copy" />Copy<span class="visually-hidden"> SHA-512 of {file.filename}</span>
-							</button>
+							<Copy text={file.sha512} what="SHA-512" of="of {file.filename}" />
 						</div>
 					</li>
 				{/each}
@@ -237,11 +226,6 @@
 		@starting-style {
 			opacity: 0;
 			transform: translateY(0.5rem);
-		}
-	}
-	@media (scripting: none) {
-		.needs-js {
-			display: none;
 		}
 	}
 	@media (min-width: 40rem) {

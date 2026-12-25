@@ -11,6 +11,9 @@
 		menu: 'M2 4h12M2 8h12M2 12h12',
 		close: 'M3.5 3.5l9 9M12.5 3.5l-9 9',
 		download: 'M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11',
+		dashboard: 'M2 3.5h5l1.5 2H14v8H2ZM8 7.5v4M6 9.5h4',
+		settings: 'M2 4.5h6M12 4.5h2M2 11.5h2M8 11.5h6M8 2.5h4v4H8ZM4 9.5h4v4H4Z',
+		moderation: 'M8 1.8 13.5 4v4.5L8 14.2 2.5 8.5V4ZM5.5 7.5l2 2 3-3.5',
 		copy: 'M5.5 5.5h8v8h-8ZM3.5 10.5h-1v-8h8v1'
 	};
 	export type IconName = keyof typeof icons;

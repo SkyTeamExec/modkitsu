@@ -3,11 +3,18 @@ import { api, forwardSession, SESSION_COOKIE } from '#lib/server/api.ts';
 import { localPath, me } from '#lib/server/session.ts';
 
 export async function load(event) {
-	const next = localPath(event.url.searchParams.get('next'));
+	const asked = localPath(event.url.searchParams.get('next'));
+	// Identity names the second step when a sign-in failed; go where that one leads.
+	const url = new URL(asked, event.url);
+	const next = url.pathname === '/signin/2fa' ? localPath(url.searchParams.get('next')) : asked;
 	const session = await me(event);
 	if (session && !('mfa_required' in session)) redirect(303, next);
 	// The second step sends people without two-factor straight on.
-	return { returnTo: encodeURIComponent(`/signin/2fa?next=${encodeURIComponent(next)}`) };
+	const problem = event.url.searchParams.get('problem');
+	return {
+		problem,
+		returnTo: encodeURIComponent(`/signin/2fa?next=${encodeURIComponent(next)}`)
+	};
 }
 
 export const actions = {

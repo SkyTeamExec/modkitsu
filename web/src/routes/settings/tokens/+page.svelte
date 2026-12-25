@@ -1,0 +1,128 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import Badge from '#lib/components/Badge.svelte';
+	import Copy from '#lib/components/Copy.svelte';
+	import Field from '#lib/components/Field.svelte';
+	import Notice from '#lib/components/Notice.svelte';
+	import Problem from '#lib/components/Problem.svelte';
+	import Table from '#lib/components/Table.svelte';
+	import { formatDate } from '#lib/content.ts';
+	import { at, submit } from '#lib/form.ts';
+
+	let { data, form } = $props();
+	const scopes = [
+		['profile:read', 'Read your profile'],
+		['project:read', 'Read your projects, also drafts'],
+		['project:write', 'Create and edit projects'],
+		['version:write', 'Upload and submit versions']
+	];
+	const here = ['invalid_name', 'invalid_scopes', 'invalid_expiry'];
+	let values = $derived(form && 'values' in form ? form.values : undefined);
+	let created = $derived(form && 'created' in form ? form.created : undefined);
+	let noScope = $derived(at(form?.problem, 'invalid_scopes'));
+</script>
+
+<svelte:head><title>API tokens | ModKitsu</title></svelte:head>
+
+<section class="stack">
+	<h2>API tokens</h2>
+	<p class="narrow">
+		A token lets a script or build server use the API as you. Tokens cannot change your account, teams or
+		moderation.
+	</p>
+	<div role="status">
+		{#if created}
+			<Notice>
+				<div class="stack">
+					<p>
+						<strong>Copy the token "{created.name}" now.</strong> We keep only a hash and cannot show it again.
+					</p>
+					<div class="row"><code>{created.token}</code> <Copy text={created.token} what="Token" /></div>
+				</div>
+			</Notice>
+		{/if}
+	</div>
+	{#if data.tokens.length}
+		<Table
+			caption="Your API tokens"
+			columns={['Name', 'May', 'Expires', 'Last used', 'Revoke']}
+			items={data.tokens}
+		>
+			{#snippet row(token)}
+				<td>{token.name}</td>
+				<td>{token.scopes.join(', ')}</td>
+				<td>
+					{#if Date.parse(token.expires_at) < Date.now()}<Badge tone="bad">Expired</Badge>
+					{:else}<time datetime={token.expires_at}>{formatDate(token.expires_at)}</time>{/if}
+				</td>
+				<td>
+					{#if token.last_used_at}<time datetime={token.last_used_at}>{formatDate(token.last_used_at)}</time>
+					{:else}Never{/if}
+				</td>
+				<td>
+					<form method="POST" action="?/revoke" {@attach enhance(submit('Token revoked'))}>
+						<button name="id" value={token.id}>
+							Revoke<span class="visually-hidden"> {token.name}</span>
+						</button>
+					</form>
+				</td>
+			{/snippet}
+		</Table>
+	{:else}
+		<p class="muted">You have no tokens.</p>
+	{/if}
+</section>
+
+<section class="stack narrow">
+	<h2>New token</h2>
+	<form method="POST" action="?/create" class="stack" {@attach enhance(submit('', { reset: true }))}>
+		<Field
+			label="Name"
+			hint="What will use it, for example a build server"
+			error={at(form?.problem, 'invalid_name')}
+		>
+			{#snippet control(attrs)}
+				<input name="name" maxlength="100" required value={values?.name ?? ''} {...attrs} />
+			{/snippet}
+		</Field>
+		<fieldset aria-describedby={noScope && 'scope-error'}>
+			<legend>What it may do</legend>
+			{#each scopes as [scope, text] (scope)}
+				<label class="choice">
+					<input
+						type="checkbox"
+						name="scope"
+						value={scope}
+						checked={values?.scopes.some((s) => s === scope)}
+						aria-invalid={noScope ? true : undefined}
+					/>
+					<span>{text} <code class="muted">{scope}</code></span>
+				</label>
+			{/each}
+			{#if noScope}<p class="error" id="scope-error">Choose at least one.</p>{/if}
+		</fieldset>
+		<Field label="Expires after" error={at(form?.problem, 'invalid_expiry')}>
+			{#snippet control(attrs)}
+				<select name="days" value={values?.days ?? '90'} {...attrs}>
+					<option value="30">30 days</option>
+					<option value="90">90 days</option>
+					<option value="365">1 year</option>
+				</select>
+			{/snippet}
+		</Field>
+		<Problem problem={form?.problem} fields={here} />
+		<div><button class="primary">Create token</button></div>
+	</form>
+</section>
+
+<style>
+	section + section {
+		margin-top: 1.25rem;
+	}
+	[role='status']:empty {
+		position: absolute;
+	}
+	.row code {
+		overflow-wrap: anywhere;
+	}
+</style>

@@ -1,6 +1,7 @@
 import { error, type RequestEvent } from '@sveltejs/kit';
 import { api, ok, type SearchItem, type Version } from '#lib/server/api.ts';
 import { picture } from '#lib/server/images.ts';
+import { signedIn } from '#lib/server/session.ts';
 
 type Event = Pick<RequestEvent, 'cookies' | 'getClientAddress'>;
 
@@ -43,4 +44,13 @@ export async function project(event: Event, slug: string) {
 	// A slug can hold nothing else; do not ask for what cannot exist.
 	if (!/^[a-z0-9-]{3,64}$/.test(slug)) error(404, 'Not found');
 	return ok(api(event).GET('/v1/projects/{slug}', { params: { path: { slug } } }));
+}
+
+/** The project of a dashboard page or form and who asks, for the project's team only. */
+export async function managed(event: Parameters<typeof signedIn>[0] & { params: { slug: string } }) {
+	const session = await signedIn(event);
+	const found = await project(event, event.params.slug);
+	const { member_role: role } = found;
+	if (!role) error(404, 'Not found');
+	return { ...session, project: found, role };
 }

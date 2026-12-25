@@ -4,13 +4,15 @@ mock.module('$app/env/private', () => ({
 	IDENTITY_URL: 'http://identity',
 	CATALOG_URL: 'http://catalog',
 	SEARCH_URL: 'http://search',
+	FILE_URL: 'http://file',
+	MODERATION_URL: 'http://moderation',
 	IMAGES_URL: 'http://images',
 	// The example of the imgproxy documentation.
 	IMGPROXY_KEY: Buffer.from('943b421c9eb07c830af81030552c86009268de4e532ba2ee2eab8247c6da0881', 'hex'),
 	IMGPROXY_SALT: Buffer.from('520f986b998545b4785e0defbc4f3c1203f22de2374a3d53cb7a7fe9fea309c5', 'hex')
 }));
-const { upstream } = await import('./api.ts');
-const { localPath } = await import('./session.ts');
+const { attempt, upstream } = await import('./api.ts');
+const { localPath, me, signedIn, staff } = await import('./session.ts');
 const { picture } = await import('./images.ts');
 const { bestVersion } = await import('./projects.ts');
 const { actions } = await import('../../routes/signin/+page.server.ts');
@@ -53,6 +55,14 @@ test('routes like the gateway', () => {
 	expect(upstream('/v1/projects/x/similar')).toBe('http://search');
 	expect(upstream('/v1/projects/similar')).toBe('http://catalog');
 	expect(upstream('/v1/search')).toBe('http://search');
+	expect(upstream('/v1/versions/x/uploads')).toBe('http://file');
+	expect(upstream('/v1/projects/x/uploads')).toBe('http://file');
+	expect(upstream('/v1/uploads/x/complete')).toBe('http://file');
+	expect(upstream('/v1/projects/uploads')).toBe('http://catalog');
+	expect(upstream('/v1/versions/x/submit')).toBe('http://catalog');
+	expect(upstream('/v1/moderation/queue')).toBe('http://moderation');
+	expect(upstream('/v1/reports')).toBe('http://moderation');
+	expect(upstream('/v1/users/x')).toBe('http://identity');
 });
 
 test('only returns to paths of this site', () => {
@@ -81,4 +91,93 @@ test('offers the newest release that fits', () => {
 	expect(bestVersion(all, '1.21.4', 'fabric')?.id).toBe('release');
 	expect(bestVersion(all, '', 'forge')?.id).toBe('forge');
 	expect(bestVersion(all, '1.20.1', 'fabric')).toBeUndefined();
+});
+
+/** What a guard does for a visitor whom identity answers like this. */
+async function guard(
+	check: typeof signedIn,
+	status: number,
+	body: object = {},
+	cookie: string | undefined = 's'
+) {
+	spyOn(console, 'error').mockImplementation(() => {});
+	spyOn(globalThis, 'fetch').mockImplementation((async () => {
+		if (status === 0) throw new TypeError('connection refused');
+		return Response.json(body, { status });
+	}) as unknown as typeof fetch);
+	const event = {
+		cookies: { get: () => cookie || undefined },
+		getClientAddress: () => '192.0.2.1',
+		locals: {},
+		request: new Request('http://site/dashboard?a=1'),
+		url: new URL('http://site/dashboard?a=1')
+	};
+	return check(event as never).catch((e: { status: number; location?: string }) => e.location ?? e.status);
+}
+
+test('pages for signed-in people', async () => {
+	const person = { id: 'x', username: 'ann', role: 'user', csrf_token: 'c', mfa_passed: false };
+	expect(await guard(signedIn, 200, person)).toMatchObject({
+		username: 'ann',
+		csrf: { 'X-CSRF-Token': 'c' }
+	});
+	expect(await guard(signedIn, 200, person, '')).toBe('/signin?next=%2Fdashboard%3Fa%3D1');
+	expect(await guard(signedIn, 401)).toBe('/signin?next=%2Fdashboard%3Fa%3D1');
+	expect(await guard(signedIn, 200, { mfa_required: true, csrf_token: 'c' })).toBe(
+		'/signin/2fa?next=%2Fdashboard%3Fa%3D1'
+	);
+	// An outage is not a reason to sign in again.
+	expect(await guard(signedIn, 0)).toBe(503);
+	expect(await guard(signedIn, 500)).toBe(503);
+});
+
+test('moderation is for staff with two-factor', async () => {
+	const person = { id: 'x', username: 'ann', csrf_token: 'c' };
+	for (const role of ['user', 'creator'])
+		expect(await guard(staff, 200, { ...person, role, mfa_passed: true })).toBe(404);
+	for (const role of ['moderator', 'admin']) {
+		expect(await guard(staff, 200, { ...person, role, mfa_passed: false })).toBe('/settings/security');
+		expect(await guard(staff, 200, { ...person, role, mfa_passed: true })).toMatchObject({ role });
+	}
+});
+
+test('failed changes say what to do', async () => {
+	spyOn(console, 'error').mockImplementation(() => {});
+	const answer = (status: number, error?: object) =>
+		attempt(Promise.resolve({ error, response: new Response('', { status }) }));
+	expect(await answer(200)).toEqual({ data: undefined });
+	expect((await answer(409, { code: 'not_open', detail: 'this item is decided' })).problem).toEqual({
+		status: 409,
+		code: 'not_open',
+		detail: 'This item is decided.'
+	});
+	expect((await answer(429, { code: 'rate_limited', detail: 'x' })).problem?.detail).toStartWith(
+		'Too many requests'
+	);
+	// What went wrong inside is not for the visitor.
+	expect((await answer(500, { code: 'internal', detail: 'pq: secret' })).problem?.detail).not.toContain(
+		'secret'
+	);
+	expect((await attempt(Promise.reject(new Error('down')))).problem?.status).toBe(503);
+});
+
+test('a page asks once who is there, a form asks again', async () => {
+	const fetched = spyOn(globalThis, 'fetch').mockImplementation((async () =>
+		Response.json({ id: 'x', role: 'user' })) as unknown as typeof fetch);
+	for (const [method, times] of [
+		['GET', 1],
+		['POST', 2]
+	] as const) {
+		fetched.mockClear();
+		const event = {
+			cookies: { get: () => 's' },
+			getClientAddress: () => '192.0.2.1',
+			locals: {},
+			request: new Request('http://site/', { method }),
+			url: new URL('http://site/')
+		} as never;
+		await me(event);
+		await signedIn(event);
+		expect(fetched).toHaveBeenCalledTimes(times);
+	}
 });

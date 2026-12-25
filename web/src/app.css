@@ -77,18 +77,58 @@ pre {
 
 input,
 select,
+textarea,
 button {
 	font: inherit;
 	color: inherit;
 }
 input,
-select {
+select,
+textarea {
 	width: 100%;
 	height: 2.5rem;
 	padding: 0 0.7rem;
 	border: 1px solid var(--line-strong);
 	border-radius: var(--radius);
 	background: var(--surface);
+}
+textarea {
+	height: auto;
+	min-height: 6rem;
+	padding-block: 0.5rem;
+	resize: vertical;
+}
+input[type='file'] {
+	height: auto;
+	padding: 0.45rem 0.7rem;
+}
+:is(input[type='checkbox'], input[type='radio']) {
+	flex: none;
+	width: 1.15rem;
+	height: 1.15rem;
+	accent-color: var(--accent);
+}
+fieldset {
+	min-width: 0;
+	padding: 0;
+	border: 0;
+}
+legend {
+	padding: 0;
+	font-size: var(--small);
+	font-weight: 500;
+}
+/* A checkbox or radio with its text. */
+.choice {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: 2rem;
+}
+.choices {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+	gap: 0 1rem;
 }
 ::placeholder {
 	color: var(--ink-2);
@@ -118,6 +158,29 @@ button:hover,
 .button:hover {
 	background: var(--hover);
 }
+button:disabled {
+	border-color: var(--line);
+	background: var(--ground);
+	color: var(--ink-2);
+	cursor: default;
+}
+form[aria-busy='true'] button {
+	cursor: progress;
+}
+@media not (scripting: none) {
+	.no-js {
+		display: none;
+	}
+}
+@media (scripting: none) {
+	.needs-js {
+		display: none !important;
+	}
+}
+.danger {
+	border-color: var(--bad);
+	color: var(--bad);
+}
 .primary {
 	border-color: var(--accent);
 	background: var(--accent);
@@ -140,6 +203,27 @@ button:hover,
 	grid-template-columns: minmax(0, 1fr);
 	align-content: start;
 	gap: 1.25rem;
+}
+/* A form or text that should not grow to the width of a table. */
+.narrow {
+	max-width: 40rem;
+}
+.panel {
+	padding: 1.25rem;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	background: var(--surface);
+	overflow-wrap: anywhere;
+}
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 0.75rem;
+}
+.error {
+	color: var(--bad);
+	font-size: var(--small);
 }
 .muted {
 	color: var(--ink-2);

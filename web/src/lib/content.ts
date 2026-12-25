@@ -13,7 +13,8 @@ const LOADER_NAMES: Record<string, string> = {
 	forge: 'Forge',
 	quilt: 'Quilt',
 	paper: 'Paper',
-	spigot: 'Spigot'
+	spigot: 'Spigot',
+	vanilla: 'No loader'
 };
 export const LOADERS = Object.keys(LOADER_NAMES);
 export const loaderName = (loader: string) => LOADER_NAMES[loader] ?? loader;
@@ -34,6 +35,33 @@ export function shorten(items: string[], keep: number): string {
 	const rest = items.length - keep;
 	return items.slice(0, keep).join(', ') + (rest > 0 ? ` +${rest}` : '');
 }
+
+/** Roles in a project's team; each may do what the ones before it may. */
+export const ROLES = {
+	viewer: 'Viewer: sees drafts',
+	uploader: 'Uploader: adds versions',
+	maintainer: 'Maintainer: also edits the page',
+	owner: 'Owner: also manages the team'
+} as const;
+export type Role = keyof typeof ROLES;
+const rank = (role: Role | undefined) => (role ? Object.keys(ROLES).indexOf(role) : -1);
+export const atLeast = (role: Role | undefined, need: Role) => rank(role) >= rank(need);
+
+type Tone = 'neutral' | 'ok' | 'warn' | 'bad';
+export const VISIBILITIES: Record<string, { label: string; tone: Tone }> = {
+	draft: { label: 'Draft', tone: 'neutral' },
+	unlisted: { label: 'Unlisted', tone: 'warn' },
+	public: { label: 'Public', tone: 'ok' },
+	hidden: { label: 'Hidden by moderators', tone: 'bad' }
+};
+export const STATUSES: Record<string, { label: string; tone: Tone }> = {
+	draft: { label: 'Draft', tone: 'neutral' },
+	scanning: { label: 'Scanning', tone: 'warn' },
+	in_review: { label: 'In review', tone: 'warn' },
+	published: { label: 'Published', tone: 'ok' },
+	rejected: { label: 'Rejected', tone: 'bad' },
+	withdrawn: { label: 'Withdrawn', tone: 'neutral' }
+};
 
 const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
 export const formatDate = (iso: string) => dates.format(new Date(iso));

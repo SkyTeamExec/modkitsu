@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import Fox from '#lib/components/Fox.svelte';
+	import { poll } from '#lib/poll.ts';
 
 	const texts: Record<number, [title: string, text: string]> = {
 		404: [
@@ -16,6 +17,11 @@
 			'The page could not be made. Try again, or go back to search.'
 		]
 	);
+	// These pass, and a page that follows a scan should go on by itself.
+	let passing = $derived(page.status === 429 || page.status === 503);
+	$effect(() => {
+		if (passing) return poll(15_000);
+	});
 </script>
 
 <svelte:head><title>{title} | ModKitsu</title></svelte:head>
@@ -24,6 +30,7 @@
 	<Fox pose="lost" />
 	<h1>{title}</h1>
 	<p>{text}</p>
+	{#if passing}<p class="needs-js">This page also tries again by itself.</p>{/if}
 	<p class="muted">Error {page.status}</p>
 	<p><a class="button primary" href="/search">Explore mods</a></p>
 </div>

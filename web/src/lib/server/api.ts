@@ -1,10 +1,13 @@
-import { CATALOG_URL, IDENTITY_URL, SEARCH_URL } from '$app/env/private';
+import { CATALOG_URL, FILE_URL, IDENTITY_URL, MODERATION_URL, SEARCH_URL } from '$app/env/private';
 import { error, type Cookies, type RequestEvent } from '@sveltejs/kit';
 import createClient from 'openapi-fetch';
 import type { components, paths } from '#lib/api/schema.d.ts';
 
 export type Project = components['schemas']['project'];
 export type Version = components['schemas']['version'];
+export type ReviewItem = components['schemas']['reviewItem'];
+export type Decision = components['schemas']['decision'];
+export type Member = components['schemas']['member'];
 export type SearchItem = components['schemas']['searchResults']['items'][number];
 
 export const SESSION_COOKIE = '__Host-session';
@@ -12,6 +15,8 @@ export const SESSION_COOKIE = '__Host-session';
 /** The service behind a path, as the gateway routes it (deploy/values, deploy/dev/envoy.yaml). */
 export function upstream(path: string): string {
 	if (path === '/v1/search' || /^\/v1\/projects\/[^/]+\/similar$/.test(path)) return SEARCH_URL;
+	if (/^\/v1\/(uploads\/|(versions|projects)\/[^/]+\/uploads$)/.test(path)) return FILE_URL;
+	if (/^\/v1\/(moderation|reports)(\/|$)/.test(path)) return MODERATION_URL;
 	if (path !== '/v1/me/projects' && /^\/v1\/(auth|me|users)(\/|$)/.test(path)) return IDENTITY_URL;
 	return CATALOG_URL;
 }
@@ -32,7 +37,8 @@ export function api(event: Pick<RequestEvent, 'cookies' | 'getClientAddress'>) {
 			return fetch(new Request(upstream(pathname) + pathname + search, request), {
 				headers,
 				redirect: 'manual',
-				signal: AbortSignal.timeout(10_000)
+				// Completing an upload hashes the whole file.
+				signal: AbortSignal.timeout(pathname.endsWith('/complete') ? 300_000 : 10_000)
 			});
 		}
 	});
@@ -50,6 +56,47 @@ export async function ok<T>(call: Promise<{ data?: T; response: Response }>): Pr
 	if (status === 429) error(429, 'Too many requests');
 	if (status && status < 500) error(400, 'Bad request');
 	error(503, 'Service unavailable');
+}
+
+export type Problem = { status: number; code: string; detail: string };
+
+// Where the API speaks in field names, or a person needs to know what to do.
+const details: Record<string, string> = {
+	forbidden: 'Your role does not allow this.',
+	invalid_version_number: 'Use up to 64 letters, digits and . _ + - and begin with a letter or digit.',
+	invalid_body: 'The description is too long: at most 64 KiB.',
+	invalid_changelog: 'The changelog is too long: at most 64 KiB.',
+	invalid_shares: 'The shares must add up to 100%.',
+	invalid_size: 'This file is empty or too large.',
+	invalid_code: 'That code is wrong or was already used. Wait for the next one.',
+	no_published_version: 'A project can be shown once one of its versions is published.',
+	not_uploaded: 'The file did not arrive. Upload it again.',
+	slug_taken: 'This address is already in use.',
+	too_many_attempts: 'Too many attempts. Wait five minutes, then try again.'
+};
+
+/** The outcome of a change a person asked for: `problem` says what to show them if it failed. */
+export async function attempt<T>(
+	call: Promise<{ data?: T; error?: { code?: string; detail?: string }; response: Response }>
+): Promise<{ data?: T; problem?: Problem }> {
+	try {
+		const { data, error, response } = await call;
+		if (response.ok) return { data };
+		const { status } = response;
+		if (status < 500) {
+			const code = error?.code ?? 'unknown';
+			const said = error?.detail ?? 'this did not work';
+			let detail = details[code] ?? `${said[0]?.toUpperCase()}${said.slice(1).replace(/\.$/, '')}.`;
+			if (status === 429 && !details[code]) detail = 'Too many requests. Wait a minute, then try again.';
+			if (status === 401) detail = 'Your session has ended. Sign in again.';
+			return { problem: { status, code, detail } };
+		}
+	} catch (cause) {
+		console.error('api call failed', cause);
+	}
+	return {
+		problem: { status: 503, code: 'unavailable', detail: 'This is not working right now. Try again soon.' }
+	};
 }
 
 /** Hands the session cookie that identity set or cleared on to the browser. */

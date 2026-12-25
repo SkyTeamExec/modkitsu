@@ -26,6 +26,8 @@
 
 <style>
 	div {
+		/* Hidden labels in the cells must scroll along, not widen the page. */
+		position: relative;
 		overflow-x: auto;
 		border: 1px solid var(--line);
 		border-radius: var(--radius);

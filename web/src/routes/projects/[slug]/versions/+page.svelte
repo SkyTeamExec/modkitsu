@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Badge from '#lib/components/Badge.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import Pages from '#lib/components/Pages.svelte';
 	import Table from '#lib/components/Table.svelte';
 	import { formatDate, loaderName, newestFirst, shorten } from '#lib/content.ts';
 
@@ -34,19 +35,5 @@
 			<p>There is nothing to download until the team publishes one.</p>
 		</EmptyState>
 	{/if}
-	{#if data.paged || data.next}
-		<nav aria-label="Pages">
-			{#if data.paged}<a class="button" href="{base}/versions">Newest versions</a>{/if}
-			{#if data.next}<a class="button" rel="next" href="{base}/versions?cursor={data.next}">
-					Older versions
-				</a>{/if}
-		</nav>
-	{/if}
+	<Pages next={data.next} first="Newest versions" more="Older versions" />
 </section>
-
-<style>
-	nav {
-		display: flex;
-		gap: 0.5rem;
-	}
-</style>

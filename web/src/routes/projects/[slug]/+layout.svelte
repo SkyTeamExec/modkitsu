@@ -3,6 +3,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProjectIcon from '#lib/components/ProjectIcon.svelte';
+	import Tabs from '#lib/components/Tabs.svelte';
 	import { TYPES } from '#lib/content.ts';
 
 	let { data, children } = $props();
@@ -15,12 +16,12 @@
 			.filter(([, value]) => value);
 		return pairs.length ? `?${new URLSearchParams(pairs)}` : '';
 	});
-	const tabs = [
-		['', 'Description'],
-		['/versions', 'Versions'],
-		['/gallery', 'Gallery'],
-		['/dependencies', 'Dependencies']
-	];
+	let tabs: [string, string][] = $derived([
+		[base, 'Description'],
+		[`${base}/versions`, 'Versions'],
+		[`${base}/gallery`, 'Gallery'],
+		[`${base}/dependencies`, 'Dependencies']
+	]);
 </script>
 
 <div class="stack">
@@ -35,28 +36,18 @@
 		<div>
 			<h1>{p.title}</h1>
 			<p>{p.summary}</p>
-			<p class="muted"><a href="/search?type={p.type}">{TYPES[p.type].one}</a></p>
+			<p class="links">
+				<a href="/search?type={p.type}">{TYPES[p.type].one}</a>
+				{#if p.member_role}<a href="/dashboard/{p.slug}">Manage</a>{/if}
+				{#if p.visibility === 'public' || p.visibility === 'unlisted'}<a href="{base}/report">Report</a>{/if}
+			</p>
 		</div>
 		{#if page.url.pathname !== `${base}/download`}
 			<a class="button primary" href="{base}/download{chosen}"><Icon name="download" />Download</a>
 		{/if}
 	</header>
 
-	<nav aria-label="Project">
-		<ul>
-			{#each tabs as [path, label] (path)}
-				<li>
-					<a
-						href="{base}{path}{chosen}"
-						aria-current={page.url.pathname === base + path ? 'page' : undefined}
-						data-sveltekit-noscroll
-					>
-						{label}
-					</a>
-				</li>
-			{/each}
-		</ul>
-	</nav>
+	<Tabs label="Project" {tabs} query={chosen} />
 
 	{@render children()}
 </div>
@@ -74,39 +65,13 @@
 		display: grid;
 		gap: 0.25rem;
 	}
+	.links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1rem;
+	}
 	header .button {
 		grid-column: 1 / -1;
-	}
-	ul {
-		display: flex;
-		overflow-x: auto;
-		padding: 0;
-		border-bottom: 1px solid var(--line);
-		list-style: none;
-	}
-	nav a {
-		display: block;
-		padding: 0.6rem 0.85rem;
-		border-bottom: 3px solid transparent;
-		color: var(--ink-2);
-		text-decoration: none;
-		white-space: nowrap;
-	}
-	nav a:hover {
-		color: var(--ink);
-	}
-	nav a[aria-current] {
-		border-color: var(--accent);
-		color: var(--ink);
-		font-weight: 500;
-	}
-	nav a:focus-visible {
-		outline-offset: -3px;
-	}
-	@media (max-width: 30rem) {
-		nav a {
-			padding-inline: 0.55rem;
-		}
 	}
 	@media (min-width: 48rem) {
 		header {

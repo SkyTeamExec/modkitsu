@@ -249,3 +249,13 @@ host firewalls like ufw.
 In the Docker cloud sandbox, `scripts/sbx-k3s.sh` starts a throwaway k3s; then run
 `KUBECONFIG=/etc/rancher/k3s/k3s.yaml deploy/cluster/install.sh`. The sandbox kernel
 cannot enforce NetworkPolicy.
+
+## License
+
+- Everything is [AGPL-3.0](LICENSE), except as below.
+- [api/](api/) (the OpenAPI description, the protobuf definitions and the Go code
+  generated from them) is [MIT](api/LICENSE), so clients of any license can be built on it.
+- Not licensed at all: the name "ModKitsu", the logo and the mascot. A fork needs its own.
+- Dependencies keep their own licenses: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+Operating it: [docs/runbooks/](docs/runbooks/).

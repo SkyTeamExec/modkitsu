@@ -23,6 +23,7 @@ import (
 const (
 	relayInterval = 500 * time.Millisecond
 	relayBatch    = 100
+	rejectedDelay = time.Minute // before an unpublishable row is tried again
 	ioTimeout     = 5 * time.Second
 	scope         = "github.com/UnknowUser0/modkitsu/platform/event"
 )
@@ -119,7 +120,8 @@ func relayOnce(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream) 
 	defer tx.Rollback(done)
 
 	rows, err := tx.Query(ctx, `SELECT id, subject, payload, traceparent FROM outbox
-		WHERE published_at IS NULL ORDER BY created_at LIMIT $1 FOR UPDATE SKIP LOCKED`, relayBatch)
+		WHERE published_at IS NULL AND next_attempt_at <= now()
+		ORDER BY next_attempt_at, created_at LIMIT $1 FOR UPDATE SKIP LOCKED`, relayBatch)
 	if err != nil {
 		return 0, fmt.Errorf("select outbox: %w", err)
 	}
@@ -128,7 +130,7 @@ func relayOnce(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream) 
 		return 0, fmt.Errorf("read outbox: %w", err)
 	}
 
-	var sent []uuid.UUID
+	var sent, rejected []uuid.UUID
 	var pubErr error
 	for _, p := range batch {
 		err := publish(ctx, js, p)
@@ -137,25 +139,38 @@ func relayOnce(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream) 
 			continue
 		}
 		pubErr = fmt.Errorf("publish %s: %w", p.Subject, err)
-		// A subject without a stream must not hold back the others; anything
-		// else means NATS is unavailable.
-		// ponytail: 100 unroutable rows would still fill the batch; add an attempts column if it happens.
-		if !errors.Is(err, jetstream.ErrNoStreamResponse) {
+		if unavailable(err) {
 			break
 		}
+		// NATS refused this row; push it back so it cannot starve the others.
+		rejected = append(rejected, p.ID)
 	}
 
-	if len(sent) > 0 {
-		mctx, cancel := context.WithTimeout(done, ioTimeout)
-		defer cancel()
-		if _, err := tx.Exec(mctx, "UPDATE outbox SET published_at = now() WHERE id = ANY($1)", sent); err != nil {
-			return 0, fmt.Errorf("mark published: %w", err)
-		}
-		if err := tx.Commit(mctx); err != nil {
-			return 0, fmt.Errorf("commit: %w", err)
+	mctx, cancel := context.WithTimeout(done, ioTimeout)
+	defer cancel()
+	if _, err := tx.Exec(mctx, "UPDATE outbox SET published_at = now() WHERE id = ANY($1)", sent); err != nil {
+		return 0, fmt.Errorf("mark published: %w", err)
+	}
+	if _, err := tx.Exec(mctx, "UPDATE outbox SET next_attempt_at = now() + $2 WHERE id = ANY($1)", rejected, rejectedDelay); err != nil {
+		return 0, fmt.Errorf("defer rejected: %w", err)
+	}
+	if err := tx.Commit(mctx); err != nil {
+		return 0, fmt.Errorf("commit: %w", err)
+	}
+	return len(sent) + len(rejected), pubErr
+}
+
+// unavailable reports whether NATS itself, not the message, made publishing fail.
+func unavailable(err error) bool {
+	for _, target := range []error{
+		context.Canceled, context.DeadlineExceeded, nats.ErrTimeout, nats.ErrDisconnected,
+		nats.ErrConnectionClosed, nats.ErrConnectionDraining, nats.ErrNoServers, nats.ErrReconnectBufExceeded,
+	} {
+		if errors.Is(err, target) {
+			return true
 		}
 	}
-	return len(sent), pubErr
+	return false
 }
 
 // publish sends one row under a span that continues the trace of its Enqueue.

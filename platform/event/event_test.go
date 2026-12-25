@@ -339,3 +339,96 @@ func TestTwoRelaysDoNotDoublePublish(t *testing.T) {
 		t.Fatalf("stream has %d messages, %d publishes, want 500", n, p)
 	}
 }
+
+func TestBootsWhileNATSIsDown(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	url := e.nc.ConnectedUrl()
+	e.stop()
+
+	nc, js, err := Connect(url)
+	if err != nil {
+		t.Fatalf("connect while down: %v", err)
+	}
+	t.Cleanup(nc.Close)
+	if err := EnsureStreams(ctx, js, []string{subject}); err == nil {
+		t.Fatal("EnsureStreams must fail while NATS is down")
+	}
+
+	var r recorder
+	id := uuid.New()
+	run(t, func(ctx context.Context) error {
+		return Consume(ctx, e.pool, js, "tester", subject, func(_ context.Context, _ pgx.Tx, ev Envelope) error {
+			r.add(ev.ID)
+			return nil
+		})
+	})
+	time.Sleep(7 * time.Second) // outlast the first attempt to create the consumer
+	e.start()
+	eventually(t, 15*time.Second, "reconnect", e.nc.IsConnected)
+	e.publish(t, id)
+	eventually(t, 20*time.Second, "event", func() bool { return r.get(id) == 1 })
+}
+
+func TestUnpublishableRowsDoNotStallTheRelay(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	// More than a batch of rows that can never be published, all older than the good one.
+	_, err := e.pool.Exec(ctx, `INSERT INTO outbox (id, subject, payload, created_at, next_attempt_at)
+		SELECT gen_random_uuid(),
+			CASE WHEN n % 2 = 0 THEN 'bad subject' ELSE $1 END,
+			CASE WHEN n % 2 = 0 THEN '{}'::jsonb ELSE jsonb_build_object('x', repeat('a', 2000000)) END,
+			now() - interval '1 hour', now() - interval '1 hour'
+		FROM generate_series(1, 120) n`, subject)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.enqueue(t, ctx, 1)
+	e.relay(t)
+	eventually(t, 10*time.Second, "the good row", func() bool {
+		return e.count(t, "SELECT count(*) FROM outbox WHERE published_at IS NOT NULL") == 1
+	})
+}
+
+func TestDatabaseOutageDoesNotDeadLetter(t *testing.T) {
+	e := setup(t)
+	down, err := pgxpool.NewWithConfig(context.Background(), e.pool.Config())
+	if err != nil {
+		t.Fatal(err)
+	}
+	down.Close() // every query fails, as during an outage
+
+	var r recorder
+	h := func(_ context.Context, _ pgx.Tx, ev Envelope) error {
+		r.add(ev.ID)
+		return nil
+	}
+	id := uuid.New()
+	e.publish(t, id)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- Consume(ctx, down, e.js, "tester", subject, h) }()
+	eventually(t, 20*time.Second, "more attempts than the limit", func() bool {
+		s, err := e.js.StreamNameBySubject(ctx, subject)
+		if err != nil {
+			return false
+		}
+		c, err := e.js.Consumer(ctx, s, "tester")
+		if err != nil {
+			return false
+		}
+		i, err := c.Info(ctx)
+		return err == nil && i.Delivered.Consumer > 7
+	})
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if n := e.messages(dlqStream); n != 0 {
+		t.Fatalf("dlq has %d messages", n)
+	}
+
+	e.consume(t, h) // the database is back
+	eventually(t, 10*time.Second, "processing", func() bool { return r.get(id) == 1 && e.drained() })
+}

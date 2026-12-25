@@ -4,9 +4,10 @@ CREATE TABLE outbox (
   payload       jsonb NOT NULL,
   traceparent   text,  -- links the consumer trace to the originating request
   created_at    timestamptz NOT NULL DEFAULT now(),
-  published_at  timestamptz
+  published_at  timestamptz,
+  next_attempt_at timestamptz NOT NULL DEFAULT now()  -- pushes back rows that cannot be published
 );
-CREATE INDEX outbox_pending ON outbox (created_at) WHERE published_at IS NULL;
+CREATE INDEX outbox_pending ON outbox (next_attempt_at, created_at) WHERE published_at IS NULL;
 
 -- Stops the same event from being processed twice.
 CREATE TABLE processed_events (

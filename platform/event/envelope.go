@@ -32,9 +32,10 @@ const (
 	dlqPrefix = "dlq."
 )
 
-// Connect dials NATS and keeps reconnecting for as long as the process lives.
+// Connect returns even if NATS is down, and keeps trying for as long as the
+// process lives.
 func Connect(url string) (*nats.Conn, jetstream.JetStream, error) {
-	nc, err := nats.Connect(url, nats.MaxReconnects(-1))
+	nc, err := nats.Connect(url, nats.MaxReconnects(-1), nats.RetryOnFailedConnect(true))
 	if err != nil {
 		return nil, nil, fmt.Errorf("connect nats: %w", err)
 	}

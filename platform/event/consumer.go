@@ -52,15 +52,28 @@ func Consume(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream, na
 		}
 		return c, nil
 	}
-	cons, err := create()
-	if err != nil {
+	// pause waits before talking to an unavailable NATS again.
+	pause := func(msg string, err error) {
 		if ctx.Err() != nil {
-			return nil
+			return
 		}
-		return err
+		slog.WarnContext(ctx, msg, "consumer", name, "error", err)
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Second):
+		}
 	}
 
+	var cons jetstream.Consumer // nil until created, and again after a failed fetch
 	for ctx.Err() == nil {
+		if cons == nil {
+			c, err := create()
+			if err != nil {
+				pause("create consumer", err)
+				continue
+			}
+			cons = c
+		}
 		// One message at a time: a buffered message would burn its AckWait, and
 		// so an attempt, while waiting for the ones ahead of it.
 		msg, err := cons.Next(jetstream.FetchMaxWait(time.Second))
@@ -72,14 +85,8 @@ func Consume(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream, na
 			deliver(context.WithoutCancel(ctx), pool, js, name, msg, h)
 		case errors.Is(err, nats.ErrTimeout):
 		default:
-			slog.WarnContext(ctx, "fetch event", "consumer", name, "error", err)
-			select {
-			case <-ctx.Done():
-			case <-time.After(time.Second):
-			}
-			if c, err := create(); err == nil {
-				cons = c
-			}
+			pause("fetch event", err)
+			cons = nil
 		}
 	}
 	return nil
@@ -111,6 +118,15 @@ func deliver(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream, na
 		"attempt", meta.NumDelivered, "error", err)
 	if n := int(meta.NumDelivered); n <= len(retryDelays) {
 		settle(ctx, msg.NakWithDelay(retryDelays[n-1]))
+		return
+	}
+
+	// With the database down every event fails; that says nothing about this one.
+	dbctx, dbcancel := context.WithTimeout(ctx, ioTimeout)
+	defer dbcancel()
+	if err := pool.Ping(dbctx); err != nil {
+		slog.ErrorContext(ctx, "database unavailable, keeping event", "consumer", name, "error", err)
+		settle(ctx, msg.NakWithDelay(retryDelays[len(retryDelays)-1]))
 		return
 	}
 

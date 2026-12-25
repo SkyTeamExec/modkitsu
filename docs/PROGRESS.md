@@ -68,3 +68,8 @@
 - Verified on real k3s v1.37.4 in the cloud sandbox (`scripts/sbx-k3s.sh`), not on a VPS.
 - **Not verified: NetworkPolicy blocking.** The sandbox kernel cannot enforce it (no `xt_physdev`). Test on the VPS: a pod without the service labels must not reach `http://ping/healthz`.
 - Envoy is a ClusterIP service until the domain and Cloudflare certificate exist.
+
+## Deferred to stage 10 (from stage 2 security review)
+
+- mTLS between services (gRPC is plaintext; NetworkPolicy restricts port 9090 meanwhile).
+- Run `serve` as a non-owner database role so audit_log triggers cannot be dropped.

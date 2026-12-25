@@ -1,0 +1,82 @@
+package main
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/UnknowUser0/modkitsu/platform/auth"
+	"github.com/UnknowUser0/modkitsu/platform/httpx"
+)
+
+type command = func(context.Context, *pgxpool.Pool, []string) error
+
+type api struct {
+	pool *pgxpool.Pool
+	settings
+}
+
+// route is one endpoint. A nil rule means anonymous.
+type route struct {
+	pattern string
+	rule    *auth.Rule
+	handle  http.HandlerFunc
+}
+
+// routes is the single list of endpoints; the access matrix and OpenAPI tests walk it.
+func (a *api) routes() []route {
+	// Only sessions unless a scope is named: a token must not manage its account.
+	user := &auth.Rule{Role: auth.RoleUser}
+	sensitive := &auth.Rule{Role: auth.RoleUser, PerIP: a.AuthPerIP}
+	return []route{
+		{"GET /v1/auth/{provider}/start", nil, a.start},
+		{"GET /v1/auth/{provider}/callback", nil, a.callback},
+		{"POST /v1/auth/logout", &auth.Rule{Role: auth.RoleUser, AllowMFAPending: true}, a.logout},
+		{"POST /v1/auth/mfa", &auth.Rule{Role: auth.RoleUser, AllowMFAPending: true, PerIP: a.AuthPerIP}, a.verifyMFA},
+		{"GET /v1/me", &auth.Rule{Role: auth.RoleUser, AllowMFAPending: true, Scope: auth.ScopeProfileRead}, a.me},
+		{"DELETE /v1/me", user, a.deleteMe},
+		{"GET /v1/me/export", user, a.export},
+		{"POST /v1/me/mfa/totp", sensitive, a.enrollTOTP},
+		{"POST /v1/me/mfa/totp/confirm", sensitive, a.confirmTOTP},
+		{"DELETE /v1/me/mfa/totp", user, a.disableTOTP},
+		{"GET /v1/me/tokens", user, a.listTokens},
+		{"POST /v1/me/tokens", user, a.createToken},
+		{"DELETE /v1/me/tokens/{id}", user, a.deleteToken},
+		{"PUT /v1/users/{id}/role", &auth.Rule{Role: auth.RoleAdmin}, a.setRole},
+	}
+}
+
+func (a *api) register(mux *http.ServeMux, m *auth.Middleware) {
+	for _, r := range a.routes() {
+		var h http.Handler
+		if r.rule == nil {
+			h = m.Public(a.AuthPerIP, r.handle)
+		} else {
+			h = m.Protect(*r.rule, r.handle)
+		}
+		mux.Handle(r.pattern, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			// Everything here is private to one caller.
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Referrer-Policy", "no-referrer")
+			h.ServeHTTP(w, req)
+		}))
+	}
+}
+
+// caller is only used behind Protect, which always sets the principal.
+func caller(r *http.Request) auth.Principal {
+	p, _ := auth.From(r.Context())
+	return p
+}
+
+func notFound(w http.ResponseWriter) {
+	httpx.WriteProblem(w, http.StatusNotFound, "not_found", "no such resource")
+}
+
+// internalError logs the cause and keeps it out of the response.
+func internalError(w http.ResponseWriter, r *http.Request, err error) {
+	slog.ErrorContext(r.Context(), "request failed", "error", err)
+	httpx.WriteProblem(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+}

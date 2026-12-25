@@ -1,0 +1,111 @@
+// Package fake is a throwaway OAuth provider shaped like GitHub and Discord.
+// It signs anyone in as whoever they claim to be: tests and local compose only.
+package fake
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"hash/fnv"
+	"html/template"
+	"net/http"
+	"net/url"
+	"strconv"
+	"sync"
+)
+
+// Credentials every client must use.
+const (
+	ClientID     = "fake-client"
+	ClientSecret = "fake-secret"
+)
+
+type grant struct{ login, challenge, redirect string }
+
+var form = template.Must(template.New("").Parse(`<!doctype html><html lang="en"><title>Fake sign-in</title>
+<form>{{range $k, $v := .}}<input type="hidden" name="{{$k}}" value="{{index $v 0}}">{{end}}
+<label>Sign in as <input name="login" required></label> <button>Continue</button></form>`))
+
+// Handler serves /authorize, /token, /github/user and /discord/user.
+func Handler() http.Handler {
+	var mu sync.Mutex
+	codes, tokens := map[string]grant{}, map[string]string{}
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /authorize", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if q.Get("client_id") != ClientID || q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" {
+			http.Error(w, "bad authorization request", http.StatusBadRequest)
+			return
+		}
+		if q.Get("login") == "" {
+			_ = form.Execute(w, map[string][]string(q))
+			return
+		}
+		to, err := url.Parse(q.Get("redirect_uri"))
+		if err != nil {
+			http.Error(w, "bad redirect_uri", http.StatusBadRequest)
+			return
+		}
+		code := rand.Text()
+		mu.Lock()
+		codes[code] = grant{q.Get("login"), q.Get("code_challenge"), q.Get("redirect_uri")}
+		mu.Unlock()
+		to.RawQuery = url.Values{"code": {code}, "state": {q.Get("state")}}.Encode()
+		http.Redirect(w, r, to.String(), http.StatusFound)
+	})
+
+	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		g, ok := codes[r.PostFormValue("code")]
+		delete(codes, r.PostFormValue("code")) // single use
+		sum := sha256.Sum256([]byte(r.PostFormValue("code_verifier")))
+		if !ok || r.PostFormValue("client_id") != ClientID || r.PostFormValue("client_secret") != ClientSecret ||
+			r.PostFormValue("redirect_uri") != g.redirect || base64.RawURLEncoding.EncodeToString(sum[:]) != g.challenge {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
+			return
+		}
+		token := rand.Text()
+		tokens[token] = g.login
+		writeJSON(w, map[string]string{"access_token": token, "token_type": "bearer"})
+	})
+
+	user := func(build func(id, login string) any) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			login, ok := tokens[trimBearer(r.Header.Get("Authorization"))]
+			mu.Unlock()
+			if !ok {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			h := fnv.New32a()
+			_, _ = h.Write([]byte(login))
+			writeJSON(w, build(strconv.FormatUint(uint64(h.Sum32()), 10), login))
+		}
+	}
+	mux.HandleFunc("GET /github/user", user(func(id, login string) any {
+		n, _ := strconv.Atoi(id)
+		return map[string]any{"id": n, "login": login, "name": login, "avatar_url": "https://example.test/a.png"}
+	}))
+	mux.HandleFunc("GET /discord/user", user(func(id, login string) any {
+		return map[string]any{"id": id, "username": login, "global_name": login, "avatar": nil}
+	}))
+	return mux
+}
+
+func trimBearer(h string) string {
+	if len(h) > 7 {
+		return h[7:]
+	}
+	return ""
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
+}

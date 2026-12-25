@@ -44,11 +44,13 @@ done
 kubectl -n cnpg-system rollout status deployment/barman-cloud --timeout=5m
 
 kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
-# Password of the identity database role; kept if it exists.
-if ! kubectl -n "$NAMESPACE" get secret pg-identity >/dev/null 2>&1; then
-  printf 'username=identity\npassword=%s\n' "$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')" |
-    kubectl -n "$NAMESPACE" create secret generic pg-identity --type=kubernetes.io/basic-auth --from-env-file=/dev/stdin
-fi
+# Passwords of the database roles; kept if they exist.
+for db in identity catalog file; do
+  if ! kubectl -n "$NAMESPACE" get secret "pg-$db" >/dev/null 2>&1; then
+    printf 'username=%s\npassword=%s\n' "$db" "$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')" |
+      kubectl -n "$NAMESPACE" create secret generic "pg-$db" --type=kubernetes.io/basic-auth --from-env-file=/dev/stdin
+  fi
+done
 # The CloudNativePG webhook can lag a few seconds behind its Deployment.
 for i in $(seq 30); do
   kubectl -n "$NAMESPACE" apply -f postgres.yaml && break
@@ -62,6 +64,8 @@ helm upgrade --install nats nats --repo https://nats-io.github.io/k8s/helm/chart
 kubectl -n "$NAMESPACE" apply -f observability.yaml -f gateway.yaml -f redis.yaml
 kubectl -n "$NAMESPACE" rollout status deployment/redis --timeout=5m
 kubectl -n "$NAMESPACE" wait --for=condition=Ready cluster.postgresql.cnpg.io/pg --timeout=5m
-kubectl -n "$NAMESPACE" wait --for=jsonpath='{.status.applied}'=true database.postgresql.cnpg.io/identity --timeout=5m
+for db in identity catalog file; do
+  kubectl -n "$NAMESPACE" wait --for=jsonpath='{.status.applied}'=true "database.postgresql.cnpg.io/$db" --timeout=5m
+done
 kubectl -n "$NAMESPACE" rollout status deployment/lgtm --timeout=5m
 kubectl -n "$NAMESPACE" wait --for=condition=Programmed gateway/modkitsu --timeout=5m

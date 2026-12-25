@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | 1. Foundation | stage-01-foundation | code done; CI unverified on GitHub |
 | 2. Identity | stage-02-identity | done in the sandbox; real OAuth apps and R2 untested |
-| 3. Catalog and file | | todo |
+| 3. Catalog and file | stage-03-catalog-file | done in the sandbox (compose); not deployed to k3s, R2 untested |
 | 4. Scan and moderation | | todo |
 | 5. Search | | todo |
 | 6. Web | | todo |
@@ -28,7 +28,18 @@
 - [x] A identity service, platform/auth, platform/ratelimit, fake OAuth
 - [x] B compose, chart, Redis, identity database, backup and restore test, `reset-mfa`
 
+## Stage 3 tasks
+
+- [x] A catalog service: projects, teams, draft versions, images, gRPC upload authorization
+- [x] B file service: presigned quarantine uploads, hashing, public bucket
+- [x] C compose, chart, cluster databases, smoke scripts, OpenAPI, modpack format
+
 ## Decisions
+
+- Stage 3: projects cannot leave `draft` until a version is published, so nothing is public unreviewed.
+- Stage 3: moderators and admins (with two-factor) can read drafts and hidden projects, and hide or restore them (audited).
+- Stage 3: `file.image.uploaded.v1` is an addition: images are type-checked and go straight to `img/<sha512>` in the public bucket, without scan or review.
+- Stage 3: the dev and test object store is RustFS 1.1.0; R2 in production.
 
 - Stage 2: per-IP and per-account limits live in the services (Redis), not in the gateway.
 - Stage 2: gRPC is plaintext behind NetworkPolicy until mTLS in stage 10.
@@ -45,9 +56,16 @@
 
 ## Last commit
 
-`feat(deploy): run identity locally and on k3s, back up PostgreSQL` (branch stage-02-identity, not pushed).
+`feat(deploy): run catalog and file locally and in the chart` (branch stage-03-catalog-file, not pushed).
 
 ## Not verified
+
+- Stage 3: R2 (signed `Content-Length` on presigned PUT, copy headers), browser CORS, k3s deploy of catalog and file and their regex routes.
+
+## Known gaps
+
+- catalog does not yet consume `identity.user.deleted.v1`: a deleted account stays a project member.
+- Members are added without consent or an existence check (needs invitations).
 
 - Sign-in against real GitHub and Discord; backups against Cloudflare R2; outbound HTTPS under an enforced NetworkPolicy.
 - Backup failure alerting (stage 10).

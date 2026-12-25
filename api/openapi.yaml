@@ -216,6 +216,254 @@ paths:
         "409": {description: own role}
         "422": {description: invalid role}
         default: {$ref: "#/components/responses/problem"}
+  /v1/projects:
+    get:
+      summary: "Public projects, most recently updated first: items and next_cursor"
+      security: []
+      parameters:
+        - {$ref: "#/components/parameters/limit"}
+        - {$ref: "#/components/parameters/cursor"}
+      responses:
+        "200": {description: "projects"}
+        "422": {description: "bad limit or cursor"}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: Create a draft project; the caller becomes its owner
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {$ref: "#/components/parameters/idempotencyKey"}
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [slug, type, title, summary, license], properties: {slug: {type: string, pattern: "^[a-z0-9-]{3,64}$"}, type: {enum: [mod, plugin, modpack, resourcepack, datapack]}, title: {type: string, maxLength: 100}, summary: {type: string, maxLength: 300}, body_md: {type: string}, license: {type: string, description: SPDX identifier}}}
+      responses:
+        "201": {description: "created"}
+        "200": {description: "replay of the same Idempotency-Key"}
+        "409": {description: "slug taken or key reused"}
+        "422": {description: "invalid input"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/projects/{slug}:
+    parameters:
+      - {name: slug, in: path, required: true, schema: {type: string}}
+    get:
+      summary: Project by slug; drafts and hidden projects only for members and staff
+      security: [{}, {session: []}, {apiToken: []}]
+      responses:
+        "200": {description: "project"}
+        "404": {description: "not found"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/projects/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    patch:
+      summary: Change content (maintainer) or visibility; only moderators set or lift hidden
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, properties: {title: {type: string, maxLength: 100}, summary: {type: string, maxLength: 300}, body_md: {type: string}, license: {type: string, description: SPDX identifier}, visibility: {enum: [draft, unlisted, public, hidden]}}}
+      responses:
+        "200": {description: "updated"}
+        "403": {description: "role too low"}
+        "404": {description: "not found"}
+        "409": {description: "nothing published yet"}
+        "422": {description: "invalid input"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/projects/{id}/images/{sha512}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+      - {name: sha512, in: path, required: true, schema: {type: string}}
+    delete:
+      summary: Remove an icon or gallery image (maintainer)
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "removed"}
+        "404": {description: "not found"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/projects/{id}/members:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      summary: Team and revenue shares (owner)
+      security: [{session: []}, {apiToken: []}]
+      responses:
+        "200": {description: "items"}
+        "403": {description: "role too low"}
+        "404": {description: "not found"}
+        default: {$ref: "#/components/responses/problem"}
+    put:
+      summary: Replace the team; share_bps must total 10000 (owner, session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [members], properties: {members: {type: array, minItems: 1, maxItems: 50, items: {type: object, required: [user_id, role, share_bps], properties: {user_id: {type: string, format: uuid}, role: {enum: [owner, maintainer, uploader, viewer]}, share_bps: {type: integer, minimum: 0, maximum: 10000}}}}}}
+      responses:
+        "200": {description: "items"}
+        "403": {description: "role too low"}
+        "422": {description: "invalid team or shares"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/projects/{id}/members/{user_id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+      - {name: user_id, in: path, required: true, schema: {type: string}}
+    delete:
+      summary: Remove a member or leave; the share goes to an owner (session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "removed"}
+        "403": {description: "role too low"}
+        "404": {description: "not found"}
+        "409": {description: "last owner"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/projects/{id}/versions:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "Versions, newest first; unpublished ones only for members and staff"
+      security: [{}, {session: []}, {apiToken: []}]
+      parameters:
+        - {$ref: "#/components/parameters/limit"}
+        - {$ref: "#/components/parameters/cursor"}
+      responses:
+        "200": {description: "items and next_cursor"}
+        "404": {description: "not found"}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: Create a draft version (uploader)
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {$ref: "#/components/parameters/idempotencyKey"}
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [version_number, channel, side, game_versions, loaders], properties: {version_number: {type: string, maxLength: 64}, channel: {enum: [release, beta, alpha]}, side: {enum: [client, server, both]}, changelog_md: {type: string}, game_versions: {type: array, items: {type: string}}, loaders: {type: array, items: {type: string}}, dependencies: {type: array, maxItems: 100, items: {type: object, required: [project_id, kind], properties: {project_id: {type: string, format: uuid}, version_id: {type: string, format: uuid}, kind: {enum: [required, optional, incompatible, embedded]}}}}}}
+      responses:
+        "201": {description: "created"}
+        "200": {description: "replay"}
+        "409": {description: "version exists or key reused"}
+        "422": {description: "invalid input"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/versions/{id}/submit:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Send a draft for scanning and review (uploader); its files are then fixed
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "200": {description: "status scanning"}
+        "403": {description: "role too low"}
+        "404": {description: "not found"}
+        "409": {description: "not a draft or no files"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/versions/{id}/download:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      summary: Redirect to the file of a published version
+      security: [{}, {session: []}, {apiToken: []}]
+      parameters:
+        - {name: sha512, in: query, schema: {type: string}, description: "a file other than the primary one"}
+      responses:
+        "302": {description: "to the public file"}
+        "404": {description: "not found or not published"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/files/lookup:
+    post:
+      summary: Identify files by SHA-512 among published versions
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [sha512s], properties: {sha512s: {type: array, minItems: 1, maxItems: 100, items: {type: string, pattern: "^[0-9a-f]{128}$"}}}}
+      responses:
+        "200": {description: "items"}
+        "422": {description: "invalid hashes"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/projects:
+    get:
+      summary: "Projects the caller is a member of: items and next_cursor"
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {$ref: "#/components/parameters/limit"}
+        - {$ref: "#/components/parameters/cursor"}
+      responses:
+        "200": {description: "projects"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/versions/{id}/uploads:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Presigned upload of a file into quarantine (uploader); PUT it with the returned headers
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {$ref: "#/components/parameters/idempotencyKey"}
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [filename, size_bytes], properties: {filename: {type: string, maxLength: 255, description: ".jar .zip or .mrpack"}, size_bytes: {type: integer, minimum: 1}, primary: {type: boolean}}}
+      responses:
+        "201": {description: "id, url, headers, expires_at"}
+        "200": {description: "replay"}
+        "403": {description: "role too low"}
+        "404": {description: "not found"}
+        "409": {description: "not a draft, too many pending uploads or key reused"}
+        "422": {description: "bad name or size"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/projects/{id}/uploads:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Presigned upload of a PNG, JPEG or WebP icon or gallery image (maintainer)
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {$ref: "#/components/parameters/idempotencyKey"}
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [filename, size_bytes, purpose], properties: {filename: {type: string, maxLength: 255}, size_bytes: {type: integer, minimum: 1, maximum: 5242880}, purpose: {enum: [icon, gallery]}}}
+      responses:
+        "201": {description: "id, url, headers, expires_at"}
+        "200": {description: "replay"}
+        "403": {description: "role too low"}
+        "404": {description: "not found"}
+        "422": {description: "bad name, size or purpose"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/uploads/{id}/complete:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Verify and hash an upload; API tokens need version:write
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "200": {description: "id, status, sha512, size_bytes"}
+        "404": {description: "not found"}
+        "409": {description: "nothing uploaded, expired or target closed"}
+        "422": {description: "wrong size, wrong type or blocked hash"}
+        default: {$ref: "#/components/responses/problem"}
 components:
   securitySchemes:
     session: {type: apiKey, in: cookie, name: __Host-session}
@@ -224,6 +472,9 @@ components:
     csrf: {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
     provider: {name: provider, in: path, required: true, schema: {enum: [github, discord]}}
     id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+    cursor: {name: cursor, in: query, schema: {type: string}, description: next_cursor of the previous page}
+    idempotencyKey: {name: Idempotency-Key, in: header, schema: {type: string, maxLength: 200}}
   responses:
     problem:
       description: error

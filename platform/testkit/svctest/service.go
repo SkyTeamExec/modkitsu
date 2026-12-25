@@ -1,0 +1,114 @@
+// Package svctest runs a whole service for its tests, with a fake identity.
+package svctest
+
+import (
+	"context"
+	"net"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"go.yaml.in/yaml/v3"
+
+	"github.com/UnknowUser0/modkitsu/platform/config"
+	"github.com/UnknowUser0/modkitsu/platform/db"
+	"github.com/UnknowUser0/modkitsu/platform/service"
+	"github.com/UnknowUser0/modkitsu/platform/testkit"
+)
+
+// Running is a service started for a test.
+type Running struct {
+	URL, GRPCAddr, NATSURL string
+	Pool                   *pgxpool.Pool
+}
+
+// Service migrates a fresh database and runs def, as "<name> serve" does.
+func Service(t *testing.T, def service.Service) Running {
+	t.Helper()
+	natsURL, _, _ := testkit.NATS(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	grpcLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	grpcAddr := grpcLn.Addr().String()
+	_ = grpcLn.Close()
+	cfg := config.Config{ServiceName: def.Name, DatabaseURL: testkit.Postgres(t), NATSURL: natsURL,
+		GRPCAddr: grpcAddr, ShutdownTimeout: 5 * time.Second}
+	ctx, cancel := context.WithCancel(context.Background())
+	if err := service.Migrate(ctx, cfg, def); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- service.Serve(ctx, cfg, ln, def) }()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Errorf("serve: %v", err)
+			}
+		case <-time.After(20 * time.Second):
+			t.Error("service did not stop")
+		}
+	})
+	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return Running{"http://" + ln.Addr().String(), grpcAddr, natsURL, pool}
+}
+
+// Exec runs SQL against the database of the service.
+func (r Running) Exec(t *testing.T, sql string, args ...any) {
+	t.Helper()
+	if _, err := r.Pool.Exec(context.Background(), sql, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Str returns the single text column a query selects.
+func (r Running) Str(t *testing.T, sql string, args ...any) (s string) {
+	t.Helper()
+	if err := r.Pool.QueryRow(context.Background(), sql, args...).Scan(&s); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// Eventually polls until ok, which event consumers need.
+func Eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(20 * time.Second); !ok(); time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+	}
+}
+
+// Documented fails unless the OpenAPI file has every "METHOD /path" pattern.
+func Documented(t *testing.T, patterns ...string) {
+	t.Helper()
+	raw, err := os.ReadFile("../../api/openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Paths map[string]map[string]any `yaml:"paths"`
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range append([]string{"GET /healthz", "GET /readyz"}, patterns...) {
+		method, path, _ := strings.Cut(p, " ")
+		if doc.Paths[path][strings.ToLower(method)] == nil {
+			t.Errorf("api/openapi.yaml lacks %s", p)
+		}
+	}
+}

@@ -19,6 +19,16 @@ spec:
         login: true
         passwordSecret:
           name: pg-identity
+      - name: catalog
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-catalog
+      - name: file
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-file
 ---
 # Each service gets its own database and owner, and reads no other.
 apiVersion: postgresql.cnpg.io/v1
@@ -30,3 +40,23 @@ spec:
     name: pg
   name: identity
   owner: identity
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: catalog
+spec:
+  cluster:
+    name: pg
+  name: catalog
+  owner: catalog
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: file
+spec:
+  cluster:
+    name: pg
+  name: file
+  owner: file

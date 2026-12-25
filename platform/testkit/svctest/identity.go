@@ -1,0 +1,126 @@
+package svctest
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"google.golang.org/grpc"
+
+	"github.com/UnknowUser0/modkitsu/platform/auth"
+)
+
+// Caller is a signed-in user as the fake identity service reports it.
+type Caller struct {
+	ID     uuid.UUID
+	Role   auth.Role // effective role
+	Token  bool      // authenticate with an API token instead of a session
+	Scopes []string  // of the token
+}
+
+// NewCaller returns a session caller with a fresh user id.
+func NewCaller(role auth.Role) Caller { return Caller{ID: uuid.New(), Role: role} }
+
+const csrf = "test-csrf"
+
+type fakeIdentity struct{}
+
+// Introspect reads the principal out of the credential: "role.uuid[.scopes]".
+func (fakeIdentity) Introspect(_ context.Context, c auth.Credential) (auth.Principal, error) {
+	parts := strings.Split(c.Session+c.Token, ".")
+	if len(parts) < 2 {
+		return auth.Principal{}, auth.ErrUnauthenticated
+	}
+	id, err := uuid.Parse(parts[1])
+	if err != nil {
+		return auth.Principal{}, auth.ErrUnauthenticated
+	}
+	p := auth.Principal{UserID: id, Role: auth.Role(parts[0]), CSRF: csrf}
+	if len(parts) > 2 {
+		p.Scopes = strings.Split(parts[2], ",")
+	}
+	return p, nil
+}
+
+// Identity serves a fake identity gRPC service and returns its address.
+func Identity(t *testing.T) string {
+	t.Helper()
+	return GRPC(t, func(s *grpc.Server) { auth.RegisterServer(s, fakeIdentity{}) })
+}
+
+// GRPC serves the registered services on a local port and returns its address.
+func GRPC(t *testing.T, register func(*grpc.Server)) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := grpc.NewServer()
+	register(s)
+	go func() { _ = s.Serve(ln) }()
+	t.Cleanup(s.Stop)
+	return ln.Addr().String()
+}
+
+// Response is an HTTP response with its JSON body decoded if it is an object.
+type Response struct {
+	Status int
+	Header http.Header
+	Raw    string
+	Body   map[string]any
+}
+
+// S returns a string field of the body.
+func (r Response) S(k string) string { v, _ := r.Body[k].(string); return v }
+
+var noRedirect = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+// Do calls a service as c, or anonymously for nil. header is name, value pairs.
+// Redirects are not followed.
+func Do(t *testing.T, c *Caller, method, url, body string, header ...string) Response {
+	t.Helper()
+	req, err := http.NewRequest(method, url, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c != nil {
+		credential := string(c.Role) + "." + c.ID.String()
+		if c.Token {
+			req.Header.Set("Authorization", "Bearer "+credential+"."+strings.Join(c.Scopes, ","))
+		} else {
+			req.AddCookie(&http.Cookie{Name: auth.SessionCookie, Value: credential})
+			req.Header.Set(auth.CSRFHeader, csrf)
+		}
+	}
+	for h := range slices.Chunk(header, 2) {
+		req.Header.Set(h[0], h[1])
+	}
+	res, err := noRedirect.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := Response{Status: res.StatusCode, Header: res.Header, Raw: string(b)}
+	_ = json.Unmarshal(b, &r.Body)
+	return r
+}
+
+// Want is Do that fails the test unless the status and problem code match.
+func Want(t *testing.T, c *Caller, method, url, body string, status int, code string, header ...string) Response {
+	t.Helper()
+	r := Do(t, c, method, url, body, header...)
+	if r.Status != status || (code != "" && r.S("code") != code) {
+		t.Fatalf("%s %s = %d %s, want %d %s", method, url, r.Status, r.Raw, status, code)
+	}
+	return r
+}

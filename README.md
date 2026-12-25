@@ -36,6 +36,16 @@ Admin commands:
 two-factor, signs the user out and is audited. Check who is asking before you run it.
 In the cluster: `kubectl -n modkitsu exec deploy/identity -- /app reset-mfa <username>`.
 
+## Upload a file (catalog and file)
+
+Compose also runs catalog on <http://localhost:8082>, file on <http://localhost:8083> and
+RustFS as object storage on <http://localhost:9000>. After signing in as above, send the
+session cookie with `X-CSRF-Token` (from `/v1/me`): create a project (`POST /v1/projects`)
+and a version (`POST /v1/projects/{id}/versions`), ask for an upload
+(`POST :8083/v1/versions/{id}/uploads`), `PUT` the file to the returned URL, then
+`POST :8083/v1/uploads/{id}/complete`. The file stays in quarantine: nothing downloads until
+it is scanned and published. All routes are in [api/openapi.yaml](api/openapi.yaml).
+
 ## Test
 
 Tests start their own containers, so only Docker has to be running:
@@ -74,6 +84,12 @@ For identity, fill the Secret `identity-env` with the variables in
 [deploy/.env.example](deploy/.env.example). Its database is `identity` on `pg-rw:5432`,
 user `identity`, password in the Secret `pg-identity`. Keep a copy of `IDENTITY_KEY`
 in Infisical: the database backup is useless for two-factor without it.
+
+For catalog and file, fill `catalog-env` and `file-env` the same way (databases `catalog`
+and `file`, passwords in `pg-catalog` and `pg-file`).
+
+In R2, create both buckets, give only the public one a custom domain, and add a lifecycle
+rule on the quarantine bucket that deletes `uploads/` and `staging/` after one day.
 
 ### Backups
 

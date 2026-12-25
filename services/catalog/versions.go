@@ -31,7 +31,10 @@ const (
 )
 
 type dependency struct {
-	ProjectID uuid.UUID  `json:"project_id"`
+	ProjectID uuid.UUID `json:"project_id"`
+	// Slug and Title are output only, and empty unless anyone may see the project.
+	Slug      string     `json:"project_slug,omitempty"`
+	Title     string     `json:"project_title,omitempty"`
 	VersionID *uuid.UUID `json:"version_id,omitempty"`
 	Kind      string     `json:"kind"`
 }
@@ -62,8 +65,9 @@ type version struct {
 const versionColumns = `id, project_id, version_number, channel, side, status, changelog_md, published_at,
 	ARRAY(SELECT game_version FROM version_game_versions g WHERE g.version_id = v.id ORDER BY game_version),
 	ARRAY(SELECT loader FROM version_loaders l WHERE l.version_id = v.id ORDER BY loader),
-	(SELECT coalesce(json_agg(json_build_object('project_id', target_project_id, 'version_id', target_version_id,
-		'kind', kind) ORDER BY d.id), '[]') FROM version_dependencies d WHERE d.version_id = v.id),
+	(SELECT coalesce(json_agg(json_build_object('project_id', target_project_id, 'project_slug', p.slug,
+		'project_title', p.title, 'version_id', target_version_id, 'kind', kind) ORDER BY d.id), '[]') FROM version_dependencies d
+		LEFT JOIN projects p ON p.id = target_project_id AND p.visibility IN ('public', 'unlisted') WHERE d.version_id = v.id),
 	(SELECT coalesce(json_agg(json_build_object('sha512', sha512, 'filename', filename, 'size_bytes', size_bytes,
 		'is_primary', is_primary, 'verdict', verdict) ORDER BY is_primary DESC, filename, sha512), '[]')
 		FROM version_files f WHERE f.version_id = v.id)`

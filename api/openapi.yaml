@@ -75,7 +75,11 @@ paths:
               properties:
                 code: {type: string, description: six digit TOTP code}
       responses:
-        "200": {description: passed}
+        "200":
+          description: passed
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/csrf"}
         "409": {description: not enabled}
         "422": {description: wrong or used code}
         "429": {description: too many attempts}
@@ -85,7 +89,11 @@ paths:
       summary: "The caller (scope profile:read). A session owing two-factor gets only mfa_required and csrf_token."
       security: [{session: []}, {apiToken: []}]
       responses:
-        "200": {description: the caller}
+        "200":
+          description: the caller
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/me"}
         default: {$ref: "#/components/responses/problem"}
     delete:
       summary: Delete the account and its personal data
@@ -224,7 +232,11 @@ paths:
         - {$ref: "#/components/parameters/limit"}
         - {$ref: "#/components/parameters/cursor"}
       responses:
-        "200": {description: "projects"}
+        "200":
+          description: "projects"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/projects"}
         "422": {description: "bad limit or cursor"}
         default: {$ref: "#/components/responses/problem"}
     post:
@@ -251,7 +263,11 @@ paths:
       summary: Project by slug; drafts and hidden projects only for members and staff
       security: [{}, {session: []}, {apiToken: []}]
       responses:
-        "200": {description: "project"}
+        "200":
+          description: "project"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/project"}
         "404": {description: "not found"}
         default: {$ref: "#/components/responses/problem"}
   /v1/projects/{id}:
@@ -338,7 +354,11 @@ paths:
         - {$ref: "#/components/parameters/limit"}
         - {$ref: "#/components/parameters/cursor"}
       responses:
-        "200": {description: "items and next_cursor"}
+        "200":
+          description: "items and next_cursor"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/versions"}
         "404": {description: "not found"}
         default: {$ref: "#/components/responses/problem"}
     post:
@@ -616,6 +636,95 @@ paths:
         default: {$ref: "#/components/responses/problem"}
 components:
   schemas:
+    csrf:
+      type: object
+      required: [csrf_token]
+      properties:
+        csrf_token: {type: string}
+    me:
+      oneOf:
+        - type: object
+          description: a session that still owes two-factor
+          required: [mfa_required, csrf_token]
+          properties:
+            mfa_required: {const: true}
+            csrf_token: {type: string}
+        - type: object
+          required: [id, username, display_name, avatar_url, role]
+          properties:
+            id: {type: string, format: uuid}
+            username: {type: string}
+            display_name: {type: string}
+            avatar_url: {type: string}
+            role: {enum: [user, creator, moderator, admin]}
+            csrf_token: {type: string, description: sessions only}
+            mfa_enabled: {type: boolean, description: sessions only}
+            mfa_passed: {type: boolean, description: sessions only}
+    project:
+      type: object
+      required: [id, slug, type, title, summary, body_md, license, visibility, icon, gallery, downloads, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        slug: {type: string}
+        type: {enum: [mod, plugin, modpack, resourcepack, datapack]}
+        title: {type: string}
+        summary: {type: string}
+        body_md: {type: string, description: raw Markdown; sanitize what you render}
+        license: {type: string}
+        visibility: {enum: [draft, unlisted, public, hidden]}
+        icon: {type: string, description: SHA-512 of the image, or empty}
+        gallery: {type: array, items: {type: string, description: SHA-512 of an image}}
+        downloads: {type: integer}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    projects:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        next_cursor: {type: [string, "null"]}
+        items: {type: array, items: {$ref: "#/components/schemas/project"}}
+    version:
+      type: object
+      required: [id, project_id, version_number, channel, side, status, changelog_md, published_at, game_versions, loaders, dependencies, files]
+      properties:
+        id: {type: string, format: uuid}
+        project_id: {type: string, format: uuid}
+        version_number: {type: string}
+        channel: {enum: [release, beta, alpha]}
+        side: {enum: [client, server, both]}
+        status: {type: string}
+        changelog_md: {type: string, description: raw Markdown; sanitize what you render}
+        published_at: {type: [string, "null"], format: date-time}
+        game_versions: {type: array, items: {type: string}}
+        loaders: {type: array, items: {type: string}}
+        dependencies:
+          type: array
+          items:
+            type: object
+            required: [project_id, kind]
+            properties:
+              project_id: {type: string, format: uuid}
+              project_slug: {type: string, description: absent if the project is not public or unlisted}
+              project_title: {type: string, description: absent if the project is not public or unlisted}
+              version_id: {type: string, format: uuid}
+              kind: {enum: [required, optional, incompatible, embedded]}
+        files:
+          type: array
+          items:
+            type: object
+            required: [sha512, filename, size_bytes, is_primary]
+            properties:
+              sha512: {type: string}
+              filename: {type: string}
+              size_bytes: {type: integer}
+              is_primary: {type: boolean}
+              verdict: {enum: [pending, clean, suspicious, malicious]}
+    versions:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        next_cursor: {type: [string, "null"]}
+        items: {type: array, items: {$ref: "#/components/schemas/version"}}
     searchResults:
       type: object
       required: [items, next_cursor]
@@ -625,6 +734,7 @@ components:
           type: array
           items:
             type: object
+            required: [id, slug, type, title, summary, icon, downloads, updated_at, game_versions, loaders, sides]
             properties:
               id: {type: string, format: uuid}
               slug: {type: string}

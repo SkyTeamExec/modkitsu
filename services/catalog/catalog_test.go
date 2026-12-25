@@ -512,13 +512,13 @@ func TestHiddenDependencies(t *testing.T) {
 			t.Errorf("%s dependency leaks: %s", visibility, got)
 		}
 		for _, c := range []who{m.viewer, &mod} {
-			if got := list(c); !containsAll(got, lib.id, released, unreleased) {
-				t.Errorf("team and staff see all: %s", got)
+			if got := list(c); !containsAll(got, lib.id, released, unreleased) || strings.Contains(got, "library") {
+				t.Errorf("team and staff see all but the name: %s", got)
 			}
 		}
 	}
 	a.Exec(t, "UPDATE projects SET visibility = 'public' WHERE id = $1", lib.id)
-	if got := list(nil); !containsAll(got, lib.id, released) || strings.Contains(got, unreleased) {
+	if got := list(nil); !containsAll(got, lib.id, released, `"project_slug":"library"`, `"project_title":"T"`) || strings.Contains(got, unreleased) {
 		t.Errorf("public dependency = %s", got)
 	}
 }

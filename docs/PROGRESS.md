@@ -7,7 +7,7 @@
 | 3. Catalog and file | stage-03-catalog-file | done in the sandbox (compose); not deployed to k3s, R2 untested |
 | 4. Scan and moderation | stage-04-scan-moderation | done in the sandbox (compose, real ClamAV and yara); not deployed to k3s, R2 untested |
 | 5. Search | stage-05-search | done in the sandbox (compose, real Meilisearch, Qdrant and e5 model); not deployed to k3s |
-| 6. Web | stage-06-web | in progress: task A done in the sandbox (compose); task B (settings, dashboard, moderation pages) todo |
+| 6. Web | stage-06-web | done in the sandbox (compose, both main flows in Playwright); not deployed to k3s, real OAuth and R2 uploads untested |
 | 7. Community and notification | | todo |
 | 8. Analytics and revenue | | todo |
 | 9. Landing page | | todo |
@@ -49,12 +49,18 @@
 ## Stage 6 tasks
 
 - [x] A design system, app shell, public pages, sign-in and 2FA, imgproxy, Envoy in compose, chart, CI job, `deploy/e2e/web.sh`
-- [ ] B settings, creator dashboard, moderation pages, report form; the upload and moderation flows in Playwright
+- [x] B settings, creator dashboard, moderation pages, report form; the upload and moderation flows in Playwright
 
 ## Decisions
 
 - Stage 6: the web app calls services directly with the visitor's address in `X-Forwarded-For`; through Envoy all visitors would share one rate limit.
 - Stage 6: `api/openapi.yaml` gained response schemas; `web/src/lib/api/schema.d.ts` is generated from it and CI fails when they differ.
+- Stage 6: additions to the API for the web app: `GET /v1/projects/{slug}` also takes an id and tells a member their `member_role`; `GET /v1/users/{user}` (signed in) finds a person by name or id; `GET /v1/moderation/items/{id}`; decisions carry the state of their appeal.
+- Stage 6: a failed or cancelled sign-in sends browsers (`Accept: text/html`) to `/signin?problem=`; other clients still get JSON.
+- Stage 6: `file setup-storage` sets the CORS rule of the quarantine bucket when `S3_CORS_ORIGIN` is set (compose). The production key may not change buckets, so R2 gets the rule by hand (README).
+- Stage 6: the QR code for two-factor is made on the web server with `uqr` (no dependencies), so the key reaches no other site.
+- Stage 6: status pages poll (2 s while scanning, 15 s while a person decides) instead of holding connections open.
+- Stage 6: moderation pages answer 404 to people without the role and lead staff without two-factor to the security settings; the services check both again.
 - Stage 6: dependencies in version lists also carry `project_slug` and `project_title`, only for public and unlisted projects.
 - Stage 6: small interactions use CSS transitions; the Motion library is not installed because nothing needed it. Light and dark follow the system, without a switch.
 - Stage 6: images in Markdown become links: loading them would tell another host who reads the page. The gallery is for pictures.
@@ -99,14 +105,16 @@ see `git log` of stage-06-web (not pushed).
 
 ## Not verified
 
-- Stage 6: k3s deploy of web and imgproxy; the image domain and its route (needs the domain); the embedding server's 2 GiB limit in `deploy/cluster/search.yaml` (loading the model peaked at 3.1 GB on 8 cores, so compose now allows 4 GB).
+- Stage 6: k3s deploy of web and imgproxy; the image domain and its route (needs the domain); the 4 GiB limit of the embedding server there; uploads near 250 MiB through a browser.
 - Stage 5: k3s deploy of search, Meilisearch, Qdrant and the embedding server (non-root users, memory limits, model download); search quality and latency at scale (the 300 ms p95 target is stage 10).
 - Stage 4: k3s deploy of scan, moderation and ClamAV; files near the 250 MiB limit (time and memory); freshclam updates; detection of real malware; replay of a dead-lettered scan by `rescan` against a real outage.
 - Stage 3: R2 (signed `Content-Length` on presigned PUT, copy headers), browser CORS, k3s deploy of catalog and file and their regex routes.
 
 ## Known gaps
 
-- Cancelling at GitHub or Discord, or an expired sign-in, shows the API's JSON error instead of a page.
+- Too many sign-in attempts still answer with the API's JSON.
+- Profile names cannot be changed: identity has no endpoint for it. Members cannot leave a team on the web yet (the API can).
+- Moderators see findings and file lists, but cannot download a quarantined file.
 - Project pages do not name the team: no public endpoint returns it.
 - The download page picks from the newest 500 versions of a project, since the API cannot filter versions.
 - Meaning search has no relevance cut-off: a query that matches nothing still returns the nearest projects.

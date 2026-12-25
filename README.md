@@ -111,9 +111,9 @@ the compose stack running:
     bun run api        # after changing api/openapi.yaml: regenerates the client's types
 
 `deploy/e2e/web.sh` publishes test projects through the API, then runs the Playwright tests of
-`web/e2e` in a container: search to download, reading without JavaScript, sign-in with
-two-factor, keyboard, reduced motion and axe on every page. Screenshots land in
-`web/test-results/shots`.
+`web/e2e` in a container: search to download; upload to review and publication; malware,
+reports and appeals; reading without JavaScript; sign-in with two-factor; keyboard, reduced
+motion and axe on every page. Screenshots land in `web/test-results/shots`.
 
 ## Test
 

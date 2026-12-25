@@ -43,8 +43,10 @@
 ## Decisions
 
 - Stage 4: moderation is the only publisher: clean files of established creators are approved automatically; `moderation.decision.made.v1` also announces `in_review`.
-- Stage 4: in compose the scanner has no internet; in k3s it may reach Cloudflare's ranges on 443, because it reads from R2.
-- Stage 4: appeals need the uploader role or above (maintainer for a hidden project), checked through `AuthorizeUpload`. A rejection for a malicious file can be appealed but not accepted.
+- Stage 4: the scanner has no internet in compose or k3s; in k3s it reads R2 through `scan-egress`, a proxy that only reaches the host of `S3_ENDPOINT`.
+- Stage 4: appeals need the uploader role or above (maintainer for a hidden project), checked through `AuthorizeUpload`. A rejection for a malicious file can be appealed but not accepted. No approval of any kind goes through unless every file has a clean or suspicious verdict.
+- Stage 4: events carry their own time and late ones lose: verdicts, blocks, decisions, hide/restore. A malicious result still takes its versions down when an unblock overtook it. `services/pipeline` checks the public-file invariant under shuffled delivery.
+- Stage 4: the dead-letter limit for a handler that kills the process uses a running mark in `processed_events`, not the delivery count alone, so a database outage does not dead-letter the backlog.
 - Stage 4: additions to the design: `scan.rescan.requested.v1`, `GET /v1/moderation/appeals` and `.../{versions,projects}/{id}/decisions`.
 - Stage 4: the scanner tests need the `yara` program (CI installs it); build all compose images one at a time on a small machine (parallel builds thrashed the 8 GB sandbox).
 - Stage 3: projects cannot leave `draft` until a version is published, so nothing is public unreviewed.

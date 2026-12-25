@@ -260,9 +260,66 @@ func TestUnblockedHash(t *testing.T) {
 	a.await(t, bad.VersionID, "rejected")
 	a.Publish(t, hashUnblocked, map[string]string{"sha512": hashOf("a")})
 	svctest.Eventually(t, "verdict to be forgotten", func() bool {
-		return a.Str(t, "SELECT count(*)::text FROM file_verdicts WHERE sha512 = $1", hashOf("a")) == "0"
+		return a.Str(t, "SELECT count(*)::text FROM file_verdicts WHERE sha512 = $1 AND verdict IS NOT NULL", hashOf("a")) == "0"
 	})
 	a.scanned(t, hashOf("a"), "clean")
 	again := a.submit(t, false, uuid.New(), hashOf("a"))
 	a.await(t, again.VersionID, "approved")
+}
+
+// reportOn files a report against a version and returns its item.
+func (a app) reportOn(t *testing.T, d reviewData) string {
+	t.Helper()
+	a.catalog.public.Store(d.ProjectID.String()+"/"+d.VersionID.String(), true)
+	id := a.want(t, a.user, "POST", "/v1/reports",
+		`{"project_id":"`+d.ProjectID.String()+`","version_id":"`+d.VersionID.String()+`","reason":"bad"}`, 201, "").S("id")
+	return a.Str(t, "SELECT item_id::text FROM reports WHERE id = $1", id)
+}
+
+// acceptAppeal appeals a decision as the owner and lets another moderator accept.
+func (a app) acceptAppeal(t *testing.T, owner *svctest.Caller, decision string, status int, code string) {
+	t.Helper()
+	id := a.want(t, owner, "POST", "/v1/moderation/decisions/"+decision+"/appeal", `{"reason":"please"}`, 201, "").S("id")
+	a.want(t, a.other, "POST", "/v1/moderation/appeals/"+id+"/decision", `{"decision":"accept","reason":"agreed"}`, status, code)
+}
+
+// An appeal must not publish a file the scanner never judged.
+func TestAppealNeedsEveryVerdict(t *testing.T) {
+	a := start(t)
+	owner := svctest.NewCaller(auth.RoleUser)
+	v := a.submit(t, false, owner.ID, hashOf("a"), hashOf("b"))
+	a.scanned(t, hashOf("a"), "clean")
+	svctest.Eventually(t, "the item", func() bool {
+		return a.Str(t, "SELECT count(*)::text FROM review_items WHERE version_id = $1", v.VersionID) == "1"
+	})
+	a.decide(t, a.mod, a.reportOn(t, v), "reject", 200, "")
+	a.acceptAppeal(t, &owner, a.decisionID(t, v.VersionID, "rejected"), 409, "not_scanned")
+}
+
+// A rejection through a report settles the version's own item too.
+func TestReportRejectionClosesTheVersionItem(t *testing.T) {
+	a := start(t)
+	owner := svctest.NewCaller(auth.RoleUser)
+	v := a.submit(t, true, owner.ID, hashOf("a"))
+	a.scanned(t, hashOf("a"), "clean")
+	a.await(t, v.VersionID, "in_review")
+	a.decide(t, a.mod, a.reportOn(t, v), "reject", 200, "")
+	a.decide(t, a.mod, a.item(t, v.VersionID), "approve", 409, "not_open")
+}
+
+// Lifting a hide must not reopen a version that was rejected meanwhile.
+func TestRestoreKeepsALaterRejection(t *testing.T) {
+	a := start(t)
+	owner := svctest.NewCaller(auth.RoleUser)
+	v := a.submit(t, true, owner.ID, hashOf("a"))
+	a.scanned(t, hashOf("a"), "clean")
+	a.await(t, v.VersionID, "in_review")
+	a.decide(t, a.mod, a.item(t, v.VersionID), "hide", 200, "")
+	a.scanned(t, hashOf("a"), "malicious")
+	a.await(t, v.VersionID, "in_review,hidden,rejected")
+	a.catalog.members[v.ProjectID.String()] = owner.ID.String()
+	a.acceptAppeal(t, &owner, a.decisionID(t, v.VersionID, "hidden"), 200, "")
+	if got := a.Str(t, "SELECT status || ':' || outcome FROM review_items WHERE version_id = $1", v.VersionID); got != "closed:rejected" {
+		t.Errorf("item = %s", got)
+	}
 }

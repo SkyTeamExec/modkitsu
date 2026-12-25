@@ -22,6 +22,8 @@ type publishedData struct {
 	VersionID uuid.UUID `json:"version_id"`
 	Files     []file    `json:"files"` // file copies these to the public bucket
 	Restored  bool      `json:"restored"`
+	// When the approval was made, which file compares with later rejections.
+	DecidedAt *time.Time `json:"decided_at"`
 }
 
 // republish announces the published versions of a project again after it was
@@ -32,7 +34,11 @@ func republish(ctx context.Context, tx pgx.Tx, projectID uuid.UUID) error {
 		return err
 	}
 	for _, v := range versions {
-		if _, err := event.Enqueue(ctx, tx, versionPublished, publishedData{projectID, v.ID, v.Files, true}); err != nil {
+		var decidedAt *time.Time
+		if err := tx.QueryRow(ctx, "SELECT decided_at FROM versions WHERE id = $1", v.ID).Scan(&decidedAt); err != nil {
+			return err
+		}
+		if _, err := event.Enqueue(ctx, tx, versionPublished, publishedData{projectID, v.ID, v.Files, true, decidedAt}); err != nil {
 			return err
 		}
 	}
@@ -102,18 +108,28 @@ type fileVerdict struct {
 	Verdict string `json:"verdict"`
 }
 
-// setVerdict stores a scan result. Malicious is final.
-func setVerdict(ctx context.Context, tx pgx.Tx, v fileVerdict) error {
+// setVerdict records a scan result found at a time. See the migration for how
+// results and unblocks combine in any order.
+func setVerdict(ctx context.Context, tx pgx.Tx, v fileVerdict, at time.Time) error {
 	if err := lockHash(ctx, tx, v.SHA512); err != nil {
 		return err
 	}
-	err := tx.QueryRow(ctx, `INSERT INTO file_verdicts AS f (sha512, verdict) VALUES ($1, $2)
-		ON CONFLICT (sha512) DO UPDATE SET verdict = CASE WHEN f.verdict = 'malicious' THEN f.verdict ELSE EXCLUDED.verdict END
-		RETURNING verdict`, v.SHA512, v.Verdict).Scan(&v.Verdict)
-	if err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO file_verdicts AS f (sha512, last, last_at, malicious_at)
+		VALUES ($1, NULLIF($2::text, 'malicious'), CASE WHEN $2::text = 'malicious' THEN '-infinity' ELSE $3::timestamptz END,
+			CASE WHEN $2::text = 'malicious' THEN $3::timestamptz ELSE '-infinity' END)
+		ON CONFLICT (sha512) DO UPDATE SET
+			last = CASE WHEN EXCLUDED.last_at > f.last_at THEN EXCLUDED.last ELSE f.last END,
+			last_at = GREATEST(f.last_at, EXCLUDED.last_at),
+			malicious_at = GREATEST(f.malicious_at, EXCLUDED.malicious_at)`, v.SHA512, v.Verdict, at); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, "UPDATE version_files SET verdict = $2 WHERE sha512 = $1", v.SHA512, v.Verdict)
+	return applyVerdict(ctx, tx, v.SHA512)
+}
+
+// applyVerdict copies the verdict in force to the files with the hash.
+func applyVerdict(ctx context.Context, tx pgx.Tx, sha string) error {
+	_, err := tx.Exec(ctx, `UPDATE version_files SET verdict = coalesce((SELECT verdict FROM file_verdicts WHERE sha512 = $1), 'pending')
+		WHERE sha512 = $1`, sha)
 	return err
 }
 
@@ -122,7 +138,7 @@ func recordScan(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	if err := json.Unmarshal(e.Data, &v); err != nil {
 		return fmt.Errorf("decode %s: %w", e.Type, err)
 	}
-	return setVerdict(ctx, tx, v)
+	return setVerdict(ctx, tx, v, e.OccurredAt)
 }
 
 type decisionData struct {
@@ -147,8 +163,9 @@ func applyDecision(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	} else if err != nil {
 		return err
 	}
+	at := e.OccurredAt.Truncate(time.Microsecond) // what the database keeps
 	if d.Decision == "hidden" || d.Decision == "restored" {
-		return setHidden(ctx, tx, d, visibility)
+		return setHidden(ctx, tx, d, visibility, at)
 	}
 	if d.VersionID == nil {
 		return nil
@@ -162,12 +179,12 @@ func applyDecision(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	} else if err != nil {
 		return err
 	}
-	// A redelivered decision must not undo a newer one.
-	if decidedAt != nil && !e.OccurredAt.After(*decidedAt) {
+	// A late or redelivered decision must not undo a newer one.
+	if decidedAt != nil && !at.After(*decidedAt) {
 		return nil
 	}
 	for _, f := range d.Files {
-		if err := setVerdict(ctx, tx, f); err != nil {
+		if err := setVerdict(ctx, tx, f, at); err != nil {
 			return err
 		}
 	}
@@ -175,11 +192,15 @@ func applyDecision(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	case d.Decision == "in_review" && status == "scanning":
 		_, err = tx.Exec(ctx, "UPDATE versions SET status = 'in_review' WHERE id = $1", d.VersionID)
 		return err
-	case d.Decision == "approved" && (status == "scanning" || status == "in_review" || status == "rejected"):
-		return publishVersion(ctx, tx, d, visibility)
-	case d.Decision == "rejected" && (status == "scanning" || status == "in_review" || status == "published"):
+	case d.Decision == "approved" && status != "draft" && status != "withdrawn":
+		// Also when already published: file may have seen the rejection that
+		// this approval overrides.
+		return publishVersion(ctx, tx, d, visibility, at, status == "published")
+	case d.Decision == "rejected" && status != "draft" && status != "withdrawn":
+		// The time is kept even if nothing else changes: an older approval may
+		// still be on its way.
 		if _, err := tx.Exec(ctx, "UPDATE versions SET status = 'rejected', decided_at = $2 WHERE id = $1",
-			d.VersionID, e.OccurredAt); err != nil {
+			d.VersionID, at); err != nil {
 			return err
 		}
 		return changed(ctx, tx, d.ProjectID)
@@ -187,10 +208,10 @@ func applyDecision(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	return nil
 }
 
-func publishVersion(ctx context.Context, tx pgx.Tx, d decisionData, visibility string) error {
+func publishVersion(ctx context.Context, tx pgx.Tx, d decisionData, visibility string, at time.Time, again bool) error {
 	tag, err := tx.Exec(ctx, `UPDATE versions SET status = 'published', published_at = coalesce(published_at, now()),
-		decided_at = now() WHERE id = $1
-		AND NOT EXISTS (SELECT 1 FROM version_files WHERE version_id = $1 AND verdict = 'malicious')`, d.VersionID)
+		decided_at = $2 WHERE id = $1
+		AND NOT EXISTS (SELECT 1 FROM version_files WHERE version_id = $1 AND verdict IN ('pending', 'malicious'))`, d.VersionID, at)
 	if err != nil || tag.RowsAffected() == 0 {
 		return err
 	}
@@ -204,19 +225,23 @@ func publishVersion(ctx context.Context, tx pgx.Tx, d decisionData, visibility s
 	if err != nil {
 		return err
 	}
-	_, err = event.Enqueue(ctx, tx, versionPublished, publishedData{d.ProjectID, v[0].ID, v[0].Files, false})
+	_, err = event.Enqueue(ctx, tx, versionPublished, publishedData{d.ProjectID, v[0].ID, v[0].Files, again, &at})
 	return err
 }
 
-func setHidden(ctx context.Context, tx pgx.Tx, d decisionData, from string) error {
+func setHidden(ctx context.Context, tx pgx.Tx, d decisionData, from string, at time.Time) error {
+	tag, err := tx.Exec(ctx, "UPDATE projects SET hidden_changed_at = $2 WHERE id = $1 AND hidden_changed_at < $2", d.ProjectID, at)
+	if err != nil || tag.RowsAffected() == 0 {
+		return err // a newer hide or restore is in force
+	}
 	if (d.Decision == "hidden") == (from == "hidden") {
 		return nil
 	}
 	to := "hidden"
 	if d.Decision == "restored" {
-		// What it was before is not kept: public if anything was published.
+		// As before, but nothing shows without a published version.
 		if err := tx.QueryRow(ctx, `SELECT CASE WHEN EXISTS (SELECT 1 FROM versions WHERE project_id = $1 AND status = 'published')
-			THEN 'public' ELSE 'draft' END`, d.ProjectID).Scan(&to); err != nil {
+			THEN coalesce(visibility_before, 'public') ELSE 'draft' END FROM projects WHERE id = $1`, d.ProjectID).Scan(&to); err != nil {
 			return err
 		}
 	}
@@ -264,7 +289,7 @@ func attachImage(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	return changed(ctx, tx, id)
 }
 
-// forgetVerdict lets the next scan of an unblocked file decide again.
+// forgetVerdict lets a scan newer than the block decide again.
 func forgetVerdict(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	var v fileVerdict
 	if err := json.Unmarshal(e.Data, &v); err != nil {
@@ -273,9 +298,10 @@ func forgetVerdict(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	if err := lockHash(ctx, tx, v.SHA512); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, "DELETE FROM file_verdicts WHERE sha512 = $1 AND verdict = 'malicious'", v.SHA512); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO file_verdicts AS f (sha512, unblocked_at) VALUES ($1, $2)
+		ON CONFLICT (sha512) DO UPDATE SET unblocked_at = GREATEST(f.unblocked_at, EXCLUDED.unblocked_at)`,
+		v.SHA512, e.OccurredAt); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, "UPDATE version_files SET verdict = 'pending' WHERE sha512 = $1 AND verdict = 'malicious'", v.SHA512)
-	return err
+	return applyVerdict(ctx, tx, v.SHA512)
 }

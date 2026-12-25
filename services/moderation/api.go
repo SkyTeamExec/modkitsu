@@ -557,11 +557,10 @@ func overturn(ctx context.Context, tx pgx.Tx, itemID uuid.UUID, was string, me u
 		if err := decide(ctx, tx, it, &me, restored, why); err != nil {
 			return err
 		}
-		if it.Kind != "version" {
-			return nil
-		}
-		// The version was never decided on its merits.
-		_, err := tx.Exec(ctx, "UPDATE review_items SET status = 'open', outcome = NULL WHERE id = $1", it.ID)
+		// A version hidden from the queue was never decided on its merits; one
+		// rejected since then stays rejected.
+		_, err := tx.Exec(ctx, "UPDATE review_items SET status = 'open', outcome = NULL WHERE id = $1 AND kind = 'version' AND outcome = $2",
+			it.ID, hidden)
 		return err
 	}
 	if it.Kind == "report" {
@@ -573,14 +572,6 @@ func overturn(ctx context.Context, tx pgx.Tx, itemID uuid.UUID, was string, me u
 		if len(versions) == 1 {
 			it = versions[0]
 		}
-	}
-	found, err := verdicts(ctx, tx, it.Files)
-	if err != nil {
-		return err
-	}
-	// A false positive needs "scan unblock" and a rescan first.
-	if has(found, malicious) {
-		return httpx.Conflict("malicious_file", "a file of this version is malicious; it cannot be published")
 	}
 	return decide(ctx, tx, it, &me, approved, why)
 }

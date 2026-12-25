@@ -28,6 +28,7 @@ var retryDelays = []time.Duration{time.Second, 5 * time.Second, 15 * time.Second
 const (
 	ackWait        = 30 * time.Second
 	handlerTimeout = 25 * time.Second // must end before JetStream redelivers
+	runningMark    = "!running"       // suffix of the consumer name of a mark
 )
 
 // Consume runs h for events on subject until ctx is cancelled. Instances sharing
@@ -103,9 +104,38 @@ func deliver(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream, na
 	ctx, span := otel.Tracer(scope).Start(ctx, "consume "+msg.Subject(), trace.WithSpanKind(trace.SpanKindConsumer))
 	defer span.End()
 
+	// A handler that kills the process (out of memory) never reports a failure, so
+	// a redelivery leaves a mark until the handler returns. Too many deliveries
+	// alone would also condemn events that only waited out a database outage.
+	meta, merr := msg.Metadata()
+	var e Envelope
+	marked := false
+	if merr == nil && meta.NumDelivered > 1 && json.Unmarshal(msg.Data(), &e) == nil && e.ID != uuid.Nil {
+		mctx, mcancel := context.WithTimeout(ctx, ioTimeout)
+		tag, err := pool.Exec(mctx, "INSERT INTO processed_events (consumer, event_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+			name+runningMark, e.ID)
+		mcancel()
+		marked = err == nil // and so the database is up
+		if marked && tag.RowsAffected() == 0 && int(meta.NumDelivered) > len(retryDelays)+1 {
+			slog.ErrorContext(ctx, "handling never returned", "consumer", name, "subject", msg.Subject(), "attempt", meta.NumDelivered)
+			span.SetStatus(codes.Error, "handling never returned")
+			deadLetter(ctx, js, name, msg, meta)
+			return
+		}
+	}
+
 	hctx, cancel := context.WithTimeout(ctx, timeout)
 	err := process(hctx, pool, name, msg.Data(), h)
 	cancel()
+	if marked {
+		// ponytail: a database lost during the handler keeps the mark, and the event
+		// is dead-lettered if the outage outlasts the retries; replay it from the DLQ.
+		mctx, mcancel := context.WithTimeout(ctx, ioTimeout)
+		if _, err := pool.Exec(mctx, "DELETE FROM processed_events WHERE consumer = $1 AND event_id = $2", name+runningMark, e.ID); err != nil {
+			slog.WarnContext(ctx, "clear running mark", "consumer", name, "error", err)
+		}
+		mcancel()
+	}
 	if err == nil {
 		settle(ctx, msg.Ack())
 		return
@@ -113,7 +143,6 @@ func deliver(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream, na
 
 	span.SetStatus(codes.Error, err.Error())
 
-	meta, merr := msg.Metadata()
 	if merr != nil {
 		slog.ErrorContext(ctx, "event metadata", "consumer", name, "error", merr)
 		settle(ctx, msg.Nak())
@@ -134,7 +163,11 @@ func deliver(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream, na
 		settle(ctx, msg.NakWithDelay(retryDelays[len(retryDelays)-1]))
 		return
 	}
+	deadLetter(ctx, js, name, msg, meta)
+}
 
+// deadLetter copies msg to "dlq.<subject>" and stops its redelivery.
+func deadLetter(ctx context.Context, js jetstream.JetStream, name string, msg jetstream.Msg, meta *jetstream.MsgMetadata) {
 	dead := &nats.Msg{Subject: dlqPrefix + msg.Subject(), Data: msg.Data(), Header: nats.Header{}}
 	dead.Header.Set("Consumer", name)
 	dead.Header.Set("traceparent", msg.Headers().Get("traceparent"))

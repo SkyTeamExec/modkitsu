@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -42,6 +43,7 @@ type publishedData struct {
 	ProjectID uuid.UUID       `json:"project_id"`
 	VersionID uuid.UUID       `json:"version_id"`
 	Files     []publishedFile `json:"files"`
+	DecidedAt time.Time       `json:"decided_at"` // when the approval was made
 }
 
 // lockProject records a change of visibility unless a newer one is known, and
@@ -56,6 +58,18 @@ func lockProject(ctx context.Context, tx pgx.Tx, id uuid.UUID, hidden bool, at t
 	return hidden, err
 }
 
+// lockVersion records a decision about a version unless a newer one is known,
+// and returns whether the version is withdrawn. Holding the row serializes
+// publishing and withdrawing it.
+func lockVersion(ctx context.Context, tx pgx.Tx, id uuid.UUID, withdrawn bool, at time.Time) (bool, error) {
+	err := tx.QueryRow(ctx, `INSERT INTO version_state AS s (version_id, withdrawn, changed_at) VALUES ($1, $2, $3)
+		ON CONFLICT (version_id) DO UPDATE SET
+			withdrawn = CASE WHEN EXCLUDED.changed_at > s.changed_at THEN EXCLUDED.withdrawn ELSE s.withdrawn END,
+			changed_at = GREATEST(s.changed_at, EXCLUDED.changed_at)
+		RETURNING withdrawn`, id, withdrawn, at).Scan(&withdrawn)
+	return withdrawn, err
+}
+
 // publish copies the files of a published version into the public bucket.
 func (s *store) publish(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	var d publishedData
@@ -65,6 +79,12 @@ func (s *store) publish(ctx context.Context, tx pgx.Tx, e event.Envelope) error 
 	if hidden, err := lockProject(ctx, tx, d.ProjectID, false, e.OccurredAt); err != nil || hidden {
 		return err
 	}
+	if d.DecidedAt.IsZero() {
+		d.DecidedAt = e.OccurredAt
+	}
+	if withdrawn, err := lockVersion(ctx, tx, d.VersionID, false, d.DecidedAt); err != nil || withdrawn {
+		return err
+	}
 	// Blobs are locked in one order everywhere.
 	slices.SortFunc(d.Files, func(a, b publishedFile) int { return strings.Compare(a.SHA512, b.SHA512) })
 	for _, f := range d.Files {
@@ -72,26 +92,28 @@ func (s *store) publish(ctx context.Context, tx pgx.Tx, e event.Envelope) error 
 		if err := tx.QueryRow(ctx, "SELECT blocked FROM blobs WHERE sha512 = $1 FOR UPDATE", f.SHA512).Scan(&blocked); err != nil {
 			return fmt.Errorf("blob %.16s of version %s: %w", f.SHA512, d.VersionID, err)
 		}
+		// Kept for a blocked hash too: the unblock may still be on its way here.
+		if _, err := tx.Exec(ctx, "INSERT INTO public_refs (sha512, version_id, project_id, filename) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+			f.SHA512, d.VersionID, d.ProjectID, f.Filename); err != nil {
+			return err
+		}
 		if blocked {
 			continue
 		}
-		// The object exists and keeps the name it was first published under.
-		var public bool
-		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM public_refs WHERE sha512 = $1)", f.SHA512).Scan(&public); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, "INSERT INTO public_refs (sha512, version_id, project_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
-			f.SHA512, d.VersionID, d.ProjectID); err != nil {
-			return err
-		}
-		if public {
-			continue
-		}
-		if err := s.copy(ctx, "blobs/"+f.SHA512, s.bucket, f.SHA512, download(f.Filename)); err != nil {
+		if err := s.put(ctx, f.SHA512, f.Filename); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// put copies a blob to the public bucket. An object that exists keeps the name
+// it was first published under.
+func (s *store) put(ctx context.Context, sha, filename string) error {
+	if public, err := s.published(ctx, sha); err != nil || public {
+		return err
+	}
+	return s.copy(ctx, "blobs/"+sha, s.bucket, sha, download(filename))
 }
 
 // hide removes the files of a project from the public bucket, keeping those a
@@ -137,8 +159,8 @@ func (s *store) unpublish(ctx context.Context, tx pgx.Tx, column string, id uuid
 	return nil
 }
 
-// block marks a malicious hash for good and takes it out of the public bucket,
-// whoever refers to it.
+// block marks a malicious hash and takes it out of the public bucket, except
+// for versions approved after this result: those were judged again.
 func (s *store) block(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	var d struct {
 		SHA512  string `json:"sha512"`
@@ -151,18 +173,26 @@ func (s *store) block(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 		return nil
 	}
 	// The row lock holds off a concurrent publish, which then sees the block.
-	if _, err := tx.Exec(ctx, "UPDATE blobs SET blocked = true WHERE sha512 = $1", d.SHA512); err != nil {
+	if _, err := tx.Exec(ctx, "UPDATE blobs SET malicious_at = GREATEST(malicious_at, $2) WHERE sha512 = $1",
+		d.SHA512, e.OccurredAt); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, "DELETE FROM public_refs WHERE sha512 = $1", d.SHA512); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM public_refs r WHERE sha512 = $1 AND NOT EXISTS
+		(SELECT 1 FROM version_state v WHERE v.version_id = r.version_id AND v.changed_at > $2)`, d.SHA512, e.OccurredAt); err != nil {
 		return err
+	}
+	var keep bool
+	if err := tx.QueryRow(ctx, `SELECT NOT blocked AND EXISTS (SELECT 1 FROM public_refs r WHERE r.sha512 = b.sha512)
+		FROM blobs b WHERE sha512 = $1`, d.SHA512).Scan(&keep); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if keep {
+		return nil
 	}
 	return s.remove(ctx, s.bucket, d.SHA512)
 }
 
 // withdraw removes the files of a rejected version, which may have been public.
-// ponytail: a publish event redelivered after this puts them back (not if
-// malicious); keep a per-version state like project_state if that happens.
 func (s *store) withdraw(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	var d struct {
 		VersionID *uuid.UUID `json:"version_id"`
@@ -174,18 +204,36 @@ func (s *store) withdraw(ctx context.Context, tx pgx.Tx, e event.Envelope) error
 	if d.Decision != "rejected" || d.VersionID == nil {
 		return nil
 	}
+	if withdrawn, err := lockVersion(ctx, tx, *d.VersionID, true, e.OccurredAt); err != nil || !withdrawn {
+		return err // approved again since
+	}
 	return s.unpublish(ctx, tx, "version_id", *d.VersionID)
 }
 
-// unblock lifts the block after an operator found it to be a false positive.
-// Versions come back through a rescan and an appeal.
-func unblock(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
+// unblock lifts the blocks made before an operator found them wrong. Versions
+// that were rejected come back through a rescan and an appeal.
+func (s *store) unblock(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	var d struct {
 		SHA512 string `json:"sha512"`
 	}
 	if err := json.Unmarshal(e.Data, &d); err != nil {
 		return fmt.Errorf("decode %s: %w", e.Type, err)
 	}
-	_, err := tx.Exec(ctx, "UPDATE blobs SET blocked = false WHERE sha512 = $1", d.SHA512)
-	return err
+	var blocked bool
+	err := tx.QueryRow(ctx, "UPDATE blobs SET unblocked_at = GREATEST(unblocked_at, $2) WHERE sha512 = $1 RETURNING blocked",
+		d.SHA512, e.OccurredAt).Scan(&blocked)
+	if errors.Is(err, pgx.ErrNoRows) || blocked {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	// Publications that arrived while the block still held.
+	var filename string
+	err = tx.QueryRow(ctx, "SELECT filename FROM public_refs WHERE sha512 = $1 ORDER BY version_id LIMIT 1", d.SHA512).Scan(&filename)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	return s.put(ctx, d.SHA512, filename)
 }

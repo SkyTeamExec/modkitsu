@@ -32,13 +32,12 @@ spec:
       ports:
         - {protocol: TCP, port: 443}
     {{- end }}
-    {{- with .Values.egressCIDRs }}
+    {{- with .Values.egressProxy }}
     - to:
-        {{- range . }}
-        - ipBlock: {cidr: {{ . }}}
-        {{- end }}
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: {{ . }}}
       ports:
-        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 3128}
     {{- end }}
     # Virus scanning.
     - to:

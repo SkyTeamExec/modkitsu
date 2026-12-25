@@ -287,7 +287,7 @@ func TestUploadStaysInQuarantine(t *testing.T) {
 	a.want(t, a.uploader, "POST", "/v1/uploads/"+r.S("id")+"/complete", "", 422, "wrong_size")
 	a.want(t, a.uploader, "POST", "/v1/uploads/"+r.S("id")+"/complete", "", 409, "upload_rejected")
 
-	a.Exec(t, "INSERT INTO blobs (sha512, size_bytes, blocked) VALUES ($1, 3, true)", sum("bad"))
+	a.Exec(t, "INSERT INTO blobs (sha512, size_bytes, malicious_at) VALUES ($1, 3, now())", sum("bad"))
 	r = a.begin(t, a.uploader, "bad.jar", "bad")
 	a.want(t, a.uploader, "POST", "/v1/uploads/"+r.S("id")+"/complete", "", 422, "blocked_file")
 	if strings.Contains(a.events(t, fileUploaded), sum("bad")) {
@@ -426,7 +426,7 @@ func TestPublishAndHide(t *testing.T) {
 		t.Error("restored project's file is missing")
 	}
 	// A blocked hash is never published.
-	a.Exec(t, "UPDATE blobs SET blocked = true WHERE sha512 = $1", never)
+	a.Exec(t, "UPDATE blobs SET malicious_at = now() WHERE sha512 = $1", never)
 	published(now.Add(3*time.Second), p1, uuid.New(), never)
 	if code, _, _ := get(t, a.public(never)); code == 200 {
 		t.Error("blocked file is public")
@@ -439,7 +439,7 @@ func TestSharedObjectKeepsItsName(t *testing.T) {
 	r := a.begin(t, a.uploader, "mod.jar", "same")
 	a.want(t, a.uploader, "POST", "/v1/uploads/"+r.S("id")+"/complete", "", 200, "")
 	for i, name := range []string{"original.jar", "renamed.jar"} {
-		a.send(t, versionPublished, time.Now(), publishedData{uuid.New(), uuid.New(), []publishedFile{{sum("same"), name}}})
+		a.send(t, versionPublished, time.Now(), publishedData{ProjectID: uuid.New(), VersionID: uuid.New(), Files: []publishedFile{{sum("same"), name}}})
 		_, _, header := get(t, a.public(sum("same")))
 		if got := header.Get("Content-Disposition"); !strings.Contains(got, "original.jar") {
 			t.Errorf("publish %d: %q", i, got)
@@ -453,7 +453,7 @@ func TestHideRemovesOrphans(t *testing.T) {
 	r := a.begin(t, a.uploader, "mod.jar", "orphan")
 	a.want(t, a.uploader, "POST", "/v1/uploads/"+r.S("id")+"/complete", "", 200, "")
 	now := time.Now()
-	a.send(t, versionPublished, now, publishedData{a.catalog.project, uuid.New(), []publishedFile{{sum("orphan"), "a.jar"}}})
+	a.send(t, versionPublished, now, publishedData{ProjectID: a.catalog.project, VersionID: uuid.New(), Files: []publishedFile{{sum("orphan"), "a.jar"}}})
 	a.Exec(t, "DELETE FROM public_refs")
 	a.send(t, projectHidden, now.Add(time.Second), map[string]any{"project_id": a.catalog.project})
 	if code, _, _ := get(t, a.public(sum("orphan"))); code == 200 {

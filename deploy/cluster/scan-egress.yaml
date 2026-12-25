@@ -1,0 +1,80 @@
+# The scanner reads hostile files, so it gets no route to the internet: only to
+# this proxy, which reaches the bucket's host (from the Secret "scan-env").
+# install.sh makes the ConfigMap from scan-egress.sh.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scan-egress
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: scan-egress}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: scan-egress}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 13, runAsGroup: 13, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: squid
+          image: ubuntu/squid:6.13-25.04_beta
+          command: [sh, /etc/egress/start.sh]
+          env:
+            - name: S3_ENDPOINT
+              valueFrom: {secretKeyRef: {name: scan-env, key: S3_ENDPOINT}}
+          ports:
+            - {name: proxy, containerPort: 3128}
+          readinessProbe:
+            tcpSocket: {port: proxy}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - {name: start, mountPath: /etc/egress}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: start, configMap: {name: scan-egress}}
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: scan-egress
+spec:
+  selector: {app.kubernetes.io/name: scan-egress}
+  ports:
+    - {name: proxy, port: 3128, targetPort: proxy}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: scan-egress
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: scan-egress}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: scan}
+      ports:
+        - {protocol: TCP, port: 3128}
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
+      ports:
+        - {protocol: TCP, port: 443}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}

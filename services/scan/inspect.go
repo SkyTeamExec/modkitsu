@@ -5,8 +5,10 @@ package main
 
 import (
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -94,9 +96,12 @@ type limits struct {
 	ratio      int64 // and at most this many times the upload,
 	ratioFloor int64 // unless below this
 	depth      int   // archives inside the upload
+	allEntries int   // of all archives together
+	directory  int64 // and their central directory bytes, which is what memory holds
 }
 
-var defaultLimits = limits{entries: 65535, total: 1 << 30, ratio: 100, ratioFloor: 100 << 20, depth: 3}
+var defaultLimits = limits{entries: 65535, total: 1 << 30, ratio: 100, ratioFloor: 100 << 20, depth: 3,
+	allEntries: 200_000, directory: 32 << 20}
 
 type scanner struct {
 	clamd    string // host:port
@@ -136,7 +141,7 @@ func (s scanner) scan(ctx context.Context, p, filename string) (string, []findin
 	case !zipped:
 		r.add("archive", "not_an_archive", verdictMalicious, filename)
 	default:
-		if err := w.walk(p, "", 0); err != nil && !errors.Is(err, errStop) {
+		if err := w.walk(p, "", 0, true); err != nil && !errors.Is(err, errStop) {
 			return "", nil, err
 		}
 	}
@@ -175,30 +180,45 @@ func isZip(p string) (bool, error) {
 	return bytes.Equal(b, zipMagic), err
 }
 
-// countEntries counts central directory signatures, an upper bound of what
-// zip.OpenReader would allocate, without trusting the declared number.
-func countEntries(p string, stopAbove int) (int, error) {
+// directory counts central directory signatures and the bytes of their records,
+// an upper bound of what zip.OpenReader would allocate, without trusting the
+// declared numbers. It stops above the given number of entries.
+func directory(p string, stopAbove int) (count int, size int64, err error) {
 	f, err := os.Open(p)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	defer func() { _ = f.Close() }()
 	signature := []byte("PK\x01\x02")
-	buf := make([]byte, 64<<10)
-	count, kept := 0, 0
+	const header = 46
+	r := bufio.NewReaderSize(f, 64<<10)
 	for count <= stopAbove {
-		n, err := f.Read(buf[kept:])
-		chunk := buf[:kept+n]
-		count += bytes.Count(chunk, signature)
-		// Keep a tail too short to hold a whole signature, so none counts twice.
-		kept = copy(buf, chunk[max(0, len(chunk)-len(signature)+1):])
-		if errors.Is(err, io.EOF) {
+		b, err := r.Peek(header)
+		if err != nil && !errors.Is(err, io.EOF) {
+			return 0, 0, err
+		}
+		if len(b) < len(signature) {
 			break
-		} else if err != nil {
-			return 0, err
+		}
+		b, _ = r.Peek(r.Buffered())
+		switch i := bytes.Index(b, signature); {
+		case i < 0:
+			// Keep a tail too short to hold a whole signature.
+			_, _ = r.Discard(len(b) - len(signature) + 1)
+		case i > 0:
+			_, _ = r.Discard(i)
+		default:
+			count++
+			size += header
+			if h, err := r.Peek(header); err == nil {
+				for _, at := range []int{28, 30, 32} { // name, extra and comment lengths
+					size += int64(binary.LittleEndian.Uint16(h[at:]))
+				}
+			}
+			_, _ = r.Discard(len(signature))
 		}
 	}
-	return count, nil
+	return count, size, nil
 }
 
 // errStop ends the walk of an archive that has already failed for good.
@@ -215,6 +235,8 @@ type walker struct {
 	n                   int
 	modpack             bool
 	classes, shortNames int
+	entries             int
+	dirBytes            int64
 }
 
 func (w *walker) reject(rule, detail string) error {
@@ -227,25 +249,45 @@ func unsafePath(name string) bool {
 		slices.Contains(strings.Split(name, "/"), "..")
 }
 
-func (w *walker) walk(p, prefix string, depth int) error {
-	if n, err := countEntries(p, w.limits.entries); err != nil {
+// walk opens p as a zip archive, which may have bytes in front of it, and
+// inspects its entries. named means p looks like an archive, so failing to read
+// it is worth reporting.
+func (w *walker) walk(p, prefix string, depth int, named bool) error {
+	n, size, err := directory(p, w.limits.entries)
+	switch {
+	case err != nil:
 		return err
-	} else if n > w.limits.entries {
+	case n > w.limits.entries || w.entries+n > w.limits.allEntries:
 		return w.reject("too_many_entries", prefix)
 	}
+	// Every name is also kept with the path to it in front.
+	if size += int64(n) * int64(len(prefix)); w.dirBytes+size > w.limits.directory {
+		return w.reject("directory_too_large", prefix)
+	}
 	z, err := zip.OpenReader(p)
-	if errors.Is(err, zip.ErrFormat) || errors.Is(err, zip.ErrInsecurePath) || errors.Is(err, io.ErrUnexpectedEOF) {
-		if depth > 0 {
-			// A resource may start like an archive without being one.
-			w.report.add("archive", "unreadable_nested_archive", verdictSuspicious, prefix)
-			return nil
-		}
+	switch {
+	case err == nil:
+	case depth == 0 && (errors.Is(err, zip.ErrFormat) || errors.Is(err, zip.ErrInsecurePath) || errors.Is(err, io.ErrUnexpectedEOF)):
 		return w.reject("corrupt_archive", err.Error())
-	} else if err != nil {
+	case depth == 0:
 		return err
+	default:
+		// A resource may start like an archive without being one.
+		if named {
+			w.report.add("archive", "unreadable_nested_archive", verdictSuspicious, prefix)
+		}
+		return nil
 	}
 	defer func() { _ = z.Close() }()
-	if depth == 0 && slices.ContainsFunc(z.File, func(f *zip.File) bool { return f.Name == "modkitsu.modpack.json" }) {
+	if depth > w.limits.depth {
+		return w.reject("nesting_too_deep", strings.TrimSuffix(prefix, "!/"))
+	}
+	w.entries, w.dirBytes = w.entries+n, w.dirBytes+size
+	// Modpacks are known by their manifest too: the name of the upload is free,
+	// and the verdict is reused for the same file under any name.
+	if depth == 0 && slices.ContainsFunc(z.File, func(f *zip.File) bool {
+		return f.Name == "modkitsu.modpack.json" || f.Name == "modrinth.index.json"
+	}) {
 		w.modpack = true
 	}
 	for _, f := range z.File {
@@ -326,14 +368,13 @@ func (w *walker) entry(f *zip.File, name string, depth int) error {
 	if w.modpack && (isClass || strings.EqualFold(path.Ext(f.Name), ".jar")) {
 		return w.reject("embedded_jar", name)
 	}
-	named := strings.HasSuffix(f.Name, ".class")
-	switch {
-	case bytes.Equal(b, zipMagic):
-		if depth >= w.limits.depth {
-			return w.reject("nesting_too_deep", name)
-		}
-		return w.walk(p, name+"!/", depth+1)
-	case isClass || named:
+	// Anything that opens as a zip is unpacked, whatever its first bytes: loaders
+	// accept data in front of an archive.
+	ext := strings.ToLower(path.Ext(f.Name))
+	if err := w.walk(p, name+"!/", depth+1, bytes.Equal(b, zipMagic) || ext == ".jar" || ext == ".zip"); err != nil {
+		return err
+	}
+	if named := strings.HasSuffix(f.Name, ".class"); isClass || named {
 		return w.class(p, name, named)
 	}
 	return nil

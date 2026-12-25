@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -126,7 +127,7 @@ func fakeClamd(t *testing.T) string {
 
 func testScanner(t *testing.T) scanner {
 	return scanner{clamd: fakeClamd(t), yara: "yara", rules: "rules/modkitsu.yar", maxBytes: 1 << 20,
-		limits: limits{entries: 50, total: 4 << 20, ratio: 100, ratioFloor: 1 << 20, depth: 3}}
+		limits: limits{entries: 50, total: 4 << 20, ratio: 100, ratioFloor: 1 << 20, depth: 3, allEntries: 120, directory: 16 << 10}}
 }
 
 func run(t *testing.T, s scanner, name string, data []byte) (string, []finding, error) {
@@ -157,6 +158,13 @@ func TestScanVerdicts(t *testing.T) {
 	for i := range many {
 		many[i] = entry{name: strings.Repeat("a", i+1)}
 	}
+	named := func(n, length int) []byte {
+		e := make([]entry, n)
+		for i := range e {
+			e[i] = entry{name: strconv.Itoa(i) + strings.Repeat("a", length)}
+		}
+		return jar(e...)
+	}
 	class := func(strs []string, refs ...[2]string) []byte {
 		return jar(entry{name: "a/Main.class", data: classFile(strs, refs...)})
 	}
@@ -183,6 +191,9 @@ func TestScanVerdicts(t *testing.T) {
 		{"bomb total", "a.jar", jar(entry{name: "z", data: make([]byte, 5<<20)}), verdictMalicious, "zip_bomb"},
 		{"bomb nested", "a.jar", jar(entry{name: "i.jar", data: jar(entry{name: "z", data: make([]byte, 5<<20)})}), verdictMalicious, "zip_bomb"},
 		{"entries", "a.jar", jar(many...), verdictMalicious, "too_many_entries"},
+		{"entries of all archives", "a.jar", jar(entry{name: "a.jar", data: named(45, 1)}, entry{name: "b.jar", data: named(45, 1)}, entry{name: "c.jar", data: named(45, 1)}), verdictMalicious, "too_many_entries"},
+		{"directory", "a.jar", named(40, 500), verdictMalicious, "directory_too_large"},
+		{"directory of all archives", "a.jar", jar(entry{name: "a.jar", data: named(20, 500)}, entry{name: "b.jar", data: named(20, 500)}), verdictMalicious, "directory_too_large"},
 		{"depth", "a.jar", deep, verdictMalicious, "nesting_too_deep"},
 		{"modpack with jar", "p.mrpack", jar(entry{name: "overrides/mods/x.JAR", data: jar(ok)}), verdictMalicious, "embedded_jar"},
 		{"manifest with jar", "p.zip", jar(entry{name: "modkitsu.modpack.json", data: []byte(`{}`)}, entry{name: "mods/x.bin", data: classFile(nil)}), verdictMalicious, "embedded_jar"},
@@ -194,6 +205,10 @@ func TestScanVerdicts(t *testing.T) {
 		{"webhook", "a.jar", class([]string{"https://discord.com/api/webhooks/1/x"}), verdictSuspicious, "webhook"},
 		{"malformed class", "a.jar", jar(entry{name: "a/B.class", data: classFile([]string{"x"})[:20]}), verdictSuspicious, "malformed_class"},
 		{"class in nested jar", "a.jar", jar(entry{name: "i.jar", data: class(nil, [2]string{"java/lang/Runtime", "exec"})}), verdictSuspicious, "process_execution"},
+		{"prefixed nested jar", "a.jar", jar(entry{name: "i.jar", data: append([]byte("x"), class(nil, [2]string{"java/lang/Runtime", "exec"})...)}), verdictSuspicious, "process_execution"},
+		{"prefixed jar by another name", "a.jar", jar(entry{name: "i.bin", data: append([]byte("x"), class(nil, [2]string{"java/lang/Runtime", "exec"})...)}), verdictSuspicious, "process_execution"},
+		{"broken nested jar", "a.jar", jar(entry{name: "i.jar", data: []byte("not a jar")}), verdictSuspicious, "unreadable_nested_archive"},
+		{"modrinth pack as zip", "p.zip", jar(entry{name: "modrinth.index.json", data: []byte(`{}`)}, entry{name: "overrides/mods/x.jar", data: jar(ok)}), verdictMalicious, "embedded_jar"},
 		{"yara", "a.jar", jar(entry{name: "i.jar", data: jar(entry{name: "x", data: []byte("MODKITSU-YARA-TEST-MALWARE")})}), verdictMalicious, "ModKitsu_Test_Signature"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -129,7 +129,7 @@ func newService(s settings) (service.Service, error) {
 		Migrations: migrations,
 		Publishes:  []string{fileUploaded, imageUploaded},
 		Consumes: map[string]event.Handler{versionPublished: st.publish, projectHidden: st.hide,
-			scanCompleted: st.block, decisionMade: st.withdraw, hashUnblocked: unblock},
+			scanCompleted: st.block, decisionMade: st.withdraw, hashUnblocked: st.unblock},
 		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
 			(&api{pool: pool, store: st, catalog: catalog, maxUpload: s.MaxUpload}).register(mux, m)
 		},

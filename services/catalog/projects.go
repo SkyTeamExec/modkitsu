@@ -288,6 +288,12 @@ func (a *api) patchProject(w http.ResponseWriter, r *http.Request) error {
 		if err := changed(r.Context(), tx, id); err != nil {
 			return err
 		}
+		// A hide or restore decided before this one must not undo it.
+		if (p.Visibility == "hidden") != (visibility == "hidden") {
+			if _, err := tx.Exec(r.Context(), "UPDATE projects SET hidden_changed_at = now() WHERE id = $1", id); err != nil {
+				return err
+			}
+		}
 		if err := moderated(r.Context(), tx, id, me.UserID, p.Visibility, visibility); err != nil {
 			return err
 		}
@@ -338,6 +344,9 @@ func moderated(ctx context.Context, tx pgx.Tx, id, actor uuid.UUID, from, to str
 	action := "project.restore"
 	if to == "hidden" {
 		action = "project.hide"
+		if _, err := tx.Exec(ctx, "UPDATE projects SET visibility_before = $2 WHERE id = $1", id, from); err != nil {
+			return err
+		}
 		if _, err := event.Enqueue(ctx, tx, projectHidden, projectData{id}); err != nil {
 			return err
 		}

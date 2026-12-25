@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -431,4 +432,41 @@ func TestDatabaseOutageDoesNotDeadLetter(t *testing.T) {
 
 	e.consume(t, h) // the database is back
 	eventually(t, 10*time.Second, "processing", func() bool { return r.get(id) == 1 && e.drained() })
+}
+
+// A handler that takes the process with it, as an out-of-memory kill does, never
+// reports a failure; the event must still end up dead-lettered.
+func TestCrashingEventGoesToDLQ(t *testing.T) {
+	e := setup(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	var calls atomic.Int32
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	defer cancel()
+	h := func(context.Context, pgx.Tx, Envelope) error {
+		calls.Add(1)
+		runtime.Goexit() // the consumer is gone without settling
+		return nil
+	}
+	restart := func() (exited chan struct{}) {
+		exited = make(chan struct{})
+		wg.Go(func() {
+			defer close(exited)
+			_ = Consume(ctx, e.pool, e.js, "tester", subject, h, 100*time.Millisecond)
+		})
+		return exited
+	}
+	e.publish(t, uuid.New())
+	exited := restart()
+	eventually(t, 60*time.Second, "dead letter", func() bool {
+		select {
+		case <-exited:
+			exited = restart()
+		default:
+		}
+		return e.messages(dlqStream) == 1
+	})
+	if n := calls.Load(); n != int32(len(retryDelays)+1) {
+		t.Errorf("handler ran %d times", n)
+	}
 }

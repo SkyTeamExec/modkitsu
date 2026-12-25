@@ -113,6 +113,15 @@ func (s *store) remove(ctx context.Context, bucket, key string) error {
 	return nil
 }
 
+// published reports whether the public bucket has the object.
+func (s *store) published(ctx context.Context, key string) (bool, error) {
+	_, err := s.client.StatObject(ctx, s.bucket, key, minio.StatObjectOptions{})
+	if minio.ToErrorResponse(err).StatusCode == http.StatusNotFound {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // hash reads a quarantine object and returns its SHA-512 and size.
 func (s *store) hash(ctx context.Context, key string) (string, int64, error) {
 	obj, err := s.client.GetObject(ctx, s.quarantine, key, minio.GetObjectOptions{})

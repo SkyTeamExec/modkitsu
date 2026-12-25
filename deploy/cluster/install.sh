@@ -62,6 +62,10 @@ helm upgrade --install nats nats --repo https://nats-io.github.io/k8s/helm/chart
   --namespace "$NAMESPACE" -f nats-values.yaml --wait --timeout 5m
 
 kubectl -n "$NAMESPACE" apply -f observability.yaml -f gateway.yaml -f redis.yaml -f clamav.yaml
+# The scanner's way out. Its pod starts once the Secret "scan-env" exists.
+kubectl -n "$NAMESPACE" create configmap scan-egress --from-file=start.sh=scan-egress.sh --dry-run=client -o yaml |
+  kubectl -n "$NAMESPACE" apply -f -
+kubectl -n "$NAMESPACE" apply -f scan-egress.yaml
 kubectl -n "$NAMESPACE" rollout status deployment/redis --timeout=5m
 kubectl -n "$NAMESPACE" wait --for=condition=Ready cluster.postgresql.cnpg.io/pg --timeout=5m
 for db in identity catalog file scan moderation; do

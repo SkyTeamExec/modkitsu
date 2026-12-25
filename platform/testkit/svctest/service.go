@@ -71,6 +71,13 @@ func Service(t *testing.T, def service.Service) Running {
 // Publish delivers an event to a running service as its producer would.
 func (r Running) Publish(t *testing.T, subject string, data any) {
 	t.Helper()
+	r.PublishAt(t, subject, time.Now().UTC(), data)
+}
+
+// PublishAt is Publish for an event that happened at some other time: late and
+// reordered delivery.
+func (r Running) PublishAt(t *testing.T, subject string, at time.Time, data any) {
+	t.Helper()
 	nc, js, err := event.Connect(r.NATSURL)
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +87,7 @@ func (r Running) Publish(t *testing.T, subject string, data any) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	msg, _ := json.Marshal(event.Envelope{ID: uuid.New(), Type: subject, OccurredAt: time.Now().UTC(), Data: raw})
+	msg, _ := json.Marshal(event.Envelope{ID: uuid.New(), Type: subject, OccurredAt: at, Data: raw})
 	Eventually(t, "publish "+subject, func() bool {
 		_, err := js.Publish(context.Background(), subject, msg)
 		return err == nil

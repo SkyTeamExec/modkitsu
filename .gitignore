@@ -1,0 +1,12 @@
+.idea/
+.superpowers/
+*.env
+.env*
+!.env.example
+/bin/
+node_modules/
+web/build/
+web/.svelte-kit/
+test-results/
+playwright-report/
+*.out

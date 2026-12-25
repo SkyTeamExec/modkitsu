@@ -217,8 +217,32 @@ flows() {
   CLUSTER=1 IDENTITY_URL=http://localhost:8080 CATALOG_URL=http://localhost:8080 FILE_URL=http://localhost:8080 \
     MODERATION_URL=http://localhost:8080 PUBLIC_FILES_URL=https://$s3/modkitsu-public deploy/e2e/scan.sh ||
     { kill "$pf"; fail "scan flow"; }
+  step "an icon goes through quarantine, and the web app's signed URL through imgproxy"
+  picture || { kill "$pf"; fail "picture flow"; }
   kill "$pf"
 }
+
+picture() (
+  identity=http://localhost:8080
+  IDENTITY_URL=$identity CATALOG_URL=$identity FILE_URL=$identity
+  # shellcheck source=deploy/e2e/lib.sh
+  . deploy/e2e/lib.sh
+  login creator "painter$run"
+  id=$(api creator POST "$catalog/v1/projects" \
+    "{\"slug\":\"icon-$run\",\"type\":\"mod\",\"title\":\"Icon\",\"summary\":\"Picture\",\"license\":\"MIT\"}" | jq -er .id)
+  python3 deploy/e2e/pictures.py icon "icon-$run" "$work/icon.png"
+  begin=$(api creator POST "$file/v1/projects/$id/uploads" \
+    "{\"filename\":\"icon.png\",\"size_bytes\":$(wc -c <"$work/icon.png"),\"purpose\":\"icon\"}")
+  curl -sSf -o /dev/null -X PUT --data-binary "@$work/icon.png" -H 'Content-Type:' "$(jq -er .url <<<"$begin")"
+  api creator POST "$file/v1/uploads/$(jq -er .id <<<"$begin")/complete" >/dev/null
+  has_icon() { api creator GET "$catalog/v1/projects/$id" | jq -e '.icon != ""' >/dev/null; }
+  wait_for "the icon" has_icon
+  src=$(curl -sS -b "$work/creator" "$identity/projects/icon-$run" | grep -o 'http://img\.localhost:8080/[^" ]*' | head -1)
+  [ -n "$src" ] || fail "the project page has no image"
+  got=$(curl -sS -o /dev/null -w '%{http_code} %{content_type}' "$src")
+  [[ $got == "200 image/"* ]] || fail "imgproxy answered $got"
+  echo "   $got"
+)
 
 # load_start <path>: about 20 requests a second through Envoy, spread over the
 # services; load_stop fails on any 5xx or unanswered request.
@@ -235,19 +259,22 @@ load_start() {
         method=GET
         case $p in POST:*) method=POST p=${p#POST:} ;; esac
         curl -s -m 10 -o /dev/null -X "$method" -w "%{http_code} $p\n" "$base$p" >>"$codes" &
-        sleep 0.05
+        sleep 0.033
       done
     done
     wait
   ) &
   loader=$!
+  load_from=$SECONDS
   sleep 5
 }
 load_stop() {
+  # Until the replaced pods have drained and gone.
+  while k get pods -l app.kubernetes.io/component=server --no-headers | grep -q Terminating; do sleep 2; done
   sleep 5
   touch "$codes.stop"
   wait "$loader"
-  echo "   $(wc -l <"$codes") requests; by status:$(cut -d' ' -f1 "$codes" | sort | uniq -c | tr '\n' ' ')"
+  echo "   $(wc -l <"$codes") requests, $(($(wc -l <"$codes") / (SECONDS - load_from + 5))) a second; by status:$(cut -d' ' -f1 "$codes" | sort | uniq -c | tr '\n' ' ')"
   ! grep -E '^(5|000)' "$codes" | sort | uniq -c | grep . || fail "5xx or unanswered requests"
 }
 
@@ -266,10 +293,8 @@ rollback() {
   step "a bad release of catalog under load"
   local before image=ghcr.io/unknowuser0/modkitsu/catalog
   before=$(k get deployment catalog -o jsonpath='{.spec.template.spec.containers[0].image}')
-  sudo k3s ctr images ls -q | grep -qx "$image:$TAG" || fail "no image $image:$TAG"
-  sudo k3s ctr images export - "$image:$TAG" | docker load >/dev/null
-  printf 'FROM %s:%s\nENV HTTP_ADDR=:9999\n' "$image" "$TAG" | docker build -q -t "$image:bad" - >/dev/null
-  docker rmi "$image:$TAG" >/dev/null
+  { docker build -q -t "$image:bad" --build-arg SERVICE=catalog . &&
+    printf 'FROM %s:bad\nENV HTTP_ADDR=:9999\n' "$image" | docker build -q -t "$image:bad" -; } >/dev/null
   load "$image:bad"
   load_start
   ! deploy/deploy.sh catalog bad || fail "the bad release was accepted"

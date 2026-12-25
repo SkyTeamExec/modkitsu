@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nats-io/nats.go/jetstream"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
@@ -118,7 +119,7 @@ func newService(s settings) (service.Service, error) {
 		Routes: func(mux *http.ServeMux, _ *pgxpool.Pool) {
 			(&api{ix}).register(mux, m)
 		},
-		Background: ix.run,
+		Background: func(ctx context.Context, pool *pgxpool.Pool, _ jetstream.JetStream) { ix.run(ctx, pool) },
 		Commands:   map[string]func(context.Context, *pgxpool.Pool, []string) error{"reindex": ix.reindex},
 	}, nil
 }

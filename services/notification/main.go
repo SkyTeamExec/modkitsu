@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nats-io/nats.go/jetstream"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
@@ -131,7 +132,7 @@ func newService(s settings) (service.Service, error) {
 			n.pool = pool // Routes runs before any event is consumed.
 			(&api{pool: pool}).register(mux, m)
 		},
-		Background: n.send,
+		Background: func(ctx context.Context, pool *pgxpool.Pool, _ jetstream.JetStream) { n.send(ctx, pool) },
 		Commands: map[string]func(context.Context, *pgxpool.Pool, []string) error{
 			// "notification setup-novu email [in_app]" creates the workflows in Novu.
 			"setup-novu": func(ctx context.Context, _ *pgxpool.Pool, args []string) error {

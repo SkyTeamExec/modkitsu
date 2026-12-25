@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"google.golang.org/grpc"
@@ -78,4 +79,46 @@ func TestSearchDocuments(t *testing.T) {
 			t.Fatalf("%s is still visible to search", v)
 		}
 	}
+}
+
+// A public project whose only published version is rejected has nothing to
+// show: it leaves the listings and search until a version is published again.
+func TestWithoutPublishedVersionNotListed(t *testing.T) {
+	a := start(t)
+	m := a.team(t, "emptied")
+	conn, err := grpc.NewClient(a.GRPCAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	client := catalogv1.NewCatalogServiceClient(conn)
+	listed := func(want bool) {
+		t.Helper()
+		r, err := client.ListPublicProjects(context.Background(), &catalogv1.ListPublicProjectsRequest{Limit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, derr := client.GetSearchDocument(context.Background(), &catalogv1.GetSearchDocumentRequest{ProjectId: m.id})
+		web := a.want(t, nil, "GET", "/v1/projects", "", 200, "")
+		if slices.Contains(r.GetIds(), m.id) != want || (status.Code(derr) == codes.OK) != want || strings.Contains(web.Raw, m.id) != want {
+			t.Fatalf("listed, want %v: ids %v, document %v, list %s", want, r.GetIds(), derr, web.Raw)
+		}
+	}
+	version := a.submitted(t, m, "1.0.0", hashOf("a"), true)
+	status := "SELECT status FROM versions WHERE id = $1"
+	a.decision(t, m.id, version, "approved", "clean", hashOf("a"))
+	a.awaitValue(t, "published", status, version)
+	a.want(t, m.owner, "PATCH", "/v1/projects/"+m.id, `{"visibility":"public"}`, 200, "")
+	listed(true)
+	changes := "SELECT count(*)::text FROM outbox WHERE subject = $1"
+	before := a.Str(t, changes, projectChanged)
+	a.decision(t, m.id, version, "rejected", "clean", hashOf("a"))
+	a.awaitValue(t, "rejected", status, version)
+	listed(false)
+	if a.Str(t, changes, projectChanged) == before {
+		t.Error("search was not told")
+	}
+	a.decision(t, m.id, version, "approved", "clean", hashOf("a"))
+	a.awaitValue(t, "published", status, version)
+	listed(true)
 }

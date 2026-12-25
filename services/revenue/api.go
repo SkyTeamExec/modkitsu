@@ -166,12 +166,22 @@ func (a *api) setRate(w http.ResponseWriter, r *http.Request) error {
 		return httpx.Conflict("not_future", "a rate can only start with a coming month")
 	}
 	err = pgx.BeginFunc(r.Context(), a.pool, func(tx pgx.Tx) error {
+		// Two changes at once would both log the same old rate.
+		if _, err := tx.Exec(r.Context(), "LOCK TABLE share_rates IN EXCLUSIVE MODE"); err != nil {
+			return err
+		}
+		old, err := rateFor(r.Context(), tx, from)
+		if err != nil {
+			return err
+		}
 		var id uuid.UUID
 		if err := tx.QueryRow(r.Context(), `INSERT INTO share_rates (creator_bps, effective_from, created_by) VALUES ($1, $2, $3)
 			ON CONFLICT (effective_from) DO UPDATE SET creator_bps = $1, created_by = $3 RETURNING id`, *in.Bps, from, caller(r)).Scan(&id); err != nil {
 			return err
 		}
-		return audit(r.Context(), tx, caller(r), "set_rate", id)
+		_, err = tx.Exec(r.Context(), "INSERT INTO audit_log (actor_id, action, target_id, detail) VALUES ($1, 'set_rate', $2, $3)",
+			caller(r), id, map[string]int64{"old_creator_bps": old, "new_creator_bps": *in.Bps})
+		return err
 	})
 	if err != nil {
 		return err

@@ -44,6 +44,10 @@ type project struct {
 	UpdatedAt  time.Time `json:"updated_at"`
 }
 
+// listed is what appears in public listings and search: a public project with
+// something to download. The visibility stays, so it returns by itself.
+const listed = `visibility = 'public' AND EXISTS (SELECT 1 FROM versions v WHERE v.project_id = projects.id AND v.status = 'published')`
+
 const projectColumns = `id, slug, type, title, summary, body_md, license, visibility, coalesce(icon_blob, ''),
 	ARRAY(SELECT sha512 FROM project_gallery g WHERE g.project_id = projects.id ORDER BY created_at, sha512),
 	downloads, created_at, updated_at`
@@ -204,7 +208,7 @@ func (a *api) listProjects(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	rows, _ := a.pool.Query(r.Context(), "SELECT "+projectColumns+` FROM projects
-		WHERE visibility = 'public' AND (updated_at, id) < ($1, $2) ORDER BY updated_at DESC, id DESC LIMIT $3`, at, id, limit+1)
+		WHERE `+listed+` AND (updated_at, id) < ($1, $2) ORDER BY updated_at DESC, id DESC LIMIT $3`, at, id, limit+1)
 	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[project])
 	if err != nil {
 		return err

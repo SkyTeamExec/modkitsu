@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/UnknowUser0/modkitsu/platform/event"
 )
@@ -35,7 +36,7 @@ type counter struct {
 }
 
 // run writes the buffer to ClickHouse and closes finished days until ctx ends.
-func (c *counter) run(ctx context.Context, pool *pgxpool.Pool) {
+func (c *counter) run(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream) {
 	tick := time.NewTicker(c.tick)
 	defer tick.Stop()
 	var ready bool
@@ -62,7 +63,7 @@ func (c *counter) run(ctx context.Context, pool *pgxpool.Pool) {
 			continue
 		}
 		closedAt = time.Now()
-		if err := c.closeDue(ctx, pool); err != nil && ctx.Err() == nil {
+		if err := c.closeDue(ctx, pool, js); err != nil && ctx.Err() == nil {
 			slog.ErrorContext(ctx, "close days", "error", err)
 		}
 	}
@@ -114,7 +115,7 @@ func (c *counter) flush(ctx context.Context, pool *pgxpool.Pool) (n int, err err
 func today() time.Time { return time.Now().UTC().Truncate(24 * time.Hour) }
 
 // closeDue closes every day since the service started whose time has come.
-func (c *counter) closeDue(ctx context.Context, pool *pgxpool.Pool) error {
+func (c *counter) closeDue(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream) error {
 	if _, err := pool.Exec(ctx, "INSERT INTO started (day) VALUES ($1) ON CONFLICT DO NOTHING", today()); err != nil {
 		return err
 	}
@@ -125,6 +126,17 @@ func (c *counter) closeDue(ctx context.Context, pool *pgxpool.Pool) error {
 	days, err := pgx.CollectRows(rows, pgx.RowTo[time.Time])
 	if err != nil {
 		return err
+	}
+	if len(days) == 0 {
+		return nil
+	}
+	// After an outage longer than closeAfter the downloads of a day may still
+	// be on their way, and a closed day takes no more.
+	if ok, err := event.CaughtUp(ctx, js, "analytics", downloadRecorded); err != nil {
+		return err
+	} else if !ok {
+		slog.WarnContext(ctx, "download events are still waiting, days stay open")
+		return nil
 	}
 	for _, day := range days {
 		if err := c.closeDay(ctx, pool, day); err != nil {

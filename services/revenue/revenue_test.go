@@ -251,6 +251,10 @@ func TestRates(t *testing.T) {
 	if !strings.Contains(list.Raw, `"creator_bps":8500`) || !strings.Contains(list.Raw, `"creator_bps":8000`) || strings.Contains(list.Raw, "9000") {
 		t.Fatalf("rates: %s", list.Raw)
 	}
+	// The log keeps what each change replaced.
+	if got := a.Str(t, "SELECT string_agg((detail->>'old_creator_bps') || '>' || (detail->>'new_creator_bps'), ',' ORDER BY id) FROM audit_log WHERE action = 'set_rate'"); got != "8000>9000,9000>8500" {
+		t.Fatalf("audit of rates: %s", got)
+	}
 	// Each period keeps the rate that was in force at its start.
 	for p, want := range map[int]int64{1: 8000, 0: 8000, -1: 8000, -2: 8500, -7: 8500} {
 		got, err := rateFor(context.Background(), a.Pool, ago(p))

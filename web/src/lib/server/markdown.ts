@@ -17,6 +17,16 @@ const marked = new Marked({
 
 /** Markdown written by anyone, as HTML that is safe to put in a page. */
 export function markdown(source: string): string {
+	try {
+		return render(source);
+	} catch (cause) {
+		// Thousands of nested quotes overflow the parser's stack. The page must still open.
+		console.error('markdown not rendered', cause instanceof Error ? cause.name : cause);
+		return `<p>${source.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}</p>`;
+	}
+}
+
+function render(source: string): string {
 	const html = sanitizeHtml(marked.parse(source) as string, {
 		allowedTags: [
 			...['h2', 'h3', 'h4', 'h5', 'h6', 'p', 'br', 'hr', 'blockquote', 'ul', 'ol', 'li', 'pre', 'code'],

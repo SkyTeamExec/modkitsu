@@ -106,6 +106,14 @@ test('another loader offers another file, or says there is none', async ({ page 
 	).toBeVisible();
 });
 
+test('a wrong version is announced', async ({ page }) => {
+	await open(page, '/search');
+	await page.getByLabel('Minecraft version').fill('!');
+	await page.getByLabel('Minecraft version').press('Enter');
+	await page.waitForURL(/game_version=/);
+	await expect(page.getByRole('main').getByRole('status')).toHaveText('Write a version such as 1.21.4');
+});
+
 test('results continue on the next page', async ({ page }) => {
 	await open(page, '/search?sort=updated');
 	const titles = page.getByRole('main').getByRole('listitem').getByRole('link');

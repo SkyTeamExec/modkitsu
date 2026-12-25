@@ -109,8 +109,8 @@
 	<p role="status" class={data.items.length ? 'muted' : 'visually-hidden'}>
 		{#if data.items.length}
 			{data.items.length} {data.items.length === 1 ? 'project' : 'projects'} on this page
-		{:else if !data.problem}
-			No projects
+		{:else}
+			{versionError ?? data.problem?.detail ?? 'No projects'}
 		{/if}
 	</p>
 	{#if data.problem}

@@ -1,5 +1,5 @@
-import { redirect } from '@sveltejs/kit';
-import { api, forwardSession } from '#lib/server/api.ts';
+import { error, redirect } from '@sveltejs/kit';
+import { api, forwardSession, SESSION_COOKIE } from '#lib/server/api.ts';
 import { localPath, me } from '#lib/server/session.ts';
 
 export async function load(event) {
@@ -12,12 +12,20 @@ export async function load(event) {
 
 export const actions = {
 	signout: async (event) => {
-		const session = await me(event);
-		if (session?.csrf_token) {
-			const { response } = await api(event).POST('/v1/auth/logout', {
-				params: { header: { 'X-CSRF-Token': session.csrf_token } }
-			});
-			forwardSession(response, event.cookies);
+		if (event.cookies.get(SESSION_COOKIE)) {
+			// The session lives on unless identity says otherwise; do not claim it ended.
+			const failed = (cause: unknown) => {
+				console.error('sign out failed', cause);
+				error(503, 'Service unavailable');
+			};
+			const { data, response } = await api(event).GET('/v1/me').catch(failed);
+			if (data?.csrf_token) {
+				const { response: ended } = await api(event)
+					.POST('/v1/auth/logout', { params: { header: { 'X-CSRF-Token': data.csrf_token } } })
+					.catch(failed);
+				if (!ended.ok && ended.status !== 401) failed(ended.status);
+				forwardSession(ended, event.cookies);
+			} else if (response.status !== 401) failed(response.status);
 		}
 		redirect(303, '/');
 	}

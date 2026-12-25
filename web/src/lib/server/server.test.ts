@@ -1,4 +1,4 @@
-import { expect, mock, test } from 'bun:test';
+import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 
 mock.module('$app/env/private', () => ({
 	IDENTITY_URL: 'http://identity',
@@ -13,6 +13,38 @@ const { upstream } = await import('./api.ts');
 const { localPath } = await import('./session.ts');
 const { picture } = await import('./images.ts');
 const { bestVersion } = await import('./projects.ts');
+const { actions } = await import('../../routes/signin/+page.server.ts');
+
+afterEach(() => mock.restore());
+
+/** Signs out against services that answer with these statuses, and returns what the action threw. */
+async function signOut(cookie: string | undefined, me: number, logout = 204) {
+	const calls: string[] = [];
+	spyOn(console, 'error').mockImplementation(() => {});
+	spyOn(globalThis, 'fetch').mockImplementation((async (request: Request) => {
+		const { pathname } = new URL(request.url);
+		calls.push(pathname);
+		const status = pathname === '/v1/me' ? me : logout;
+		if (status === 0) throw new TypeError('connection refused');
+		return status === 204 ? new Response(null, { status }) : Response.json({ csrf_token: 'x' }, { status });
+	}) as unknown as typeof fetch);
+	const event = { cookies: { get: () => cookie, set: () => {} }, getClientAddress: () => '192.0.2.1' };
+	const thrown = await actions.signout(event as never).catch((e: unknown) => e);
+	return { status: (thrown as { status: number }).status, calls };
+}
+
+test('signing out never pretends', async () => {
+	expect((await signOut('s', 200)).status).toBe(303);
+	expect((await signOut('s', 200)).calls).toContain('/v1/auth/logout');
+	// Nothing to end: no cookie, or a session that is already over.
+	expect((await signOut(undefined, 0)).status).toBe(303);
+	expect((await signOut('s', 401)).status).toBe(303);
+	expect((await signOut('s', 200, 401)).status).toBe(303);
+	for (const status of [0, 429, 500, 503]) {
+		expect((await signOut('s', status)).status).toBe(503);
+		expect((await signOut('s', 200, status)).status).toBe(503);
+	}
+});
 
 test('routes like the gateway', () => {
 	expect(upstream('/v1/me')).toBe('http://identity');

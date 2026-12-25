@@ -43,3 +43,8 @@ test('images become links, and never links inside links', () => {
 		'<p><a href="https://example.com/ci" rel="nofollow ugc noopener noreferrer">Build</a></p>\n'
 	);
 });
+
+test('nesting too deep for the parser is shown as text', () => {
+	const source = '>'.repeat(20000) + ' <b>a';
+	expect(markdown(source)).toBe(`<p>${'&gt;'.repeat(20000)} &lt;b&gt;a</p>`);
+});

@@ -154,11 +154,11 @@ func start(t *testing.T) app {
 	a.Running = svctest.Service(t, def)
 	a.commands = func(t *testing.T, name string) {
 		t.Helper()
-		if err := def.Commands[name](context.Background(), a.Pool, nil); err != nil {
+		if err := def.Commands[name](context.Background(), a.App, nil); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	a.reindex = func() error { return def.Commands["reindex"](context.Background(), a.Pool, nil) }
+	a.reindex = func() error { return def.Commands["reindex"](context.Background(), a.App, nil) }
 	return a
 }
 

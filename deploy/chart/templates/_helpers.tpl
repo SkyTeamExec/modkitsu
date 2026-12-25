@@ -2,9 +2,6 @@
 {{- define "container" -}}
 name: {{ .Release.Name }}
 image: "{{ required "image.repository is required" .Values.image.repository }}:{{ required "image.tag is required" .Values.image.tag }}"
-envFrom:
-  - secretRef:
-      name: {{ .Release.Name }}-env
 {{- if or .Values.env .Values.tls }}
 env:
   {{- range $name, $value := .Values.env }}

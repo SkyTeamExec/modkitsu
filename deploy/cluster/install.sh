@@ -51,11 +51,16 @@ for i in $(seq 30); do
   sleep 2
 done
 # Passwords of the database roles; kept if they exist.
+# role_secret <secret> <role>
+role_secret() {
+  kubectl -n "$NAMESPACE" get secret "$1" >/dev/null 2>&1 ||
+    printf 'username=%s\npassword=%s\n' "$2" "$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')" |
+    kubectl -n "$NAMESPACE" create secret generic "$1" --type=kubernetes.io/basic-auth --from-env-file=/dev/stdin
+}
+role_secret pg-ping-app ping_app # ping's owner comes with the cluster
 for db in identity catalog file scan moderation search community notification analytics revenue; do
-  if ! kubectl -n "$NAMESPACE" get secret "pg-$db" >/dev/null 2>&1; then
-    printf 'username=%s\npassword=%s\n' "$db" "$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')" |
-      kubectl -n "$NAMESPACE" create secret generic "pg-$db" --type=kubernetes.io/basic-auth --from-env-file=/dev/stdin
-  fi
+  role_secret "pg-$db" "$db"
+  role_secret "pg-$db-app" "${db}_app"
 done
 # The CloudNativePG webhook can lag a few seconds behind its Deployment.
 for i in $(seq 30); do

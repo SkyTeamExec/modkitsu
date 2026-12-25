@@ -232,6 +232,7 @@ func TestLedgerIsEnforcedByTheDatabase(t *testing.T) {
 			t.Errorf("%s: %v", sql, err)
 		}
 	}
+	svctest.AppendOnly(t, a.App, "audit_log", "ledger_entries", "ledger_transactions")
 }
 
 func TestRates(t *testing.T) {

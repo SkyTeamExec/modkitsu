@@ -7,6 +7,8 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/UnknowUser0/modkitsu/platform/db"
 	"github.com/UnknowUser0/modkitsu/platform/testkit"
 )
@@ -67,5 +69,55 @@ func TestOpenDeadAddress(t *testing.T) {
 	}
 	if d := time.Since(start); d > 6*time.Second {
 		t.Fatalf("took %v", d)
+	}
+}
+
+// serve must not start with a role that could rewrite history.
+func TestCheckRuntime(t *testing.T) {
+	ctx := context.Background()
+	owner := testkit.Postgres(t)
+	runtime := testkit.AsRole(t, owner)
+	pool := func(url string) *pgxpool.Pool {
+		p, err := db.Open(ctx, url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(p.Close)
+		return p
+	}
+	o := pool(owner)
+	for _, sql := range []string{
+		"CREATE TABLE log (id int)", "CREATE TABLE goose_db_version (id int)",
+		"CREATE FUNCTION no() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''no''; END'",
+		"CREATE TRIGGER t BEFORE TRUNCATE ON log FOR EACH STATEMENT EXECUTE FUNCTION no()",
+	} {
+		if _, err := o.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.CheckRuntime(ctx, o); err == nil {
+		t.Error("the owner passed")
+	}
+	// Twice, as a second deploy does.
+	for range 2 {
+		if err := db.Grant(ctx, owner, testkit.Role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app := pool(runtime)
+	if err := db.CheckRuntime(ctx, app); err != nil {
+		t.Errorf("the runtime role: %v", err)
+	}
+	if _, err := app.Exec(ctx, "INSERT INTO log VALUES (1)"); err != nil {
+		t.Error(err)
+	}
+	if _, err := app.Exec(ctx, "SELECT * FROM goose_db_version"); err == nil {
+		t.Error("the runtime role reads the migration history")
+	}
+	if _, err := o.Exec(ctx, "GRANT UPDATE ON log TO "+testkit.Role); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CheckRuntime(ctx, app); err == nil {
+		t.Error("a role that may update the log passed")
 	}
 }

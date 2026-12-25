@@ -186,6 +186,7 @@ func TestComments(t *testing.T) {
 	if got := a.Str(t, "SELECT string_agg(actor_id::text || ' ' || action, ',') FROM audit_log"); got != moderator.ID.String()+" comment.remove" {
 		t.Fatalf("audit: %s", got)
 	}
+	svctest.AppendOnly(t, a.App, "audit_log")
 
 	spammer := newUser()
 	for range commentsPerMinute {

@@ -343,6 +343,7 @@ func TestVisibilityPaginationAndHide(t *testing.T) {
 	if n := a.Str(t, "SELECT count(*)::text FROM audit_log"); n != "2" {
 		t.Errorf("%s audit entries", n)
 	}
+	svctest.AppendOnly(t, a.App, "audit_log")
 }
 
 func TestVersionsUploadSubmitDownload(t *testing.T) {

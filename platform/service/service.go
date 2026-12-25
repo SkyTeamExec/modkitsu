@@ -99,7 +99,13 @@ func Migrate(ctx context.Context, cfg config.Config, s Service) error {
 	if err != nil {
 		return fmt.Errorf("open migrations: %w", err)
 	}
-	return db.Migrate(ctx, cfg.DatabaseURL, files)
+	if err := db.Migrate(ctx, cfg.DatabaseURL, files); err != nil {
+		return err
+	}
+	if cfg.DatabaseRole == "" {
+		return nil
+	}
+	return db.Grant(ctx, cfg.DatabaseURL, cfg.DatabaseRole)
 }
 
 // Serve runs s on ln until ctx is cancelled. It needs the database at startup but
@@ -122,6 +128,9 @@ func Serve(ctx context.Context, cfg config.Config, ln net.Listener, s Service) e
 		return err
 	}
 	defer pool.Close()
+	if err := db.CheckRuntime(ctx, pool); err != nil {
+		return err
+	}
 	nc, js, err := event.Connect(cfg.NATSURL)
 	if err != nil {
 		return err

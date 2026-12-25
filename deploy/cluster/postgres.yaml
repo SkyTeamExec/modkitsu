@@ -13,57 +13,114 @@ spec:
   storage:
     size: 10Gi
   managed:
+    # Each service has an owner, which migrates, and "<name>_app", which serves:
+    # it may not change the schema, or rewrite audit logs and the ledger.
     roles:
+      - name: ping_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-ping-app
       - name: identity
         ensure: present
         login: true
         passwordSecret:
           name: pg-identity
+      - name: identity_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-identity-app
       - name: catalog
         ensure: present
         login: true
         passwordSecret:
           name: pg-catalog
+      - name: catalog_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-catalog-app
       - name: file
         ensure: present
         login: true
         passwordSecret:
           name: pg-file
+      - name: file_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-file-app
       - name: moderation
         ensure: present
         login: true
         passwordSecret:
           name: pg-moderation
+      - name: moderation_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-moderation-app
       - name: scan
         ensure: present
         login: true
         passwordSecret:
           name: pg-scan
+      - name: scan_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-scan-app
       - name: search
         ensure: present
         login: true
         passwordSecret:
           name: pg-search
+      - name: search_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-search-app
       - name: community
         ensure: present
         login: true
         passwordSecret:
           name: pg-community
+      - name: community_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-community-app
       - name: notification
         ensure: present
         login: true
         passwordSecret:
           name: pg-notification
+      - name: notification_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-notification-app
       - name: analytics
         ensure: present
         login: true
         passwordSecret:
           name: pg-analytics
+      - name: analytics_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-analytics-app
       - name: revenue
         ensure: present
         login: true
         passwordSecret:
           name: pg-revenue
+      - name: revenue_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-revenue-app
 ---
 # Each service gets its own database and owner, and reads no other.
 apiVersion: postgresql.cnpg.io/v1

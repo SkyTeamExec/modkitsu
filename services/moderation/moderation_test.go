@@ -188,6 +188,7 @@ func TestReviewQueue(t *testing.T) {
 	if n := a.Str(t, "SELECT count(*)::text FROM audit_log WHERE actor_id = $1", a.mod.ID); n != "1" {
 		t.Errorf("audit rows = %s", n)
 	}
+	svctest.AppendOnly(t, a.App, "audit_log", "decisions")
 }
 
 func TestAppeals(t *testing.T) {

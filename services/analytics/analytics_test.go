@@ -92,7 +92,7 @@ func (a app) close(t *testing.T, days ...time.Time) {
 	for _, d := range days {
 		args = append(args, d.Format(time.DateOnly))
 	}
-	if err := a.def.Commands["close"](context.Background(), a.Pool, args); err != nil {
+	if err := a.def.Commands["close"](context.Background(), a.App, args); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -18,6 +18,8 @@ spec:
       containers:
         - {{- include "container" . | nindent 10 }}
           args: [serve]
+          envFrom:
+            - secretRef: {name: {{ .Release.Name }}-env}
           {{- if or .Values.tmpSizeLimit .Values.tls }}
           volumeMounts:
             {{- if .Values.tmpSizeLimit }}

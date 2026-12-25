@@ -8,6 +8,8 @@ tmpSizeLimit: 3Gi # the upload and what it unpacks to
 # No internet: object storage through the proxy of deploy/cluster/scan-egress.yaml.
 egressProxy: scan-egress
 env:
+  # The migration Job logs in as the owner, from the Secret "scan-migrate-env".
+  DATABASE_RUNTIME_ROLE: scan_app
   OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
   CLAMD_ADDR: clamav:3310
   HTTPS_PROXY: http://scan-egress:3128

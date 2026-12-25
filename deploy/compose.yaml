@@ -46,7 +46,10 @@ services:
     command:
       - sh
       - -c
-      - psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'identity'" | grep -q 1 || createdb identity
+      - |
+        { psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'identity'" | grep -q 1 || createdb identity; } &&
+        { psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'identity_app'" | grep -q 1 ||
+          psql -v ON_ERROR_STOP=1 -c "CREATE ROLE identity_app LOGIN PASSWORD 'dev-only-identity-password'"; } # DEV ONLY
     depends_on:
       postgres: {condition: service_healthy}
   identity-migrate:
@@ -57,6 +60,7 @@ services:
     command: [migrate]
     environment: &identity-env
       DATABASE_URL: postgres://modkitsu:modkitsu@postgres:5432/identity?sslmode=disable
+      DATABASE_RUNTIME_ROLE: identity_app
       NATS_URL: nats://nats:4222
     depends_on:
       identity-db: {condition: service_completed_successfully}
@@ -65,6 +69,7 @@ services:
     build: *identity-build
     environment:
       <<: *identity-env
+      DATABASE_URL: postgres://identity_app:dev-only-identity-password@postgres:5432/identity?sslmode=disable # DEV ONLY
       GRPC_TLS_CERT: /certs/identity/tls.crt
       GRPC_TLS_KEY: /certs/identity/tls.key
       GRPC_TLS_CA: /certs/identity/ca.crt
@@ -99,7 +104,10 @@ services:
     command:
       - sh
       - -c
-      - psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'catalog'" | grep -q 1 || createdb catalog
+      - |
+        { psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'catalog'" | grep -q 1 || createdb catalog; } &&
+        { psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'catalog_app'" | grep -q 1 ||
+          psql -v ON_ERROR_STOP=1 -c "CREATE ROLE catalog_app LOGIN PASSWORD 'dev-only-catalog-password'"; } # DEV ONLY
     depends_on:
       postgres: {condition: service_healthy}
   catalog-migrate:
@@ -110,6 +118,7 @@ services:
     command: [migrate]
     environment: &catalog-env
       DATABASE_URL: postgres://modkitsu:modkitsu@postgres:5432/catalog?sslmode=disable
+      DATABASE_RUNTIME_ROLE: catalog_app
       NATS_URL: nats://nats:4222
     depends_on:
       catalog-db: {condition: service_completed_successfully}
@@ -118,6 +127,7 @@ services:
     build: *catalog-build
     environment:
       <<: *catalog-env
+      DATABASE_URL: postgres://catalog_app:dev-only-catalog-password@postgres:5432/catalog?sslmode=disable # DEV ONLY
       GRPC_TLS_CERT: /certs/catalog/tls.crt
       GRPC_TLS_KEY: /certs/catalog/tls.key
       GRPC_TLS_CA: /certs/catalog/ca.crt
@@ -140,7 +150,10 @@ services:
     command:
       - sh
       - -c
-      - psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'file'" | grep -q 1 || createdb file
+      - |
+        { psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'file'" | grep -q 1 || createdb file; } &&
+        { psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'file_app'" | grep -q 1 ||
+          psql -v ON_ERROR_STOP=1 -c "CREATE ROLE file_app LOGIN PASSWORD 'dev-only-file-password'"; } # DEV ONLY
     depends_on:
       postgres: {condition: service_healthy}
   file-migrate:
@@ -151,6 +164,7 @@ services:
     command: [migrate]
     environment: &file-env
       DATABASE_URL: postgres://modkitsu:modkitsu@postgres:5432/file?sslmode=disable
+      DATABASE_RUNTIME_ROLE: file_app
       NATS_URL: nats://nats:4222
     depends_on:
       file-db: {condition: service_completed_successfully}
@@ -189,6 +203,7 @@ services:
     build: *file-build
     environment:
       <<: *file-storage-env
+      DATABASE_URL: postgres://file_app:dev-only-file-password@postgres:5432/file?sslmode=disable # DEV ONLY
       GRPC_TLS_CERT: /certs/file/tls.crt
       GRPC_TLS_KEY: /certs/file/tls.key
       GRPC_TLS_CA: /certs/file/ca.crt
@@ -214,7 +229,10 @@ services:
     command:
       - sh
       - -c
-      - psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'scan'" | grep -q 1 || createdb scan
+      - |
+        { psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'scan'" | grep -q 1 || createdb scan; } &&
+        { psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'scan_app'" | grep -q 1 ||
+          psql -v ON_ERROR_STOP=1 -c "CREATE ROLE scan_app LOGIN PASSWORD 'dev-only-scan-password'"; } # DEV ONLY
     depends_on:
       postgres: {condition: service_healthy}
   # Signatures are updated by freshclam in this container, not by the scanner.
@@ -239,6 +257,7 @@ services:
     command: [migrate]
     environment: &scan-env
       DATABASE_URL: postgres://modkitsu:modkitsu@postgres:5432/scan?sslmode=disable
+      DATABASE_RUNTIME_ROLE: scan_app
       NATS_URL: nats://nats:4222
     depends_on:
       scan-db: {condition: service_completed_successfully}
@@ -248,6 +267,7 @@ services:
     build: *scan-build
     environment:
       <<: *scan-env
+      DATABASE_URL: postgres://scan_app:dev-only-scan-password@postgres:5432/scan?sslmode=disable # DEV ONLY
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
       S3_ENDPOINT: http://rustfs:9000
       S3_ACCESS_KEY: dev-only-key # DEV ONLY
@@ -271,7 +291,10 @@ services:
     command:
       - sh
       - -c
-      - psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'moderation'" | grep -q 1 || createdb moderation
+      - |
+        { psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'moderation'" | grep -q 1 || createdb moderation; } &&
+        { psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'moderation_app'" | grep -q 1 ||
+          psql -v ON_ERROR_STOP=1 -c "CREATE ROLE moderation_app LOGIN PASSWORD 'dev-only-moderation-password'"; } # DEV ONLY
     depends_on:
       postgres: {condition: service_healthy}
   moderation-migrate:
@@ -282,6 +305,7 @@ services:
     command: [migrate]
     environment: &moderation-env
       DATABASE_URL: postgres://modkitsu:modkitsu@postgres:5432/moderation?sslmode=disable
+      DATABASE_RUNTIME_ROLE: moderation_app
       NATS_URL: nats://nats:4222
     depends_on:
       moderation-db: {condition: service_completed_successfully}
@@ -290,6 +314,7 @@ services:
     build: *moderation-build
     environment:
       <<: *moderation-env
+      DATABASE_URL: postgres://moderation_app:dev-only-moderation-password@postgres:5432/moderation?sslmode=disable # DEV ONLY
       GRPC_TLS_CERT: /certs/moderation/tls.crt
       GRPC_TLS_KEY: /certs/moderation/tls.key
       GRPC_TLS_CA: /certs/moderation/ca.crt
@@ -313,7 +338,10 @@ services:
     command:
       - sh
       - -c
-      - psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'community'" | grep -q 1 || createdb community
+      - |
+        { psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'community'" | grep -q 1 || createdb community; } &&
+        { psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'community_app'" | grep -q 1 ||
+          psql -v ON_ERROR_STOP=1 -c "CREATE ROLE community_app LOGIN PASSWORD 'dev-only-community-password'"; } # DEV ONLY
     depends_on:
       postgres: {condition: service_healthy}
   community-migrate:
@@ -324,6 +352,7 @@ services:
     command: [migrate]
     environment: &community-env
       DATABASE_URL: postgres://modkitsu:modkitsu@postgres:5432/community?sslmode=disable
+      DATABASE_RUNTIME_ROLE: community_app
       NATS_URL: nats://nats:4222
     depends_on:
       community-db: {condition: service_completed_successfully}
@@ -332,6 +361,7 @@ services:
     build: *community-build
     environment:
       <<: *community-env
+      DATABASE_URL: postgres://community_app:dev-only-community-password@postgres:5432/community?sslmode=disable # DEV ONLY
       GRPC_TLS_CERT: /certs/community/tls.crt
       GRPC_TLS_KEY: /certs/community/tls.key
       GRPC_TLS_CA: /certs/community/ca.crt
@@ -355,7 +385,10 @@ services:
     command:
       - sh
       - -c
-      - psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'notification'" | grep -q 1 || createdb notification
+      - |
+        { psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'notification'" | grep -q 1 || createdb notification; } &&
+        { psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'notification_app'" | grep -q 1 ||
+          psql -v ON_ERROR_STOP=1 -c "CREATE ROLE notification_app LOGIN PASSWORD 'dev-only-notification-password'"; } # DEV ONLY
     depends_on:
       postgres: {condition: service_healthy}
   notification-migrate:
@@ -366,6 +399,7 @@ services:
     command: [migrate]
     environment: &notification-env
       DATABASE_URL: postgres://modkitsu:modkitsu@postgres:5432/notification?sslmode=disable
+      DATABASE_RUNTIME_ROLE: notification_app
       NATS_URL: nats://nats:4222
     depends_on:
       notification-db: {condition: service_completed_successfully}
@@ -374,6 +408,7 @@ services:
     build: *notification-build
     environment:
       <<: *notification-env
+      DATABASE_URL: postgres://notification_app:dev-only-notification-password@postgres:5432/notification?sslmode=disable # DEV ONLY
       GRPC_TLS_CERT: /certs/notification/tls.crt
       GRPC_TLS_KEY: /certs/notification/tls.key
       GRPC_TLS_CA: /certs/notification/ca.crt
@@ -490,7 +525,10 @@ services:
     command:
       - sh
       - -c
-      - psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'search'" | grep -q 1 || createdb search
+      - |
+        { psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'search'" | grep -q 1 || createdb search; } &&
+        { psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'search_app'" | grep -q 1 ||
+          psql -v ON_ERROR_STOP=1 -c "CREATE ROLE search_app LOGIN PASSWORD 'dev-only-search-password'"; } # DEV ONLY
     depends_on:
       postgres: {condition: service_healthy}
   search-migrate:
@@ -501,6 +539,7 @@ services:
     command: [migrate]
     environment: &search-env
       DATABASE_URL: postgres://modkitsu:modkitsu@postgres:5432/search?sslmode=disable
+      DATABASE_RUNTIME_ROLE: search_app
       NATS_URL: nats://nats:4222
     depends_on:
       search-db: {condition: service_completed_successfully}
@@ -510,6 +549,7 @@ services:
     build: *search-build
     environment:
       <<: *search-env
+      DATABASE_URL: postgres://search_app:dev-only-search-password@postgres:5432/search?sslmode=disable # DEV ONLY
       GRPC_TLS_CERT: /certs/search/tls.crt
       GRPC_TLS_KEY: /certs/search/tls.key
       GRPC_TLS_CA: /certs/search/ca.crt
@@ -570,7 +610,10 @@ services:
     command:
       - sh
       - -c
-      - psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'analytics'" | grep -q 1 || createdb analytics
+      - |
+        { psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'analytics'" | grep -q 1 || createdb analytics; } &&
+        { psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'analytics_app'" | grep -q 1 ||
+          psql -v ON_ERROR_STOP=1 -c "CREATE ROLE analytics_app LOGIN PASSWORD 'dev-only-analytics-password'"; } # DEV ONLY
     depends_on:
       postgres: {condition: service_healthy}
   analytics-migrate:
@@ -581,6 +624,7 @@ services:
     command: [migrate]
     environment: &analytics-env
       DATABASE_URL: postgres://modkitsu:modkitsu@postgres:5432/analytics?sslmode=disable
+      DATABASE_RUNTIME_ROLE: analytics_app
       NATS_URL: nats://nats:4222
     depends_on:
       analytics-db: {condition: service_completed_successfully}
@@ -589,6 +633,7 @@ services:
     build: *analytics-build
     environment:
       <<: *analytics-env
+      DATABASE_URL: postgres://analytics_app:dev-only-analytics-password@postgres:5432/analytics?sslmode=disable # DEV ONLY
       GRPC_TLS_CERT: /certs/analytics/tls.crt
       GRPC_TLS_KEY: /certs/analytics/tls.key
       GRPC_TLS_CA: /certs/analytics/ca.crt
@@ -618,7 +663,10 @@ services:
     command:
       - sh
       - -c
-      - psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'revenue'" | grep -q 1 || createdb revenue
+      - |
+        { psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'revenue'" | grep -q 1 || createdb revenue; } &&
+        { psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'revenue_app'" | grep -q 1 ||
+          psql -v ON_ERROR_STOP=1 -c "CREATE ROLE revenue_app LOGIN PASSWORD 'dev-only-revenue-password'"; } # DEV ONLY
     depends_on:
       postgres: {condition: service_healthy}
   revenue-migrate:
@@ -629,6 +677,7 @@ services:
     command: [migrate]
     environment: &revenue-env
       DATABASE_URL: postgres://modkitsu:modkitsu@postgres:5432/revenue?sslmode=disable
+      DATABASE_RUNTIME_ROLE: revenue_app
       NATS_URL: nats://nats:4222
     depends_on:
       revenue-db: {condition: service_completed_successfully}
@@ -637,6 +686,7 @@ services:
     build: *revenue-build
     environment:
       <<: *revenue-env
+      DATABASE_URL: postgres://revenue_app:dev-only-revenue-password@postgres:5432/revenue?sslmode=disable # DEV ONLY
       GRPC_TLS_CERT: /certs/revenue/tls.crt
       GRPC_TLS_KEY: /certs/revenue/tls.key
       GRPC_TLS_CA: /certs/revenue/ca.crt

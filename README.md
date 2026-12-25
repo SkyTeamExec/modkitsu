@@ -175,25 +175,28 @@ It installs k3s, Envoy Gateway, CloudNativePG, NATS and Grafana, and is safe to 
 
 ### Secrets
 
-Each service reads the Secret `<service>-env`. Store `DATABASE_URL` and `NATS_URL`
-(`nats://nats:4222`) in Infisical under `/ping`; the database URL is the one
-CloudNativePG generated:
-
-    kubectl -n modkitsu get secret pg-app -o jsonpath='{.data.uri}' | base64 -d
-
-Then copy them into the cluster without writing them to disk:
+Each service reads the Secret `<service>-env`, and its migration Job also
+`<service>-migrate-env`. Every database has two roles: the owner, which only migrates,
+and `<service>_app`, which serves and cannot change the schema or rewrite audit logs and
+the ledger. So `DATABASE_URL` is the runtime role in `<service>-env` (password in the
+Secret `pg-<service>-app`) and the owner in `<service>-migrate-env` (`pg-<service>`; for
+ping, `pg-app`). A service refuses to start with the owner's URL. Store `DATABASE_URL`
+and `NATS_URL` (`nats://nats:4222`) in Infisical under `/ping` and copy them into the
+cluster without writing them to disk:
 
     infisical export --env=dev --path=/ping --format=dotenv \
       | kubectl -n modkitsu create secret generic ping-env --from-env-file=/dev/stdin \
           --dry-run=client -o yaml | kubectl apply -f -
+    kubectl -n modkitsu create secret generic ping-migrate-env \
+      --from-literal=DATABASE_URL="$(kubectl -n modkitsu get secret pg-app -o jsonpath='{.data.uri}' | base64 -d)"
 
 For identity, fill the Secret `identity-env` with the variables in
 [deploy/.env.example](deploy/.env.example). Its database is `identity` on `pg-rw:5432`,
-user `identity`, password in the Secret `pg-identity`. Keep a copy of `IDENTITY_KEY`
+user `identity_app` (owner's URL: user `identity`, in `identity-migrate-env`). Keep a copy of `IDENTITY_KEY`
 in Infisical: the database backup is useless for two-factor without it.
 
 For catalog and file, fill `catalog-env` and `file-env` the same way (databases `catalog`
-and `file`, passwords in `pg-catalog` and `pg-file`), and `scan-env` and `moderation-env`
+and `file`, passwords in `pg-catalog-app` and `pg-file-app`), and `scan-env` and `moderation-env`
 (databases `scan` and `moderation`), and `search-env` (database `search`, plus `MEILI_KEY`,
 which Meilisearch waits for). For analytics and revenue (databases `analytics` and `revenue`),
 `analytics-env` also needs `CLICKHOUSE_PASSWORD`, which ClickHouse reads too, and

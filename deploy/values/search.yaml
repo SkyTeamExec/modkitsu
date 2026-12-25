@@ -6,6 +6,8 @@ paths: [/v1/search]
 regexPaths: ["/v1/projects/[^/]+/similar"]
 tls: true
 env:
+  # The migration Job logs in as the owner, from the Secret "search-migrate-env".
+  DATABASE_RUNTIME_ROLE: search_app
   OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
   TRUSTED_PROXY_HOPS: "1"
   CATALOG_ADDR: catalog:9090

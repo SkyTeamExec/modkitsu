@@ -13,7 +13,9 @@ import (
 type Config struct {
 	ServiceName, HTTPAddr, DatabaseURL, NATSURL, OTLPEndpoint string
 	GRPCAddr                                                  string // only for services that serve gRPC
-	ShutdownTimeout                                           time.Duration
+	// DatabaseRole is the role serve runs as; migrate, run as the owner, grants to it.
+	DatabaseRole    string
+	ShutdownTimeout time.Duration
 }
 
 // Load reads the environment. The error names every missing required variable.
@@ -24,6 +26,7 @@ func Load(service string) (Config, error) {
 		GRPCAddr:        cmp.Or(os.Getenv("GRPC_ADDR"), ":9090"),
 		DatabaseURL:     os.Getenv("DATABASE_URL"),
 		NATSURL:         os.Getenv("NATS_URL"),
+		DatabaseRole:    os.Getenv("DATABASE_RUNTIME_ROLE"),
 		OTLPEndpoint:    os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
 		ShutdownTimeout: 15 * time.Second,
 	}

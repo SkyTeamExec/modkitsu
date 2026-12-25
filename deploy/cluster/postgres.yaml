@@ -122,7 +122,8 @@ spec:
         passwordSecret:
           name: pg-revenue-app
 ---
-# Each service gets its own database and owner, and reads no other.
+# Each service gets its own database and owner, and reads no other. CloudNativePG
+# lets only the owner connect, so the runtime role is granted it here.
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
 metadata:
@@ -132,6 +133,8 @@ spec:
     name: pg
   name: identity
   owner: identity
+  permissions:
+    connect: [{name: identity_app}]
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
@@ -142,6 +145,8 @@ spec:
     name: pg
   name: catalog
   owner: catalog
+  permissions:
+    connect: [{name: catalog_app}]
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
@@ -152,6 +157,8 @@ spec:
     name: pg
   name: file
   owner: file
+  permissions:
+    connect: [{name: file_app}]
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
@@ -162,6 +169,8 @@ spec:
     name: pg
   name: scan
   owner: scan
+  permissions:
+    connect: [{name: scan_app}]
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
@@ -172,6 +181,8 @@ spec:
     name: pg
   name: moderation
   owner: moderation
+  permissions:
+    connect: [{name: moderation_app}]
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
@@ -182,6 +193,8 @@ spec:
     name: pg
   name: search
   owner: search
+  permissions:
+    connect: [{name: search_app}]
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
@@ -192,6 +205,8 @@ spec:
     name: pg
   name: community
   owner: community
+  permissions:
+    connect: [{name: community_app}]
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
@@ -202,6 +217,8 @@ spec:
     name: pg
   name: notification
   owner: notification
+  permissions:
+    connect: [{name: notification_app}]
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
@@ -212,6 +229,8 @@ spec:
     name: pg
   name: analytics
   owner: analytics
+  permissions:
+    connect: [{name: analytics_app}]
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
@@ -222,3 +241,18 @@ spec:
     name: pg
   name: revenue
   owner: revenue
+  permissions:
+    connect: [{name: revenue_app}]
+---
+# Created by initdb above; declared again for the grant.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: ping
+spec:
+  cluster:
+    name: pg
+  name: ping
+  owner: ping
+  permissions:
+    connect: [{name: ping_app}]

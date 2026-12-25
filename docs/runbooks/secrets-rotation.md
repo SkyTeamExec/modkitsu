@@ -1,7 +1,7 @@
 # Rotate secrets
 
-Change the value in Infisical first, then the cluster Secret, then restart who reads it.
-Patch one key without writing it to disk:
+Change the value in Infisical first, then the cluster Secret (run `secrets.sh` again,
+README, "Secrets"), then restart who reads it. Or patch one key:
 
     kubectl -n modkitsu patch secret catalog-env --type=merge \
       -p "{\"stringData\":{\"KEY\":\"$NEW\"}}"
@@ -9,7 +9,7 @@ Patch one key without writing it to disk:
 
 | Secret | Keys | Restart, and notes |
 | --- | --- | --- |
-| `pg-<service>-app`, `pg-<service>` | `password` | CloudNativePG sets the role's password; then `DATABASE_URL` in `<service>-env` (or `-migrate-env`) and restart. Open connections stay, new ones fail until then. |
+| `pg-<service>-app`, `pg-<service>` | `password` | CloudNativePG sets the role's password (the Secret's `cnpg.io/reload` label); then run `secrets.sh` (README, "Secrets"), which rewrites `DATABASE_URL`, and restart. Open connections stay, new ones fail until then. |
 | `identity-env` | OAuth client secrets | identity |
 | `identity-env` | `IDENTITY_KEY` | Do not rotate casually: it encrypts two-factor keys. After a leak: new key, then `kubectl -n modkitsu exec deploy/identity -- /app reset-mfa <username>` for each enrolled person. |
 | `analytics-env`, `web-env` | `INGEST_TOKEN` | the same value in both; analytics, web |

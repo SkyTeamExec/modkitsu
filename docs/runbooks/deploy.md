@@ -1,7 +1,7 @@
 # Deploy a service
 
 Needs: the image of the commit in GHCR (CI builds it on `main`), the Secrets
-`<service>-env` and `<service>-migrate-env` (README, "Secrets"), and on first install
+`<service>-env` and `<service>-migrate-env` (`deploy/cluster/secrets.sh`), and on first install
 `deploy/cluster/install.sh`.
 
 From GitHub:

@@ -1,5 +1,5 @@
 # Shared by the end-to-end scripts, which source this file: sign-in, API calls
-# and uploads against the compose stack.
+# and uploads against the compose stack, or with CLUSTER=1 against k3s.
 # shellcheck shell=bash
 identity=${IDENTITY_URL:-http://localhost:8081}
 catalog=${CATALOG_URL:-http://localhost:8082}
@@ -9,6 +9,24 @@ compose=(docker compose -f "$(dirname "$0")/../compose.yaml")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 run=$(date +%s)
+
+# app <service> <args of its binary>: an admin command.
+app() {
+  if [ -n "${CLUSTER:-}" ]; then
+    kubectl -n "${NAMESPACE:-modkitsu}" exec "deploy/$1" -- /app "${@:2}"
+  else
+    "${compose[@]}" exec -T "$1" /app "${@:2}"
+  fi
+}
+# sql <database> <query>
+sql() {
+  local psql=(psql -qtAX -v ON_ERROR_STOP=1 -d "$1" -c "$2")
+  if [ -n "${CLUSTER:-}" ]; then
+    kubectl -n "${NAMESPACE:-modkitsu}" exec pg-1 -c postgres -- "${psql[@]}"
+  else
+    "${compose[@]}" exec -T postgres "${psql[@]}" -U modkitsu
+  fi
+}
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 step() { echo "== $*"; }
@@ -91,7 +109,7 @@ signin() {
   # The names are new each run: a new creator, and a fresh TOTP enrolment.
   login creator "creator$run"
   login admin "admin$run"
-  "${compose[@]}" exec -T identity /app grant-admin "admin$run"
+  app identity grant-admin "admin$run"
   secret=$(api admin POST "$identity/v1/me/mfa/totp" | jq -er .secret)
   api admin POST "$identity/v1/me/mfa/totp/confirm" "{\"code\":\"$(totp "$secret")\"}" | jq -er .csrf_token >"$work/admin.csrf.new"
   mv "$work/admin.csrf.new" "$work/admin.csrf"

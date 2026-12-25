@@ -6,8 +6,7 @@ spec:
   controllerName: gateway.envoyproxy.io/gatewayclass-controller
 ---
 # ClusterIP keeps Envoy private. A LoadBalancer service would be published by k3s
-# on port 80 past the host firewall; switch only once the domain and the
-# Cloudflare origin certificate are in place.
+# past the host firewall; install.sh switches once the Secret "origin-tls" exists.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: EnvoyProxy
 metadata:

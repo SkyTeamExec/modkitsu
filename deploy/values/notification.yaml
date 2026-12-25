@@ -3,7 +3,7 @@ image:
   tag: dev
 paths: [/v1/me/notifications, /v1/me/notification-preferences]
 tls: true
-# The Secret "notification-env" adds NOVU_URL and NOVU_API_KEY to send email.
+# The Secret "notification-env" adds WEB_URL, and NOVU_URL and NOVU_API_KEY to send email.
 env:
   # The migration Job logs in as the owner, from the Secret "notification-migrate-env".
   DATABASE_RUNTIME_ROLE: notification_app
@@ -12,4 +12,3 @@ env:
   IDENTITY_ADDR: identity:9090
   CATALOG_ADDR: catalog:9090
   COMMUNITY_ADDR: community:9090
-  WEB_URL: https://modkitsu.example # set to the public address

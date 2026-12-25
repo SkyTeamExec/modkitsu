@@ -8,7 +8,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
 findings() {
-  "${compose[@]}" exec -T postgres psql -U modkitsu -d scan -tAc \
+  sql scan \
     "SELECT DISTINCT f.engine || ':' || f.rule FROM scan_findings f JOIN scans s USING (upload_id) WHERE s.sha512 = '$1'"
 }
 

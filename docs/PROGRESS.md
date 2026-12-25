@@ -31,3 +31,9 @@
 ## Blockers
 
 - None yet.
+
+## Task 6 notes
+
+- Verified on real k3s v1.37.4 in the cloud sandbox (`scripts/sbx-k3s.sh`), not on a VPS.
+- **Not verified: NetworkPolicy blocking.** The sandbox kernel cannot enforce it. Test on the VPS: a pod without the service labels must not reach `http://ping/healthz`.
+- Envoy is a ClusterIP service until the domain and Cloudflare certificate exist.

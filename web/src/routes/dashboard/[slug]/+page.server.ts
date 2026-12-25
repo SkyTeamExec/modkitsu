@@ -1,0 +1,35 @@
+import { fail } from '@sveltejs/kit';
+import { atLeast } from '#lib/content.ts';
+import { api, attempt, ok } from '#lib/server/api.ts';
+import { appeal } from '#lib/server/appeal.ts';
+import { managed } from '#lib/server/projects.ts';
+
+export async function load(event) {
+	const { project, role } = await event.parent();
+	const cursor = event.url.searchParams.get('cursor') ?? undefined;
+	const path = { id: project.id };
+	const { items, next_cursor } = await ok(
+		api(event).GET('/v1/projects/{id}/versions', { params: { path, query: { cursor } } })
+	);
+	let decisions = undefined;
+	if (project.visibility === 'hidden' && atLeast(role, 'maintainer')) {
+		const all = await ok(api(event).GET('/v1/moderation/projects/{id}/decisions', { params: { path } }));
+		// The others are about single versions, which show them.
+		decisions = all.items.filter(({ decision }) => decision === 'hidden' || decision === 'restored');
+	}
+	return { versions: items, next: next_cursor, decisions };
+}
+
+export const actions = {
+	appeal,
+	publish: async (event) => {
+		const { csrf, project } = await managed(event);
+		const { problem } = await attempt(
+			api(event).PATCH('/v1/projects/{id}', {
+				params: { header: csrf, path: { id: project.id } },
+				body: { visibility: 'public' }
+			})
+		);
+		if (problem) return fail(problem.status, { problem });
+	}
+};

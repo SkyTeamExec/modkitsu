@@ -26,6 +26,9 @@ rule_files:
 scrape_configs:
   - job_name: nats # JetStream: queues and the dead-letter stream
     dns_sd_configs: [{names: [nats-exporter], type: A, port: 7777}]
+    # The exporter of the NATS chart names these "nats_…", compose's "jetstream_…".
+    metric_relabel_configs:
+      - {source_labels: [__name__], regex: "nats_(stream|consumer)_(.+)", target_label: __name__, replacement: "jetstream_${1}_${2}"}
   - job_name: node # disks
     dns_sd_configs: [{names: [node-exporter], type: A, port: 9100}]
   - job_name: postgres # CloudNativePG: backups and WAL archiving

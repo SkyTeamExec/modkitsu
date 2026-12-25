@@ -3023,10 +3023,448 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/views': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Count a page view. For the web server only; the gateway does not route it */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** Format: uuid */
+						project_id: string;
+					};
+				};
+			};
+			responses: {
+				/** @description counted, or ignored as a bot */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/projects/{id}/stats': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** Downloads and views by closed day, newest first, for the project's team */
+		get: {
+			parameters: {
+				query?: {
+					days?: number;
+				};
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: null;
+							totals: {
+								downloads: number;
+								views: number;
+							};
+							items: {
+								/** Format: date */
+								day: string;
+								downloads: number;
+								views: number;
+							}[];
+						};
+					};
+				};
+				/** @description no such project, or not in its team */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/revenue': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The caller's balance and ledger entries, newest first */
+		get: {
+			parameters: {
+				query?: {
+					cursor?: string;
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							/** @description millionths of a dollar */
+							balance_micros: number;
+							currency: string;
+							payouts_enabled: boolean;
+							next_cursor: string | null;
+							items: {
+								/** Format: uuid */
+								id: string;
+								/** Format: uuid */
+								transaction_id: string;
+								/** @enum {unknown} */
+								kind: 'ad_revenue' | 'payout' | 'reversal';
+								period: string;
+								amount_micros: number;
+								currency: string;
+								/** Format: date-time */
+								created_at: string;
+							}[];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/payouts': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Ask to be paid. Payouts are switched off */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description payouts_disabled */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/revenue/rates': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The creators' share by the month it starts */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: null;
+							items: {
+								period: string;
+								creator_bps: number;
+							}[];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		/** Set the share from a coming month on */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** @description a month, YYYY-MM */
+						period: string;
+						creator_bps: number;
+					};
+				};
+			};
+			responses: {
+				/** @description set */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not_future */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/revenue/settlements': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The latest settlements */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: null;
+							items: components['schemas']['settlement'][];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		/** Book the net revenue of a finished month */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** @description a month, YYYY-MM */
+						period: string;
+						net_micros: number;
+					};
+				};
+			};
+			responses: {
+				/** @description already settled with this amount */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['settlement'];
+					};
+				};
+				/** @description settled */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['settlement'];
+					};
+				};
+				/** @description period_open, days_open, no_views or already_settled */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/revenue/transactions/{id}/reversal': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Undo a settlement with an opposite transaction */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description already reversed */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							transaction_id: string;
+						};
+					};
+				};
+				/** @description reversed */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							transaction_id: string;
+						};
+					};
+				};
+				/** @description no such transaction */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
+		settlement: {
+			period: string;
+			net_micros: number;
+			creator_bps: number;
+			/** Format: uuid */
+			transaction_id: string;
+			reversal_id: string | null;
+			/** Format: date-time */
+			created_at: string;
+		};
 		comment: {
 			/** Format: uuid */
 			id: string;

@@ -21,10 +21,14 @@
 	}));
 	let own: Entry[] = $derived([
 		{ href: '/dashboard', label: 'Your projects', icon: 'dashboard' },
+		{ href: '/revenue', label: 'Revenue', icon: 'revenue' },
 		{ href: '/settings', label: 'Settings', icon: 'settings' },
 		// Only a shortcut: every service checks the role itself.
 		...(data.user && ['moderator', 'admin'].includes(data.user.role)
 			? [{ href: '/moderation', label: 'Moderation', icon: 'moderation' } as const]
+			: []),
+		...(data.user?.role === 'admin'
+			? [{ href: '/admin/revenue', label: 'Share rates', icon: 'revenue' } as const]
 			: [])
 	]);
 	let here = $derived.by(() => {

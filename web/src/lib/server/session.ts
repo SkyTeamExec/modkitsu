@@ -45,6 +45,13 @@ export async function staff(event: Parameters<typeof signedIn>[0]) {
 	return session;
 }
 
+/** An administrator with two-factor. The services check this again on every call. */
+export async function admin(event: Parameters<typeof signedIn>[0]) {
+	const session = await staff(event);
+	if (session.role !== 'admin') error(404, 'Not found');
+	return session;
+}
+
 /** Only a path on this site, so that signing in cannot lead elsewhere. */
 export function localPath(path: string | null): string {
 	return path && /^\/(?![/\\])[^\\\p{Cc}]*$/u.test(path) ? path : '/';

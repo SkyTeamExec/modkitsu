@@ -8,6 +8,9 @@ mock.module('$app/env/private', () => ({
 	MODERATION_URL: 'http://moderation',
 	COMMUNITY_URL: 'http://community',
 	NOTIFICATION_URL: 'http://notification',
+	ANALYTICS_URL: 'http://analytics',
+	REVENUE_URL: 'http://revenue',
+	INGEST_TOKEN: 'shared-with-analytics',
 	IMAGES_URL: 'http://images',
 	// The example of the imgproxy documentation.
 	IMGPROXY_KEY: Buffer.from('943b421c9eb07c830af81030552c86009268de4e532ba2ee2eab8247c6da0881', 'hex'),
@@ -19,6 +22,8 @@ const { picture } = await import('./images.ts');
 const { bestVersion } = await import('./projects.ts');
 const { actions } = await import('../../routes/signin/+page.server.ts');
 const { people, named } = await import('./names.ts');
+const { recordView } = await import('./views.ts');
+const { admin } = await import('./session.ts');
 const { load: review } = await import('../../routes/moderation/items/[id]/+page.server.ts');
 
 afterEach(() => mock.restore());
@@ -74,6 +79,10 @@ test('routes like the gateway', () => {
 	expect(upstream('/v1/comments/x')).toBe('http://community');
 	expect(upstream('/v1/me/notifications/read')).toBe('http://notification');
 	expect(upstream('/v1/me/notification-preferences')).toBe('http://notification');
+	expect(upstream('/v1/projects/x/stats')).toBe('http://analytics');
+	expect(upstream('/v1/me/revenue')).toBe('http://revenue');
+	expect(upstream('/v1/me/payouts')).toBe('http://revenue');
+	expect(upstream('/v1/admin/revenue/rates')).toBe('http://revenue');
 });
 
 test('only returns to paths of this site', () => {
@@ -241,4 +250,53 @@ test('nothing is approved that could not be read', async () => {
 	expect(await approvable({})).toBe(true);
 	expect(await approvable({ '/v1/projects/p': 503 })).toBe(false);
 	expect(await approvable({ '/v1/projects/p/versions': 503 })).toBe(false);
+});
+
+test("a view is the visitor's, and only of what strangers can see", async () => {
+	const sent: Request[] = [];
+	spyOn(globalThis, 'fetch').mockImplementation((async (url: string, init: RequestInit) => {
+		sent.push(new Request(url, init));
+		return new Response(null, { status: 204 });
+	}) as unknown as typeof fetch);
+	const view = (project: object, headers: Record<string, string> = {}, method = 'GET') =>
+		recordView(
+			{ ...visitor, request: new Request('http://web/', { method, headers }) } as never,
+			{ id: 'p', visibility: 'public', ...project } as never
+		);
+	view({ visibility: 'draft' });
+	view({ visibility: 'hidden' });
+	view({ member_role: 'viewer' }); // the team looking at its own page earns nothing
+	view({}, {}, 'POST');
+	view({}, { 'sec-purpose': 'prefetch' });
+	expect(sent).toEqual([]);
+	view({}, { 'user-agent': 'Firefox', 'cf-ipcountry': 'ID' });
+	expect(sent.length).toBe(1);
+	const [request] = sent;
+	expect(request!.url).toBe('http://analytics/v1/views');
+	expect(request!.headers.get('authorization')).toBe('Bearer shared-with-analytics');
+	expect(request!.headers.get('x-forwarded-for')).toBe('192.0.2.1');
+	expect(request!.headers.get('user-agent')).toBe('Firefox');
+	expect(request!.headers.get('cf-ipcountry')).toBe('ID');
+	expect(await request!.json()).toEqual({ project_id: 'p' });
+});
+
+test('the revenue pages are for administrators with two-factor only', async () => {
+	const event = {
+		...visitor,
+		url: new URL('http://web/admin/revenue'),
+		request: { method: 'GET' },
+		locals: {}
+	};
+	const as = async (role: string, mfa_passed = true) => {
+		mock.restore();
+		serve({ '/v1/me': { id: 'm', role, mfa_passed, csrf_token: 'x' } });
+		return admin({ ...event, locals: {} } as never).then(
+			() => 200,
+			(e: { status: number }) => e.status
+		);
+	};
+	expect(await as('admin')).toBe(200);
+	expect(await as('moderator')).toBe(404);
+	expect(await as('user')).toBe(404);
+	expect(await as('admin', false)).toBe(303);
 });

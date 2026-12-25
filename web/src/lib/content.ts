@@ -98,6 +98,27 @@ export function versionSays(v: {
 const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
 export const formatDate = (iso: string) => dates.format(new Date(iso));
 
+const dollars = new Intl.NumberFormat('en-US', {
+	style: 'currency',
+	currency: 'USD',
+	maximumFractionDigits: 6
+});
+
+/** Money comes and goes as integer micros; no step rounds it. */
+export function formatMoney(micros: number): string {
+	const abs = Math.abs(micros);
+	const fraction = String(abs % 1_000_000).padStart(6, '0');
+	// A string keeps every digit.
+	return dollars.format(`${micros < 0 ? '-' : ''}${Math.trunc(abs / 1_000_000)}.${fraction}` as `${number}`);
+}
+
+/** Reads "82.5" as a whole number of 10^-places, or nothing if it is not one. */
+export function parseDecimal(text: string, places: number): number | undefined {
+	const [, whole, fraction = ''] = /^(\d{1,9})(?:\.(\d+))?$/.exec(text) ?? [];
+	if (whole === undefined || fraction.length > places) return undefined;
+	return Number(whole + fraction.padEnd(places, '0'));
+}
+
 export function formatBytes(bytes: number): string {
 	if (bytes < 1024) return `${bytes} B`;
 	const kib = bytes / 1024;

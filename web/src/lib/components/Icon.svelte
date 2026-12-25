@@ -14,6 +14,7 @@
 		dashboard: 'M2 3.5h5l1.5 2H14v8H2ZM8 7.5v4M6 9.5h4',
 		settings: 'M2 4.5h6M12 4.5h2M2 11.5h2M8 11.5h6M8 2.5h4v4H8ZM4 9.5h4v4H4Z',
 		moderation: 'M8 1.8 13.5 4v4.5L8 14.2 2.5 8.5V4ZM5.5 7.5l2 2 3-3.5',
+		revenue: 'M2 3.5h12v9H2ZM8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM4 8h.5M11.5 8h.5',
 		copy: 'M5.5 5.5h8v8h-8ZM3.5 10.5h-1v-8h8v1'
 	};
 	export type IconName = keyof typeof icons;

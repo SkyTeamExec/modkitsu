@@ -1,10 +1,12 @@
 import {
+	ANALYTICS_URL,
 	CATALOG_URL,
 	COMMUNITY_URL,
 	FILE_URL,
 	IDENTITY_URL,
 	MODERATION_URL,
 	NOTIFICATION_URL,
+	REVENUE_URL,
 	SEARCH_URL
 } from '$app/env/private';
 import { error, type Cookies, type RequestEvent } from '@sveltejs/kit';
@@ -22,6 +24,8 @@ export const SESSION_COOKIE = '__Host-session';
 
 /** The service behind a path, as the gateway routes it (deploy/values, deploy/dev/envoy.yaml). */
 export function upstream(path: string): string {
+	if (/^\/v1\/projects\/[^/]+\/stats$/.test(path)) return ANALYTICS_URL;
+	if (/^\/v1\/(me\/(revenue|payouts)|admin\/revenue)(\/|$)/.test(path)) return REVENUE_URL;
 	if (path === '/v1/search' || /^\/v1\/projects\/[^/]+\/similar$/.test(path)) return SEARCH_URL;
 	if (/^\/v1\/(uploads\/|(versions|projects)\/[^/]+\/uploads$)/.test(path)) return FILE_URL;
 	if (/^\/v1\/(moderation|reports)(\/|$)/.test(path)) return MODERATION_URL;

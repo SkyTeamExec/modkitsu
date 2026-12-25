@@ -2,9 +2,11 @@ import { api } from '#lib/server/api.ts';
 import { picture } from '#lib/server/images.ts';
 import { project } from '#lib/server/projects.ts';
 import { me } from '#lib/server/session.ts';
+import { recordView } from '#lib/server/views.ts';
 
 export async function load(event) {
 	const found = await project(event, event.params.slug);
+	recordView(event, found);
 	const session = await me(event);
 	const viewer = session && !('mfa_required' in session) ? session : null;
 	// Only a public or unlisted project can be followed.

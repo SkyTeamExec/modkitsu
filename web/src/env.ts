@@ -19,6 +19,15 @@ export const variables = defineEnvVars({
 	MODERATION_URL: { schema: url, description: 'moderation service' },
 	COMMUNITY_URL: { schema: url, description: 'community service' },
 	NOTIFICATION_URL: { schema: url, description: 'notification service' },
+	ANALYTICS_URL: { schema: url, description: 'analytics service' },
+	REVENUE_URL: { schema: url, description: 'revenue service' },
+	INGEST_TOKEN: {
+		schema: (value: string | undefined) => {
+			if (!building && (value?.length ?? 0) < 24) throw new Error('must be at least 24 characters');
+			return value ?? '';
+		},
+		description: 'shared with analytics, which takes page views only from here'
+	},
 	IMAGES_URL: { schema: url, description: 'where browsers reach imgproxy; an origin of its own' },
 	UPLOADS_URL: { schema: url, description: 'object storage that browsers upload to' },
 	IMGPROXY_KEY: { schema: hex, description: 'hex key imgproxy checks signatures with' },

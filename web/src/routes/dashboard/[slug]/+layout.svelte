@@ -9,6 +9,7 @@
 	let base = $derived(`/dashboard/${p.slug}`);
 	let tabs: [string, string][] = $derived([
 		[base, 'Versions'],
+		[`${base}/stats`, 'Statistics'],
 		...(atLeast(data.role, 'maintainer')
 			? ([
 					[`${base}/details`, 'Details'],

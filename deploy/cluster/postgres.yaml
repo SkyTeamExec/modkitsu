@@ -12,3 +12,21 @@ spec:
       owner: ping
   storage:
     size: 10Gi
+  managed:
+    roles:
+      - name: identity
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-identity
+---
+# Each service gets its own database and owner, and reads no other.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: identity
+spec:
+  cluster:
+    name: pg
+  name: identity
+  owner: identity

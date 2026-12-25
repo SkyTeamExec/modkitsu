@@ -19,13 +19,14 @@ func TestLoadDefaultsAndOverrides(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://x")
 	t.Setenv("NATS_URL", "nats://x")
 	t.Setenv("HTTP_ADDR", "")
+	t.Setenv("GRPC_ADDR", "")
 	t.Setenv("SHUTDOWN_TIMEOUT", "")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
 	got, err := Load("ping")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{ServiceName: "ping", HTTPAddr: ":8080", DatabaseURL: "postgres://x", NATSURL: "nats://x", ShutdownTimeout: 15 * time.Second}
+	want := Config{ServiceName: "ping", HTTPAddr: ":8080", DatabaseURL: "postgres://x", NATSURL: "nats://x", GRPCAddr: ":9090", ShutdownTimeout: 15 * time.Second}
 	if got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}

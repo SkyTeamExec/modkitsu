@@ -16,7 +16,33 @@ spec:
               gateway.envoyproxy.io/owning-gateway-namespace: {{ .Release.Namespace }}
       ports:
         - {protocol: TCP, port: 8080}
+    {{- with .Values.grpcPort }}
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/component: server}
+      ports:
+        - {protocol: TCP, port: {{ . }}}
+    {{- end }}
   egress:
+    {{- if .Values.externalHTTPS }}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
+      ports:
+        - {protocol: TCP, port: 443}
+    {{- end }}
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: redis}
+      ports:
+        - {protocol: TCP, port: 6379}
+    # Introspection.
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: identity}
+      ports:
+        - {protocol: TCP, port: 9090}
     - to:
         - podSelector:
             matchLabels: {cnpg.io/cluster: pg}

@@ -4,6 +4,7 @@ ARG SERVICE
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
+COPY api api
 COPY platform platform
 COPY services services
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/app ./services/${SERVICE:?}

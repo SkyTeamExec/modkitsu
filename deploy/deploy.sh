@@ -9,6 +9,11 @@ dir=$(cd "$(dirname "$0")" && pwd)
 export KUBECONFIG=${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}
 [ -f "$dir/values/$service.yaml" ] || { echo "no values file for service: $service" >&2; exit 1; }
 
+# smoke.sh is ping's; every other service brings smoke-<service>.sh.
+check=smoke-$service.sh
+[ "$service" != ping ] || check=smoke.sh
+[ -f "$dir/$check" ] || { echo "no smoke test: deploy/$check" >&2; exit 1; }
+
 # The revision serving now; the newest history entry may be a failed one.
 previous=$(helm history "$service" -n "$ns" 2>/dev/null |
   awk -F'\t' '$3 ~ /^deployed/ {rev=$1} END {print rev+0}') || previous=0
@@ -33,8 +38,7 @@ smoke() {
     sleep 0.2
   done
   [ -n "$port" ] || { echo "port-forward failed: $(cat "$log")" >&2; return 1; }
-  # ponytail: smoke.sh only exercises ping; add a per-service script when a second service ships.
-  bash "$dir/smoke.sh" "http://127.0.0.1:$port"
+  bash "$dir/$check" "http://127.0.0.1:$port"
 }
 
 if ! smoke; then

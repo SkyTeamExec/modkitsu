@@ -1,0 +1,15 @@
+# Daily at 02:00 UTC; the first field is seconds. WAL is archived continuously,
+# at least every 5 minutes (CloudNativePG's archive_timeout).
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: pg-daily
+spec:
+  schedule: "0 0 2 * * *"
+  immediate: true
+  backupOwnerReference: self
+  cluster:
+    name: pg
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io

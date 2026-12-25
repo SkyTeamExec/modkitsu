@@ -1,0 +1,238 @@
+openapi: 3.1.0
+info:
+  title: ModKitsu API
+  version: "1"
+  license: {name: MIT, identifier: MIT}
+  description: |
+    Errors are application/problem+json. Sessions use the __Host-session cookie; unsafe
+    methods with a cookie must send X-CSRF-Token (from GET /v1/me). API tokens use
+    `Authorization: Bearer mk_...` and only reach operations that list apiToken.
+    Any route can answer 429 with Retry-After.
+paths:
+  /healthz:
+    get:
+      summary: Process is up
+      security: []
+      responses:
+        "200": {description: up}
+        default: {$ref: "#/components/responses/problem"}
+  /readyz:
+    get:
+      summary: Dependencies are up
+      security: []
+      responses:
+        "200": {description: ready}
+        "503": {description: not ready}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/auth/{provider}/start:
+    parameters:
+      - $ref: "#/components/parameters/provider"
+    get:
+      summary: Begin OAuth sign-in (PKCE)
+      security: []
+      parameters:
+        - {name: redirect, in: query, schema: {type: string}, description: "path on the web app to return to, default /"}
+      responses:
+        "302": {description: to the provider}
+        "400": {description: invalid redirect}
+        "404": {description: unknown provider}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/auth/{provider}/callback:
+    parameters:
+      - $ref: "#/components/parameters/provider"
+    get:
+      summary: Finish OAuth sign-in and set the session cookie
+      security: []
+      parameters:
+        - {name: code, in: query, schema: {type: string}}
+        - {name: state, in: query, required: true, schema: {type: string}}
+      responses:
+        "303": {description: to the web app}
+        "400": {description: invalid state or login failed}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/auth/logout:
+    post:
+      summary: End this session
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      responses:
+        "204": {description: signed out}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/auth/mfa:
+    post:
+      summary: Pass two-factor; rotates the session and returns a new csrf_token
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, description: six digit TOTP code}
+      responses:
+        "200": {description: passed}
+        "409": {description: not enabled}
+        "422": {description: wrong or used code}
+        "429": {description: too many attempts}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me:
+    get:
+      summary: "The caller (scope profile:read). A session owing two-factor gets only mfa_required and csrf_token."
+      security: [{session: []}, {apiToken: []}]
+      responses:
+        "200": {description: the caller}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Delete the account and its personal data
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      responses:
+        "204": {description: deleted}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/export:
+    get:
+      summary: Download the data stored about the caller
+      security: [{session: []}]
+      responses:
+        "200": {description: JSON document}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/mfa/totp:
+    post:
+      summary: Start TOTP enrolment; returns secret and otpauth_url
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      responses:
+        "201": {description: enrolment started}
+        "409": {description: already enabled}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Disable two-factor; requires a current code
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, description: six digit TOTP code}
+      responses:
+        "204": {description: disabled}
+        "409": {description: not enabled}
+        "422": {description: wrong or used code}
+        "429": {description: too many attempts (10 per 5 minutes, 30 wrong per 24 hours)}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/mfa/totp/confirm:
+    post:
+      summary: Enable TOTP; signs out other sessions and returns a new csrf_token
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, description: six digit TOTP code}
+      responses:
+        "200": {description: enabled}
+        "409": {description: nothing to confirm}
+        "422": {description: wrong code}
+        "429": {description: too many attempts}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/tokens:
+    get:
+      summary: "List API tokens: items and next_cursor"
+      security: [{session: []}]
+      responses:
+        "200": {description: tokens without secrets}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: Create an API token; the secret is returned only here
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, scopes]
+              properties:
+                name: {type: string, maxLength: 100}
+                scopes: {type: array, minItems: 1, items: {enum: ["profile:read", "project:read", "project:write", "version:write"]}}
+                expires_in_days: {type: integer, minimum: 1, maximum: 365, default: 90}
+      responses:
+        "201": {description: created}
+        "409": {description: too many tokens}
+        "422": {description: invalid input}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/tokens/{id}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    delete:
+      summary: Revoke an API token
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      responses:
+        "204": {description: revoked}
+        "404": {description: not found}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/users/{id}/role:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    put:
+      summary: Set a global role (admin with two-factor; audited)
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: {enum: [user, creator, moderator, admin]}
+      responses:
+        "200": {description: updated}
+        "404": {description: no such user}
+        "409": {description: own role}
+        "422": {description: invalid role}
+        default: {$ref: "#/components/responses/problem"}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: __Host-session}
+    apiToken: {type: http, scheme: bearer}
+  parameters:
+    csrf: {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+    provider: {name: provider, in: path, required: true, schema: {enum: [github, discord]}}
+    id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  responses:
+    problem:
+      description: error
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            properties:
+              title: {type: string}
+              status: {type: integer}
+              code: {type: string}
+              detail: {type: string}

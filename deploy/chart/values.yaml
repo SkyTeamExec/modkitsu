@@ -1,7 +1,9 @@
 image:
   repository: "" # required
   tag: "" # required
-path: "" # required: path prefix routed to this service, e.g. /v1/pings
+paths: [] # required: path prefixes routed to this service, e.g. [/v1/pings]
+grpcPort: 0 # in-cluster gRPC, reachable only by other services; 0 for none
+externalHTTPS: false # allow outbound 443 to the internet
 # Non-secret environment. Secrets come from the Secret "<release>-env".
 env: {}
 replicas: 2

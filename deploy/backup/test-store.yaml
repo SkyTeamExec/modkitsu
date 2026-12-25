@@ -1,0 +1,57 @@
+# Throwaway S3-compatible server to try the backups without R2. Never production:
+# the data dies with the pod and the keys are public.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: backup-s3
+stringData:
+  ACCESS_KEY_ID: test-only-key
+  ACCESS_SECRET_KEY: test-only-secret
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: test-store
+spec:
+  selector:
+    matchLabels: {app.kubernetes.io/name: test-store}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: test-store}
+    spec:
+      containers:
+        - name: rustfs
+          image: rustfs/rustfs:1.1.0
+          env:
+            - name: RUSTFS_ACCESS_KEY
+              value: test-only-key
+            - name: RUSTFS_SECRET_KEY
+              value: test-only-secret
+          ports:
+            - {containerPort: 9000}
+          readinessProbe:
+            tcpSocket: {port: 9000}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: test-store
+spec:
+  selector: {app.kubernetes.io/name: test-store}
+  ports:
+    - {port: 9000}
+---
+# Archiving does not create the bucket (with R2 you create it in the dashboard).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: test-store-bucket
+spec:
+  backoffLimit: 10
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: curl
+          image: curlimages/curl:8.17.0
+          args: [-sSf, --aws-sigv4, "aws:amz:us-east-1:s3", -u, "test-only-key:test-only-secret", -X, PUT, "http://test-store:9000/modkitsu-test"]

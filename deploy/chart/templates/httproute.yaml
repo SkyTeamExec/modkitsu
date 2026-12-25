@@ -7,7 +7,9 @@ spec:
     - name: {{ .Values.gateway }}
   rules:
     - matches:
-        - path: {type: PathPrefix, value: {{ required "path is required" .Values.path | quote }}}
+        {{- range required "paths is required" .Values.paths }}
+        - path: {type: PathPrefix, value: {{ . | quote }}}
+        {{- end }}
       backendRefs:
         - name: {{ .Release.Name }}
           port: 80

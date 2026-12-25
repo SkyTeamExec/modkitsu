@@ -61,8 +61,18 @@ func (a app) team(t *testing.T, slug string) team {
 	m := team{slug: slug, owner: newUser(), maintainer: newUser(), uploader: newUser(), viewer: newUser()}
 	m.id = a.want(t, m.owner, "POST", "/v1/projects", projectBody(slug), 201, "").S("id")
 	a.want(t, m.owner, "PUT", "/v1/projects/"+m.id+"/members", members(
+		m.owner, "owner", 10000, m.maintainer, "maintainer", 0, m.uploader, "uploader", 0, m.viewer, "viewer", 0), 200, "")
+	for _, c := range []who{m.maintainer, m.uploader, m.viewer} {
+		a.accept(t, c, m.id)
+	}
+	a.want(t, m.owner, "PUT", "/v1/projects/"+m.id+"/members", members(
 		m.owner, "owner", 7000, m.maintainer, "maintainer", 2000, m.uploader, "uploader", 1000, m.viewer, "viewer", 0), 200, "")
 	return m
+}
+
+func (a app) accept(t *testing.T, c who, project string) {
+	t.Helper()
+	a.want(t, c, "POST", "/v1/projects/"+project+"/members/accept", "", 204, "")
 }
 
 func members(v ...any) string {

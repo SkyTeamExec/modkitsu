@@ -301,7 +301,7 @@ func (w *world) setup(round int) scenario {
 	sc := scenario{project: uuid.New(), owner: svctest.NewCaller(auth.RoleUser), blocked: map[string]bool{}}
 	w.exec("catalog", `INSERT INTO projects (id, slug, type, title, summary, license, visibility)
 		VALUES ($1, $2, 'mod', 'T', 'S', 'MIT', 'public')`, sc.project, "p-"+strconv.Itoa(round))
-	w.exec("catalog", "INSERT INTO project_members (project_id, user_id, role, share_bps) VALUES ($1, $2, 'owner', 10000)",
+	w.exec("catalog", "INSERT INTO project_members (project_id, user_id, role, share_bps, accepted) VALUES ($1, $2, 'owner', 10000, true)",
 		sc.project, sc.owner.ID)
 	if round%3 > 0 { // an established creator, whose clean files publish unaided
 		for i := range 10 {

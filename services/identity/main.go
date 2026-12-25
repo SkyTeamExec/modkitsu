@@ -25,7 +25,7 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-const userDeleted = "identity.user.deleted.v1"
+const userDeleted = event.UserDeleted
 
 // settings is what identity needs beyond the shared configuration.
 type settings struct {

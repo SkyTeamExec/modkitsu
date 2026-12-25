@@ -128,9 +128,27 @@ func setVerdict(ctx context.Context, tx pgx.Tx, v fileVerdict, at time.Time) err
 
 // applyVerdict copies the verdict in force to the files with the hash.
 func applyVerdict(ctx context.Context, tx pgx.Tx, sha string) error {
-	_, err := tx.Exec(ctx, `UPDATE version_files SET verdict = coalesce((SELECT verdict FROM file_verdicts WHERE sha512 = $1), 'pending')
-		WHERE sha512 = $1`, sha)
-	return err
+	if _, err := tx.Exec(ctx, `UPDATE version_files SET verdict = coalesce((SELECT verdict FROM file_verdicts WHERE sha512 = $1), 'pending')
+		WHERE sha512 = $1`, sha); err != nil {
+		return err
+	}
+	// Whoever downloaded it has to hear. Said more than once; notification
+	// tells each person once.
+	rows, _ := tx.Query(ctx, `SELECT v.project_id, v.id FROM versions v JOIN version_files f ON f.version_id = v.id
+		WHERE f.sha512 = $1 AND f.verdict = 'malicious' AND v.published_at IS NOT NULL`, sha)
+	blocked, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct {
+		ProjectID uuid.UUID `json:"project_id"`
+		VersionID uuid.UUID `json:"version_id"`
+	}])
+	if err != nil {
+		return err
+	}
+	for _, v := range blocked {
+		if _, err := event.Enqueue(ctx, tx, versionBlocked, v); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func recordScan(ctx context.Context, tx pgx.Tx, e event.Envelope) error {

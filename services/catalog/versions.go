@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"slices"
@@ -187,9 +188,9 @@ func insertVersion(ctx context.Context, tx pgx.Tx, r *http.Request, id, projectI
 		// Only what the caller can see may be named, or this would reveal drafts.
 		var ok bool
 		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects p WHERE p.id = $1 AND p.id <> $3
-			AND (p.visibility IN ('public', 'unlisted') OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $4))
+			AND (p.visibility IN ('public', 'unlisted') OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $4 AND m.accepted))
 			AND ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM versions v WHERE v.id = $2 AND v.project_id = p.id
-				AND (v.status = 'published' OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $4)))))`,
+				AND (v.status = 'published' OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $4 AND m.accepted)))))`,
 			d.ProjectID, d.VersionID, projectID, caller(r).UserID).Scan(&ok)
 		if err != nil {
 			return err
@@ -383,6 +384,13 @@ func (a *api) download(w http.ResponseWriter, r *http.Request) error {
 	}
 	if !visible(visibility, role, caller(r)) {
 		return httpx.ErrNotFound
+	}
+	// Remembered to warn them later; the download does not depend on it.
+	if user := caller(r).UserID; user != uuid.Nil {
+		if _, err := a.pool.Exec(r.Context(), `INSERT INTO version_downloads (version_id, user_id)
+			SELECT $1, $2 WHERE NOT EXISTS (SELECT 1 FROM deleted_users WHERE user_id = $2) ON CONFLICT DO NOTHING`, id, user); err != nil {
+			slog.ErrorContext(r.Context(), "record download", "error", err)
+		}
 	}
 	w.Header().Set("Cache-Control", "no-store") // a takedown must apply at once
 	http.Redirect(w, r, a.filesURL+"/"+sha, http.StatusFound)

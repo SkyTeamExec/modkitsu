@@ -121,8 +121,8 @@ func (a *api) createProject(w http.ResponseWriter, r *http.Request) error {
 				VALUES ($1, $2, $3, $4, $5, $6, $7)`, id, in.Slug, in.Type, in.Title, in.Summary, in.Body, in.License); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(r.Context(), `INSERT INTO project_members (project_id, user_id, role, share_bps)
-				VALUES ($1, $2, 'owner', 10000)`, id, caller(r).UserID); err != nil {
+			if _, err := tx.Exec(r.Context(), `INSERT INTO project_members (project_id, user_id, role, share_bps, accepted)
+				VALUES ($1, $2, 'owner', 10000, true)`, id, caller(r).UserID); err != nil {
 				return err
 			}
 			if err := changed(r.Context(), tx, id); err != nil {
@@ -240,7 +240,7 @@ func (a *api) myProjects(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	rows, _ := a.pool.Query(r.Context(), "SELECT "+projectColumns+` FROM projects
-		WHERE id IN (SELECT project_id FROM project_members WHERE user_id = $1 AND project_id < $2 ORDER BY project_id DESC LIMIT $3)
+		WHERE id IN (SELECT project_id FROM project_members WHERE user_id = $1 AND accepted AND project_id < $2 ORDER BY project_id DESC LIMIT $3)
 		ORDER BY id DESC`, caller(r).UserID, after, limit+1)
 	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[project])
 	if err != nil {

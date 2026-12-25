@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/google/uuid"
@@ -128,4 +129,56 @@ func (s grpcServer) ListPublicProjects(ctx context.Context, req *catalogv1.ListP
 		return nil, status.Error(codes.Internal, "read failed")
 	}
 	return &catalogv1.ListPublicProjectsResponse{Ids: ids}, nil
+}
+
+// GetProjectAccess implements catalog.proto.
+func (s grpcServer) GetProjectAccess(ctx context.Context, req *catalogv1.GetProjectAccessRequest) (*catalogv1.ProjectAccess, error) {
+	// An id left empty asks nothing about a user or version.
+	optional := func(v string) (uuid.UUID, error) {
+		if v == "" {
+			return uuid.Nil, nil
+		}
+		return uuid.Parse(v)
+	}
+	project, err := uuid.Parse(req.GetProjectId())
+	user, userErr := optional(req.GetUserId())
+	version, versionErr := optional(req.GetVersionId())
+	if errors.Join(err, userErr, versionErr) != nil {
+		return nil, status.Error(codes.InvalidArgument, "bad id")
+	}
+	out := &catalogv1.ProjectAccess{}
+	err = s.pool.QueryRow(ctx, `SELECT slug, title, visibility,
+			coalesce((SELECT role FROM project_members WHERE project_id = p.id AND user_id = $2 AND accepted), ''),
+			coalesce((SELECT version_number FROM versions WHERE id = $3 AND project_id = p.id), ''),
+			ARRAY(SELECT user_id::text FROM project_members WHERE project_id = p.id AND accepted ORDER BY user_id)
+		FROM projects p WHERE id = $1`, project, user, version).
+		Scan(&out.Slug, &out.Title, &out.Visibility, &out.Role, &out.VersionNumber, &out.MemberIds)
+	switch {
+	case isNoRows(err) || (err == nil && version != uuid.Nil && out.VersionNumber == ""):
+		return nil, status.Error(codes.NotFound, "no such project or version")
+	case err != nil:
+		slog.ErrorContext(ctx, "project access", "error", err)
+		return nil, status.Error(codes.Internal, "read failed")
+	}
+	return out, nil
+}
+
+// ListDownloaders implements catalog.proto.
+func (s grpcServer) ListDownloaders(ctx context.Context, req *catalogv1.ListDownloadersRequest) (*catalogv1.ListDownloadersResponse, error) {
+	version, err := uuid.Parse(req.GetVersionId())
+	after := uuid.Nil
+	if a := req.GetAfter(); err == nil && a != "" {
+		after, err = uuid.Parse(a)
+	}
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "bad id")
+	}
+	rows, _ := s.pool.Query(ctx, "SELECT user_id::text FROM version_downloads WHERE version_id = $1 AND user_id > $2 ORDER BY user_id LIMIT $3",
+		version, after, min(max(req.GetLimit(), 1), 500))
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		slog.ErrorContext(ctx, "list downloaders", "error", err)
+		return nil, status.Error(codes.Internal, "read failed")
+	}
+	return &catalogv1.ListDownloadersResponse{UserIds: ids}, nil
 }

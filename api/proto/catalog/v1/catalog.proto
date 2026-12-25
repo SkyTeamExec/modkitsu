@@ -1,4 +1,4 @@
-// What file, moderation and search ask catalog. In-cluster only.
+// What other services ask catalog. In-cluster only.
 syntax = "proto3";
 
 package catalog.v1;
@@ -20,6 +20,11 @@ service CatalogService {
   rpc GetSearchDocument(GetSearchDocumentRequest) returns (SearchDocument);
   // ListPublicProjects pages through the public project ids, for a reindex.
   rpc ListPublicProjects(ListPublicProjectsRequest) returns (ListPublicProjectsResponse);
+  // GetProjectAccess describes a project and what a user is in it, for community
+  // and notification. NOT_FOUND: no such project, or no such version of it.
+  rpc GetProjectAccess(GetProjectAccessRequest) returns (ProjectAccess);
+  // ListDownloaders pages through the signed-in people who downloaded a version.
+  rpc ListDownloaders(ListDownloadersRequest) returns (ListDownloadersResponse);
 }
 
 message AuthorizeUploadRequest {
@@ -71,4 +76,29 @@ message ListPublicProjectsRequest {
 
 message ListPublicProjectsResponse {
   repeated string ids = 1;
+}
+
+message GetProjectAccessRequest {
+  string project_id = 1;
+  string user_id = 2; // optional
+  string version_id = 3; // optional
+}
+
+message ProjectAccess {
+  string slug = 1;
+  string title = 2;
+  string visibility = 3; // draft, unlisted, public or hidden
+  string role = 4; // of user_id, empty unless an accepted member
+  string version_number = 5; // of version_id
+  repeated string member_ids = 6; // accepted members
+}
+
+message ListDownloadersRequest {
+  string version_id = 1;
+  string after = 2; // user id, empty for the first page
+  int32 limit = 3;
+}
+
+message ListDownloadersResponse {
+  repeated string user_ids = 1;
 }

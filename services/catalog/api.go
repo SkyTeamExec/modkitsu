@@ -54,7 +54,9 @@ func (a *api) routes() []route {
 		{pattern: "DELETE /v1/projects/{id}/images/{sha512}", rule: project, handle: a.deleteImage},
 		{pattern: "GET /v1/projects/{id}/members", rule: read, handle: a.listMembers},
 		{pattern: "PUT /v1/projects/{id}/members", rule: session, handle: a.putMembers},
+		{pattern: "POST /v1/projects/{id}/members/accept", rule: session, handle: a.acceptInvitation},
 		{pattern: "DELETE /v1/projects/{id}/members/{user_id}", rule: session, handle: a.deleteMember},
+		{pattern: "GET /v1/me/invitations", rule: session, handle: a.myInvitations},
 		{pattern: "GET /v1/projects/{id}/versions", optional: auth.ScopeProjectRead, handle: a.listVersions},
 		{pattern: "POST /v1/projects/{id}/versions", rule: version, handle: a.createVersion},
 		{pattern: "POST /v1/versions/{id}/submit", rule: version, handle: a.submitVersion},
@@ -96,10 +98,10 @@ type querier interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
 }
 
-// memberRole is 0 for non-members.
+// memberRole is 0 for non-members, which includes the invited.
 func memberRole(ctx context.Context, q querier, project, user uuid.UUID) (int, error) {
 	var role string
-	err := q.QueryRow(ctx, "SELECT role FROM project_members WHERE project_id = $1 AND user_id = $2", project, user).Scan(&role)
+	err := q.QueryRow(ctx, "SELECT role FROM project_members WHERE project_id = $1 AND user_id = $2 AND accepted", project, user).Scan(&role)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	}

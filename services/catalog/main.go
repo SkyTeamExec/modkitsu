@@ -35,6 +35,8 @@ const (
 	projectHidden    = "catalog.project.hidden.v1"
 	versionPublished = "catalog.version.published.v1"
 	reviewRequested  = "catalog.review.requested.v1"
+	// A version people may have downloaded has a malicious file.
+	versionBlocked = "catalog.version.blocked.v1"
 )
 
 type settings struct {
@@ -77,9 +79,10 @@ func newService(s settings) (service.Service, error) {
 	return service.Service{
 		Name:       "catalog",
 		Migrations: migrations,
-		Publishes:  []string{projectChanged, projectHidden, versionPublished, reviewRequested},
+		Publishes:  []string{projectChanged, projectHidden, versionPublished, reviewRequested, versionBlocked},
 		Consumes: map[string]event.Handler{fileUploaded: attachFile, imageUploaded: attachImage,
-			scanCompleted: recordScan, decisionMade: applyDecision, hashUnblocked: forgetVerdict},
+			scanCompleted: recordScan, decisionMade: applyDecision, hashUnblocked: forgetVerdict,
+			event.UserDeleted: event.Erase(eraseUser)},
 		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
 			(&api{pool: pool, filesURL: s.PublicFilesURL}).register(mux, m)
 		},

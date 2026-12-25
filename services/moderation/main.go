@@ -81,7 +81,8 @@ func newService(s settings) (service.Service, error) {
 		Name:       "moderation",
 		Migrations: migrations,
 		Publishes:  []string{decisionMade},
-		Consumes:   map[string]event.Handler{scanCompleted: onScanCompleted, reviewRequested: onReviewRequested, hashUnblocked: onHashUnblocked},
+		Consumes: map[string]event.Handler{scanCompleted: onScanCompleted, reviewRequested: onReviewRequested, hashUnblocked: onHashUnblocked,
+			event.UserDeleted: event.Erase(eraseUser)},
 		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
 			(&api{pool: pool, catalog: catalog}).register(mux, m)
 		},

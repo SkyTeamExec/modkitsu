@@ -10,6 +10,9 @@ spec:
         {{- range required "paths is required" .Values.paths }}
         - path: {type: PathPrefix, value: {{ . | quote }}}
         {{- end }}
+        {{- range .Values.regexPaths }}
+        - path: {type: RegularExpression, value: {{ . | quote }}}
+        {{- end }}
       backendRefs:
         - name: {{ .Release.Name }}
           port: 80

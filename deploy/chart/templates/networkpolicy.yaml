@@ -43,6 +43,12 @@ spec:
             matchLabels: {app.kubernetes.io/name: identity}
       ports:
         - {protocol: TCP, port: 9090}
+    # Upload authorization.
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: catalog}
+      ports:
+        - {protocol: TCP, port: 9090}
     - to:
         - podSelector:
             matchLabels: {cnpg.io/cluster: pg}

@@ -38,9 +38,28 @@ jobs:
           version: v4.3.3
       - run: for f in deploy/values/*.yaml; do helm lint deploy/chart -f "$f"; done
 
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: The API types match api/openapi.yaml
+        run: bun run api && git diff --exit-code src/lib/api
+      - run: bun run check
+      - run: bun run lint
+      - run: bun run test
+      - run: bun run build
+
   images:
     if: github.event_name == 'push'
-    needs: check
+    needs: [check, web]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -74,3 +93,8 @@ jobs:
             docker build -f "$file" --build-arg SERVICE="$s" -t "$image" .
             docker push "$image"
           done
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null || ! git diff --quiet "$BEFORE" HEAD -- web; then
+            image=ghcr.io/${GITHUB_REPOSITORY,,}/web:$GITHUB_SHA
+            docker build -t "$image" web
+            docker push "$image"
+          fi

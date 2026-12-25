@@ -18,6 +18,10 @@ spec:
       containers:
         - {{- include "container" . | nindent 10 }}
           args: [serve]
+          {{- if .Values.tmpSizeLimit }}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+          {{- end }}
           ports:
             - {name: http, containerPort: 8080}
             {{- with .Values.grpcPort }}
@@ -32,3 +36,7 @@ spec:
           lifecycle:
             # Keep serving while Envoy drops this pod from its endpoints.
             preStop: {sleep: {seconds: 5}}
+      {{- with .Values.tmpSizeLimit }}
+      volumes:
+        - {name: tmp, emptyDir: {sizeLimit: {{ . }}}}
+      {{- end }}

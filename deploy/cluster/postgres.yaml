@@ -29,6 +29,16 @@ spec:
         login: true
         passwordSecret:
           name: pg-file
+      - name: moderation
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-moderation
+      - name: scan
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-scan
 ---
 # Each service gets its own database and owner, and reads no other.
 apiVersion: postgresql.cnpg.io/v1
@@ -60,3 +70,23 @@ spec:
     name: pg
   name: file
   owner: file
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: scan
+spec:
+  cluster:
+    name: pg
+  name: scan
+  owner: scan
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: moderation
+spec:
+  cluster:
+    name: pg
+  name: moderation
+  owner: moderation

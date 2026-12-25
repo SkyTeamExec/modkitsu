@@ -1,0 +1,63 @@
+# clamd for the scanner. It needs the internet for signature updates, which is
+# why it is not part of the scan pod.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: clamav
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: clamav}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: clamav}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: clamav
+          image: clamav/clamav:1.5
+          # Same limits as deploy/compose.yaml; at least the upload limit.
+          env:
+            - {name: CLAMD_CONF_StreamMaxLength, value: 260M}
+            - {name: CLAMD_CONF_MaxFileSize, value: 260M}
+            - {name: CLAMD_CONF_MaxScanSize, value: 1100M}
+            - {name: CLAMD_CONF_MaxFiles, value: "100000"}
+            - {name: CLAMD_CONF_AlertExceedsMax, value: "yes"}
+            - {name: CLAMD_CONF_ConcurrentDatabaseReload, value: "no"}
+          ports:
+            - {name: clamd, containerPort: 3310}
+          readinessProbe:
+            tcpSocket: {port: clamd}
+            periodSeconds: 10
+          startupProbe:
+            tcpSocket: {port: clamd}
+            periodSeconds: 10
+            failureThreshold: 60
+          resources:
+            requests: {cpu: 100m, memory: 2Gi}
+            limits: {memory: 3Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: clamav
+spec:
+  selector: {app.kubernetes.io/name: clamav}
+  ports:
+    - {name: clamd, port: 3310, targetPort: clamd}
+---
+# Only the scanner may talk to clamd, which has no authentication.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: clamav
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: clamav}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: scan}
+      ports:
+        - {protocol: TCP, port: 3310}

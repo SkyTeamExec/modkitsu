@@ -46,9 +46,28 @@ and a version (`POST /v1/projects/{id}/versions`), ask for an upload
 `POST :8083/v1/uploads/{id}/complete`. The file stays in quarantine: nothing downloads until
 it is scanned and published. All routes are in [api/openapi.yaml](api/openapi.yaml).
 
+## Scan and publish (scan and moderation)
+
+Compose also runs the scanner, ClamAV (about 2 GB of RAM) and moderation on
+<http://localhost:8084>. Submitting a version (`POST :8082/v1/versions/{id}/submit`)
+sends it through the pipeline: malicious files are rejected, suspicious ones and the first
+three versions of a new creator wait in `GET /v1/moderation/queue`, the rest publish.
+The whole flow, with EICAR and a clean file, is a script (needs curl, jq and python3):
+
+    docker compose -f deploy/compose.yaml up -d --wait --build
+    deploy/e2e/scan.sh
+
+After changing `services/scan/rules` or a ClamAV signature that matters, queue every file
+again (this also retries files whose scans kept failing):
+
+    docker compose -f deploy/compose.yaml exec scan /app rescan
+
+In the cluster: `kubectl -n modkitsu exec deploy/scan -- /app rescan`.
+
 ## Test
 
-Tests start their own containers, so only Docker has to be running:
+Tests start their own containers, so only Docker has to be running, plus the `yara` program
+for the scanner tests (`apt-get install yara`):
 
     go test -race ./...
 
@@ -86,7 +105,10 @@ user `identity`, password in the Secret `pg-identity`. Keep a copy of `IDENTITY_
 in Infisical: the database backup is useless for two-factor without it.
 
 For catalog and file, fill `catalog-env` and `file-env` the same way (databases `catalog`
-and `file`, passwords in `pg-catalog` and `pg-file`).
+and `file`, passwords in `pg-catalog` and `pg-file`), and `scan-env` and `moderation-env`
+(databases `scan` and `moderation`). `install.sh` also runs ClamAV. The scan worker may only
+reach the database, NATS, ClamAV and object storage: its values file lists Cloudflare's
+ranges, so change `egressCIDRs` for another store.
 
 In R2, create both buckets, give only the public one a custom domain, and add a lifecycle
 rule on the quarantine bucket that deletes `uploads/` and `staging/` after one day.

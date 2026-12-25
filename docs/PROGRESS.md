@@ -5,7 +5,7 @@
 | 1. Foundation | stage-01-foundation | code done; CI unverified on GitHub |
 | 2. Identity | stage-02-identity | done in the sandbox; real OAuth apps and R2 untested |
 | 3. Catalog and file | stage-03-catalog-file | done in the sandbox (compose); not deployed to k3s, R2 untested |
-| 4. Scan and moderation | | todo |
+| 4. Scan and moderation | stage-04-scan-moderation | done in the sandbox (compose, real ClamAV and yara); not deployed to k3s, R2 untested |
 | 5. Search | | todo |
 | 6. Web | | todo |
 | 7. Community and notification | | todo |
@@ -34,8 +34,19 @@
 - [x] B file service: presigned quarantine uploads, hashing, public bucket
 - [x] C compose, chart, cluster databases, smoke scripts, OpenAPI, modpack format
 
+## Stage 4 tasks
+
+- [x] A scan worker: archive checks, ClamAV, YARA, class-file analysis (fuzzed), `scan rescan`
+- [x] B moderation: queue, decisions, reports, appeals; catalog and file consumers
+- [x] C compose, chart (`worker`, `tmpSizeLimit`, `egressCIDRs`), ClamAV manifest, `deploy/e2e/scan.sh`
+
 ## Decisions
 
+- Stage 4: moderation is the only publisher: clean files of established creators are approved automatically; `moderation.decision.made.v1` also announces `in_review`.
+- Stage 4: in compose the scanner has no internet; in k3s it may reach Cloudflare's ranges on 443, because it reads from R2.
+- Stage 4: appeals need the uploader role or above (maintainer for a hidden project), checked through `AuthorizeUpload`. A rejection for a malicious file can be appealed but not accepted.
+- Stage 4: additions to the design: `scan.rescan.requested.v1`, `GET /v1/moderation/appeals` and `.../{versions,projects}/{id}/decisions`.
+- Stage 4: the scanner tests need the `yara` program (CI installs it); build all compose images one at a time on a small machine (parallel builds thrashed the 8 GB sandbox).
 - Stage 3: projects cannot leave `draft` until a version is published, so nothing is public unreviewed.
 - Stage 3: moderators and admins (with two-factor) can read drafts and hidden projects, and hide or restore them (audited).
 - Stage 3: `file.image.uploaded.v1` is an addition: images are type-checked and go straight to `img/<sha512>` in the public bucket, without scan or review.
@@ -56,14 +67,18 @@
 
 ## Last commit
 
-`feat(deploy): run catalog and file locally and in the chart` (branch stage-03-catalog-file, not pushed).
+`feat(deploy): run scan and moderation, with an end-to-end test` (branch stage-04-scan-moderation, not pushed).
 
 ## Not verified
 
+- Stage 4: k3s deploy of scan, moderation and ClamAV; files near the 250 MiB limit (time and memory); freshclam updates; detection of real malware; replay of a dead-lettered scan by `rescan` against a real outage.
 - Stage 3: R2 (signed `Content-Length` on presigned PUT, copy headers), browser CORS, k3s deploy of catalog and file and their regex routes.
 
 ## Known gaps
 
+- A scanner false positive blocks the hash for good; unblocking needs manual SQL in scan, moderation, catalog and file.
+- Downloaders of a file later found malicious are not notified (stage 7).
+- Reports are not checked against an existing project.
 - catalog does not yet consume `identity.user.deleted.v1`: a deleted account stays a project member.
 - Members are added without consent or an existence check (needs invitations).
 

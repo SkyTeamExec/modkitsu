@@ -14,7 +14,7 @@ env:
 {{- end }}
 resources:
   requests: {cpu: 50m, memory: 64Mi}
-  limits: {memory: 256Mi}
+  limits: {memory: {{ .Values.memory }}}
 securityContext:
   allowPrivilegeEscalation: false
   readOnlyRootFilesystem: true

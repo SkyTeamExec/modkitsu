@@ -32,6 +32,20 @@ spec:
       ports:
         - {protocol: TCP, port: 443}
     {{- end }}
+    {{- with .Values.egressCIDRs }}
+    - to:
+        {{- range . }}
+        - ipBlock: {cidr: {{ . }}}
+        {{- end }}
+      ports:
+        - {protocol: TCP, port: 443}
+    {{- end }}
+    # Virus scanning.
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: clamav}
+      ports:
+        - {protocol: TCP, port: 3310}
     - to:
         - podSelector:
             matchLabels: {app.kubernetes.io/name: redis}

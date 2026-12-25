@@ -1,0 +1,9 @@
+image:
+  repository: ghcr.io/unknowuser0/modkitsu/moderation
+  tag: dev
+paths: [/v1/moderation, /v1/reports]
+env:
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+  TRUSTED_PROXY_HOPS: "1"
+  IDENTITY_ADDR: identity:9090
+  CATALOG_ADDR: catalog:9090

@@ -9,10 +9,14 @@ dir=$(cd "$(dirname "$0")" && pwd)
 export KUBECONFIG=${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}
 [ -f "$dir/values/$service.yaml" ] || { echo "no values file for service: $service" >&2; exit 1; }
 
+# A worker serves nothing through Envoy: its readiness probe is the check.
+worker=
+! grep -q '^worker: true' "$dir/values/$service.yaml" || worker=1
+
 # smoke.sh is ping's; every other service brings smoke-<service>.sh.
 check=smoke-$service.sh
 [ "$service" != ping ] || check=smoke.sh
-[ -f "$dir/$check" ] || { echo "no smoke test: deploy/$check" >&2; exit 1; }
+[ -n "$worker" ] || [ -f "$dir/$check" ] || { echo "no smoke test: deploy/$check" >&2; exit 1; }
 
 # The revision serving now; the newest history entry may be a failed one.
 previous=$(helm history "$service" -n "$ns" 2>/dev/null |
@@ -20,6 +24,7 @@ previous=$(helm history "$service" -n "$ns" 2>/dev/null |
 
 helm upgrade --install "$service" "$dir/chart" -n "$ns" -f "$dir/values/$service.yaml" \
   --set-string image.tag="$tag" --rollback-on-failure --timeout 5m
+[ -z "$worker" ] || { echo "deployed $service:$tag"; exit 0; }
 
 # Envoy is private (ClusterIP), so test through a port-forward on a free port.
 log=$(mktemp)

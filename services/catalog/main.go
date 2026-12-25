@@ -1,0 +1,85 @@
+// Command catalog owns projects, teams, versions and the publishing rules.
+package main
+
+import (
+	"embed"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/grpc"
+
+	catalogv1 "github.com/UnknowUser0/modkitsu/api/proto/catalog/v1"
+	"github.com/UnknowUser0/modkitsu/platform/auth"
+	"github.com/UnknowUser0/modkitsu/platform/event"
+	"github.com/UnknowUser0/modkitsu/platform/service"
+)
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+// Events. file publishes the first two, catalog the rest.
+const (
+	fileUploaded     = "file.upload.completed.v1"
+	imageUploaded    = "file.image.uploaded.v1"
+	projectChanged   = "catalog.project.changed.v1"
+	projectHidden    = "catalog.project.hidden.v1"
+	versionPublished = "catalog.version.published.v1"
+	reviewRequested  = "catalog.review.requested.v1"
+)
+
+type settings struct {
+	auth.Env
+	PublicFilesURL string // base URL of the public bucket
+}
+
+func main() {
+	var s settings
+	// The migrate command needs only the database.
+	if len(os.Args) > 1 && os.Args[1] == "serve" {
+		var err error
+		if s, err = loadSettings(); err != nil {
+			slog.Error("exit", "error", err)
+			os.Exit(1)
+		}
+	}
+	def, err := newService(s)
+	if err != nil {
+		slog.Error("exit", "error", err)
+		os.Exit(1)
+	}
+	service.Main(def)
+}
+
+func loadSettings() (settings, error) {
+	env, err := auth.LoadEnv()
+	s := settings{Env: env, PublicFilesURL: strings.TrimSuffix(os.Getenv("PUBLIC_FILES_URL"), "/")}
+	if u, uerr := url.Parse(s.PublicFilesURL); uerr != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		err = errors.Join(err, fmt.Errorf("PUBLIC_FILES_URL must be an http(s) URL"))
+	}
+	return s, err
+}
+
+func newService(s settings) (service.Service, error) {
+	m, err := s.Middleware("catalog")
+	if err != nil {
+		return service.Service{}, err
+	}
+	return service.Service{
+		Name:       "catalog",
+		Migrations: migrations,
+		Publishes:  []string{projectChanged, projectHidden, versionPublished, reviewRequested},
+		Consumes:   map[string]event.Handler{fileUploaded: attachFile, imageUploaded: attachImage},
+		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
+			(&api{pool: pool, filesURL: s.PublicFilesURL}).register(mux, m)
+		},
+		GRPC: func(g *grpc.Server, pool *pgxpool.Pool) {
+			catalogv1.RegisterCatalogServiceServer(g, grpcServer{pool: pool})
+		},
+	}, nil
+}

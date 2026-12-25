@@ -1,0 +1,28 @@
+// Contract between catalog and file. In-cluster only.
+syntax = "proto3";
+
+package catalog.v1;
+
+option go_package = "github.com/UnknowUser0/modkitsu/api/proto/catalog/v1;catalogv1";
+
+service CatalogService {
+  // AuthorizeUpload answers whether a user may upload a file to a draft version
+  // (uploader or higher) or an image to a project (maintainer or higher).
+  // NOT_FOUND: no such target, or the user is not a member.
+  // PERMISSION_DENIED: the member's role is too low.
+  // FAILED_PRECONDITION: the version is no longer a draft, or the project is hidden.
+  rpc AuthorizeUpload(AuthorizeUploadRequest) returns (AuthorizeUploadResponse);
+}
+
+message AuthorizeUploadRequest {
+  // As resolved by identity; the caller of this RPC is trusted to pass it on.
+  string user_id = 1;
+  oneof target {
+    string version_id = 2;
+    string project_id = 3;
+  }
+}
+
+message AuthorizeUploadResponse {
+  string project_id = 1;
+}

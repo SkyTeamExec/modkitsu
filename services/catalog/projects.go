@@ -1,0 +1,376 @@
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/UnknowUser0/modkitsu/platform/auth"
+	"github.com/UnknowUser0/modkitsu/platform/event"
+	"github.com/UnknowUser0/modkitsu/platform/httpx"
+)
+
+var (
+	slugPattern    = regexp.MustCompile(`^[a-z0-9-]{3,64}$`)
+	licensePattern = regexp.MustCompile(`^[A-Za-z0-9.+-]{1,64}$`) // an SPDX id or LicenseRef-…
+	sha512Pattern  = regexp.MustCompile(`^[0-9a-f]{128}$`)
+	projectTypes   = []string{"mod", "plugin", "modpack", "resourcepack", "datapack"}
+)
+
+const maxMarkdown = 64 << 10 // bytes; stored raw, sanitized where it is rendered
+
+type project struct {
+	ID         uuid.UUID `json:"id"`
+	Slug       string    `json:"slug"`
+	Type       string    `json:"type"`
+	Title      string    `json:"title"`
+	Summary    string    `json:"summary"`
+	Body       string    `json:"body_md"`
+	License    string    `json:"license"`
+	Visibility string    `json:"visibility"`
+	Icon       string    `json:"icon"`
+	Gallery    []string  `json:"gallery"`
+	Downloads  int64     `json:"downloads"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+const projectColumns = `id, slug, type, title, summary, body_md, license, visibility, coalesce(icon_blob, ''),
+	ARRAY(SELECT sha512 FROM project_gallery g WHERE g.project_id = projects.id ORDER BY created_at, sha512),
+	downloads, created_at, updated_at`
+
+func loadProject(ctx context.Context, q querier, where string, args ...any) (project, error) {
+	rows, _ := q.Query(ctx, "SELECT "+projectColumns+" FROM projects WHERE "+where, args...)
+	p, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[project])
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = httpx.ErrNotFound
+	}
+	return p, err
+}
+
+// text checks a single line or a Markdown body: valid, without NUL, within bounds.
+func text(s string, minRunes, maxRunes int) bool {
+	n := utf8.RuneCountInString(s)
+	return utf8.ValidString(s) && !strings.ContainsRune(s, 0) && n >= minRunes && n <= maxRunes
+}
+
+type projectFields struct {
+	Title   string `json:"title"`
+	Summary string `json:"summary"`
+	Body    string `json:"body_md"`
+	License string `json:"license"`
+}
+
+func (f projectFields) check() error {
+	switch {
+	case !text(f.Title, 1, 100):
+		return httpx.Invalid("invalid_title", "title must be 1 to 100 characters")
+	case !text(f.Summary, 1, 300):
+		return httpx.Invalid("invalid_summary", "summary must be 1 to 300 characters")
+	case len(f.Body) > maxMarkdown || !text(f.Body, 0, maxMarkdown):
+		return httpx.Invalid("invalid_body", "body_md must be at most 64 KiB")
+	case !licensePattern.MatchString(f.License):
+		return httpx.Invalid("invalid_license", "license must be an SPDX identifier or LicenseRef-…")
+	}
+	return nil
+}
+
+func (a *api) createProject(w http.ResponseWriter, r *http.Request) error {
+	in, ok := httpx.DecodeJSON[struct {
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+		projectFields
+	}](w, r)
+	if !ok {
+		return nil
+	}
+	key, err := httpx.IdempotencyKey(r)
+	if err != nil {
+		return err
+	}
+	switch {
+	case !slugPattern.MatchString(in.Slug):
+		return httpx.Invalid("invalid_slug", "slug must be 3 to 64 of a-z, 0-9 and -")
+	case !slices.Contains(projectTypes, in.Type):
+		return httpx.Invalid("invalid_type", "type must be one of "+strings.Join(projectTypes, ", "))
+	}
+	if err := in.check(); err != nil {
+		return err
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return err
+	}
+	var p project
+	var replay bool
+	err = pgx.BeginFunc(r.Context(), a.pool, func(tx pgx.Tx) error {
+		if id, replay, err = idempotent(r, tx, key, in, id); err != nil {
+			return err
+		}
+		if !replay {
+			if _, err := tx.Exec(r.Context(), `INSERT INTO projects (id, slug, type, title, summary, body_md, license)
+				VALUES ($1, $2, $3, $4, $5, $6, $7)`, id, in.Slug, in.Type, in.Title, in.Summary, in.Body, in.License); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(r.Context(), `INSERT INTO project_members (project_id, user_id, role, share_bps)
+				VALUES ($1, $2, 'owner', 10000)`, id, caller(r).UserID); err != nil {
+				return err
+			}
+			if err := changed(r.Context(), tx, id); err != nil {
+				return err
+			}
+		}
+		p, err = loadProject(r.Context(), tx, "id = $1", id)
+		return err
+	})
+	switch {
+	case uniqueViolation(err):
+		return httpx.Conflict("slug_taken", "this slug is already in use")
+	case err != nil:
+		return err
+	}
+	status := http.StatusCreated
+	if replay {
+		status = http.StatusOK
+	}
+	httpx.WriteJSON(w, status, p)
+	return nil
+}
+
+type projectData struct {
+	ProjectID uuid.UUID `json:"project_id"`
+}
+
+// changed records that a project differs from what search has indexed.
+func changed(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+	if _, err := tx.Exec(ctx, "UPDATE projects SET updated_at = now() WHERE id = $1", id); err != nil {
+		return err
+	}
+	_, err := event.Enqueue(ctx, tx, projectChanged, projectData{id})
+	return err
+}
+
+func (a *api) getProject(w http.ResponseWriter, r *http.Request) error {
+	p, err := loadProject(r.Context(), a.pool, "slug = $1", r.PathValue("slug"))
+	if err != nil {
+		return err
+	}
+	role, err := memberRole(r.Context(), a.pool, p.ID, caller(r).UserID)
+	if err != nil {
+		return err
+	}
+	if !visible(p.Visibility, role, caller(r)) {
+		return httpx.ErrNotFound
+	}
+	httpx.WriteJSON(w, http.StatusOK, p)
+	return nil
+}
+
+func (a *api) listProjects(w http.ResponseWriter, r *http.Request) error {
+	limit, err := pageSize(r)
+	if err != nil {
+		return err
+	}
+	// The first page starts after everything.
+	at, id := time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC), uuid.Max
+	if c := r.URL.Query().Get("cursor"); c != "" {
+		if at, id, err = decodeCursor(c); err != nil {
+			return httpx.Invalid("invalid_cursor", "cursor is not one this list returned")
+		}
+	}
+	rows, _ := a.pool.Query(r.Context(), "SELECT "+projectColumns+` FROM projects
+		WHERE visibility = 'public' AND (updated_at, id) < ($1, $2) ORDER BY updated_at DESC, id DESC LIMIT $3`, at, id, limit+1)
+	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[project])
+	if err != nil {
+		return err
+	}
+	page(w, items, limit, func(p project) string {
+		return base64.RawURLEncoding.EncodeToString([]byte(p.UpdatedAt.UTC().Format(time.RFC3339Nano) + " " + p.ID.String()))
+	})
+	return nil
+}
+
+func decodeCursor(c string) (at time.Time, id uuid.UUID, err error) {
+	raw, err := base64.RawURLEncoding.DecodeString(c)
+	if err != nil {
+		return at, id, err
+	}
+	t, i, _ := strings.Cut(string(raw), " ")
+	if at, err = time.Parse(time.RFC3339Nano, t); err != nil {
+		return at, id, err
+	}
+	id, err = uuid.Parse(i)
+	return at, id, err
+}
+
+func (a *api) myProjects(w http.ResponseWriter, r *http.Request) error {
+	limit, err := pageSize(r)
+	if err != nil {
+		return err
+	}
+	after := uuid.Max
+	if c := r.URL.Query().Get("cursor"); c != "" {
+		if after, err = uuid.Parse(c); err != nil {
+			return httpx.Invalid("invalid_cursor", "cursor is not one this list returned")
+		}
+	}
+	rows, _ := a.pool.Query(r.Context(), "SELECT "+projectColumns+` FROM projects
+		WHERE id IN (SELECT project_id FROM project_members WHERE user_id = $1 AND project_id < $2 ORDER BY project_id DESC LIMIT $3)
+		ORDER BY id DESC`, caller(r).UserID, after, limit+1)
+	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[project])
+	if err != nil {
+		return err
+	}
+	page(w, items, limit, func(p project) string { return p.ID.String() })
+	return nil
+}
+
+// patchProject changes content (maintainer) or visibility. Only staff hide a
+// project or lift that, and they can change nothing else.
+func (a *api) patchProject(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	in, ok := httpx.DecodeJSON[struct {
+		Title      *string `json:"title"`
+		Summary    *string `json:"summary"`
+		Body       *string `json:"body_md"`
+		License    *string `json:"license"`
+		Visibility *string `json:"visibility"`
+	}](w, r)
+	if !ok {
+		return nil
+	}
+	if in.Visibility != nil && !slices.Contains([]string{"draft", "unlisted", "public", "hidden"}, *in.Visibility) {
+		return httpx.Invalid("invalid_visibility", "visibility must be draft, unlisted or public")
+	}
+	content := in.Title != nil || in.Summary != nil || in.Body != nil || in.License != nil
+	me := caller(r)
+	var p project
+	err = pgx.BeginFunc(r.Context(), a.pool, func(tx pgx.Tx) error {
+		var role int
+		if p, role, err = authorize(r.Context(), tx, id, me, 0); err != nil {
+			return err
+		}
+		if content && role < maintainer {
+			return httpx.ErrForbidden
+		}
+		f := projectFields{p.Title, p.Summary, p.Body, p.License}
+		for dst, src := range map[*string]*string{&f.Title: in.Title, &f.Summary: in.Summary, &f.Body: in.Body, &f.License: in.License} {
+			if src != nil {
+				*dst = *src
+			}
+		}
+		if err := f.check(); err != nil {
+			return err
+		}
+		visibility := p.Visibility
+		if in.Visibility != nil {
+			visibility = *in.Visibility
+		}
+		if err := a.checkVisibility(r.Context(), tx, p, visibility, role, me); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(r.Context(), `UPDATE projects SET title = $2, summary = $3, body_md = $4, license = $5, visibility = $6
+			WHERE id = $1`, id, f.Title, f.Summary, f.Body, f.License, visibility); err != nil {
+			return err
+		}
+		if err := changed(r.Context(), tx, id); err != nil {
+			return err
+		}
+		if err := moderated(r.Context(), tx, id, me.UserID, p.Visibility, visibility); err != nil {
+			return err
+		}
+		p, err = loadProject(r.Context(), tx, "id = $1", id)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, http.StatusOK, p)
+	return nil
+}
+
+func (a *api) checkVisibility(ctx context.Context, tx pgx.Tx, p project, to string, role int, me auth.Principal) error {
+	switch {
+	case to == p.Visibility && (role >= maintainer || (to == "hidden" && staff(me))):
+		return nil
+	case to == "hidden" || p.Visibility == "hidden":
+		if !staff(me) {
+			return httpx.ErrForbidden
+		}
+		return nil
+	case role < maintainer:
+		return httpx.ErrForbidden
+	case to == "draft":
+		return nil
+	}
+	// Nothing appears on the site before one of its versions passed review.
+	var published bool
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM versions WHERE project_id = $1 AND status = 'published')",
+		p.ID).Scan(&published); err != nil {
+		return err
+	}
+	if !published {
+		return httpx.Conflict("no_published_version", "publish a version first")
+	}
+	return nil
+}
+
+// moderated announces and records hiding a project, or lifting that.
+func moderated(ctx context.Context, tx pgx.Tx, id, actor uuid.UUID, from, to string) error {
+	if from == to || (from != "hidden" && to != "hidden") {
+		return nil
+	}
+	action := "project.restore"
+	if to == "hidden" {
+		action = "project.hide"
+		if _, err := event.Enqueue(ctx, tx, projectHidden, projectData{id}); err != nil {
+			return err
+		}
+	} else if err := republish(ctx, tx, id); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, "INSERT INTO audit_log (actor_id, action, target_id) VALUES ($1, $2, $3)", actor, action, id)
+	return err
+}
+
+func (a *api) deleteImage(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	sha := r.PathValue("sha512")
+	err = pgx.BeginFunc(r.Context(), a.pool, func(tx pgx.Tx) error {
+		if _, _, err := authorize(r.Context(), tx, id, caller(r), maintainer); err != nil {
+			return err
+		}
+		gallery, err := tx.Exec(r.Context(), "DELETE FROM project_gallery WHERE project_id = $1 AND sha512 = $2", id, sha)
+		if err != nil {
+			return err
+		}
+		icon, err := tx.Exec(r.Context(), "UPDATE projects SET icon_blob = NULL WHERE id = $1 AND icon_blob = $2", id, sha)
+		if err != nil {
+			return err
+		}
+		if gallery.RowsAffected()+icon.RowsAffected() == 0 {
+			return httpx.ErrNotFound
+		}
+		return changed(r.Context(), tx, id)
+	})
+	if err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}

@@ -158,7 +158,7 @@ func (n *notifier) onSettled(ctx context.Context, tx pgx.Tx, e event.Envelope) e
 	if err != nil {
 		return err
 	}
-	return n.tell(ctx, tx, notice{kindRevenue, "settled:" + d.Period, "Revenue for " + d.Period + " has been settled", "/dashboard"}, d.UserIDs)
+	return n.tell(ctx, tx, notice{kindRevenue, "settled:" + d.Period, "Revenue for " + d.Period + " has been settled", "/revenue"}, d.UserIDs)
 }
 
 // paged tells a long list of people, committing page by page: one transaction

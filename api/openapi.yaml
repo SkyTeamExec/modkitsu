@@ -917,8 +917,132 @@ paths:
         "204": {description: "saved"}
         "422": {description: "unknown kind"}
         default: {$ref: "#/components/responses/problem"}
+  /v1/views:
+    post:
+      summary: Count a page view. For the web server only; the gateway does not route it
+      security: [{ingest: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [project_id], properties: {project_id: {type: string, format: uuid}}}
+      responses:
+        "204": {description: "counted, or ignored as a bot"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/projects/{id}/stats:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      summary: Downloads and views by closed day, newest first, for the project's team
+      security: [{session: []}, {token: []}]
+      parameters:
+        - {name: days, in: query, schema: {type: integer, minimum: 1, maximum: 365, default: 30}}
+      responses:
+        "200":
+          description: "ok"
+          content:
+            application/json:
+              schema: {type: object, required: [items, totals, next_cursor], properties: {next_cursor: {type: "null"}, totals: {type: object, required: [downloads, views], properties: {downloads: {type: integer}, views: {type: integer}}}, items: {type: array, items: {type: object, required: [day, downloads, views], properties: {day: {type: string, format: date}, downloads: {type: integer}, views: {type: integer}}}}}}
+        "404": {description: "no such project, or not in its team"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/revenue:
+    get:
+      summary: The caller's balance and ledger entries, newest first
+      security: [{session: []}]
+      parameters:
+        - {name: cursor, in: query, schema: {type: string}}
+      responses:
+        "200":
+          description: "ok"
+          content:
+            application/json:
+              schema: {type: object, required: [balance_micros, currency, payouts_enabled, items, next_cursor], properties: {balance_micros: {type: integer, description: millionths of a dollar}, currency: {type: string}, payouts_enabled: {type: boolean}, next_cursor: {type: [string, "null"]}, items: {type: array, items: {type: object, required: [id, transaction_id, kind, period, amount_micros, currency, created_at], properties: {id: {type: string, format: uuid}, transaction_id: {type: string, format: uuid}, kind: {enum: [ad_revenue, payout, reversal]}, period: {type: string}, amount_micros: {type: integer}, currency: {type: string}, created_at: {type: string, format: date-time}}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/payouts:
+    post:
+      summary: Ask to be paid. Payouts are switched off
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "409": {description: "payouts_disabled"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/revenue/rates:
+    get:
+      summary: The creators' share by the month it starts
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "ok"
+          content:
+            application/json:
+              schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: "null"}, items: {type: array, items: {type: object, required: [period, creator_bps], properties: {period: {type: string}, creator_bps: {type: integer}}}}}}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: Set the share from a coming month on
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [period, creator_bps], properties: {period: {type: string, description: "a month, YYYY-MM"}, creator_bps: {type: integer, minimum: 0, maximum: 10000}}}
+      responses:
+        "204": {description: "set"}
+        "409": {description: "not_future"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/revenue/settlements:
+    get:
+      summary: The latest settlements
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "ok"
+          content:
+            application/json:
+              schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: "null"}, items: {type: array, items: {$ref: "#/components/schemas/settlement"}}}}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: Book the net revenue of a finished month
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [period, net_micros], properties: {period: {type: string, description: "a month, YYYY-MM"}, net_micros: {type: integer, minimum: 1}}}
+      responses:
+        "200": {description: "already settled with this amount", content: {application/json: {schema: {$ref: "#/components/schemas/settlement"}}}}
+        "201": {description: "settled", content: {application/json: {schema: {$ref: "#/components/schemas/settlement"}}}}
+        "409": {description: "period_open, days_open, no_views or already_settled"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/revenue/transactions/{id}/reversal:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Undo a settlement with an opposite transaction
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "200": {description: "already reversed", content: {application/json: {schema: {type: object, required: [transaction_id], properties: {transaction_id: {type: string}}}}}}
+        "201": {description: "reversed", content: {application/json: {schema: {type: object, required: [transaction_id], properties: {transaction_id: {type: string}}}}}}
+        "404": {description: "no such transaction"}
+        default: {$ref: "#/components/responses/problem"}
 components:
   schemas:
+    settlement:
+      type: object
+      required: [period, net_micros, creator_bps, transaction_id, reversal_id, created_at]
+      properties:
+        period: {type: string}
+        net_micros: {type: integer}
+        creator_bps: {type: integer}
+        transaction_id: {type: string, format: uuid}
+        reversal_id: {type: [string, "null"]}
+        created_at: {type: string, format: date-time}
     comment:
       type: object
       required: [id, project_id, author_id, author_name, body_md, created_at]
@@ -1214,6 +1338,7 @@ components:
         next_cursor: {type: [string, "null"]}
         items: {type: array, items: {$ref: "#/components/schemas/appeal"}}
   securitySchemes:
+    ingest: {type: http, scheme: bearer, description: the shared secret of the web server and analytics}
     session: {type: apiKey, in: cookie, name: __Host-session}
     apiToken: {type: http, scheme: bearer}
   parameters:

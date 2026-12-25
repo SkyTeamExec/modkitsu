@@ -32,7 +32,12 @@ const (
 
 // Consume runs h for events on subject until ctx is cancelled. Instances sharing
 // name share the work. An event that keeps failing is copied to "dlq.<subject>".
-func Consume(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream, name, subject string, h Handler) error {
+// slow, if positive, replaces the default time one attempt may take.
+func Consume(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream, name, subject string, h Handler, slow ...time.Duration) error {
+	timeout := handlerTimeout
+	if len(slow) > 0 && slow[0] > 0 {
+		timeout = slow[0]
+	}
 	create := func() (jetstream.Consumer, error) {
 		stream, err := js.StreamNameBySubject(ctx, subject)
 		if err != nil {
@@ -44,7 +49,7 @@ func Consume(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream, na
 			Durable:       name,
 			FilterSubject: subject,
 			AckPolicy:     jetstream.AckExplicitPolicy,
-			AckWait:       ackWait,
+			AckWait:       timeout + ackWait - handlerTimeout,
 			MaxDeliver:    -1,
 		})
 		if err != nil {
@@ -82,7 +87,7 @@ func Consume(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream, na
 			settle(ctx, msg.Nak())
 		case err == nil:
 			// Cancellation must not abort, and count against, an event in flight.
-			deliver(context.WithoutCancel(ctx), pool, js, name, msg, h)
+			deliver(context.WithoutCancel(ctx), pool, js, name, msg, h, timeout)
 		case errors.Is(err, nats.ErrTimeout):
 		default:
 			pause("fetch event", err)
@@ -92,13 +97,13 @@ func Consume(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream, na
 	return nil
 }
 
-func deliver(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream, name string, msg jetstream.Msg, h Handler) {
+func deliver(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream, name string, msg jetstream.Msg, h Handler, timeout time.Duration) {
 	ctx = propagation.TraceContext{}.Extract(ctx,
 		propagation.MapCarrier{"traceparent": msg.Headers().Get("traceparent")})
 	ctx, span := otel.Tracer(scope).Start(ctx, "consume "+msg.Subject(), trace.WithSpanKind(trace.SpanKindConsumer))
 	defer span.End()
 
-	hctx, cancel := context.WithTimeout(ctx, handlerTimeout)
+	hctx, cancel := context.WithTimeout(ctx, timeout)
 	err := process(hctx, pool, name, msg.Data(), h)
 	cancel()
 	if err == nil {

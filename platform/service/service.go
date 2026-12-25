@@ -36,7 +36,9 @@ type Service struct {
 	Migrations fs.FS                    // *.sql files under "migrations/"
 	Publishes  []string                 // subjects this service enqueues
 	Consumes   map[string]event.Handler // by subject
-	Routes     func(mux *http.ServeMux, pool *pgxpool.Pool)
+	// HandlerTimeout, if set, lets one event take longer than the default.
+	HandlerTimeout time.Duration
+	Routes         func(mux *http.ServeMux, pool *pgxpool.Pool)
 	// GRPC, if set, registers in-cluster services served on Config.GRPCAddr.
 	GRPC func(s *grpc.Server, pool *pgxpool.Pool)
 	// Commands are one-off admin tasks, run as "<binary> <name> [args]".
@@ -173,7 +175,7 @@ func Serve(ctx context.Context, cfg config.Config, ln net.Listener, s Service) e
 			return
 		}
 		for subject, h := range s.Consumes {
-			wg.Go(func() { report(event.Consume(loops, pool, js, s.Name, subject, h)) })
+			wg.Go(func() { report(event.Consume(loops, pool, js, s.Name, subject, h, s.HandlerTimeout)) })
 		}
 		report(event.RunRelay(loops, pool, js))
 	})

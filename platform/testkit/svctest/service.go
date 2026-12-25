@@ -3,17 +3,20 @@ package svctest
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/UnknowUser0/modkitsu/platform/config"
 	"github.com/UnknowUser0/modkitsu/platform/db"
+	"github.com/UnknowUser0/modkitsu/platform/event"
 	"github.com/UnknowUser0/modkitsu/platform/service"
 	"github.com/UnknowUser0/modkitsu/platform/testkit"
 )
@@ -63,6 +66,25 @@ func Service(t *testing.T, def service.Service) Running {
 	}
 	t.Cleanup(pool.Close)
 	return Running{"http://" + ln.Addr().String(), grpcAddr, natsURL, pool}
+}
+
+// Publish delivers an event to a running service as its producer would.
+func (r Running) Publish(t *testing.T, subject string, data any) {
+	t.Helper()
+	nc, js, err := event.Connect(r.NATSURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer nc.Close()
+	raw, err := json.Marshal(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg, _ := json.Marshal(event.Envelope{ID: uuid.New(), Type: subject, OccurredAt: time.Now().UTC(), Data: raw})
+	Eventually(t, "publish "+subject, func() bool {
+		_, err := js.Publish(context.Background(), subject, msg)
+		return err == nil
+	})
 }
 
 // Exec runs SQL against the database of the service.

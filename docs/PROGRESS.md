@@ -11,7 +11,7 @@
 | 7. Community and notification | stage-07-community-notification | done in the sandbox (compose, follow/comment/warn/erase flow in Playwright); no email reaches anybody yet (no addresses); not deployed to k3s |
 | 8. Analytics and revenue | stage-08-analytics-revenue | done in the sandbox (compose, real ClickHouse, `deploy/e2e/revenue.sh`); no ad network, payouts off; not deployed to k3s |
 | 9. Landing page | stage-09-landing | done in the sandbox (compose, Playwright, Lighthouse); GSAP's licence next to AGPL-3.0 needs a lawyer; not deployed to k3s |
-| 10. Hardening | | todo |
+| 10. Hardening | stage-10-hardening | first part done in the sandbox (compose); load tests and k3s deploy open |
 
 ## Stage 1 tasks
 
@@ -79,7 +79,23 @@ Lighthouse 12, simulated slow phone and desktop, compose stack in the sandbox:
 | `/about` | 1.9 s / 0.5 s | 0 | 0 / 0 ms | 24 / 24 ms |
 | `/creators` | 2.0 s / 0.5 s | 0 | 10 / 0 ms | 24 / 32 ms |
 
+## Stage 10 tasks
+
+- [x] stage 8 review: days close only once the download events are in; rate changes log old and new; projects with nothing published leave the list and search
+- [x] mutual TLS on internal gRPC (`platform/mtls`), cert-manager certificates, throwaway ones in compose
+- [x] services run as `<name>_app`, not the owner; `serve` refuses a role that could rewrite audit logs or the ledger
+- [x] dashboard and alert rules (`deploy/observability/`), NATS and node exporters
+- [x] CI: actionlint, promtool, Trivy (dependencies, images), SBOM, keyless cosign on `main`
+- [x] MIT licence for `api/`, runbooks (`docs/runbooks/`)
+- [ ] load tests, k3s deploy, restore and rollback drills on it
+
 ## Decisions
+
+- Stage 10: a public project without a published version keeps its visibility and is only filtered out of listings and search, so it returns by itself.
+- Stage 10: there is no flag to turn mTLS off. Without certificates gRPC works on loopback addresses only; compose uses real certificates from `deploy/dev/certs`.
+- Stage 10: append-only tables are recognised by their TRUNCATE trigger; `migrate` (with `DATABASE_RUNTIME_ROLE`) grants after each run.
+- Stage 10: queue depth and dead letters come from a NATS exporter, not from the services, so they are seen while a service is down.
+- Stage 10: metrics carry the host name as instance, or two replicas would write one series.
 
 - Stage 9: scenes hold still with CSS `position: sticky`, not ScrollTrigger's `pin`: the space is there from the first paint, so nothing shifts and scrolling stays the browser's. The server renders every picture finished; GSAP only winds it back.
 - Stage 9: the mascot stays out of the scan scene, since it is not used around security.
@@ -135,7 +151,6 @@ Lighthouse 12, simulated slow phone and desktop, compose stack in the sandbox:
 - Stage 3: the dev and test object store is RustFS 1.1.0; R2 in production.
 
 - Stage 2: per-IP and per-account limits live in the services (Redis), not in the gateway.
-- Stage 2: gRPC is plaintext behind NetworkPolicy until mTLS in stage 10.
 - Stage 2: backups use the CloudNativePG Barman Cloud plugin v0.16.0 with cert-manager v1.22.0; `deploy/backup/enable.sh` turns them on.
 - Stage 2: verified in the sandbox: compose fake login and `/v1/me`, identity on k3s (`deploy.sh` smoke), `restore-test.sh` with PITR against RustFS 1.1.0.
 
@@ -153,6 +168,9 @@ see `git log` of stage-09-landing (not pushed).
 
 ## Not verified
 
+- Stage 10: cert-manager certificates and their renewal, the database roles under CloudNativePG, the migrate Jobs with `<service>-migrate-env`, the exporters and mounts of `deploy/cluster/observability.yaml`: rendered and linted, never applied to a cluster.
+- Stage 10: the backup and WAL alerts use metric names read from the sources of plugin-barman-cloud v0.16.0 and CloudNativePG 1.31.0; no running stack has shown them. On k3s: `curl -s localhost:9090/api/v1/label/__name__/values` in the lgtm pod.
+- Stage 10: the CI jobs (Trivy, SBOM, cosign) have not run on GitHub; the real-restore runbook has not been rehearsed.
 - Stage 9: real phones, Safari and Firefox; field INP (only a scripted trace in Chromium); screen readers by ear.
 - Stage 8: k3s deploy of analytics, revenue and `deploy/cluster/clickhouse.yaml`; ClickHouse memory and disk under load; event volume beyond a test run; the salt's expiry across a real midnight; settlements with thousands of projects.
 - Stage 7: k3s deploy of community, notification and `deploy/cluster/novu.yaml` (never applied to a cluster); Novu sending real email (no provider, no addresses), its idempotency on a repeated trigger; fan-out to very many followers.
@@ -164,7 +182,11 @@ see `git log` of stage-09-landing (not pushed).
 ## Known gaps
 
 - `complete` of a 250 MiB upload took 3.8 s through the gateway in the sandbox (limit 30 s), so it stays synchronous; a slower disk or store could differ.
-- A public project left without a published version is still listed in search, with nothing to download.
+- Alerts are shown in Grafana and Prometheus only: nothing sends them anywhere (no Alertmanager or contact point).
+- Projects indexed before stage 10 with nothing published stay in search until `search reindex`.
+- The web server exports no metrics, so error rate and latency cover the Go services only.
+- `web.sh` "results continue on the next page" failed once: with `sort=updated`, a project published by a parallel test shifted one onto both pages. It passed on the next two runs.
+- CI scans with Trivy and fails on a fixable HIGH or CRITICAL finding, so a new advisory in a base image can turn `main` red.
 - GSAP is not open source: a lawyer must review shipping it with AGPL-3.0 code (`THIRD_PARTY_LICENSES.md`).
 - The gateway does not compress HTML; Cloudflare will have to.
 - Too many sign-in attempts still answer with the API's JSON.
@@ -181,7 +203,6 @@ see `git log` of stage-09-landing (not pushed).
 - A sole owner who deletes their account leaves the project without members.
 
 - Sign-in against real GitHub and Discord; backups against Cloudflare R2; outbound HTTPS under an enforced NetworkPolicy.
-- Backup failure alerting (stage 10).
 - CI and deploy workflows have never run on GitHub (only actionlint and the same commands in the sandbox), including "a failing PR is red" and the image build.
 - NetworkPolicy blocking (see task 6 notes).
 
@@ -199,8 +220,3 @@ see `git log` of stage-09-landing (not pushed).
 - Verified on real k3s v1.37.4 in the cloud sandbox (`scripts/sbx-k3s.sh`), not on a VPS.
 - **Not verified: NetworkPolicy blocking.** The sandbox kernel cannot enforce it (no `xt_physdev`). Test on the VPS: a pod without the service labels must not reach `http://ping/healthz`.
 - Envoy is a ClusterIP service until the domain and Cloudflare certificate exist.
-
-## Deferred to stage 10 (from stage 2 security review)
-
-- mTLS between services (gRPC is plaintext; NetworkPolicy restricts port 9090 meanwhile).
-- Run `serve` as a non-owner database role so audit_log triggers cannot be dropped.

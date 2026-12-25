@@ -6,26 +6,33 @@ Design: [docs/design.md](docs/design.md). Progress: [docs/PROGRESS.md](docs/PROG
 
 ## Run locally
 
-Needs Go 1.27 and Docker.
+Needs Docker. One command builds and starts the whole product (about 6 GB of RAM; on a small
+machine set `COMPOSE_PARALLEL_LIMIT=1`):
 
-    docker compose -f deploy/compose.yaml up -d --wait
+    docker compose -f deploy/compose.yaml up -d --wait --build
+
+The site is on <http://localhost:8080>: Envoy sends `/v1` to the services and everything else
+to the web app. Files come from port 9000 and resized images from port 8086, which stand in
+for the separate domains of production. "Continue with GitHub" goes to a fake provider that
+signs anyone in as anyone.
+
+`ping`, the service others are copied from, runs outside compose and needs Go 1.27:
+
     export DATABASE_URL='postgres://modkitsu:modkitsu@127.0.0.1:5432/ping?sslmode=disable'
     export NATS_URL='nats://127.0.0.1:4222'
     export OTEL_EXPORTER_OTLP_ENDPOINT='http://127.0.0.1:4318'  # optional
     go run ./services/ping migrate
-    go run ./services/ping serve
+    HTTP_ADDR=127.0.0.1:8090 go run ./services/ping serve
 
-    curl -d '{"message":"hi"}' -H 'Idempotency-Key: demo' http://127.0.0.1:8080/v1/pings
+    curl -d '{"message":"hi"}' -H 'Idempotency-Key: demo' http://127.0.0.1:8090/v1/pings
 
 Traces are in Grafana at <http://127.0.0.1:3000> (Explore, Tempo).
 
 ## Sign in locally (identity)
 
-`docker compose -f deploy/compose.yaml up -d --wait --build` also builds and starts identity
-on <http://localhost:8081>, with a fake OAuth provider that signs anyone in as anyone. Its
-credentials and keys in `deploy/compose.yaml` are public development values. Open
-<http://localhost:8081/v1/auth/github/start?redirect=/v1/me> (Chrome or Firefox; use
-`localhost`, not `127.0.0.1`) and type any name.
+Open <http://localhost:8080/signin> (Chrome or Firefox; use `localhost`, not `127.0.0.1`),
+continue with either provider and type any name. The credentials and keys in
+`deploy/compose.yaml` are public development values.
 
 Admin commands:
 
@@ -92,6 +99,22 @@ rebuild both from catalog while search keeps answering:
 
 In the cluster: `kubectl -n modkitsu exec deploy/search -- /app reindex`.
 
+## Web
+
+`web/` is SvelteKit on Bun, rendered on the server. It calls the services directly and passes
+the visitor's address on, so rate limits count visitors, not the web app. To work on it with
+the compose stack running:
+
+    cd web && bun install && cp .env.example .env
+    bun run dev        # http://localhost:5173; sign in on port 8080, the cookie is shared
+    bun run check && bun run lint && bun run test
+    bun run api        # after changing api/openapi.yaml: regenerates the client's types
+
+`deploy/e2e/web.sh` publishes test projects through the API, then runs the Playwright tests of
+`web/e2e` in a container: search to download, reading without JavaScript, sign-in with
+two-factor, keyboard, reduced motion and axe on every page. Screenshots land in
+`web/test-results/shots`.
+
 ## Test
 
 Tests start their own containers, so only Docker has to be running, plus the `yara` program
@@ -136,7 +159,8 @@ For catalog and file, fill `catalog-env` and `file-env` the same way (databases 
 and `file`, passwords in `pg-catalog` and `pg-file`), and `scan-env` and `moderation-env`
 (databases `scan` and `moderation`), and `search-env` (database `search`, plus `MEILI_KEY`,
 which Meilisearch waits for). `install.sh` also runs ClamAV, Meilisearch, Qdrant and the
-embedding server. The scan worker may only
+embedding server. For the web app, fill `web-env` and `imgproxy-env`; imgproxy needs a domain of
+its own (see `deploy/cluster/imgproxy.yaml`). The scan worker may only
 reach the database, NATS, ClamAV and object storage: its values file lists Cloudflare's
 ranges, so change `egressCIDRs` for another store.
 

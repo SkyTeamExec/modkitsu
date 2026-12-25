@@ -7,7 +7,7 @@
 | 3. Catalog and file | stage-03-catalog-file | done in the sandbox (compose); not deployed to k3s, R2 untested |
 | 4. Scan and moderation | stage-04-scan-moderation | done in the sandbox (compose, real ClamAV and yara); not deployed to k3s, R2 untested |
 | 5. Search | stage-05-search | done in the sandbox (compose, real Meilisearch, Qdrant and e5 model); not deployed to k3s |
-| 6. Web | | todo |
+| 6. Web | stage-06-web | in progress: task A done in the sandbox (compose); task B (settings, dashboard, moderation pages) todo |
 | 7. Community and notification | | todo |
 | 8. Analytics and revenue | | todo |
 | 9. Landing page | | todo |
@@ -46,8 +46,21 @@
 - [x] B search service: indexing, hybrid search, similar, `search reindex`
 - [x] C compose, chart, `deploy/cluster/search.yaml`, `deploy/e2e/search.sh` (shares `e2e/lib.sh` with `scan.sh`)
 
+## Stage 6 tasks
+
+- [x] A design system, app shell, public pages, sign-in and 2FA, imgproxy, Envoy in compose, chart, CI job, `deploy/e2e/web.sh`
+- [ ] B settings, creator dashboard, moderation pages, report form; the upload and moderation flows in Playwright
+
 ## Decisions
 
+- Stage 6: the web app calls services directly with the visitor's address in `X-Forwarded-For`; through Envoy all visitors would share one rate limit.
+- Stage 6: `api/openapi.yaml` gained response schemas; `web/src/lib/api/schema.d.ts` is generated from it and CI fails when they differ.
+- Stage 6: dependencies in version lists also carry `project_slug` and `project_title`, only for public and unlisted projects.
+- Stage 6: small interactions use CSS transitions; the Motion library is not installed because nothing needed it. Light and dark follow the system, without a switch.
+- Stage 6: images in Markdown become links: loading them would tell another host who reads the page. The gallery is for pictures.
+- Stage 6: download counts and sorting by them stay off the pages until something counts downloads (stage 8).
+- Stage 6: image format is part of the signed URL (AVIF with WebP fallback), so a CDN can cache it without `Vary`.
+- Stage 6: the gateway-wide limit went from 300 to 6000 requests a minute, since pages and their assets now pass through it.
 - Stage 5: events only mark a project as pending; one worker copies what catalog says now. Event order does not matter and an engine outage delays indexing instead of dead-lettering events.
 - Stage 5: Meilisearch alone decides what is returned. Ids only Qdrant found are looked up there with the same filters, so a vector that outlived a hidden project stays unseen.
 - Stage 5: `sort=downloads|updated` and an empty `q` rank keyword matches only; meaning is fused into `sort=relevance`, over the best 100 of each engine.
@@ -82,16 +95,20 @@
 
 ## Last commit
 
-`feat(search): keyword and meaning search` (branch stage-05-search, not pushed).
+see `git log` of stage-06-web (not pushed).
 
 ## Not verified
 
+- Stage 6: k3s deploy of web and imgproxy; the image domain and its route (needs the domain); the embedding server's 2 GiB limit in `deploy/cluster/search.yaml` (loading the model peaked at 3.1 GB on 8 cores, so compose now allows 4 GB).
 - Stage 5: k3s deploy of search, Meilisearch, Qdrant and the embedding server (non-root users, memory limits, model download); search quality and latency at scale (the 300 ms p95 target is stage 10).
 - Stage 4: k3s deploy of scan, moderation and ClamAV; files near the 250 MiB limit (time and memory); freshclam updates; detection of real malware; replay of a dead-lettered scan by `rescan` against a real outage.
 - Stage 3: R2 (signed `Content-Length` on presigned PUT, copy headers), browser CORS, k3s deploy of catalog and file and their regex routes.
 
 ## Known gaps
 
+- Cancelling at GitHub or Discord, or an expired sign-in, shows the API's JSON error instead of a page.
+- Project pages do not name the team: no public endpoint returns it.
+- The download page picks from the newest 500 versions of a project, since the API cannot filter versions.
 - Meaning search has no relevance cut-off: a query that matches nothing still returns the nearest projects.
 - Download counts in the index change only when the project does (nothing counts downloads before stage 8).
 - Downloaders of a file later found malicious are not notified (stage 7).

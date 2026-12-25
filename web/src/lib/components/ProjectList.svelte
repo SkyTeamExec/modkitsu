@@ -1,14 +1,33 @@
 <script lang="ts">
 	import { formatDate, loaderName, newestFirst, shorten, TYPES, type ProjectType } from '#lib/content.ts';
+	import { play } from '#lib/motion.ts';
 	import type { Listed } from '#lib/server/projects.ts';
 	import ProjectIcon from './ProjectIcon.svelte';
 	// `query` keeps the chosen version and loader on the way to a download.
 	let { items, query = '' }: { items: Listed[]; query?: string } = $props();
+
+	// When a filter changes the list, projects that stay move to their new place and new ones fade in.
+	let list = $state<HTMLElement>();
+	let before: Map<string | undefined, number> | undefined;
+	const rows = () => [...(list?.children ?? [])] as HTMLElement[];
+	$effect.pre(() => {
+		if (items && list) before = new Map(rows().map((row) => [row.dataset.id, row.offsetTop]));
+	});
+	$effect(() => {
+		if (!items || !before) return;
+		for (const row of rows()) {
+			const from = before.get(row.dataset.id);
+			if (from === undefined) play(row, { opacity: [0, 1] });
+			else if (from !== row.offsetTop)
+				play(row, { transform: [`translateY(${from - row.offsetTop}px)`, 'translateY(0px)'] });
+		}
+		before = undefined;
+	});
 </script>
 
-<ul>
+<ul bind:this={list}>
 	{#each items as item (item.id)}
-		<li>
+		<li data-id={item.id}>
 			<ProjectIcon icon={item.picture} type={item.type as ProjectType} />
 			<div class="what">
 				<h3><a href="/projects/{item.slug}{query}">{item.title}</a></h3>

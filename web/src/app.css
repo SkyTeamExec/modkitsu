@@ -58,6 +58,9 @@ h2 {
 	font-size: 1.1875rem;
 	font-weight: 600;
 }
+p {
+	text-wrap: pretty;
+}
 a {
 	color: var(--link);
 	text-underline-offset: 0.15em;

@@ -1,0 +1,206 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page } from '@playwright/test';
+import { open, test } from './helpers.ts';
+
+const { SLUG = '' } = process.env;
+const scenes = [
+	'Find mods, plugins and packs for Minecraft: Java Edition',
+	'Every file is scanned first',
+	'Mods stack into a modpack',
+	'Open it on your server and play together'
+];
+const stories = ['/', '/about', '/creators'];
+const scene = (page: Page, i: number) =>
+	page.locator('main section', { has: page.getByRole('heading', { name: scenes[i] }) });
+
+/** The scripts a page asked for that hold GSAP, which marks what it moves with `_gsap`. */
+function gsapScripts(page: Page) {
+	const scripts: Promise<string>[] = [];
+	page.on('response', (response) => {
+		if (response.request().resourceType() === 'script') scripts.push(response.text().catch(() => ''));
+	});
+	return async () => (await Promise.all(scripts)).filter((text) => text.includes('_gsap')).length;
+}
+/** Scrolls as a wheel does, so that anything that takes scrolling over would show. */
+async function wheelTo(page: Page, y: number) {
+	const from = await page.evaluate(() => scrollY);
+	await page.mouse.wheel(0, y - from);
+	await expect.poll(() => page.evaluate((to) => Math.abs(scrollY - to), y)).toBeLessThan(2);
+}
+
+for (const path of stories)
+	test(`${path} loads GSAP once it is shown`, async ({ page }) => {
+		const count = gsapScripts(page);
+		await open(page, path);
+		await expect.poll(count).toBeGreaterThan(0);
+	});
+
+test('no other page asks for GSAP', async ({ page }) => {
+	const count = gsapScripts(page);
+	for (const path of [
+		'/search',
+		'/search?type=modpack',
+		`/projects/${SLUG}`,
+		`/projects/${SLUG}/versions`,
+		`/projects/${SLUG}/gallery`,
+		`/projects/${SLUG}/download`,
+		`/projects/${SLUG}/comments`,
+		'/signin',
+		'/dashboard',
+		'/moderation',
+		'/legal/terms',
+		'/no-such-page'
+	]) {
+		await open(page, path);
+		await page.waitForLoadState('networkidle');
+		expect(await count(), path).toBe(0);
+	}
+});
+
+test('searching does not wait for the story', async ({ page }) => {
+	// No script ever arrives.
+	await page.route('**/*.js', () => {});
+	await page.goto('/', { waitUntil: 'commit' });
+	await expect(page.getByRole('main').getByLabel('Search projects')).toBeInViewport({ ratio: 1 });
+	await expect(page.getByRole('link', { name: 'Explore mods' })).toBeInViewport({ ratio: 1 });
+});
+
+test('the story follows the scroll and leaves it alone', async ({ page }, info) => {
+	const count = gsapScripts(page);
+	await page.addInitScript(() => {
+		const total = { shift: 0 };
+		Object.assign(window, { total });
+		new PerformanceObserver((list) => {
+			for (const entry of list.getEntries() as (PerformanceEntry & { value: number })[])
+				total.shift += entry.value;
+		}).observe({ type: 'layout-shift', buffered: true });
+	});
+	await open(page, '/');
+	await expect.poll(count).toBeGreaterThan(0);
+	const shot = (name: string) =>
+		page.screenshot({ path: `test-results/shots/${name}-${info.project.name}.png` });
+	await page.mouse.move(180, 400);
+	const crate = page.locator('.checked');
+	await expect(crate).toHaveAttribute('transform', /./);
+	const start = await crate.getAttribute('transform');
+	await shot('scene-1');
+	for (const i of [1, 2, 3]) {
+		const box = await scene(page, i).evaluate((e) => {
+			const { top, height } = e.getBoundingClientRect();
+			return { top: top + scrollY, spare: height - innerHeight };
+		});
+		expect(box.spare).toBeGreaterThan(0);
+		await wheelTo(page, Math.round(box.top + 10));
+		await expect(page.getByRole('heading', { name: scenes[i] })).toBeInViewport();
+		await shot(`scene-${i + 1}-start`);
+		await wheelTo(page, Math.round(box.top + box.spare));
+		await expect(page.getByRole('heading', { name: scenes[i] })).toBeInViewport();
+		await expect(scene(page, i).locator('svg')).toBeInViewport({ ratio: 0.95 });
+		await shot(`scene-${i + 1}`);
+		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	}
+	expect(await crate.getAttribute('transform')).not.toBe(start);
+	expect(
+		await page.evaluate(() => (window as unknown as { total: { shift: number } }).total.shift)
+	).toBeLessThan(0.1);
+	// Leaving the page and coming back starts it afresh.
+	await page.getByRole('link', { name: 'About', exact: true }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('A place for mods that shows its work');
+	await page.goBack();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(scenes[0]!);
+});
+
+test('with reduced motion the four scenes stand still, finished', async ({ page }) => {
+	const count = gsapScripts(page);
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	for (const path of stories) {
+		await open(page, path);
+		await page.waitForLoadState('networkidle');
+	}
+	expect(await count()).toBe(0);
+	await open(page, '/');
+	await readable(page);
+	expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+});
+
+/** Every scene in the flow of the page, with its words and its finished picture. */
+async function readable(page: Page) {
+	for (const i of scenes.keys()) {
+		await expect(page.getByRole('heading', { name: scenes[i] })).toBeVisible();
+		await expect(scene(page, i).locator('svg')).toBeVisible();
+	}
+	await expect(page.getByText('A clean file is marked “No known threats found”')).toBeVisible();
+	await expect(page.locator('.tag')).toHaveCSS('opacity', '1');
+	expect(
+		await page
+			.locator('main section > div')
+			.evaluateAll((all) => all.map((e) => getComputedStyle(e).position))
+	).not.toContain('sticky');
+}
+
+test.describe('without JavaScript', () => {
+	test.use({ javaScriptEnabled: false });
+	test('the whole story can be read', async ({ page }) => {
+		await page.goto('/');
+		await readable(page);
+		for (const path of ['/about', '/creators']) {
+			await page.goto(path);
+			await expect(page.getByRole('main').getByRole('listitem').first()).toBeVisible();
+		}
+	});
+});
+
+test('the keyboard reaches every link of the story, on screen', async ({ page }) => {
+	const count = gsapScripts(page);
+	await open(page, '/');
+	await expect.poll(count).toBeGreaterThan(0);
+	await page.getByRole('main').focus();
+	const links = await page.locator('main section').locator('a, button, input').count();
+	for (let i = 0; i < links; i++) {
+		await page.keyboard.press('Tab');
+		await expect(page.locator('main :focus')).toBeInViewport();
+	}
+	await expect(page.getByRole('link', { name: 'Publish them on ModKitsu' })).toBeFocused();
+});
+
+test('small interactions are short, and off with reduced motion', async ({ page, viewport }) => {
+	await page.addInitScript(() => {
+		const moved: { what: string; ms: number }[] = [];
+		Object.assign(window, { moved });
+		const { animate } = Element.prototype;
+		Element.prototype.animate = function (frames, options) {
+			moved.push({ what: this.localName, ms: Number((options as KeyframeAnimationOptions).duration) });
+			return animate.call(this, frames, options);
+		};
+	});
+	const moved = () =>
+		page.evaluate(() => (window as unknown as { moved: { what: string; ms: number }[] }).moved.splice(0));
+	const act = async () => {
+		const seen: { what: string; ms: number }[] = [];
+		await open(page, '/search?sort=updated');
+		if (viewport!.width < 960) {
+			await page.getByRole('button', { name: 'Menu' }).click();
+			await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+			await page.keyboard.press('Escape');
+		}
+		await page.getByLabel('Loader').selectOption('paper');
+		await page.waitForURL(/loader=paper/);
+		await expect(page.getByRole('main').getByRole('listitem').first()).toContainText('Paper');
+		seen.push(...(await moved()));
+		await open(page, `/projects/${SLUG}`);
+		await page.getByRole('link', { name: 'Versions', exact: true }).click();
+		await page.waitForURL(/versions$/);
+		await expect(page.getByRole('link', { name: 'Versions', exact: true })).toHaveAttribute('aria-current');
+		seen.push(...(await moved()));
+		return seen;
+	};
+	const seen = await act();
+	const kinds = viewport!.width < 960 ? ['li', 'nav', 'span'] : ['li', 'span'];
+	expect([...new Set(seen.map(({ what }) => what))].sort()).toEqual(kinds);
+	for (const { ms } of seen) {
+		expect(ms).toBeGreaterThanOrEqual(150);
+		expect(ms).toBeLessThanOrEqual(250);
+	}
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	expect(await act()).toEqual([]);
+});

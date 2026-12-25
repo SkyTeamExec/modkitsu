@@ -4,13 +4,19 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
 	// A font inlined as data: would be refused by the content security policy.
-	build: { assetsInlineLimit: 0 },
+	build: {
+		assetsInlineLimit: 0,
+		// GSAP's licence does not allow its notice to be removed.
+		rolldownOptions: { output: { comments: { legal: true } } }
+	},
 	plugins: [
 		sveltekit({
 			compilerOptions: {
 				runes: ({ filename }) => (filename.split(/[/\\]/).includes('node_modules') ? undefined : true)
 			},
 			adapter: adapter(),
+			// Each small style sheet would hold up the first paint for a request of its own.
+			inlineStyleThreshold: 4096,
 			csp: {
 				mode: 'nonce',
 				// hooks.server.ts adds the origins of images and uploads, which are only known at run time.

@@ -6,6 +6,7 @@
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import Toaster from '#lib/components/Toaster.svelte';
+	import { play } from '#lib/motion.ts';
 	import { TYPES } from '#lib/content.ts';
 
 	let { data, children } = $props();
@@ -63,7 +64,15 @@
 <a class="skip button" href="#main">Skip to content</a>
 <div class="shell">
 	<!-- A popover on narrow screens, which works without JavaScript; always shown on wide ones. -->
-	<nav id="nav" popover="auto" aria-label="Main" bind:this={nav}>
+	<nav
+		id="nav"
+		popover="auto"
+		aria-label="Main"
+		bind:this={nav}
+		onbeforetoggle={(e) => {
+			if (e.newState === 'open') play(nav, { transform: ['translateX(-100%)', 'translateX(0%)'] });
+		}}
+	>
 		{@render brand()}
 		{@render links(main)}
 		<h2>Browse by type</h2>
@@ -116,6 +125,8 @@
 				Microsoft.
 			</p>
 			<ul>
+				<li><a href="/about">About</a></li>
+				<li><a href="/creators">For creators</a></li>
 				<li><a href="/legal/content-rules">Content rules</a></li>
 				<li><a href="/legal/terms">Terms</a></li>
 				<li><a href="/legal/privacy">Privacy</a></li>
@@ -163,12 +174,6 @@
 		border-inline-end: 1px solid var(--line);
 		background: var(--surface);
 		color: inherit;
-	}
-	nav:popover-open {
-		transition: transform 0.2s ease-out;
-		@starting-style {
-			transform: translateX(-100%);
-		}
 	}
 	nav::backdrop {
 		background: rgb(0 0 0 / 0.45);

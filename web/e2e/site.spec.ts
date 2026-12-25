@@ -8,6 +8,8 @@ const { SLUG = '', DRAFT_SLUG = '', SHA512 = '', ADMIN = '', CREATOR = '', TOTP_
 const project = `/projects/${SLUG}`;
 const pages = {
 	home: '/',
+	about: '/about',
+	creators: '/creators',
 	search: '/search',
 	'search-filtered': '/search?type=mod&loader=fabric&game_version=1.21.4',
 	'search-empty': '/search?q=zzzz&loader=spigot&game_version=1.8.9',

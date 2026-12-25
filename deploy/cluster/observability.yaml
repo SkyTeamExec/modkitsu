@@ -27,6 +27,7 @@ spec:
           volumeMounts:
             - {name: config, mountPath: /otel-lgtm/prometheus.yaml, subPath: prometheus.yaml}
             - {name: config, mountPath: /otel-lgtm/modkitsu-rules.yaml, subPath: rules.yaml}
+            - {name: config, mountPath: /otel-lgtm/modkitsu-rules-k3s.yaml, subPath: rules-k3s.yaml}
             - {name: config, mountPath: /otel-lgtm/grafana/conf/provisioning/dashboards/modkitsu.yaml, subPath: dashboards.yaml}
             - {name: config, mountPath: /otel-lgtm/modkitsu.json, subPath: modkitsu.json}
       volumes:

@@ -1,0 +1,9 @@
+# Rules that only hold on k3s; compose runs one PostgreSQL that nobody scrapes.
+groups:
+  - name: targets-k3s
+    rules:
+      - alert: ScrapeTargetMissing
+        expr: absent(up{job="postgres"})
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "there is nothing to scrape for {{ $labels.job }}"}

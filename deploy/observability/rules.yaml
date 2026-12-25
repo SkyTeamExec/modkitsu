@@ -95,3 +95,9 @@ groups:
         for: 10m
         labels: {severity: warning}
         annotations: {summary: "{{ $labels.job }} metrics cannot be read from {{ $labels.instance }}"}
+      # A pod that left its service's DNS has no "up" series at all. PostgreSQL: rules-k3s.yaml.
+      - alert: ScrapeTargetMissing
+        expr: absent(up{job="nats"}) or absent(up{job="node"})
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "there is nothing to scrape for {{ $labels.job }}"}

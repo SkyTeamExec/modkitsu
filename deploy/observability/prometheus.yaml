@@ -22,7 +22,7 @@ storage:
   tsdb:
     out_of_order_time_window: 10m
 rule_files:
-  - /otel-lgtm/modkitsu-rules.yaml
+  - /otel-lgtm/modkitsu-rules*.yaml # k3s adds rules-k3s.yaml
 scrape_configs:
   - job_name: nats # JetStream: queues and the dead-letter stream
     dns_sd_configs: [{names: [nats-exporter], type: A, port: 7777}]

@@ -73,3 +73,29 @@ func TestHealth(t *testing.T) {
 		t.Fatalf("readyz = %d %q", w.Code, w.Body)
 	}
 }
+
+func TestProblemsForUnroutedRequests(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/things/{id}", func(w http.ResponseWriter, r *http.Request) {
+		WriteJSON(w, 200, r.PathValue("id"))
+	})
+	h := Problems(mux)
+	for _, c := range []struct {
+		method, path string
+		status       int
+		contentType  string
+	}{
+		{"GET", "/v1/things/1", 200, "application/json"},
+		{"GET", "/nope", 404, "application/problem+json"},
+		{"DELETE", "/v1/things/1", 405, "application/problem+json"},
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(c.method, c.path, nil))
+		if w.Code != c.status || w.Header().Get("Content-Type") != c.contentType {
+			t.Errorf("%s %s = %d %q %s", c.method, c.path, w.Code, w.Header().Get("Content-Type"), w.Body)
+		}
+		if c.status == 405 && !strings.Contains(w.Header().Get("Allow"), "GET") {
+			t.Errorf("Allow = %q", w.Header().Get("Allow"))
+		}
+	}
+}

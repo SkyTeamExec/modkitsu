@@ -240,7 +240,13 @@ func (c *counter) closeCommand(ctx context.Context, pool *pgxpool.Pool, args []s
 		return err
 	}
 	for day := first; !day.After(last); day = day.AddDate(0, 0, 1) {
-		if err := c.closeDay(ctx, pool, day); err != nil {
+		err := c.closeDay(ctx, pool, day)
+		// The running service may be writing the last events of the day.
+		for i := 0; errors.Is(err, errPending) && i < 50; i++ {
+			time.Sleep(100 * time.Millisecond)
+			err = c.closeDay(ctx, pool, day)
+		}
+		if err != nil {
 			return fmt.Errorf("close %s: %w", day.Format(time.DateOnly), err)
 		}
 	}

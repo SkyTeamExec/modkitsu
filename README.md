@@ -124,6 +124,18 @@ To take a changed template, delete the `modkitsu-*` workflows in the Novu dashbo
 again, or edit the email body there. Workflows made by an earlier version need
 `{{payload.message | escape}}` in the email body: project titles are typed by creators.
 
+## Statistics and revenue
+
+Compose runs analytics on <http://localhost:8089>, revenue on <http://localhost:8090> and
+ClickHouse. A day (UTC) is counted six hours after it ends and its numbers are then final.
+To close days by hand, for good:
+
+    docker compose -f deploy/compose.yaml exec analytics /app close 2027-07-01 2027-07-31
+
+An administrator with two-factor sets the creators' share and settles finished months at
+<http://localhost:8080/admin/revenue>. No ad network is connected and payouts are switched
+off. `deploy/e2e/revenue.sh` runs the whole way from a download to a reversal.
+
 ## Web
 
 `web/` is SvelteKit on Bun, rendered on the server. It calls the services directly and passes
@@ -183,7 +195,9 @@ in Infisical: the database backup is useless for two-factor without it.
 For catalog and file, fill `catalog-env` and `file-env` the same way (databases `catalog`
 and `file`, passwords in `pg-catalog` and `pg-file`), and `scan-env` and `moderation-env`
 (databases `scan` and `moderation`), and `search-env` (database `search`, plus `MEILI_KEY`,
-which Meilisearch waits for). `install.sh` also runs ClamAV, Meilisearch, Qdrant and the
+which Meilisearch waits for). For analytics and revenue (databases `analytics` and `revenue`),
+`analytics-env` also needs `CLICKHOUSE_PASSWORD`, which ClickHouse reads too, and
+`INGEST_TOKEN` (24 characters or more, the same in `web-env`). `install.sh` also runs ClamAV, Meilisearch, Qdrant and the
 embedding server. For the web app, fill `web-env` and `imgproxy-env`; imgproxy needs a domain of
 its own (see `deploy/cluster/imgproxy.yaml`). The scan worker may only
 reach the database, NATS, ClamAV and object storage: its values file lists Cloudflare's

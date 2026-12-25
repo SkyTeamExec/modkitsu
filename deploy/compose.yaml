@@ -505,6 +505,100 @@ services:
       retries: 30
     depends_on:
       file-storage: {condition: service_completed_successfully}
+  # Raw download and view events. analytics keeps buffering while it is down.
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.8.75.5
+    environment:
+      CLICKHOUSE_DB: analytics
+      CLICKHOUSE_USER: analytics
+      CLICKHOUSE_PASSWORD: dev-only-clickhouse-password # DEV ONLY
+    volumes: ["clickhouse:/var/lib/clickhouse"]
+    ulimits: {nofile: {soft: 262144, hard: 262144}}
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8123/ping"]
+      interval: 2s
+      retries: 60
+  analytics-db:
+    image: postgres:18-alpine
+    environment: {PGHOST: postgres, PGUSER: modkitsu, PGPASSWORD: modkitsu, PGDATABASE: ping}
+    command:
+      - sh
+      - -c
+      - psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'analytics'" | grep -q 1 || createdb analytics
+    depends_on:
+      postgres: {condition: service_healthy}
+  analytics-migrate:
+    image: modkitsu-analytics
+    build: &analytics-build
+      context: ..
+      args: {SERVICE: analytics}
+    command: [migrate]
+    environment: &analytics-env
+      DATABASE_URL: postgres://modkitsu:modkitsu@postgres:5432/analytics?sslmode=disable
+      NATS_URL: nats://nats:4222
+    depends_on:
+      analytics-db: {condition: service_completed_successfully}
+  analytics:
+    image: modkitsu-analytics
+    build: *analytics-build
+    environment:
+      <<: *analytics-env
+      REDIS_URL: redis://redis:6379
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+      TRUSTED_PROXY_HOPS: "1"
+      IDENTITY_ADDR: identity:9090
+      CATALOG_ADDR: catalog:9090
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_DB: analytics
+      CLICKHOUSE_USER: analytics
+      CLICKHOUSE_PASSWORD: dev-only-clickhouse-password # DEV ONLY
+      INGEST_TOKEN: dev-only-views-ingest-token # DEV ONLY
+    ports: ["127.0.0.1:8089:8080"]
+    depends_on:
+      analytics-migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      nats: {condition: service_started}
+      identity: {condition: service_started}
+      catalog: {condition: service_started}
+      clickhouse: {condition: service_started}
+  revenue-db:
+    image: postgres:18-alpine
+    environment: {PGHOST: postgres, PGUSER: modkitsu, PGPASSWORD: modkitsu, PGDATABASE: ping}
+    command:
+      - sh
+      - -c
+      - psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'revenue'" | grep -q 1 || createdb revenue
+    depends_on:
+      postgres: {condition: service_healthy}
+  revenue-migrate:
+    image: modkitsu-revenue
+    build: &revenue-build
+      context: ..
+      args: {SERVICE: revenue}
+    command: [migrate]
+    environment: &revenue-env
+      DATABASE_URL: postgres://modkitsu:modkitsu@postgres:5432/revenue?sslmode=disable
+      NATS_URL: nats://nats:4222
+    depends_on:
+      revenue-db: {condition: service_completed_successfully}
+  revenue:
+    image: modkitsu-revenue
+    build: *revenue-build
+    environment:
+      <<: *revenue-env
+      REDIS_URL: redis://redis:6379
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+      TRUSTED_PROXY_HOPS: "1"
+      IDENTITY_ADDR: identity:9090
+      CATALOG_ADDR: catalog:9090
+    ports: ["127.0.0.1:8090:8080"]
+    depends_on:
+      revenue-migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      nats: {condition: service_started}
+      identity: {condition: service_started}
+      catalog: {condition: service_started}
   web:
     image: modkitsu-web
     build: {context: ../web}
@@ -517,6 +611,9 @@ services:
       MODERATION_URL: http://moderation:8080
       COMMUNITY_URL: http://community:8080
       NOTIFICATION_URL: http://notification:8080
+      ANALYTICS_URL: http://analytics:8080
+      REVENUE_URL: http://revenue:8080
+      INGEST_TOKEN: dev-only-views-ingest-token # DEV ONLY
       IMAGES_URL: http://localhost:8086
       UPLOADS_URL: http://localhost:9000
       IMGPROXY_KEY: 6465762d6f6e6c792d696d6770726f78792d6b6579 # DEV ONLY
@@ -560,3 +657,4 @@ volumes:
   embedding:
   novu-mongo:
   novu-redis:
+  clickhouse:

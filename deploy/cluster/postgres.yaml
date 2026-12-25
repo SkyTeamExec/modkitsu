@@ -54,6 +54,16 @@ spec:
         login: true
         passwordSecret:
           name: pg-notification
+      - name: analytics
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-analytics
+      - name: revenue
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-revenue
 ---
 # Each service gets its own database and owner, and reads no other.
 apiVersion: postgresql.cnpg.io/v1
@@ -135,3 +145,23 @@ spec:
     name: pg
   name: notification
   owner: notification
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: analytics
+spec:
+  cluster:
+    name: pg
+  name: analytics
+  owner: analytics
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: revenue
+spec:
+  cluster:
+    name: pg
+  name: revenue
+  owner: revenue

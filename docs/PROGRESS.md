@@ -9,7 +9,7 @@
 | 5. Search | stage-05-search | done in the sandbox (compose, real Meilisearch, Qdrant and e5 model); not deployed to k3s |
 | 6. Web | stage-06-web | done in the sandbox (compose, both main flows in Playwright); not deployed to k3s, real OAuth and R2 uploads untested |
 | 7. Community and notification | stage-07-community-notification | done in the sandbox (compose, follow/comment/warn/erase flow in Playwright); no email reaches anybody yet (no addresses); not deployed to k3s |
-| 8. Analytics and revenue | | todo |
+| 8. Analytics and revenue | stage-08-analytics-revenue | done in the sandbox (compose, real ClickHouse, `deploy/e2e/revenue.sh`); no ad network, payouts off; not deployed to k3s |
 | 9. Landing page | | todo |
 | 10. Hardening | | todo |
 
@@ -57,7 +57,20 @@
 - [x] B community service (follows, comments) and notification service (preferences, inbox, Novu hand-over)
 - [x] C web (follow, comments, inbox, preferences, invitations, leave team), compose with the `novu` profile, chart values, `deploy/cluster/novu.yaml`, smoke scripts
 
+## Stage 8 tasks
+
+- [x] analytics service (buffer, ClickHouse, closing days, statistics); catalog records every download and counts closed days
+- [x] revenue service (rates, append-only ledger, settlement, reversal); catalog `ListShares`
+- [x] web statistics, revenue and admin pages; compose, chart, ClickHouse manifest, smoke scripts, `deploy/e2e/revenue.sh`
+
 ## Decisions
+
+- Stage 8: ClickHouse 26.8.75.5 LTS through its HTTP interface; no driver dependency.
+- Stage 8: events wait in a PostgreSQL table (which also drops repeats) until written to ClickHouse in batches. The permanent daily rollups are in analytics' PostgreSQL, so losing ClickHouse loses only raw events (13 months).
+- Stage 8: a UTC day closes six hours after it ends and is then final; later events are stored, not counted. `analytics close <from> [to]` closes by hand.
+- Stage 8: valid downloads are one per visitor, version and day; views one per visitor, project and day. Bots by user agent, and visitors with more than 200 projects viewed or 1000 versions downloaded in a day, are left out. The visitor hash is salted daily in Redis and the salt expires with the day.
+- Stage 8: revenue splits by valid views, then by `share_bps` as it is at settlement (catalog keeps no history of shares). Largest remainder; a deleted account's part and any unassigned part go to the platform.
+- Stage 8: `/v1/views` is for the web server only (shared `INGEST_TOKEN`), not routed by the gateway; the team's own page views do not count. Link preload on hover is off so that hovering is not a view.
 
 - Stage 7: Novu 3.21.0, the newest tag of `api` and `worker` on ghcr.io (the upstream compose file names 3.22.0, which was not published). Verified against it in the sandbox: a comment reached Novu as an in-app message, account deletion removed the subscriber, the email workflow is created (and reports the missing mail provider).
 - Stage 7: an invited member has no rights, no share and is not listed; the owner sets the share after they accept. Members that existed before count as accepted.
@@ -115,11 +128,12 @@
 
 ## Last commit
 
-see `git log` of stage-07-community-notification (not pushed).
+see `git log` of stage-08-analytics-revenue (not pushed).
 
 ## Not verified
 
-- Stage 7: k3s deploy of community, notification and `deploy/cluster/novu.yaml` (never applied to a cluster); Novu sending real email (no provider, no addresses), its idempotency on a repeated trigger; fan-out to very many followers (one event, one transaction).
+- Stage 8: k3s deploy of analytics, revenue and `deploy/cluster/clickhouse.yaml`; ClickHouse memory and disk under load; event volume beyond a test run; the salt's expiry across a real midnight; settlements with thousands of projects.
+- Stage 7: k3s deploy of community, notification and `deploy/cluster/novu.yaml` (never applied to a cluster); Novu sending real email (no provider, no addresses), its idempotency on a repeated trigger; fan-out to very many followers.
 - Stage 6: k3s deploy of web and imgproxy; the image domain and its route (needs the domain); the 4 GiB limit of the embedding server there; uploads near 250 MiB through a browser.
 - Stage 5: k3s deploy of search, Meilisearch, Qdrant and the embedding server (non-root users, memory limits, model download); search quality and latency at scale (the 300 ms p95 target is stage 10).
 - Stage 4: k3s deploy of scan, moderation and ClamAV; files near the 250 MiB limit (time and memory); freshclam updates; detection of real malware; replay of a dead-lettered scan by `rescan` against a real outage.
@@ -133,9 +147,9 @@ see `git log` of stage-07-community-notification (not pushed).
 - Project pages do not name the team: no public endpoint returns it.
 - The download page picks from the newest 500 versions of a project, since the API cannot filter versions.
 - Meaning search has no relevance cut-off: a query that matches nothing still returns the nearest projects.
-- Download counts in the index change only when the project does (nothing counts downloads before stage 8).
+- Download counts rise when a day closes; the public pages do not show them yet.
 - Invitations are not checked for an existing account through the API (the web looks the name up), and an invitee is not notified: they see it on their dashboard.
-- Downloads are recorded from stage 7 on and only for signed-in people; earlier or anonymous downloaders cannot be warned.
+- Downloaders are remembered by account from stage 7 on and only when signed in; earlier or anonymous ones cannot be warned.
 - Deleted accounts' ids remain in outbox rows, NATS streams (until their retention ends) and audit logs.
 - `/v1/me/export` does not include follows, comments, notifications or preferences.
 - A sole owner who deletes their account leaves the project without members.

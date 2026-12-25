@@ -8,7 +8,8 @@ spec:
     - name: {{ .Values.gateway }}
   rules:
     - matches:
-        {{- range required "paths is required" .Values.paths }}
+        {{- if not (or .Values.paths .Values.regexPaths) }}{{ fail "paths or regexPaths is required" }}{{ end }}
+        {{- range .Values.paths }}
         - path: {type: PathPrefix, value: {{ . | quote }}}
         {{- end }}
         {{- range .Values.regexPaths }}

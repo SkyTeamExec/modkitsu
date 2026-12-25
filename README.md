@@ -115,8 +115,9 @@ not collect email addresses yet, so nothing is mailed; the hand-over to Novu wor
     NOVU_URL=http://novu-api:3000 NOVU_API_KEY=<key> docker compose -f deploy/compose.yaml up -d notification
     docker compose -f deploy/compose.yaml exec notification /app setup-novu email
 
-In the cluster, apply `deploy/cluster/novu.yaml` (its Secrets are described at its top), put
-`NOVU_URL=http://novu-api:3000` and `NOVU_API_KEY` in the Secret `notification-env`, then
+In the cluster, apply `deploy/cluster/novu.yaml` (its Secrets are described at its top), add
+`NOVU_URL=http://novu-api:3000` and `NOVU_API_KEY` to the values of `deploy/cluster/secrets.sh`
+and run it, restart notification, then
 `kubectl -n modkitsu exec deploy/notification -- /app setup-novu email`.
 
 `setup-novu` only creates the workflows that are missing and leaves existing ones as they are.

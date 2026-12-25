@@ -79,3 +79,22 @@ func NATS(t *testing.T) (url string, stop, start func()) {
 	}
 	return "nats://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(int(port))), stop, start
 }
+
+// Redis returns the URL of a fresh server and a function that stops it.
+func Redis(t *testing.T) (url string, stop func()) {
+	t.Helper()
+	c := run(t, "redis:8-alpine",
+		testcontainers.WithExposedPorts("6379/tcp"),
+		testcontainers.WithWaitStrategy(wait.ForListeningPort("6379/tcp")),
+	)
+	addr, err := c.PortEndpoint(context.Background(), "6379/tcp", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "redis://" + addr, func() {
+		t.Helper()
+		if err := c.Stop(context.Background(), nil); err != nil {
+			t.Fatalf("stop redis: %v", err)
+		}
+	}
+}

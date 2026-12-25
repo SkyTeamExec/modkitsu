@@ -1,0 +1,31 @@
+// Contract between identity and the other services. In-cluster only.
+syntax = "proto3";
+
+package identity.v1;
+
+option go_package = "github.com/UnknowUser0/modkitsu/api/proto/identity/v1;identityv1";
+
+service IdentityService {
+  // Introspect resolves a session cookie or an API token.
+  // UNAUTHENTICATED: unknown, expired or revoked credential.
+  // FAILED_PRECONDITION: the account has two-factor authentication and this session has not passed it.
+  rpc Introspect(IntrospectRequest) returns (IntrospectResponse);
+}
+
+message IntrospectRequest {
+  oneof credential {
+    string session = 1;
+    string token = 2;
+  }
+}
+
+message IntrospectResponse {
+  string user_id = 1;
+  string username = 2;
+  // Effective role: moderator and admin only for a session that passed MFA.
+  string role = 3;
+  repeated string scopes = 4;
+  bool mfa = 5;
+  // Sessions only; the caller must require it in X-CSRF-Token on unsafe methods.
+  string csrf_token = 6;
+}

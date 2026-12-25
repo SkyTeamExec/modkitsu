@@ -169,12 +169,21 @@ func TestReviewQueue(t *testing.T) {
 	}
 
 	item := a.item(t, d.VersionID)
+	one := "/v1/moderation/items/" + item
+	a.want(t, a.user, "GET", one, "", 403, "")
+	a.want(t, a.mod, "GET", "/v1/moderation/items/"+uuid.NewString(), "", 404, "not_found")
+	if r := a.want(t, a.mod, "GET", one, "", 200, ""); r.S("status") != "open" || !strings.Contains(q.Raw, r.Raw[1:len(r.Raw)-2]) {
+		t.Errorf("item = %s", r.Raw)
+	}
 	a.decide(t, a.user, item, "approve", 403, "")
 	a.decide(t, a.self, item, "approve", 403, "own_submission")
 	a.decide(t, a.mod, item, "maybe", 422, "invalid_decision")
 	a.want(t, a.mod, "POST", "/v1/moderation/items/"+item+"/decision", `{"decision":"approve"}`, 422, "invalid_reason")
 	a.decide(t, a.mod, item, "approve", 200, "")
 	a.decide(t, a.mod, item, "reject", 409, "not_open")
+	if r := a.want(t, a.mod, "GET", one, "", 200, ""); r.S("status") != "closed" || r.S("outcome") != "approved" {
+		t.Errorf("decided item = %s", r.Raw)
+	}
 	a.await(t, d.VersionID, "in_review,approved")
 	if n := a.Str(t, "SELECT count(*)::text FROM audit_log WHERE actor_id = $1", a.mod.ID); n != "1" {
 		t.Errorf("audit rows = %s", n)
@@ -193,13 +202,16 @@ func TestAppeals(t *testing.T) {
 	// Members only, and nobody else learns that the decision exists.
 	list := "/v1/moderation/versions/" + v.VersionID.String() + "/decisions"
 	a.want(t, a.user, "GET", list, "", 404, "")
-	if r := a.want(t, &owner, "GET", list, "", 200, ""); !strings.Contains(r.Raw, rejection) {
+	if r := a.want(t, &owner, "GET", list, "", 200, ""); !strings.Contains(r.Raw, rejection) || !strings.Contains(r.Raw, `"appeal":null`) {
 		t.Errorf("decisions = %s", r.Raw)
 	}
 	appeal := "/v1/moderation/decisions/" + rejection + "/appeal"
 	a.want(t, a.user, "POST", appeal, `{"reason":"mine"}`, 404, "")
 	id := a.want(t, &owner, "POST", appeal, `{"reason":"false positive"}`, 201, "").S("id")
 	a.want(t, &owner, "POST", appeal, `{"reason":"again"}`, 409, "already_appealed")
+	if r := a.want(t, &owner, "GET", list, "", 200, ""); !strings.Contains(r.Raw, `"appeal":"open","appeal_reason":null`) {
+		t.Errorf("appealed decision = %s", r.Raw)
+	}
 
 	decide := "/v1/moderation/appeals/" + id + "/decision"
 	body := `{"decision":"accept","reason":"agreed"}`
@@ -210,6 +222,9 @@ func TestAppeals(t *testing.T) {
 	}
 	a.want(t, a.other, "POST", decide, body, 200, "")
 	a.want(t, a.other, "POST", decide, body, 409, "not_open")
+	if r := a.want(t, &owner, "GET", list, "", 200, ""); !strings.Contains(r.Raw, `"appeal":"accepted","appeal_reason":"agreed"`) {
+		t.Errorf("decided appeal = %s", r.Raw)
+	}
 	a.await(t, v.VersionID, "in_review,rejected,approved")
 
 	// A malicious file cannot be appealed back into publication.

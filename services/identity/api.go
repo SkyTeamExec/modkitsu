@@ -44,6 +44,7 @@ func (a *api) routes() []route {
 		{"GET /v1/me/tokens", user, a.listTokens},
 		{"POST /v1/me/tokens", user, a.createToken},
 		{"DELETE /v1/me/tokens/{id}", user, a.deleteToken},
+		{"GET /v1/users/{user}", user, a.getUser},
 		{"PUT /v1/users/{id}/role", &auth.Rule{Role: auth.RoleAdmin}, a.setRole},
 	}
 }

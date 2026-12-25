@@ -121,6 +121,7 @@ type client struct {
 	a            app
 	cookies      map[string]string
 	csrf, bearer string
+	accept       string
 }
 
 func (a app) client() *client { return &client{a: a, cookies: map[string]string{}} }
@@ -148,6 +149,9 @@ func (c *client) do(t *testing.T, method, path, body string) response {
 	}
 	if c.csrf != "" {
 		req.Header.Set(auth.CSRFHeader, c.csrf)
+	}
+	if c.accept != "" {
+		req.Header.Set("Accept", c.accept)
 	}
 	if c.bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+c.bearer)
@@ -344,6 +348,36 @@ func TestLoginTampering(t *testing.T) {
 
 	if n := a.str(t, "SELECT count(*)::text FROM users"); n != "0" {
 		t.Errorf("%s users created by rejected logins", n)
+	}
+}
+
+// A person who cancels or comes back too late gets a page, not JSON.
+func TestFailedLoginReturnsBrowsersToTheSite(t *testing.T) {
+	a := start(t)
+	browser := func() *client {
+		c := a.client()
+		c.accept = "text/html,application/xhtml+xml,*/*;q=0.8"
+		return c
+	}
+	c := browser()
+	cb := c.begin(t, "github", "eve", "/signin/2fa?next=%2Fx", func(q url.Values) { q.Set("cancel", "1") })
+	r := c.want(t, "GET", cb, "", 303, "")
+	if got, want := r.header.Get("Location"), web+"/signin?next=%2Fsignin%2F2fa%3Fnext%3D%252Fx&problem=cancelled"; got != want {
+		t.Errorf("cancelled: %q, want %q", got, want)
+	}
+	// The flow is spent, and nothing in the request chooses where to go.
+	r = c.want(t, "GET", cb+"&redirect=//evil.example", "", 303, "")
+	if got := r.header.Get("Location"); got != web+"/signin?problem=expired" {
+		t.Errorf("expired: %q", got)
+	}
+	c = browser()
+	cb = c.begin(t, "github", "eve", "/", func(q url.Values) { q.Set("code_challenge", strings.Repeat("A", 43)) })
+	r = c.want(t, "GET", cb, "", 303, "")
+	if got := r.header.Get("Location"); got != web+"/signin?next=%2F&problem=failed" {
+		t.Errorf("failed: %q", got)
+	}
+	if n := a.str(t, "SELECT count(*)::text FROM sessions"); n != "0" {
+		t.Errorf("%s sessions", n)
 	}
 }
 
@@ -546,6 +580,7 @@ func TestAccessMatrix(t *testing.T) {
 		"POST /v1/me/tokens":           people,
 		"DELETE /v1/me/tokens/{id}":    people,
 		"PUT /v1/users/{id}/role":      {"admin"},
+		"GET /v1/users/{user}":         people,
 	}
 	_, victim := a.seed(t, auth.RoleUser, false)
 	protected := 0
@@ -561,6 +596,7 @@ func TestAccessMatrix(t *testing.T) {
 		}
 		method, path, _ := strings.Cut(rt.pattern, " ")
 		path = strings.ReplaceAll(path, "{id}", victim.String())
+		path = strings.ReplaceAll(path, "{user}", victim.String())
 		for name, k := range callers {
 			c := a.client()
 			if k.role != "" {
@@ -608,6 +644,26 @@ func TestRolesAndAudit(t *testing.T) {
 			t.Errorf("%s succeeded", sql)
 		}
 	}
+}
+
+// Teams are made of ids; people know names.
+func TestFindUser(t *testing.T) {
+	a := start(t)
+	c := a.login(t, "github", "Alice")
+	id := c.want(t, "GET", "/v1/me", "", 200, "").s("id")
+	for _, who := range []string{"alice", "ALICE", id} {
+		r := c.want(t, "GET", "/v1/users/"+who, "", 200, "")
+		if r.s("id") != id || r.s("username") != "alice" || len(r.body) != 3 { // and display_name
+			t.Errorf("%s = %s", who, r.raw)
+		}
+	}
+	for _, who := range []string{"nobody", uuid.NewString(), "a%00b"} {
+		c.want(t, "GET", "/v1/users/"+who, "", 404, "not_found")
+	}
+	gone, goneID := a.seed(t, auth.RoleUser, false)
+	gone.want(t, "DELETE", "/v1/me", "", 204, "")
+	c.want(t, "GET", "/v1/users/"+goneID.String(), "", 404, "not_found")
+	c.want(t, "GET", "/v1/users/deleted-"+goneID.String(), "", 404, "not_found")
 }
 
 func TestGrantAdmin(t *testing.T) {

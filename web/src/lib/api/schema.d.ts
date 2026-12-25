@@ -152,6 +152,8 @@ export interface paths {
 				query: {
 					code?: string;
 					state: string;
+					/** @description set by the provider, access_denied if the person cancelled */
+					error?: string;
 				};
 				header?: never;
 				path: {
@@ -161,7 +163,7 @@ export interface paths {
 			};
 			requestBody?: never;
 			responses: {
-				/** @description to the web app */
+				/** @description to the web app; after a failure to its sign-in page, if the client accepts text/html */
 				303: {
 					headers: {
 						[name: string]: unknown;
@@ -409,7 +411,9 @@ export interface paths {
 					headers: {
 						[name: string]: unknown;
 					};
-					content?: never;
+					content: {
+						'application/json': components['schemas']['totp'];
+					};
 				};
 				/** @description already enabled */
 				409: {
@@ -509,7 +513,9 @@ export interface paths {
 					headers: {
 						[name: string]: unknown;
 					};
-					content?: never;
+					content: {
+						'application/json': components['schemas']['csrf'];
+					};
 				};
 				/** @description nothing to confirm */
 				409: {
@@ -563,7 +569,9 @@ export interface paths {
 					headers: {
 						[name: string]: unknown;
 					};
-					content?: never;
+					content: {
+						'application/json': components['schemas']['tokens'];
+					};
 				};
 				default: components['responses']['problem'];
 			};
@@ -595,7 +603,9 @@ export interface paths {
 					headers: {
 						[name: string]: unknown;
 					};
-					content?: never;
+					content: {
+						'application/json': components['schemas']['newToken'];
+					};
 				};
 				/** @description too many tokens */
 				409: {
@@ -663,6 +673,52 @@ export interface paths {
 				default: components['responses']['problem'];
 			};
 		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/users/{user}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Find a person by user name or id */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					user: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description what they show to others */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['person'];
+					};
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -816,7 +872,9 @@ export interface paths {
 					headers: {
 						[name: string]: unknown;
 					};
-					content?: never;
+					content: {
+						'application/json': components['schemas']['project'];
+					};
 				};
 				/** @description slug taken or key reused */
 				409: {
@@ -850,7 +908,7 @@ export interface paths {
 			};
 			cookie?: never;
 		};
-		/** Project by slug; drafts and hidden projects only for members and staff */
+		/** Project by slug or id; drafts and hidden projects only for members and staff */
 		get: {
 			parameters: {
 				query?: never;
@@ -935,7 +993,9 @@ export interface paths {
 					headers: {
 						[name: string]: unknown;
 					};
-					content?: never;
+					content: {
+						'application/json': components['schemas']['project'];
+					};
 				};
 				/** @description role too low */
 				403: {
@@ -1041,12 +1101,14 @@ export interface paths {
 			};
 			requestBody?: never;
 			responses: {
-				/** @description items */
+				/** @description the team */
 				200: {
 					headers: {
 						[name: string]: unknown;
 					};
-					content?: never;
+					content: {
+						'application/json': components['schemas']['members'];
+					};
 				};
 				/** @description role too low */
 				403: {
@@ -1091,12 +1153,14 @@ export interface paths {
 				};
 			};
 			responses: {
-				/** @description items */
+				/** @description the team */
 				200: {
 					headers: {
 						[name: string]: unknown;
 					};
-					content?: never;
+					content: {
+						'application/json': components['schemas']['members'];
+					};
 				};
 				/** @description role too low */
 				403: {
@@ -1279,7 +1343,9 @@ export interface paths {
 					headers: {
 						[name: string]: unknown;
 					};
-					content?: never;
+					content: {
+						'application/json': components['schemas']['version'];
+					};
 				};
 				/** @description version exists or key reused */
 				409: {
@@ -1334,7 +1400,9 @@ export interface paths {
 					headers: {
 						[name: string]: unknown;
 					};
-					content?: never;
+					content: {
+						'application/json': components['schemas']['version'];
+					};
 				};
 				/** @description role too low */
 				403: {
@@ -1612,7 +1680,9 @@ export interface paths {
 					headers: {
 						[name: string]: unknown;
 					};
-					content?: never;
+					content: {
+						'application/json': components['schemas']['projects'];
+					};
 				};
 				default: components['responses']['problem'];
 			};
@@ -1667,12 +1737,14 @@ export interface paths {
 					};
 					content?: never;
 				};
-				/** @description id, url, headers, expires_at */
+				/** @description where to PUT the file */
 				201: {
 					headers: {
 						[name: string]: unknown;
 					};
-					content?: never;
+					content: {
+						'application/json': components['schemas']['upload'];
+					};
 				};
 				/** @description role too low */
 				403: {
@@ -1753,12 +1825,14 @@ export interface paths {
 					};
 					content?: never;
 				};
-				/** @description id, url, headers, expires_at */
+				/** @description where to PUT the image */
 				201: {
 					headers: {
 						[name: string]: unknown;
 					};
-					content?: never;
+					content: {
+						'application/json': components['schemas']['upload'];
+					};
 				};
 				/** @description role too low */
 				403: {
@@ -1815,12 +1889,14 @@ export interface paths {
 			};
 			requestBody?: never;
 			responses: {
-				/** @description id, status, sha512, size_bytes */
+				/** @description the verified upload */
 				200: {
 					headers: {
 						[name: string]: unknown;
 					};
-					content?: never;
+					content: {
+						'application/json': components['schemas']['uploaded'];
+					};
 				};
 				/** @description not found */
 				404: {
@@ -1873,8 +1949,56 @@ export interface paths {
 			};
 			requestBody?: never;
 			responses: {
-				/** @description items, next_cursor */
+				/** @description open items, oldest first */
 				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['reviewItems'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/moderation/items/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** One review item, open or decided (moderator) */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: components['parameters']['id'];
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the item */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['reviewItem'];
+					};
+				};
+				/** @description not found */
+				404: {
 					headers: {
 						[name: string]: unknown;
 					};
@@ -1991,12 +2115,14 @@ export interface paths {
 				};
 			};
 			responses: {
-				/** @description id */
+				/** @description the report */
 				201: {
 					headers: {
 						[name: string]: unknown;
 					};
-					content?: never;
+					content: {
+						'application/json': components['schemas']['created'];
+					};
 				};
 				/** @description no such public project or published version */
 				404: {
@@ -2042,12 +2168,14 @@ export interface paths {
 			};
 			requestBody?: never;
 			responses: {
-				/** @description items, next_cursor */
+				/** @description newest first */
 				200: {
 					headers: {
 						[name: string]: unknown;
 					};
-					content?: never;
+					content: {
+						'application/json': components['schemas']['reports'];
+					};
 				};
 				default: components['responses']['problem'];
 			};
@@ -2083,12 +2211,14 @@ export interface paths {
 			};
 			requestBody?: never;
 			responses: {
-				/** @description items, next_cursor */
+				/** @description newest first */
 				200: {
 					headers: {
 						[name: string]: unknown;
 					};
-					content?: never;
+					content: {
+						'application/json': components['schemas']['decisions'];
+					};
 				};
 				/** @description not a member */
 				404: {
@@ -2131,12 +2261,14 @@ export interface paths {
 			};
 			requestBody?: never;
 			responses: {
-				/** @description items, next_cursor */
+				/** @description newest first */
 				200: {
 					headers: {
 						[name: string]: unknown;
 					};
-					content?: never;
+					content: {
+						'application/json': components['schemas']['decisions'];
+					};
 				};
 				/** @description not a member */
 				404: {
@@ -2185,12 +2317,14 @@ export interface paths {
 				};
 			};
 			responses: {
-				/** @description id */
+				/** @description the appeal */
 				201: {
 					headers: {
 						[name: string]: unknown;
 					};
-					content?: never;
+					content: {
+						'application/json': components['schemas']['created'];
+					};
 				};
 				/** @description not found */
 				404: {
@@ -2236,12 +2370,14 @@ export interface paths {
 			};
 			requestBody?: never;
 			responses: {
-				/** @description items, next_cursor */
+				/** @description newest first */
 				200: {
 					headers: {
 						[name: string]: unknown;
 					};
-					content?: never;
+					content: {
+						'application/json': components['schemas']['appeals'];
+					};
 				};
 				default: components['responses']['problem'];
 			};
@@ -2429,6 +2565,192 @@ export interface components {
 				loaders: string[];
 				sides: string[];
 			}[];
+		};
+		created: {
+			/** Format: uuid */
+			id: string;
+		};
+		person: {
+			/** Format: uuid */
+			id: string;
+			username: string;
+			display_name: string;
+		};
+		totp: {
+			/** @description base32 */
+			secret: string;
+			/** @description for a QR code */
+			otpauth_url: string;
+		};
+		token: {
+			/** Format: uuid */
+			id: string;
+			name: string;
+			scopes: string[];
+			/** Format: date-time */
+			created_at: string;
+			/** Format: date-time */
+			expires_at: string;
+			/** Format: date-time */
+			last_used_at: string | null;
+		};
+		tokens: {
+			next_cursor: string | null;
+			items: components['schemas']['token'][];
+		};
+		newToken: {
+			/** Format: uuid */
+			id: string;
+			name: string;
+			scopes: string[];
+			/** Format: date-time */
+			created_at: string;
+			/** Format: date-time */
+			expires_at: string;
+			/** Format: date-time */
+			last_used_at: string | null;
+			/** @description the secret; shown only here */
+			token: string;
+		};
+		member: {
+			/** Format: uuid */
+			user_id: string;
+			/** @enum {unknown} */
+			role: 'owner' | 'maintainer' | 'uploader' | 'viewer';
+			/** @description hundredths of a percent */
+			share_bps: number;
+		};
+		members: {
+			next_cursor: string | null;
+			items: components['schemas']['member'][];
+		};
+		upload: {
+			/** Format: uuid */
+			id: string;
+			/** @description PUT the file here */
+			url: string;
+			headers: {
+				[key: string]: string;
+			};
+			/** Format: date-time */
+			expires_at: string;
+		};
+		uploaded: {
+			/** Format: uuid */
+			id: string;
+			status: string;
+			sha512: string;
+			size_bytes: number;
+		};
+		reviewFile: {
+			sha512: string;
+			filename: string;
+			size_bytes: number;
+			is_primary: boolean;
+		};
+		finding: {
+			engine: string;
+			rule: string;
+			/** @enum {unknown} */
+			severity: 'suspicious' | 'malicious';
+			detail: string;
+		};
+		reviewItem: {
+			/** Format: uuid */
+			id: string;
+			/** @enum {unknown} */
+			kind: 'version' | 'report';
+			/** Format: uuid */
+			project_id: string;
+			/** Format: uuid */
+			version_id: string | null;
+			/**
+			 * Format: uuid
+			 * @description the reporter, for a report
+			 */
+			submitted_by: string | null;
+			new_creator: boolean;
+			files: components['schemas']['reviewFile'][];
+			/** @enum {unknown} */
+			status: 'scanning' | 'open' | 'closed';
+			outcome: string | null;
+			/** @description by SHA-512 */
+			findings: {
+				[key: string]: components['schemas']['finding'][] | null;
+			};
+			/** @description files against the last published version; null for a report */
+			diff: null | {
+				added: components['schemas']['reviewFile'][];
+				removed: components['schemas']['reviewFile'][];
+			};
+			/** @description the reason of a report */
+			report: string | null;
+		};
+		reviewItems: {
+			next_cursor: string | null;
+			items: components['schemas']['reviewItem'][];
+		};
+		report: {
+			/** Format: uuid */
+			id: string;
+			/** Format: uuid */
+			reporter_id: string;
+			/** Format: uuid */
+			project_id: string;
+			/** Format: uuid */
+			version_id: string | null;
+			reason: string;
+			/** Format: uuid */
+			item_id: string;
+			/** @enum {unknown} */
+			status: 'open' | 'closed';
+			/** Format: date-time */
+			created_at: string;
+		};
+		reports: {
+			next_cursor: string | null;
+			items: components['schemas']['report'][];
+		};
+		decision: {
+			/** Format: uuid */
+			id: string;
+			/** Format: uuid */
+			version_id: string | null;
+			/** @enum {unknown} */
+			decision: 'approved' | 'rejected' | 'hidden' | 'restored' | 'dismissed';
+			reason: string;
+			/** Format: date-time */
+			created_at: string;
+			/** @enum {unknown} */
+			appeal: 'open' | 'accepted' | 'denied' | null;
+			/** @description the answer to the appeal */
+			appeal_reason: string | null;
+		};
+		decisions: {
+			next_cursor: string | null;
+			items: components['schemas']['decision'][];
+		};
+		appeal: {
+			/** Format: uuid */
+			id: string;
+			/** Format: uuid */
+			decision_id: string;
+			/** Format: uuid */
+			user_id: string;
+			reason: string;
+			/** Format: uuid */
+			project_id: string;
+			/** Format: uuid */
+			version_id: string | null;
+			/** @enum {unknown} */
+			decision: 'rejected' | 'hidden';
+			decision_reason: string;
+			/** Format: date-time */
+			created_at: string;
+		};
+		appeals: {
+			next_cursor: string | null;
+			items: components['schemas']['appeal'][];
 		};
 	};
 	responses: {

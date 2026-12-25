@@ -84,7 +84,7 @@ func start(t *testing.T) app {
 		CatalogAddr: svctest.GRPC(t, func(g *grpc.Server) { catalogv1.RegisterCatalogServiceServer(g, cat) }),
 		MaxUpload:   limit,
 		S3: s3Settings{Endpoint: testkit.S3(t), AccessKey: testkit.S3AccessKey, SecretKey: testkit.S3SecretKey,
-			Quarantine: "quarantine", Public: "public"},
+			Quarantine: "quarantine", Public: "public", WebOrigin: "https://web.example"},
 	}
 	var err error
 	if a.store, err = newStore(s.S3); err != nil {
@@ -297,6 +297,29 @@ func TestUploadStaysInQuarantine(t *testing.T) {
 	r = a.begin(t, a.uploader, "late.jar", "late")
 	a.Exec(t, "UPDATE uploads SET created_at = now() - interval '25 hours' WHERE id = $1", r.S("id"))
 	a.want(t, a.uploader, "POST", "/v1/uploads/"+r.S("id")+"/complete", "", 409, "upload_expired")
+}
+
+// The page that uploads is on another origin than the bucket.
+func TestOnlyTheSiteMayUploadFromABrowser(t *testing.T) {
+	a := start(t)
+	r := a.want(t, a.uploader, "POST", a.uploads(), sizeBody("a.jar", 1), 201, "")
+	for origin, want := range map[string]string{"https://web.example": "https://web.example", "https://evil.example": ""} {
+		req, err := http.NewRequest("OPTIONS", r.S("url"), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Access-Control-Request-Method", "PUT")
+		req.Header.Set("Access-Control-Request-Headers", "content-type")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if got := res.Header.Get("Access-Control-Allow-Origin"); got != want {
+			t.Errorf("%s: allowed origin %q, status %d", origin, got, res.StatusCode)
+		}
+	}
 }
 
 func TestImages(t *testing.T) {

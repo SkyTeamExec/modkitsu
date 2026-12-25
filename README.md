@@ -165,7 +165,11 @@ reach the database, NATS, ClamAV and object storage: its values file lists Cloud
 ranges, so change `egressCIDRs` for another store.
 
 In R2, create both buckets, give only the public one a custom domain, and add a lifecycle
-rule on the quarantine bucket that deletes `uploads/` and `staging/` after one day.
+rule on the quarantine bucket that deletes `uploads/` and `staging/` after one day. Browsers
+upload to it directly, so also give the quarantine bucket this CORS policy, with your site:
+
+    [{"AllowedOrigins": ["https://example.com"], "AllowedMethods": ["PUT"],
+      "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600}]
 
 ### Backups
 

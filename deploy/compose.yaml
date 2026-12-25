@@ -159,6 +159,7 @@ services:
       S3_SECRET_KEY: dev-only-secret # DEV ONLY
       S3_QUARANTINE_BUCKET: modkitsu-quarantine
       S3_PUBLIC_BUCKET: modkitsu-public
+      S3_CORS_ORIGIN: http://localhost:8080
     depends_on:
       # Admin commands open the database before they run.
       file-migrate: {condition: service_completed_successfully}
@@ -361,7 +362,10 @@ services:
       IDENTITY_URL: http://identity:8080
       CATALOG_URL: http://catalog:8080
       SEARCH_URL: http://search:8080
+      FILE_URL: http://file:8080
+      MODERATION_URL: http://moderation:8080
       IMAGES_URL: http://localhost:8086
+      UPLOADS_URL: http://localhost:9000
       IMGPROXY_KEY: 6465762d6f6e6c792d696d6770726f78792d6b6579 # DEV ONLY
       IMGPROXY_SALT: 6465762d6f6e6c792d696d6770726f78792d73616c74 # DEV ONLY
     read_only: true

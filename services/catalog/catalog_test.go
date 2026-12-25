@@ -249,6 +249,19 @@ func TestProjects(t *testing.T) {
 		a.want(t, c, "GET", "/v1/projects/"+created.S("id")+"/versions", "", 404, "")
 	}
 	a.want(t, u, "GET", "/v1/projects/idem", "", 200, "")
+	// Other services name projects by id. A slug shaped like one cannot take its place.
+	if r := a.want(t, u, "GET", "/v1/projects/"+created.S("id"), "", 200, ""); r.S("slug") != "idem" {
+		t.Errorf("by id = %s", r.Raw)
+	}
+	a.want(t, newUser(), "GET", "/v1/projects/"+created.S("id"), "", 404, "")
+	a.want(t, newUser(), "POST", "/v1/projects", projectBody(created.S("id")), 201, "")
+	if r := a.want(t, u, "GET", "/v1/projects/"+created.S("id"), "", 200, ""); r.S("slug") != "idem" {
+		t.Errorf("by id, with an imitation = %s", r.Raw)
+	}
+	other := newUser()
+	shaped := uuid.NewString()
+	a.want(t, other, "POST", "/v1/projects", projectBody(shaped), 201, "")
+	a.want(t, other, "GET", "/v1/projects/"+shaped, "", 200, "")
 	a.want(t, u, "PATCH", "/v1/projects/"+created.S("id"), `{"visibility":"public"}`, 409, "no_published_version")
 	a.want(t, u, "PATCH", "/v1/projects/"+created.S("id"), `{"visibility":"hidden"}`, 403, "")
 }

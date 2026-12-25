@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/minio/minio-go/v7"
+	"github.com/minio/minio-go/v7/pkg/cors"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
 
@@ -24,6 +25,7 @@ type s3Settings struct {
 	Endpoint, PublicEndpoint     string // the latter is what browsers reach, if different
 	Region, AccessKey, SecretKey string
 	Quarantine, Public           string // bucket names
+	WebOrigin                    string // the site, which uploads from the browser
 }
 
 // store is the two buckets. Keys in quarantine: "uploads/<id>" is written by
@@ -32,6 +34,7 @@ type store struct {
 	endpoint           string
 	client, presigner  *minio.Client
 	quarantine, bucket string
+	webOrigin          string
 }
 
 func newStore(s s3Settings) (*store, error) {
@@ -47,7 +50,7 @@ func newStore(s s3Settings) (*store, error) {
 		return minio.New(u.Host, &minio.Options{Creds: credentials.NewStaticV4(s.AccessKey, s.SecretKey, ""),
 			Secure: u.Scheme == "https", Region: region, BucketLookup: minio.BucketLookupPath})
 	}
-	st := &store{endpoint: strings.TrimSuffix(s.Endpoint, "/"), quarantine: s.Quarantine, bucket: s.Public}
+	st := &store{endpoint: strings.TrimSuffix(s.Endpoint, "/"), quarantine: s.Quarantine, bucket: s.Public, webOrigin: s.WebOrigin}
 	var err error
 	if st.client, err = connect(s.Endpoint); err != nil {
 		return nil, err
@@ -61,7 +64,8 @@ func newStore(s s3Settings) (*store, error) {
 	return st, nil
 }
 
-// setup creates the buckets and makes only the public one readable by anyone.
+// setup creates the buckets, lets the site upload to quarantine and makes only the
+// public one readable by anyone.
 func (s *store) setup(ctx context.Context) error {
 	for _, b := range []string{s.quarantine, s.bucket} {
 		ok, err := s.client.BucketExists(ctx, b)
@@ -72,6 +76,13 @@ func (s *store) setup(ctx context.Context) error {
 			if err := s.client.MakeBucket(ctx, b, minio.MakeBucketOptions{}); err != nil {
 				return fmt.Errorf("make bucket %s: %w", b, err)
 			}
+		}
+	}
+	if s.webOrigin != "" {
+		// Without this the browser may not PUT to a presigned URL.
+		if err := s.client.SetBucketCors(ctx, s.quarantine, cors.NewConfig([]cors.Rule{{AllowedOrigin: []string{s.webOrigin},
+			AllowedMethod: []string{http.MethodPut}, AllowedHeader: []string{"content-type"}, MaxAgeSeconds: 3600}})); err != nil {
+			return fmt.Errorf("allow uploads from %s: %w", s.webOrigin, err)
 		}
 	}
 	return s.client.SetBucketPolicy(ctx, s.bucket, `{"Version":"2012-10-17","Statement":[{"Effect":"Allow",

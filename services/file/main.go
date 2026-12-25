@@ -75,6 +75,7 @@ func loadSettings(cmd string) (settings, error) {
 		SecretKey:      os.Getenv("S3_SECRET_KEY"),
 		Quarantine:     os.Getenv("S3_QUARANTINE_BUCKET"),
 		Public:         os.Getenv("S3_PUBLIC_BUCKET"),
+		WebOrigin:      os.Getenv("S3_CORS_ORIGIN"),
 	}}
 	var errs []error
 	for name, v := range map[string]string{"S3_ENDPOINT": s.S3.Endpoint, "S3_ACCESS_KEY": s.S3.AccessKey,

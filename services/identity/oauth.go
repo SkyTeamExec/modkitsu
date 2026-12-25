@@ -128,19 +128,25 @@ func (a *api) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	f, ok := a.readFlow(r)
 	if !ok {
-		httpx.WriteProblem(w, http.StatusBadRequest, "invalid_state", "sign-in expired or was not started here; try again")
+		if !a.backToSignIn(w, r, "expired", "") {
+			httpx.WriteProblem(w, http.StatusBadRequest, "invalid_state", "sign-in expired or was not started here; try again")
+		}
 		return
 	}
 	setCookie(w, flowCookie, "", -1)
 	code := r.URL.Query().Get("code")
 	if code == "" {
-		loginFailed(w)
+		problem := "failed"
+		if r.URL.Query().Get("error") == "access_denied" {
+			problem = "cancelled"
+		}
+		a.loginFailed(w, r, problem, f.Redirect)
 		return
 	}
 	prof, err := a.fetchProfile(r.Context(), name, p, code, f.Verifier)
 	if err != nil {
 		slog.WarnContext(r.Context(), "oauth sign-in failed", "provider", name, "error", err)
-		loginFailed(w)
+		a.loginFailed(w, r, "failed", f.Redirect)
 		return
 	}
 	userID, err := a.findOrCreate(r.Context(), name, prof)
@@ -165,7 +171,24 @@ func (a *api) callback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, a.WebURL+f.Redirect, http.StatusSeeOther)
 }
 
-func loginFailed(w http.ResponseWriter) {
+// backToSignIn sends a browser to the sign-in page, which explains the problem.
+// Other clients get JSON. next comes from the sealed flow, never from the request.
+func (a *api) backToSignIn(w http.ResponseWriter, r *http.Request, problem, next string) bool {
+	if !strings.Contains(r.Header.Get("Accept"), "text/html") {
+		return false
+	}
+	q := url.Values{"problem": {problem}}
+	if next != "" {
+		q.Set("next", next)
+	}
+	http.Redirect(w, r, a.WebURL+"/signin?"+q.Encode(), http.StatusSeeOther)
+	return true
+}
+
+func (a *api) loginFailed(w http.ResponseWriter, r *http.Request, problem, next string) {
+	if a.backToSignIn(w, r, problem, next) {
+		return
+	}
 	httpx.WriteProblem(w, http.StatusBadRequest, "login_failed", "the provider did not confirm your identity; try again")
 }
 

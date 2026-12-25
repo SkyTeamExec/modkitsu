@@ -160,7 +160,13 @@ func changed(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 }
 
 func (a *api) getProject(w http.ResponseWriter, r *http.Request) error {
-	p, err := loadProject(r.Context(), a.pool, "slug = $1", r.PathValue("slug"))
+	// Moderation and events know projects by id. An id wins over a slug that looks
+	// like one, so nobody can pose as another project.
+	where, args := "slug = $1", []any{r.PathValue("slug")}
+	if id, err := uuid.Parse(r.PathValue("slug")); err == nil {
+		where, args = "slug = $1 OR id = $2 ORDER BY id = $2 DESC LIMIT 1", append(args, id)
+	}
+	p, err := loadProject(r.Context(), a.pool, where, args...)
 	if err != nil {
 		return err
 	}

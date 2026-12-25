@@ -46,8 +46,9 @@ paths:
       parameters:
         - {name: code, in: query, schema: {type: string}}
         - {name: state, in: query, required: true, schema: {type: string}}
+        - {name: error, in: query, schema: {type: string}, description: "set by the provider, access_denied if the person cancelled"}
       responses:
-        "303": {description: to the web app}
+        "303": {description: "to the web app; after a failure to its sign-in page, if the client accepts text/html"}
         "400": {description: invalid state or login failed}
         default: {$ref: "#/components/responses/problem"}
   /v1/auth/logout:
@@ -117,7 +118,11 @@ paths:
       parameters:
         - $ref: "#/components/parameters/csrf"
       responses:
-        "201": {description: enrolment started}
+        "201":
+          description: "enrolment started"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/totp"}
         "409": {description: already enabled}
         default: {$ref: "#/components/responses/problem"}
     delete:
@@ -156,7 +161,11 @@ paths:
               properties:
                 code: {type: string, description: six digit TOTP code}
       responses:
-        "200": {description: enabled}
+        "200":
+          description: "enabled"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/csrf"}
         "409": {description: nothing to confirm}
         "422": {description: wrong code}
         "429": {description: too many attempts}
@@ -166,7 +175,11 @@ paths:
       summary: "List API tokens: items and next_cursor"
       security: [{session: []}]
       responses:
-        "200": {description: tokens without secrets}
+        "200":
+          description: "tokens without secrets"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/tokens"}
         default: {$ref: "#/components/responses/problem"}
     post:
       summary: Create an API token; the secret is returned only here
@@ -185,7 +198,11 @@ paths:
                 scopes: {type: array, minItems: 1, items: {enum: ["profile:read", "project:read", "project:write", "version:write"]}}
                 expires_in_days: {type: integer, minimum: 1, maximum: 365, default: 90}
       responses:
-        "201": {description: created}
+        "201":
+          description: "created"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/newToken"}
         "409": {description: too many tokens}
         "422": {description: invalid input}
         default: {$ref: "#/components/responses/problem"}
@@ -199,6 +216,20 @@ paths:
         - $ref: "#/components/parameters/csrf"
       responses:
         "204": {description: revoked}
+        "404": {description: not found}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/users/{user}:
+    get:
+      summary: Find a person by user name or id
+      security: [{session: []}]
+      parameters:
+        - {name: user, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: what they show to others
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/person"}
         "404": {description: not found}
         default: {$ref: "#/components/responses/problem"}
   /v1/users/{id}/role:
@@ -251,7 +282,11 @@ paths:
           application/json:
             schema: {type: object, required: [slug, type, title, summary, license], properties: {slug: {type: string, pattern: "^[a-z0-9-]{3,64}$"}, type: {enum: [mod, plugin, modpack, resourcepack, datapack]}, title: {type: string, maxLength: 100}, summary: {type: string, maxLength: 300}, body_md: {type: string}, license: {type: string, description: SPDX identifier}}}
       responses:
-        "201": {description: "created"}
+        "201":
+          description: "created"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/project"}
         "200": {description: "replay of the same Idempotency-Key"}
         "409": {description: "slug taken or key reused"}
         "422": {description: "invalid input"}
@@ -260,7 +295,7 @@ paths:
     parameters:
       - {name: slug, in: path, required: true, schema: {type: string}}
     get:
-      summary: Project by slug; drafts and hidden projects only for members and staff
+      summary: Project by slug or id; drafts and hidden projects only for members and staff
       security: [{}, {session: []}, {apiToken: []}]
       responses:
         "200":
@@ -284,7 +319,11 @@ paths:
           application/json:
             schema: {type: object, properties: {title: {type: string, maxLength: 100}, summary: {type: string, maxLength: 300}, body_md: {type: string}, license: {type: string, description: SPDX identifier}, visibility: {enum: [draft, unlisted, public, hidden]}}}
       responses:
-        "200": {description: "updated"}
+        "200":
+          description: "updated"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/project"}
         "403": {description: "role too low"}
         "404": {description: "not found"}
         "409": {description: "nothing published yet"}
@@ -310,7 +349,11 @@ paths:
       summary: Team and revenue shares (owner)
       security: [{session: []}, {apiToken: []}]
       responses:
-        "200": {description: "items"}
+        "200":
+          description: "the team"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/members"}
         "403": {description: "role too low"}
         "404": {description: "not found"}
         default: {$ref: "#/components/responses/problem"}
@@ -325,7 +368,11 @@ paths:
           application/json:
             schema: {type: object, required: [members], properties: {members: {type: array, minItems: 1, maxItems: 50, items: {type: object, required: [user_id, role, share_bps], properties: {user_id: {type: string, format: uuid}, role: {enum: [owner, maintainer, uploader, viewer]}, share_bps: {type: integer, minimum: 0, maximum: 10000}}}}}}
       responses:
-        "200": {description: "items"}
+        "200":
+          description: "the team"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/members"}
         "403": {description: "role too low"}
         "422": {description: "invalid team or shares"}
         default: {$ref: "#/components/responses/problem"}
@@ -373,7 +420,11 @@ paths:
           application/json:
             schema: {type: object, required: [version_number, channel, side, game_versions, loaders], properties: {version_number: {type: string, maxLength: 64}, channel: {enum: [release, beta, alpha]}, side: {enum: [client, server, both]}, changelog_md: {type: string}, game_versions: {type: array, items: {type: string}}, loaders: {type: array, items: {type: string}}, dependencies: {type: array, maxItems: 100, items: {type: object, required: [project_id, kind], properties: {project_id: {type: string, format: uuid}, version_id: {type: string, format: uuid}, kind: {enum: [required, optional, incompatible, embedded]}}}}}}
       responses:
-        "201": {description: "created"}
+        "201":
+          description: "created"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/version"}
         "200": {description: "replay"}
         "409": {description: "version exists or key reused"}
         "422": {description: "invalid input"}
@@ -387,7 +438,11 @@ paths:
       parameters:
         - {$ref: "#/components/parameters/csrf"}
       responses:
-        "200": {description: "status scanning"}
+        "200":
+          description: "status scanning"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/version"}
         "403": {description: "role too low"}
         "404": {description: "not found"}
         "409": {description: "not a draft or no files"}
@@ -468,7 +523,11 @@ paths:
         - {$ref: "#/components/parameters/limit"}
         - {$ref: "#/components/parameters/cursor"}
       responses:
-        "200": {description: "projects"}
+        "200":
+          description: "projects"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/projects"}
         default: {$ref: "#/components/responses/problem"}
   /v1/versions/{id}/uploads:
     parameters:
@@ -485,7 +544,11 @@ paths:
           application/json:
             schema: {type: object, required: [filename, size_bytes], properties: {filename: {type: string, maxLength: 255, description: ".jar .zip or .mrpack"}, size_bytes: {type: integer, minimum: 1}, primary: {type: boolean}}}
       responses:
-        "201": {description: "id, url, headers, expires_at"}
+        "201":
+          description: "where to PUT the file"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/upload"}
         "200": {description: "replay"}
         "403": {description: "role too low"}
         "404": {description: "not found"}
@@ -507,7 +570,11 @@ paths:
           application/json:
             schema: {type: object, required: [filename, size_bytes, purpose], properties: {filename: {type: string, maxLength: 255}, size_bytes: {type: integer, minimum: 1, maximum: 5242880}, purpose: {enum: [icon, gallery]}}}
       responses:
-        "201": {description: "id, url, headers, expires_at"}
+        "201":
+          description: "where to PUT the image"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/upload"}
         "200": {description: "replay"}
         "403": {description: "role too low"}
         "404": {description: "not found"}
@@ -522,7 +589,11 @@ paths:
       parameters:
         - {$ref: "#/components/parameters/csrf"}
       responses:
-        "200": {description: "id, status, sha512, size_bytes"}
+        "200":
+          description: "the verified upload"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/uploaded"}
         "404": {description: "not found"}
         "409": {description: "nothing uploaded, expired or target closed"}
         "422": {description: "wrong size, wrong type or blocked hash"}
@@ -535,7 +606,25 @@ paths:
         - $ref: "#/components/parameters/limit"
         - $ref: "#/components/parameters/cursor"
       responses:
-        "200": {description: "items, next_cursor"}
+        "200":
+          description: "open items, oldest first"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/reviewItems"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/moderation/items/{id}:
+    get:
+      summary: One review item, open or decided (moderator)
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/id"
+      responses:
+        "200":
+          description: the item
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/reviewItem"}
+        "404": {description: not found}
         default: {$ref: "#/components/responses/problem"}
   /v1/moderation/items/{id}/decision:
     post:
@@ -560,7 +649,11 @@ paths:
         - $ref: "#/components/parameters/idempotencyKey"
       requestBody: {required: true, content: {application/json: {schema: {type: object, required: [project_id, reason], properties: {project_id: {type: string, format: uuid}, version_id: {type: string, format: uuid}, reason: {type: string, maxLength: 2000}}}}}}
       responses:
-        "201": {description: "id"}
+        "201":
+          description: "the report"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/created"}
         "404": {description: "no such public project or published version"}
         "409": {description: "too many open reports"}
         default: {$ref: "#/components/responses/problem"}
@@ -572,7 +665,11 @@ paths:
         - $ref: "#/components/parameters/limit"
         - $ref: "#/components/parameters/cursor"
       responses:
-        "200": {description: "items, next_cursor"}
+        "200":
+          description: "newest first"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/reports"}
         default: {$ref: "#/components/responses/problem"}
   /v1/moderation/versions/{id}/decisions:
     get:
@@ -583,7 +680,11 @@ paths:
         - $ref: "#/components/parameters/limit"
         - $ref: "#/components/parameters/cursor"
       responses:
-        "200": {description: "items, next_cursor"}
+        "200":
+          description: "newest first"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/decisions"}
         "404": {description: "not a member"}
         default: {$ref: "#/components/responses/problem"}
   /v1/moderation/projects/{id}/decisions:
@@ -595,7 +696,11 @@ paths:
         - $ref: "#/components/parameters/limit"
         - $ref: "#/components/parameters/cursor"
       responses:
-        "200": {description: "items, next_cursor"}
+        "200":
+          description: "newest first"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/decisions"}
         "404": {description: "not a member"}
         default: {$ref: "#/components/responses/problem"}
   /v1/moderation/decisions/{id}/appeal:
@@ -607,7 +712,11 @@ paths:
         - $ref: "#/components/parameters/csrf"
       requestBody: {required: true, content: {application/json: {schema: {type: object, required: [reason], properties: {reason: {type: string, maxLength: 2000}}}}}}
       responses:
-        "201": {description: "id"}
+        "201":
+          description: "the appeal"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/created"}
         "404": {description: "not found"}
         "409": {description: "not appealable or already appealed"}
         default: {$ref: "#/components/responses/problem"}
@@ -619,7 +728,11 @@ paths:
         - $ref: "#/components/parameters/limit"
         - $ref: "#/components/parameters/cursor"
       responses:
-        "200": {description: "items, next_cursor"}
+        "200":
+          description: "newest first"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/appeals"}
         default: {$ref: "#/components/responses/problem"}
   /v1/moderation/appeals/{id}/decision:
     post:
@@ -747,6 +860,176 @@ components:
               game_versions: {type: array, items: {type: string}}
               loaders: {type: array, items: {type: string}}
               sides: {type: array, items: {type: string}}
+    created:
+      type: object
+      required: [id]
+      properties:
+        id: {type: string, format: uuid}
+    person:
+      type: object
+      required: [id, username, display_name]
+      properties:
+        id: {type: string, format: uuid}
+        username: {type: string}
+        display_name: {type: string}
+    totp:
+      type: object
+      required: [secret, otpauth_url]
+      properties:
+        secret: {type: string, description: base32}
+        otpauth_url: {type: string, description: for a QR code}
+    token:
+      type: object
+      required: [id, name, scopes, created_at, expires_at, last_used_at]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        scopes: {type: array, items: {type: string}}
+        created_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+        last_used_at: {type: [string, "null"], format: date-time}
+    tokens:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        next_cursor: {type: [string, "null"]}
+        items: {type: array, items: {$ref: "#/components/schemas/token"}}
+    newToken:
+      type: object
+      required: [id, name, scopes, created_at, expires_at, last_used_at, token]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        scopes: {type: array, items: {type: string}}
+        created_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+        last_used_at: {type: [string, "null"], format: date-time}
+        token: {type: string, description: the secret; shown only here}
+    member:
+      type: object
+      required: [user_id, role, share_bps]
+      properties:
+        user_id: {type: string, format: uuid}
+        role: {enum: [owner, maintainer, uploader, viewer]}
+        share_bps: {type: integer, description: hundredths of a percent}
+    members:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        next_cursor: {type: [string, "null"]}
+        items: {type: array, items: {$ref: "#/components/schemas/member"}}
+    upload:
+      type: object
+      required: [id, url, headers, expires_at]
+      properties:
+        id: {type: string, format: uuid}
+        url: {type: string, description: PUT the file here}
+        headers: {type: object, additionalProperties: {type: string}}
+        expires_at: {type: string, format: date-time}
+    uploaded:
+      type: object
+      required: [id, status, sha512, size_bytes]
+      properties:
+        id: {type: string, format: uuid}
+        status: {type: string}
+        sha512: {type: string}
+        size_bytes: {type: integer}
+    reviewFile:
+      type: object
+      required: [sha512, filename, size_bytes, is_primary]
+      properties:
+        sha512: {type: string}
+        filename: {type: string}
+        size_bytes: {type: integer}
+        is_primary: {type: boolean}
+    finding:
+      type: object
+      required: [engine, rule, severity, detail]
+      properties:
+        engine: {type: string}
+        rule: {type: string}
+        severity: {enum: [suspicious, malicious]}
+        detail: {type: string}
+    reviewItem:
+      type: object
+      required: [id, kind, project_id, version_id, submitted_by, new_creator, files, status, outcome, findings, diff, report]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {enum: [version, report]}
+        project_id: {type: string, format: uuid}
+        version_id: {type: [string, "null"], format: uuid}
+        submitted_by: {type: [string, "null"], format: uuid, description: "the reporter, for a report"}
+        new_creator: {type: boolean}
+        files: {type: array, items: {$ref: "#/components/schemas/reviewFile"}}
+        status: {enum: [scanning, open, closed]}
+        outcome: {type: [string, "null"]}
+        findings: {type: object, description: by SHA-512, additionalProperties: {type: [array, "null"], items: {$ref: "#/components/schemas/finding"}}}
+        diff:
+          description: files against the last published version; null for a report
+          oneOf:
+            - {type: "null"}
+            - {type: object, required: [added, removed], properties: {added: {type: array, items: {$ref: "#/components/schemas/reviewFile"}}, removed: {type: array, items: {$ref: "#/components/schemas/reviewFile"}}}}
+        report: {type: [string, "null"], description: the reason of a report}
+    reviewItems:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        next_cursor: {type: [string, "null"]}
+        items: {type: array, items: {$ref: "#/components/schemas/reviewItem"}}
+    report:
+      type: object
+      required: [id, reporter_id, project_id, version_id, reason, item_id, status, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        reporter_id: {type: string, format: uuid}
+        project_id: {type: string, format: uuid}
+        version_id: {type: [string, "null"], format: uuid}
+        reason: {type: string}
+        item_id: {type: string, format: uuid}
+        status: {enum: [open, closed]}
+        created_at: {type: string, format: date-time}
+    reports:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        next_cursor: {type: [string, "null"]}
+        items: {type: array, items: {$ref: "#/components/schemas/report"}}
+    decision:
+      type: object
+      required: [id, version_id, decision, reason, created_at, appeal, appeal_reason]
+      properties:
+        id: {type: string, format: uuid}
+        version_id: {type: [string, "null"], format: uuid}
+        decision: {enum: [approved, rejected, hidden, restored, dismissed]}
+        reason: {type: string}
+        created_at: {type: string, format: date-time}
+        appeal: {enum: [open, accepted, denied, null]}
+        appeal_reason: {type: [string, "null"], description: the answer to the appeal}
+    decisions:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        next_cursor: {type: [string, "null"]}
+        items: {type: array, items: {$ref: "#/components/schemas/decision"}}
+    appeal:
+      type: object
+      required: [id, decision_id, user_id, reason, project_id, version_id, decision, decision_reason, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        decision_id: {type: string, format: uuid}
+        user_id: {type: string, format: uuid}
+        reason: {type: string}
+        project_id: {type: string, format: uuid}
+        version_id: {type: [string, "null"], format: uuid}
+        decision: {enum: [rejected, hidden]}
+        decision_reason: {type: string}
+        created_at: {type: string, format: date-time}
+    appeals:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        next_cursor: {type: [string, "null"]}
+        items: {type: array, items: {$ref: "#/components/schemas/appeal"}}
   securitySchemes:
     session: {type: apiKey, in: cookie, name: __Host-session}
     apiToken: {type: http, scheme: bearer}

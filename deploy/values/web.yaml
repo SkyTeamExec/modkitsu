@@ -4,8 +4,10 @@ image:
 # Everything no service claims; longer prefixes win.
 paths: [/]
 migrate: false
-upstreams: [identity, catalog, search]
+upstreams: [identity, catalog, search, file, moderation]
 env:
   IDENTITY_URL: http://identity
   CATALOG_URL: http://catalog
   SEARCH_URL: http://search
+  FILE_URL: http://file
+  MODERATION_URL: http://moderation

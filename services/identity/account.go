@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -113,6 +115,30 @@ func (a *api) deleteMe(w http.ResponseWriter, r *http.Request) {
 	}
 	setCookie(w, auth.SessionCookie, "", -1)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// getUser finds a person by user name or id: teams, reports and appeals hold
+// ids, people know names. Only for people signed in, and only what they show.
+func (a *api) getUser(w http.ResponseWriter, r *http.Request) {
+	who, column := r.PathValue("user"), "lower(username) = lower($1)"
+	if id, err := uuid.Parse(who); err == nil {
+		who, column = id.String(), "id = $1::uuid"
+	} else if !utf8.ValidString(who) || strings.ContainsRune(who, 0) {
+		notFound(w)
+		return
+	}
+	var id uuid.UUID
+	var username, name string
+	err := a.pool.QueryRow(r.Context(), "SELECT id, username, display_name FROM users WHERE deleted_at IS NULL AND "+column, who).
+		Scan(&id, &username, &name)
+	switch {
+	case isNoRows(err):
+		notFound(w)
+	case err != nil:
+		internalError(w, r, err)
+	default:
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"id": id, "username": username, "display_name": name})
+	}
 }
 
 // changeRole updates a role and audits it in one transaction. actor is nil on the command line.

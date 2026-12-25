@@ -25,7 +25,8 @@ type grant struct{ login, challenge, redirect string }
 
 var form = template.Must(template.New("").Parse(`<!doctype html><html lang="en"><title>Fake sign-in</title>
 <form>{{range $k, $v := .}}<input type="hidden" name="{{$k}}" value="{{index $v 0}}">{{end}}
-<label>Sign in as <input name="login" required></label> <button>Continue</button></form>`))
+<label>Sign in as <input name="login" required></label> <button>Continue</button>
+<button name="cancel" value="1" formnovalidate>Cancel</button></form>`))
 
 // Handler serves /authorize, /token, /github/user and /discord/user.
 func Handler() http.Handler {
@@ -39,13 +40,18 @@ func Handler() http.Handler {
 			http.Error(w, "bad authorization request", http.StatusBadRequest)
 			return
 		}
-		if q.Get("login") == "" {
+		if q.Get("login") == "" && q.Get("cancel") == "" {
 			_ = form.Execute(w, map[string][]string(q))
 			return
 		}
 		to, err := url.Parse(q.Get("redirect_uri"))
 		if err != nil {
 			http.Error(w, "bad redirect_uri", http.StatusBadRequest)
+			return
+		}
+		if q.Get("cancel") != "" {
+			to.RawQuery = url.Values{"error": {"access_denied"}, "state": {q.Get("state")}}.Encode()
+			http.Redirect(w, r, to.String(), http.StatusFound)
 			return
 		}
 		code := rand.Text()

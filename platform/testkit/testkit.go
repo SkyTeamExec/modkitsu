@@ -31,7 +31,10 @@ func Postgres(t *testing.T) string {
 		testcontainers.WithExposedPorts("5432/tcp"),
 		testcontainers.WithEnv(map[string]string{"POSTGRES_PASSWORD": "test"}),
 		// The first "ready" comes from the temporary init server.
-		testcontainers.WithWaitStrategy(wait.ForLog("database system is ready to accept connections").WithOccurrence(2)),
+		testcontainers.WithWaitStrategy(wait.ForAll(
+			wait.ForLog("database system is ready to accept connections").WithOccurrence(2),
+			wait.ForListeningPort("5432/tcp"),
+		)),
 	)
 	addr, err := c.PortEndpoint(context.Background(), "5432/tcp", "")
 	if err != nil {

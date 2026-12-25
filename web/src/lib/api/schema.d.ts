@@ -2492,6 +2492,11 @@ export interface components {
 			license: string;
 			/** @enum {unknown} */
 			visibility: 'draft' | 'unlisted' | 'public' | 'hidden';
+			/**
+			 * @description the caller's role, only in GET /v1/projects/{slug} and only for the team
+			 * @enum {unknown}
+			 */
+			member_role?: 'owner' | 'maintainer' | 'uploader' | 'viewer';
 			/** @description SHA-512 of the image */
 			icon: string;
 			gallery: string[];

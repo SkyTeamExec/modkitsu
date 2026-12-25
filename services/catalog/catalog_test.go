@@ -248,7 +248,9 @@ func TestProjects(t *testing.T) {
 		a.want(t, c, "GET", "/v1/projects/idem", "", 404, "")
 		a.want(t, c, "GET", "/v1/projects/"+created.S("id")+"/versions", "", 404, "")
 	}
-	a.want(t, u, "GET", "/v1/projects/idem", "", 200, "")
+	if r := a.want(t, u, "GET", "/v1/projects/idem", "", 200, ""); r.S("member_role") != "owner" {
+		t.Errorf("own project = %s", r.Raw)
+	}
 	// Other services name projects by id. A slug shaped like one cannot take its place.
 	if r := a.want(t, u, "GET", "/v1/projects/"+created.S("id"), "", 200, ""); r.S("slug") != "idem" {
 		t.Errorf("by id = %s", r.Raw)

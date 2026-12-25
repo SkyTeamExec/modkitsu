@@ -785,6 +785,7 @@ components:
         body_md: {type: string, description: raw Markdown; sanitize what you render}
         license: {type: string}
         visibility: {enum: [draft, unlisted, public, hidden]}
+        member_role: {enum: [owner, maintainer, uploader, viewer], description: "the caller's role, only in GET /v1/projects/{slug} and only for the team"}
         icon: {type: string, description: SHA-512 of the image, or empty}
         gallery: {type: array, items: {type: string, description: SHA-512 of an image}}
         downloads: {type: integer}

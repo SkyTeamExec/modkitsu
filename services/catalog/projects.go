@@ -177,7 +177,17 @@ func (a *api) getProject(w http.ResponseWriter, r *http.Request) error {
 	if !visible(p.Visibility, role, caller(r)) {
 		return httpx.ErrNotFound
 	}
-	httpx.WriteJSON(w, http.StatusOK, p)
+	// The team sees what it may do; nobody else learns that roles exist.
+	out := struct {
+		project
+		MemberRole string `json:"member_role,omitempty"`
+	}{project: p}
+	for name, rank := range projectRoles {
+		if rank == role {
+			out.MemberRole = name
+		}
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
 	return nil
 }
 

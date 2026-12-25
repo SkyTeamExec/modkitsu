@@ -2451,10 +2451,601 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/projects/{id}/members/accept': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Accept an invitation into a team (session only) */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description now a member */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not invited */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/invitations': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Teams the caller is invited to (session only) */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: string | null;
+							items: {
+								/** Format: uuid */
+								project_id: string;
+								slug: string;
+								title: string;
+								/** @enum {unknown} */
+								role: 'owner' | 'maintainer' | 'uploader' | 'viewer';
+							}[];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/projects/{id}/follow': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** Whether the caller follows the project */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							following: boolean;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		/** Follow a public or unlisted project */
+		put: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description following */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description no such project */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		/** Stop following */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description not following */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/follows': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Projects the caller follows */
+		get: {
+			parameters: {
+				query?: {
+					limit?: number;
+					cursor?: string;
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: string | null;
+							items: {
+								/** Format: uuid */
+								project_id: string;
+								/** Format: date-time */
+								followed_at: string;
+							}[];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/projects/{id}/comments': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** Comments on a public or unlisted project, newest first */
+		get: {
+			parameters: {
+				query?: {
+					limit?: number;
+					cursor?: string;
+				};
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: string | null;
+							items: components['schemas']['comment'][];
+						};
+					};
+				};
+				/** @description no such project */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		/** Write a comment in Markdown; rate limited */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+					'Idempotency-Key'?: string;
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						body_md: string;
+					};
+				};
+			};
+			responses: {
+				/** @description ok */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['comment'];
+					};
+				};
+				/** @description no such project */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description empty or too long */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description too many */
+				429: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/comments/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Remove a comment: its author, a maintainer of the project, or a moderator */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description removed */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not yours */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/notifications': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The inbox, newest first */
+		get: {
+			parameters: {
+				query?: {
+					limit?: number;
+					cursor?: string;
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: string | null;
+							items: {
+								/** Format: uuid */
+								id: string;
+								/** @enum {unknown} */
+								kind: 'new_version' | 'comment' | 'decision' | 'security' | 'revenue';
+								message: string;
+								/** @description a path on the site */
+								link: string;
+								/** Format: date-time */
+								created_at: string;
+								read: boolean;
+							}[];
+							unread: number;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/notifications/read': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Mark notifications read; without ids, all */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						ids?: string[];
+					};
+				};
+			};
+			responses: {
+				/** @description marked */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/notification-preferences': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** What to be told about, by kind */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['preference'][];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		/** Change preferences for the given kinds */
+		put: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						items: components['schemas']['preference'][];
+					};
+				};
+			};
+			responses: {
+				/** @description saved */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description unknown kind */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
+		comment: {
+			/** Format: uuid */
+			id: string;
+			/** Format: uuid */
+			project_id: string;
+			/** Format: uuid */
+			author_id: string;
+			author_name: string;
+			/** @description raw Markdown; sanitize what you render */
+			body_md: string;
+			/** Format: date-time */
+			created_at: string;
+		};
+		preference: {
+			/** @enum {unknown} */
+			kind: 'new_version' | 'comment' | 'decision' | 'security' | 'revenue';
+			email: boolean;
+			inbox: boolean;
+		};
 		csrf: {
 			csrf_token: string;
 		};
@@ -2624,6 +3215,8 @@ export interface components {
 			role: 'owner' | 'maintainer' | 'uploader' | 'viewer';
 			/** @description hundredths of a percent */
 			share_bps: number;
+			/** @description false while only invited: no rights and no share */
+			accepted?: boolean;
 		};
 		members: {
 			next_cursor: string | null;

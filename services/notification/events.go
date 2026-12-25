@@ -1,0 +1,207 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	catalogv1 "github.com/UnknowUser0/modkitsu/api/proto/catalog/v1"
+	communityv1 "github.com/UnknowUser0/modkitsu/api/proto/community/v1"
+	"github.com/UnknowUser0/modkitsu/platform/event"
+)
+
+// Kinds a person chooses about.
+const (
+	kindVersion  = "new_version"
+	kindComment  = "comment"
+	kindDecision = "decision"
+	kindSecurity = "security"
+	kindRevenue  = "revenue"
+)
+
+var kinds = []string{kindVersion, kindComment, kindDecision, kindSecurity, kindRevenue}
+
+const pageSize = 500
+
+type versionData struct {
+	ProjectID uuid.UUID  `json:"project_id"`
+	VersionID *uuid.UUID `json:"version_id"`
+	Restored  bool       `json:"restored"`
+	Decision  string     `json:"decision"`
+}
+
+// notice is what people are told: kind decides whose preference counts, key
+// makes it once.
+type notice struct{ kind, key, message, link string }
+
+func decode[T any](e event.Envelope) (d T, err error) {
+	if err = json.Unmarshal(e.Data, &d); err != nil {
+		err = fmt.Errorf("decode %s: %w", e.Type, err)
+	}
+	return d, err
+}
+
+// project asks catalog; nil means it is gone, and so is the news.
+func (n *notifier) project(ctx context.Context, project uuid.UUID, version *uuid.UUID) (*catalogv1.ProjectAccess, error) {
+	req := &catalogv1.GetProjectAccessRequest{ProjectId: project.String()}
+	if version != nil {
+		req.VersionId = version.String()
+	}
+	p, err := n.catalog.GetProjectAccess(ctx, req)
+	if status.Code(err) == codes.NotFound {
+		return nil, nil
+	}
+	return p, err
+}
+
+// onPublished tells the followers. A restored version is not news.
+func (n *notifier) onPublished(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
+	d, err := decode[versionData](e)
+	if err != nil || d.Restored || d.VersionID == nil {
+		return err
+	}
+	p, err := n.project(ctx, d.ProjectID, d.VersionID)
+	if err != nil || p == nil || (p.Visibility != "public" && p.Visibility != "unlisted") {
+		// ponytail: the first version of a draft project tells nobody, but then
+		// nobody can follow a draft.
+		return err
+	}
+	news := notice{kindVersion, "version:" + d.VersionID.String(), p.Title + " " + p.VersionNumber + " is out",
+		"/projects/" + p.Slug + "/download?version=" + d.VersionID.String()}
+	return n.paged(ctx, tx, news, func(after string) ([]string, error) {
+		r, err := n.community.ListFollowers(ctx, &communityv1.ListFollowersRequest{ProjectId: d.ProjectID.String(), After: after, Limit: pageSize})
+		return r.GetUserIds(), err
+	})
+}
+
+// onBlocked warns who downloaded a version that turned out to be malicious.
+func (n *notifier) onBlocked(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
+	d, err := decode[versionData](e)
+	if err != nil || d.VersionID == nil {
+		return err
+	}
+	p, err := n.project(ctx, d.ProjectID, d.VersionID)
+	if err != nil || p == nil {
+		return err
+	}
+	news := notice{kindSecurity, "blocked:" + d.VersionID.String(),
+		"Malicious file found in " + p.Title + " " + p.VersionNumber + ". You downloaded it: delete the file and check your computer.",
+		"/projects/" + p.Slug}
+	return n.paged(ctx, tx, news, func(after string) ([]string, error) {
+		r, err := n.catalog.ListDownloaders(ctx, &catalogv1.ListDownloadersRequest{VersionId: d.VersionID.String(), After: after, Limit: pageSize})
+		return r.GetUserIds(), err
+	})
+}
+
+var decisions = map[string]string{
+	"approved": "was approved", "rejected": "was rejected",
+	"hidden": "was hidden by moderators", "restored": "is visible again",
+}
+
+// onDecision tells the project's team what moderation decided.
+func (n *notifier) onDecision(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
+	d, err := decode[versionData](e)
+	if err != nil || decisions[d.Decision] == "" {
+		return err // in_review is not a decision
+	}
+	version := d.VersionID
+	if d.Decision == "hidden" || d.Decision == "restored" {
+		version = nil // about the whole project
+	}
+	p, err := n.project(ctx, d.ProjectID, version)
+	if err != nil || p == nil {
+		return err
+	}
+	what, link := p.Title, "/dashboard/"+p.Slug
+	if version != nil {
+		what, link = p.Title+" "+p.VersionNumber, link+"/versions/"+version.String()
+	}
+	return n.tell(ctx, tx, notice{kindDecision, "event:" + e.ID.String(), what + " " + decisions[d.Decision], link}, p.MemberIds)
+}
+
+// onComment tells the project's team, except whoever wrote it. Names and text
+// stay with community, so that deleting an account needs no search here.
+func (n *notifier) onComment(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
+	d, err := decode[struct {
+		CommentID uuid.UUID `json:"comment_id"`
+		ProjectID uuid.UUID `json:"project_id"`
+		AuthorID  uuid.UUID `json:"author_id"`
+	}](e)
+	if err != nil {
+		return err
+	}
+	p, err := n.project(ctx, d.ProjectID, nil)
+	if err != nil || p == nil {
+		return err
+	}
+	team := make([]string, 0, len(p.MemberIds))
+	for _, id := range p.MemberIds {
+		if id != d.AuthorID.String() {
+			team = append(team, id)
+		}
+	}
+	return n.tell(ctx, tx, notice{kindComment, "comment:" + d.CommentID.String(), "New comment on " + p.Title,
+		"/projects/" + p.Slug + "/comments"}, team)
+}
+
+func (n *notifier) onSettled(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
+	d, err := decode[struct {
+		Period  string   `json:"period"`
+		UserIDs []string `json:"user_ids"`
+	}](e)
+	if err != nil {
+		return err
+	}
+	return n.tell(ctx, tx, notice{kindRevenue, "settled:" + d.Period, "Revenue for " + d.Period + " has been settled", "/dashboard"}, d.UserIDs)
+}
+
+func (n *notifier) paged(ctx context.Context, tx pgx.Tx, news notice, next func(after string) ([]string, error)) error {
+	for after := ""; ; {
+		ids, err := next(after)
+		if err != nil || len(ids) == 0 {
+			return err
+		}
+		if err := n.tell(ctx, tx, news, ids); err != nil {
+			return err
+		}
+		after = ids[len(ids)-1]
+	}
+}
+
+// tell queues news for people, on the channels each of them left on.
+func (n *notifier) tell(ctx context.Context, tx pgx.Tx, news notice, users []string) error {
+	// Holds off a deletion until this commits; see event.Erase.
+	if _, err := event.Erased(ctx, tx); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO deliveries (user_id, channel, dedup_key, kind, message, link, status)
+		SELECT u, c.channel, $3, $2, $4, $5, CASE c.channel WHEN 'inbox' THEN 'sent' ELSE 'pending' END
+		FROM unnest($1::uuid[]) u CROSS JOIN (VALUES ('inbox'), ('email')) c(channel)
+		LEFT JOIN preferences p ON p.user_id = u AND p.kind = $2
+		WHERE (CASE c.channel WHEN 'inbox' THEN coalesce(p.inbox, true) ELSE $6 AND coalesce(p.email, false) END)
+			AND NOT EXISTS (SELECT 1 FROM deleted_users d WHERE d.user_id = u)
+		ON CONFLICT (user_id, channel, dedup_key) DO NOTHING`,
+		users, news.kind, news.key, news.message, news.link, n.novu != nil)
+	return err
+}
+
+func (n *notifier) eraseUser(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
+	for _, query := range []string{
+		"DELETE FROM deliveries WHERE user_id = $1",
+		"DELETE FROM preferences WHERE user_id = $1",
+	} {
+		if _, err := tx.Exec(ctx, query, user); err != nil {
+			return err
+		}
+	}
+	if n.novu == nil {
+		return nil
+	}
+	_, err := tx.Exec(ctx, "INSERT INTO novu_erasures (user_id) VALUES ($1) ON CONFLICT DO NOTHING", user)
+	return err
+}

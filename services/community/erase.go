@@ -1,0 +1,23 @@
+package main
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+// eraseUser removes what a deleted account followed and wrote.
+func eraseUser(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
+	for _, query := range []string{
+		"DELETE FROM follows WHERE user_id = $1",
+		"DELETE FROM comments WHERE author_id = $1",
+		"UPDATE comments SET deleted_by = NULL WHERE deleted_by = $1",
+		"DELETE FROM idempotency_keys WHERE user_id = $1",
+	} {
+		if _, err := tx.Exec(ctx, query, user); err != nil {
+			return err
+		}
+	}
+	return nil
+}

@@ -1,0 +1,131 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// novuClient speaks the few calls of the Novu REST API that are needed; a
+// self-hosted Novu serves the same ones as the cloud.
+type novuClient struct{ url, key string }
+
+var novuHTTP = &http.Client{
+	Timeout: 10 * time.Second,
+	// The key must not follow a redirect elsewhere.
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
+// do sends one request. Any status outside 2xx and ok is an error.
+func (c *novuClient) do(ctx context.Context, method, path, idempotency string, in, out any, ok ...int) (int, error) {
+	var body io.Reader
+	if in != nil {
+		raw, err := json.Marshal(in)
+		if err != nil {
+			return 0, err
+		}
+		body = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.url+path, body)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Authorization", "ApiKey "+c.key)
+	req.Header.Set("Content-Type", "application/json")
+	if idempotency != "" {
+		req.Header.Set("Idempotency-Key", idempotency)
+	}
+	res, err := novuHTTP.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("novu: %w", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if err != nil {
+		return 0, fmt.Errorf("novu: %w", err)
+	}
+	for _, s := range ok {
+		if res.StatusCode == s {
+			return s, nil
+		}
+	}
+	if res.StatusCode/100 != 2 {
+		return res.StatusCode, fmt.Errorf("novu: %s %s = %d %.200s", method, path, res.StatusCode, raw)
+	}
+	if out != nil {
+		if err := json.Unmarshal(raw, out); err != nil {
+			return res.StatusCode, fmt.Errorf("novu: %w", err)
+		}
+	}
+	return res.StatusCode, nil
+}
+
+func workflowID(kind string) string { return "modkitsu-" + strings.ReplaceAll(kind, "_", "-") }
+
+// trigger starts the workflow of a kind for one person. id makes a retry safe
+// where Novu has idempotency on.
+func (c *novuClient) trigger(ctx context.Context, kind, subscriber, id, message, url string) error {
+	var out struct {
+		Data struct {
+			Status string `json:"status"`
+		} `json:"data"`
+	}
+	_, err := c.do(ctx, http.MethodPost, "/v1/events/trigger", id, map[string]any{
+		"name":          workflowID(kind),
+		"to":            map[string]string{"subscriberId": subscriber},
+		"payload":       map[string]string{"message": message, "url": url},
+		"transactionId": id,
+	}, &out)
+	// Accepted requests can still run nothing, for example without a workflow.
+	if err == nil && out.Data.Status != "processed" {
+		err = fmt.Errorf("novu: trigger status %q", out.Data.Status)
+	}
+	return err
+}
+
+// forget removes a subscriber and what Novu keeps about them.
+func (c *novuClient) forget(ctx context.Context, subscriber string) error {
+	_, err := c.do(ctx, http.MethodDelete, "/v2/subscribers/"+subscriber, "", nil, nil, http.StatusNotFound)
+	return err
+}
+
+// setup creates the workflows that are missing, with the given step types.
+// Existing ones are left as somebody may have edited them.
+func (c *novuClient) setup(ctx context.Context, steps []string) error {
+	controls := map[string]map[string]string{
+		"email":  {"subject": "{{payload.message}}", "body": `<p>{{payload.message}}</p><p><a href="{{payload.url}}">Open ModKitsu</a></p>`, "editorType": "html"},
+		"in_app": {"body": "{{payload.message}}"},
+	}
+	var list []map[string]any
+	for _, s := range steps {
+		if controls[s] == nil {
+			return fmt.Errorf("unknown step type %q: use email or in_app", s)
+		}
+		list = append(list, map[string]any{"name": s, "type": s, "controlValues": controls[s]})
+	}
+	if len(list) == 0 {
+		return errors.New("usage: notification setup-novu email [in_app]")
+	}
+	for _, kind := range kinds {
+		id := workflowID(kind)
+		status, err := c.do(ctx, http.MethodGet, "/v2/workflows/"+id, "", nil, nil, http.StatusNotFound)
+		if err != nil {
+			return err
+		}
+		if status != http.StatusNotFound {
+			continue
+		}
+		if _, err := c.do(ctx, http.MethodPost, "/v2/workflows", "", map[string]any{
+			"name": id, "workflowId": id, "active": true, "steps": list,
+		}, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}

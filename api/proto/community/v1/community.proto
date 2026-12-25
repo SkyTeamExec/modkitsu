@@ -1,0 +1,21 @@
+// What notification asks community. In-cluster only.
+syntax = "proto3";
+
+package community.v1;
+
+option go_package = "github.com/UnknowUser0/modkitsu/api/proto/community/v1;communityv1";
+
+service CommunityService {
+  // ListFollowers pages through the people following a project.
+  rpc ListFollowers(ListFollowersRequest) returns (ListFollowersResponse);
+}
+
+message ListFollowersRequest {
+  string project_id = 1;
+  string after = 2; // user id, empty for the first page
+  int32 limit = 3;
+}
+
+message ListFollowersResponse {
+  repeated string user_ids = 1;
+}

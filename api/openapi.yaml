@@ -747,8 +747,189 @@ paths:
         "403": {description: "own decision"}
         "409": {description: "not open or malicious file"}
         default: {$ref: "#/components/responses/problem"}
+  /v1/projects/{id}/members/accept:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Accept an invitation into a team (session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "now a member"}
+        "404": {description: "not invited"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/invitations:
+    get:
+      summary: Teams the caller is invited to (session only)
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "ok"
+          content:
+            application/json:
+              schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {type: object, required: [project_id, slug, title, role], properties: {project_id: {type: string, format: uuid}, slug: {type: string}, title: {type: string}, role: {enum: [owner, maintainer, uploader, viewer]}}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/projects/{id}/follow:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      summary: Whether the caller follows the project
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "ok"
+          content:
+            application/json:
+              schema: {type: object, required: [following], properties: {following: {type: boolean}}}
+        default: {$ref: "#/components/responses/problem"}
+    put:
+      summary: Follow a public or unlisted project
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "following"}
+        "404": {description: "no such project"}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Stop following
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "not following"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/follows:
+    get:
+      summary: Projects the caller follows
+      security: [{session: []}]
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+        - {name: cursor, in: query, schema: {type: string}}
+      responses:
+        "200":
+          description: "ok"
+          content:
+            application/json:
+              schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {type: object, required: [project_id, followed_at], properties: {project_id: {type: string, format: uuid}, followed_at: {type: string, format: date-time}}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/projects/{id}/comments:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      summary: Comments on a public or unlisted project, newest first
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+        - {name: cursor, in: query, schema: {type: string}}
+      responses:
+        "200":
+          description: "ok"
+          content:
+            application/json:
+              schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {$ref: "#/components/schemas/comment"}}}}
+        "404": {description: "no such project"}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: Write a comment in Markdown; rate limited
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+        - {name: Idempotency-Key, in: header, schema: {type: string, maxLength: 200}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [body_md], properties: {body_md: {type: string, maxLength: 10000}}}
+      responses:
+        "201":
+          description: "ok"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/comment"}
+        "404": {description: "no such project"}
+        "422": {description: "empty or too long"}
+        "429": {description: "too many"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/comments/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    delete:
+      summary: "Remove a comment: its author, a maintainer of the project, or a moderator"
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "removed"}
+        "403": {description: "not yours"}
+        "404": {description: "not found"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/notifications:
+    get:
+      summary: The inbox, newest first
+      security: [{session: []}]
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+        - {name: cursor, in: query, schema: {type: string}}
+      responses:
+        "200":
+          description: "ok"
+          content:
+            application/json:
+              schema: {type: object, required: [items, next_cursor, unread], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {type: object, required: [id, kind, message, link, created_at, read], properties: {id: {type: string, format: uuid}, kind: {enum: [new_version, comment, decision, security, revenue]}, message: {type: string}, link: {type: string, description: a path on the site}, created_at: {type: string, format: date-time}, read: {type: boolean}}}}, unread: {type: integer}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/notifications/read:
+    post:
+      summary: Mark notifications read; without ids, all
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, properties: {ids: {type: array, maxItems: 100, items: {type: string, format: uuid}}}}
+      responses:
+        "204": {description: "marked"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/notification-preferences:
+    get:
+      summary: What to be told about, by kind
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "ok"
+          content:
+            application/json:
+              schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/preference"}}}}
+        default: {$ref: "#/components/responses/problem"}
+    put:
+      summary: Change preferences for the given kinds
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/preference"}}}}
+      responses:
+        "204": {description: "saved"}
+        "422": {description: "unknown kind"}
+        default: {$ref: "#/components/responses/problem"}
 components:
   schemas:
+    comment:
+      type: object
+      required: [id, project_id, author_id, author_name, body_md, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        project_id: {type: string, format: uuid}
+        author_id: {type: string, format: uuid}
+        author_name: {type: string}
+        body_md: {type: string, description: raw Markdown; sanitize what you render}
+        created_at: {type: string, format: date-time}
+    preference: {type: object, required: [kind, email, inbox], properties: {kind: {enum: [new_version, comment, decision, security, revenue]}, email: {type: boolean}, inbox: {type: boolean}}}
     csrf:
       type: object
       required: [csrf_token]
@@ -913,6 +1094,7 @@ components:
         user_id: {type: string, format: uuid}
         role: {enum: [owner, maintainer, uploader, viewer]}
         share_bps: {type: integer, description: hundredths of a percent}
+        accepted: {type: boolean, description: "false while only invited: no rights and no share"}
     members:
       type: object
       required: [items, next_cursor]

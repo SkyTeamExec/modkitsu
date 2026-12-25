@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage 6: publishes test projects through the real API, then runs the browser
+# Stages 6 and 7: publishes test projects through the real API, then runs the browser
 # tests of web/e2e against the compose stack. Can be run again.
 # usage: docker compose -f deploy/compose.yaml up -d --wait --build && deploy/e2e/web.sh [playwright arguments]
 # Needs curl, jq, python3, sha512sum and bun; the browser runs in a container.
@@ -145,7 +145,23 @@ create still-secret mod "Still Secret" "Not published"
 step "browser tests"
 (cd "$root/web" && bun install --frozen-lockfile >/dev/null)
 playwright=$(jq -r .version "$root/web/node_modules/@playwright/test/package.json")
+# A test cannot reach into the containers, so it leaves the hash of a file that is
+# to turn out malicious in e2e/.taint-<id>; this blocks it and rescans.
+rm -f "$root"/web/e2e/.taint-*
+(while sleep 1; do
+  for note in "$root"/web/e2e/.taint-*; do
+    [ -f "$note" ] && [[ $note != *.tmp ]] || continue
+    sha=$(cat "$note")
+    rm "$note"
+    [[ $sha =~ ^[0-9a-f]{128}$ ]] || continue
+    "${compose[@]}" exec -T postgres psql -q -U modkitsu -d scan -c "INSERT INTO hash_verdicts (sha512, verdict)
+      VALUES ('$sha', 'malicious') ON CONFLICT (sha512) DO UPDATE SET verdict = 'malicious'"
+    "${compose[@]}" exec -T scan /app rescan
+  done
+done) &
+watcher=$!
+trap 'kill "$watcher" 2>/dev/null; rm -rf "$work"' EXIT
 docker run --rm --network host --ipc host -u "$(id -u):$(id -g)" -e HOME=/tmp -e CI -v "$root/web:/web" -w /web \
   --env-file "$root/web/e2e/.env.seed" "mcr.microsoft.com/playwright:v$playwright-noble" npx playwright test "$@"
 
-echo "PASS: stage 6"
+echo "PASS: web"

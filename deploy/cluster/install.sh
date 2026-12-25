@@ -45,7 +45,7 @@ kubectl -n cnpg-system rollout status deployment/barman-cloud --timeout=5m
 
 kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
 # Passwords of the database roles; kept if they exist.
-for db in identity catalog file scan moderation search; do
+for db in identity catalog file scan moderation search community notification; do
   if ! kubectl -n "$NAMESPACE" get secret "pg-$db" >/dev/null 2>&1; then
     printf 'username=%s\npassword=%s\n' "$db" "$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')" |
       kubectl -n "$NAMESPACE" create secret generic "pg-$db" --type=kubernetes.io/basic-auth --from-env-file=/dev/stdin
@@ -69,7 +69,7 @@ kubectl -n "$NAMESPACE" create configmap scan-egress --from-file=start.sh=scan-e
 kubectl -n "$NAMESPACE" apply -f scan-egress.yaml
 kubectl -n "$NAMESPACE" rollout status deployment/redis --timeout=5m
 kubectl -n "$NAMESPACE" wait --for=condition=Ready cluster.postgresql.cnpg.io/pg --timeout=5m
-for db in identity catalog file scan moderation search; do
+for db in identity catalog file scan moderation search community notification; do
   kubectl -n "$NAMESPACE" wait --for=jsonpath='{.status.applied}'=true "database.postgresql.cnpg.io/$db" --timeout=5m
 done
 kubectl -n "$NAMESPACE" rollout status deployment/lgtm --timeout=5m

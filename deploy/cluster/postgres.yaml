@@ -44,6 +44,16 @@ spec:
         login: true
         passwordSecret:
           name: pg-search
+      - name: community
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-community
+      - name: notification
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-notification
 ---
 # Each service gets its own database and owner, and reads no other.
 apiVersion: postgresql.cnpg.io/v1
@@ -105,3 +115,23 @@ spec:
     name: pg
   name: search
   owner: search
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: community
+spec:
+  cluster:
+    name: pg
+  name: community
+  owner: community
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: notification
+spec:
+  cluster:
+    name: pg
+  name: notification
+  owner: notification

@@ -277,6 +277,157 @@ services:
       nats: {condition: service_started}
       identity: {condition: service_started}
       catalog: {condition: service_started}
+  community-db:
+    image: postgres:18-alpine
+    environment: {PGHOST: postgres, PGUSER: modkitsu, PGPASSWORD: modkitsu, PGDATABASE: ping}
+    command:
+      - sh
+      - -c
+      - psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'community'" | grep -q 1 || createdb community
+    depends_on:
+      postgres: {condition: service_healthy}
+  community-migrate:
+    image: modkitsu-community
+    build: &community-build
+      context: ..
+      args: {SERVICE: community}
+    command: [migrate]
+    environment: &community-env
+      DATABASE_URL: postgres://modkitsu:modkitsu@postgres:5432/community?sslmode=disable
+      NATS_URL: nats://nats:4222
+    depends_on:
+      community-db: {condition: service_completed_successfully}
+  community:
+    image: modkitsu-community
+    build: *community-build
+    environment:
+      <<: *community-env
+      REDIS_URL: redis://redis:6379
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+      TRUSTED_PROXY_HOPS: "1"
+      IDENTITY_ADDR: identity:9090
+      CATALOG_ADDR: catalog:9090
+    ports: ["127.0.0.1:8087:8080"]
+    depends_on:
+      community-migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      nats: {condition: service_started}
+      identity: {condition: service_started}
+      catalog: {condition: service_started}
+  notification-db:
+    image: postgres:18-alpine
+    environment: {PGHOST: postgres, PGUSER: modkitsu, PGPASSWORD: modkitsu, PGDATABASE: ping}
+    command:
+      - sh
+      - -c
+      - psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'notification'" | grep -q 1 || createdb notification
+    depends_on:
+      postgres: {condition: service_healthy}
+  notification-migrate:
+    image: modkitsu-notification
+    build: &notification-build
+      context: ..
+      args: {SERVICE: notification}
+    command: [migrate]
+    environment: &notification-env
+      DATABASE_URL: postgres://modkitsu:modkitsu@postgres:5432/notification?sslmode=disable
+      NATS_URL: nats://nats:4222
+    depends_on:
+      notification-db: {condition: service_completed_successfully}
+  notification:
+    image: modkitsu-notification
+    build: *notification-build
+    environment:
+      <<: *notification-env
+      REDIS_URL: redis://redis:6379
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+      TRUSTED_PROXY_HOPS: "1"
+      IDENTITY_ADDR: identity:9090
+      CATALOG_ADDR: catalog:9090
+      COMMUNITY_ADDR: community:9090
+      WEB_URL: http://localhost:8080
+      # Empty without the "novu" profile: the inbox works, no email is sent.
+      NOVU_URL: ${NOVU_URL:-}
+      NOVU_API_KEY: ${NOVU_API_KEY:-}
+    ports: ["127.0.0.1:8088:8080"]
+    depends_on:
+      notification-migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      nats: {condition: service_started}
+      identity: {condition: service_started}
+      catalog: {condition: service_started}
+      community: {condition: service_started}
+  # Novu, self-hosted, for email: docker compose --profile novu up. See README.
+  novu-mongo:
+    profiles: [novu]
+    image: mongo:8.0.17
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: novu
+      MONGO_INITDB_ROOT_PASSWORD: dev-only-mongo-password # DEV ONLY
+    volumes: ["novu-mongo:/data/db"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      retries: 30
+  # Its own: Novu's queues must not be evicted, the cache of the site may be.
+  novu-redis:
+    profiles: [novu]
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes: ["novu-redis:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 30
+  novu-api:
+    profiles: [novu]
+    image: ghcr.io/novuhq/novu/api:3.22.0
+    environment: &novu-env
+      NODE_ENV: local
+      PORT: "3000"
+      API_ROOT_URL: http://novu-api:3000
+      FRONT_BASE_URL: http://localhost:4000
+      MONGO_URL: mongodb://novu:dev-only-mongo-password@novu-mongo:27017/novu-db?authSource=admin # DEV ONLY
+      MONGO_MIN_POOL_SIZE: "1"
+      MONGO_MAX_POOL_SIZE: "50"
+      MONGO_AUTO_CREATE_INDEXES: "true"
+      REDIS_HOST: novu-redis
+      REDIS_PORT: "6379"
+      REDIS_DB_INDEX: "2"
+      REDIS_CACHE_SERVICE_HOST: novu-redis
+      REDIS_CACHE_SERVICE_PORT: "6379"
+      # Attachments only, which are not used: nothing listens here.
+      S3_LOCAL_STACK: http://localhost:4566
+      S3_BUCKET_NAME: novu-local
+      S3_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: unused
+      AWS_SECRET_ACCESS_KEY: unused
+      JWT_SECRET: dev-only-novu-jwt-secret # DEV ONLY
+      STORE_ENCRYPTION_KEY: dev-only-novu-encryption-key-32b # DEV ONLY
+      NOVU_SECRET_KEY: dev-only-novu-secret-key # DEV ONLY
+      SUBSCRIBER_WIDGET_JWT_EXPIRATION_TIME: 15d
+      # A retried trigger must not send twice.
+      IS_API_IDEMPOTENCY_ENABLED: "true"
+      IS_SELF_HOSTED: "true"
+      IS_V2_ENABLED: "true"
+      NEW_RELIC_ENABLED: "false"
+    ports: ["127.0.0.1:3100:3000"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/v1/health-check"]
+      interval: 5s
+      retries: 60
+    depends_on:
+      novu-mongo: {condition: service_healthy}
+      novu-redis: {condition: service_healthy}
+  novu-worker:
+    profiles: [novu]
+    image: ghcr.io/novuhq/novu/worker:3.22.0
+    environment:
+      <<: *novu-env
+      PORT: "3004"
+    depends_on:
+      novu-mongo: {condition: service_healthy}
+      novu-redis: {condition: service_healthy}
   meilisearch:
     image: getmeili/meilisearch:v1.60.2
     environment:
@@ -364,6 +515,8 @@ services:
       SEARCH_URL: http://search:8080
       FILE_URL: http://file:8080
       MODERATION_URL: http://moderation:8080
+      COMMUNITY_URL: http://community:8080
+      NOTIFICATION_URL: http://notification:8080
       IMAGES_URL: http://localhost:8086
       UPLOADS_URL: http://localhost:9000
       IMGPROXY_KEY: 6465762d6f6e6c792d696d6770726f78792d6b6579 # DEV ONLY
@@ -405,3 +558,5 @@ volumes:
   meilisearch:
   qdrant:
   embedding:
+  novu-mongo:
+  novu-redis:

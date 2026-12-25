@@ -99,6 +99,26 @@ rebuild both from catalog while search keeps answering:
 
 In the cluster: `kubectl -n modkitsu exec deploy/search -- /app reindex`.
 
+## Follow, comments and notifications
+
+Compose also runs community on <http://localhost:8087> and notification on
+<http://localhost:8088>. Followers are told about new versions in the inbox at
+<http://localhost:8080/notifications>.
+
+Email goes through a self-hosted [Novu](https://novu.co), which is optional. ModKitsu does
+not collect email addresses yet, so nothing is mailed; the hand-over to Novu works. To run it
+(about 4 GB of images and 2 GB of RAM):
+
+    docker compose -f deploy/compose.yaml --profile novu up -d --wait
+    # Register a local account and read the API key of its environment:
+    deploy/dev/novu-key.sh            # prints NOVU_API_KEY
+    NOVU_URL=http://novu-api:3000 NOVU_API_KEY=<key> docker compose -f deploy/compose.yaml up -d notification
+    docker compose -f deploy/compose.yaml exec notification /app setup-novu email
+
+In the cluster, apply `deploy/cluster/novu.yaml` (its Secrets are described at its top), put
+`NOVU_URL=http://novu-api:3000` and `NOVU_API_KEY` in the Secret `notification-env`, then
+`kubectl -n modkitsu exec deploy/notification -- /app setup-novu email`.
+
 ## Web
 
 `web/` is SvelteKit on Bun, rendered on the server. It calls the services directly and passes

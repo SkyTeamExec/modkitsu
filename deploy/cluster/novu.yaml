@@ -1,0 +1,279 @@
+# Novu, self-hosted, for the email of the notification service. Optional: without
+# it the site has its inbox and sends no email. Before applying, create the Secret
+# "novu-env" with MONGO_URL, JWT_SECRET, STORE_ENCRYPTION_KEY (32 characters) and
+# NOVU_SECRET_KEY, and "novu-mongo" with MONGO_INITDB_ROOT_USERNAME and
+# MONGO_INITDB_ROOT_PASSWORD (the same pair as in MONGO_URL); see the README.
+# Its own MongoDB and Redis: queues must not be evicted. No backups yet.
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: novu-mongo
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 5Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: novu-mongo
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: novu-mongo}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: novu-mongo, app.kubernetes.io/part-of: novu}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: novu-mongo
+          image: mongo:8.0.17
+          envFrom:
+            - secretRef: {name: novu-mongo}
+          volumeMounts:
+            - {name: data, mountPath: /data/db}
+          ports:
+            - {containerPort: 27017}
+          readinessProbe:
+            tcpSocket: {port: 27017}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 256Mi}
+            limits: {memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: novu-mongo}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: novu-mongo
+spec:
+  selector: {app.kubernetes.io/name: novu-mongo}
+  ports:
+    - {port: 27017}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: novu-redis
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 1Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: novu-redis
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: novu-redis}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: novu-redis, app.kubernetes.io/part-of: novu}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: novu-redis
+          image: redis:8-alpine
+          args: [--save, "", --appendonly, "yes", --maxmemory-policy, noeviction]
+          volumeMounts:
+            - {name: data, mountPath: /data}
+          ports:
+            - {containerPort: 6379}
+          readinessProbe:
+            tcpSocket: {port: 6379}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 384Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: novu-redis}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: novu-redis
+spec:
+  selector: {app.kubernetes.io/name: novu-redis}
+  ports:
+    - {port: 6379}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: novu-api
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: novu-api}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: novu-api, app.kubernetes.io/part-of: novu}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: novu-api
+          image: ghcr.io/novuhq/novu/api:3.22.0
+          envFrom:
+            - secretRef: {name: novu-env}
+          env:
+            - {name: NODE_ENV, value: "production"}
+            - {name: API_ROOT_URL, value: "http://novu-api:3000"}
+            - {name: FRONT_BASE_URL, value: "http://localhost:4000"}
+            - {name: MONGO_MIN_POOL_SIZE, value: "1"}
+            - {name: MONGO_MAX_POOL_SIZE, value: "50"}
+            - {name: MONGO_AUTO_CREATE_INDEXES, value: "true"}
+            - {name: REDIS_HOST, value: "novu-redis"}
+            - {name: REDIS_PORT, value: "6379"}
+            - {name: REDIS_DB_INDEX, value: "2"}
+            - {name: REDIS_CACHE_SERVICE_HOST, value: "novu-redis"}
+            - {name: REDIS_CACHE_SERVICE_PORT, value: "6379"}
+            - {name: S3_LOCAL_STACK, value: "http://localhost:4566"}
+            - {name: S3_BUCKET_NAME, value: "novu-local"}
+            - {name: S3_REGION, value: "us-east-1"}
+            - {name: AWS_ACCESS_KEY_ID, value: "unused"}
+            - {name: AWS_SECRET_ACCESS_KEY, value: "unused"}
+            - {name: SUBSCRIBER_WIDGET_JWT_EXPIRATION_TIME, value: "15d"}
+            - {name: IS_API_IDEMPOTENCY_ENABLED, value: "true"}
+            - {name: IS_SELF_HOSTED, value: "true"}
+            - {name: IS_V2_ENABLED, value: "true"}
+            - {name: NEW_RELIC_ENABLED, value: "false"}
+            - {name: DISABLE_USER_REGISTRATION, value: "false"}
+            - {name: PORT, value: "3000"}
+          ports:
+            - {containerPort: 3000}
+          readinessProbe:
+            tcpSocket: {port: 3000}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 384Mi}
+            limits: {memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: novu-api
+spec:
+  selector: {app.kubernetes.io/name: novu-api}
+  ports:
+    - {port: 3000}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: novu-worker
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: novu-worker}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: novu-worker, app.kubernetes.io/part-of: novu}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: novu-worker
+          image: ghcr.io/novuhq/novu/worker:3.22.0
+          envFrom:
+            - secretRef: {name: novu-env}
+          env:
+            - {name: NODE_ENV, value: "production"}
+            - {name: API_ROOT_URL, value: "http://novu-api:3000"}
+            - {name: FRONT_BASE_URL, value: "http://localhost:4000"}
+            - {name: MONGO_MIN_POOL_SIZE, value: "1"}
+            - {name: MONGO_MAX_POOL_SIZE, value: "50"}
+            - {name: MONGO_AUTO_CREATE_INDEXES, value: "true"}
+            - {name: REDIS_HOST, value: "novu-redis"}
+            - {name: REDIS_PORT, value: "6379"}
+            - {name: REDIS_DB_INDEX, value: "2"}
+            - {name: REDIS_CACHE_SERVICE_HOST, value: "novu-redis"}
+            - {name: REDIS_CACHE_SERVICE_PORT, value: "6379"}
+            - {name: S3_LOCAL_STACK, value: "http://localhost:4566"}
+            - {name: S3_BUCKET_NAME, value: "novu-local"}
+            - {name: S3_REGION, value: "us-east-1"}
+            - {name: AWS_ACCESS_KEY_ID, value: "unused"}
+            - {name: AWS_SECRET_ACCESS_KEY, value: "unused"}
+            - {name: SUBSCRIBER_WIDGET_JWT_EXPIRATION_TIME, value: "15d"}
+            - {name: IS_API_IDEMPOTENCY_ENABLED, value: "true"}
+            - {name: IS_SELF_HOSTED, value: "true"}
+            - {name: IS_V2_ENABLED, value: "true"}
+            - {name: NEW_RELIC_ENABLED, value: "false"}
+            - {name: DISABLE_USER_REGISTRATION, value: "false"}
+            - {name: PORT, value: "3004"}
+          ports:
+            - {containerPort: 3004}
+          readinessProbe:
+            tcpSocket: {port: 3004}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 384Mi}
+            limits: {memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+# Only Novu's own pods reach its stores; only the services reach its API. Out:
+# Novu itself, DNS, and HTTPS and SMTP to the mail provider.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: novu
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/part-of: novu}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/part-of: novu}
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/component: server}
+      ports:
+        - {protocol: TCP, port: 3000}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/part-of: novu}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
+      ports:
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 587}

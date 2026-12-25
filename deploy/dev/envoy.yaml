@@ -30,6 +30,16 @@ static_resources:
                           route: {cluster: moderation, timeout: 30s}
                         - match: {path_separated_prefix: /v1/reports}
                           route: {cluster: moderation, timeout: 30s}
+                        - match: {safe_regex: {regex: "/v1/projects/[^/]+/(follow|comments)"}}
+                          route: {cluster: community, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/comments}
+                          route: {cluster: community, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/me/follows}
+                          route: {cluster: community, timeout: 30s}
+                        - match: {safe_regex: {regex: "/v1/me/notification(s|-preferences)(/.*)?"}}
+                          route: {cluster: notification, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/me/invitations}
+                          route: {cluster: catalog, timeout: 30s}
                         - match: {path_separated_prefix: /v1/me/projects}
                           route: {cluster: catalog, timeout: 30s}
                         - match: {safe_regex: {regex: "/v1/(auth|me|users)(/.*)?"}}
@@ -71,6 +81,18 @@ static_resources:
       load_assignment:
         cluster_name: search
         endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: search, port_value: 8080}}}}]}]
+    - name: community
+      type: STRICT_DNS
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: community
+        endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: community, port_value: 8080}}}}]}]
+    - name: notification
+      type: STRICT_DNS
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: notification
+        endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: notification, port_value: 8080}}}}]}]
     - name: web
       type: STRICT_DNS
       connect_timeout: 2s

@@ -80,6 +80,18 @@ spec:
             matchLabels: {app.kubernetes.io/name: catalog}
       ports:
         - {protocol: TCP, port: 9090}
+    # Followers.
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: community}
+      ports:
+        - {protocol: TCP, port: 9090}
+    # Email.
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: novu-api}
+      ports:
+        - {protocol: TCP, port: 3000}
     - to:
         - podSelector:
             matchLabels: {cnpg.io/cluster: pg}

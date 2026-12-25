@@ -330,3 +330,36 @@ func forgetVerdict(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	}
 	return applyVerdict(ctx, tx, v.SHA512)
 }
+
+type dayData struct {
+	Projects []struct {
+		ProjectID uuid.UUID `json:"project_id"`
+		Downloads int64     `json:"downloads"`
+	} `json:"projects"`
+}
+
+// addDownloads adds the downloads of a closed day to the projects. analytics
+// announces a day once, and each announcement is handled once.
+func addDownloads(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
+	var d dayData
+	if err := json.Unmarshal(e.Data, &d); err != nil {
+		return fmt.Errorf("decode %s: %w", e.Type, err)
+	}
+	for _, p := range d.Projects {
+		if p.Downloads <= 0 {
+			continue
+		}
+		// Not updated_at: being downloaded is not an update.
+		tag, err := tx.Exec(ctx, "UPDATE projects SET downloads = downloads + $2 WHERE id = $1", p.ProjectID, p.Downloads)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			continue
+		}
+		if _, err := event.Enqueue(ctx, tx, projectChanged, projectData{p.ProjectID}); err != nil {
+			return err
+		}
+	}
+	return nil
+}

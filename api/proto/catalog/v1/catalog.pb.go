@@ -23,6 +23,198 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type ListSharesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProjectIds    []string               `protobuf:"bytes,1,rep,name=project_ids,json=projectIds,proto3" json:"project_ids,omitempty"` // at most 1000
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSharesRequest) Reset() {
+	*x = ListSharesRequest{}
+	mi := &file_catalog_v1_catalog_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSharesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSharesRequest) ProtoMessage() {}
+
+func (x *ListSharesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_catalog_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSharesRequest.ProtoReflect.Descriptor instead.
+func (*ListSharesRequest) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ListSharesRequest) GetProjectIds() []string {
+	if x != nil {
+		return x.ProjectIds
+	}
+	return nil
+}
+
+type ListSharesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Projects      []*ProjectShares       `protobuf:"bytes,1,rep,name=projects,proto3" json:"projects,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSharesResponse) Reset() {
+	*x = ListSharesResponse{}
+	mi := &file_catalog_v1_catalog_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSharesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSharesResponse) ProtoMessage() {}
+
+func (x *ListSharesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_catalog_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSharesResponse.ProtoReflect.Descriptor instead.
+func (*ListSharesResponse) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ListSharesResponse) GetProjects() []*ProjectShares {
+	if x != nil {
+		return x.Projects
+	}
+	return nil
+}
+
+type ProjectShares struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId     string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Shares        []*Share               `protobuf:"bytes,2,rep,name=shares,proto3" json:"shares,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProjectShares) Reset() {
+	*x = ProjectShares{}
+	mi := &file_catalog_v1_catalog_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProjectShares) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProjectShares) ProtoMessage() {}
+
+func (x *ProjectShares) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_catalog_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProjectShares.ProtoReflect.Descriptor instead.
+func (*ProjectShares) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ProjectShares) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *ProjectShares) GetShares() []*Share {
+	if x != nil {
+		return x.Shares
+	}
+	return nil
+}
+
+type Share struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	ShareBps      int32                  `protobuf:"varint,2,opt,name=share_bps,json=shareBps,proto3" json:"share_bps,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Share) Reset() {
+	*x = Share{}
+	mi := &file_catalog_v1_catalog_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Share) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Share) ProtoMessage() {}
+
+func (x *Share) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_catalog_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Share.ProtoReflect.Descriptor instead.
+func (*Share) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Share) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *Share) GetShareBps() int32 {
+	if x != nil {
+		return x.ShareBps
+	}
+	return 0
+}
+
 type AuthorizeUploadRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// As resolved by identity; the caller of this RPC is trusted to pass it on.
@@ -38,7 +230,7 @@ type AuthorizeUploadRequest struct {
 
 func (x *AuthorizeUploadRequest) Reset() {
 	*x = AuthorizeUploadRequest{}
-	mi := &file_catalog_v1_catalog_proto_msgTypes[0]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -50,7 +242,7 @@ func (x *AuthorizeUploadRequest) String() string {
 func (*AuthorizeUploadRequest) ProtoMessage() {}
 
 func (x *AuthorizeUploadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_catalog_proto_msgTypes[0]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -63,7 +255,7 @@ func (x *AuthorizeUploadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorizeUploadRequest.ProtoReflect.Descriptor instead.
 func (*AuthorizeUploadRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{0}
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *AuthorizeUploadRequest) GetUserId() string {
@@ -123,7 +315,7 @@ type AuthorizeUploadResponse struct {
 
 func (x *AuthorizeUploadResponse) Reset() {
 	*x = AuthorizeUploadResponse{}
-	mi := &file_catalog_v1_catalog_proto_msgTypes[1]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -135,7 +327,7 @@ func (x *AuthorizeUploadResponse) String() string {
 func (*AuthorizeUploadResponse) ProtoMessage() {}
 
 func (x *AuthorizeUploadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_catalog_proto_msgTypes[1]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -148,7 +340,7 @@ func (x *AuthorizeUploadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorizeUploadResponse.ProtoReflect.Descriptor instead.
 func (*AuthorizeUploadResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{1}
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *AuthorizeUploadResponse) GetProjectId() string {
@@ -168,7 +360,7 @@ type CheckReportTargetRequest struct {
 
 func (x *CheckReportTargetRequest) Reset() {
 	*x = CheckReportTargetRequest{}
-	mi := &file_catalog_v1_catalog_proto_msgTypes[2]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -180,7 +372,7 @@ func (x *CheckReportTargetRequest) String() string {
 func (*CheckReportTargetRequest) ProtoMessage() {}
 
 func (x *CheckReportTargetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_catalog_proto_msgTypes[2]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -193,7 +385,7 @@ func (x *CheckReportTargetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckReportTargetRequest.ProtoReflect.Descriptor instead.
 func (*CheckReportTargetRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{2}
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CheckReportTargetRequest) GetProjectId() string {
@@ -218,7 +410,7 @@ type CheckReportTargetResponse struct {
 
 func (x *CheckReportTargetResponse) Reset() {
 	*x = CheckReportTargetResponse{}
-	mi := &file_catalog_v1_catalog_proto_msgTypes[3]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -230,7 +422,7 @@ func (x *CheckReportTargetResponse) String() string {
 func (*CheckReportTargetResponse) ProtoMessage() {}
 
 func (x *CheckReportTargetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_catalog_proto_msgTypes[3]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -243,7 +435,7 @@ func (x *CheckReportTargetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckReportTargetResponse.ProtoReflect.Descriptor instead.
 func (*CheckReportTargetResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{3}
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{7}
 }
 
 type GetSearchDocumentRequest struct {
@@ -255,7 +447,7 @@ type GetSearchDocumentRequest struct {
 
 func (x *GetSearchDocumentRequest) Reset() {
 	*x = GetSearchDocumentRequest{}
-	mi := &file_catalog_v1_catalog_proto_msgTypes[4]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -267,7 +459,7 @@ func (x *GetSearchDocumentRequest) String() string {
 func (*GetSearchDocumentRequest) ProtoMessage() {}
 
 func (x *GetSearchDocumentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_catalog_proto_msgTypes[4]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -280,7 +472,7 @@ func (x *GetSearchDocumentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSearchDocumentRequest.ProtoReflect.Descriptor instead.
 func (*GetSearchDocumentRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{4}
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetSearchDocumentRequest) GetProjectId() string {
@@ -313,7 +505,7 @@ type SearchDocument struct {
 
 func (x *SearchDocument) Reset() {
 	*x = SearchDocument{}
-	mi := &file_catalog_v1_catalog_proto_msgTypes[5]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -325,7 +517,7 @@ func (x *SearchDocument) String() string {
 func (*SearchDocument) ProtoMessage() {}
 
 func (x *SearchDocument) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_catalog_proto_msgTypes[5]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -338,7 +530,7 @@ func (x *SearchDocument) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchDocument.ProtoReflect.Descriptor instead.
 func (*SearchDocument) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{5}
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *SearchDocument) GetId() string {
@@ -442,7 +634,7 @@ type ListPublicProjectsRequest struct {
 
 func (x *ListPublicProjectsRequest) Reset() {
 	*x = ListPublicProjectsRequest{}
-	mi := &file_catalog_v1_catalog_proto_msgTypes[6]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -454,7 +646,7 @@ func (x *ListPublicProjectsRequest) String() string {
 func (*ListPublicProjectsRequest) ProtoMessage() {}
 
 func (x *ListPublicProjectsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_catalog_proto_msgTypes[6]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -467,7 +659,7 @@ func (x *ListPublicProjectsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPublicProjectsRequest.ProtoReflect.Descriptor instead.
 func (*ListPublicProjectsRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{6}
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ListPublicProjectsRequest) GetAfter() string {
@@ -493,7 +685,7 @@ type ListPublicProjectsResponse struct {
 
 func (x *ListPublicProjectsResponse) Reset() {
 	*x = ListPublicProjectsResponse{}
-	mi := &file_catalog_v1_catalog_proto_msgTypes[7]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -505,7 +697,7 @@ func (x *ListPublicProjectsResponse) String() string {
 func (*ListPublicProjectsResponse) ProtoMessage() {}
 
 func (x *ListPublicProjectsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_catalog_proto_msgTypes[7]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -518,7 +710,7 @@ func (x *ListPublicProjectsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPublicProjectsResponse.ProtoReflect.Descriptor instead.
 func (*ListPublicProjectsResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{7}
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ListPublicProjectsResponse) GetIds() []string {
@@ -539,7 +731,7 @@ type GetProjectAccessRequest struct {
 
 func (x *GetProjectAccessRequest) Reset() {
 	*x = GetProjectAccessRequest{}
-	mi := &file_catalog_v1_catalog_proto_msgTypes[8]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -551,7 +743,7 @@ func (x *GetProjectAccessRequest) String() string {
 func (*GetProjectAccessRequest) ProtoMessage() {}
 
 func (x *GetProjectAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_catalog_proto_msgTypes[8]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -564,7 +756,7 @@ func (x *GetProjectAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProjectAccessRequest.ProtoReflect.Descriptor instead.
 func (*GetProjectAccessRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{8}
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetProjectAccessRequest) GetProjectId() string {
@@ -602,7 +794,7 @@ type ProjectAccess struct {
 
 func (x *ProjectAccess) Reset() {
 	*x = ProjectAccess{}
-	mi := &file_catalog_v1_catalog_proto_msgTypes[9]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -614,7 +806,7 @@ func (x *ProjectAccess) String() string {
 func (*ProjectAccess) ProtoMessage() {}
 
 func (x *ProjectAccess) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_catalog_proto_msgTypes[9]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -627,7 +819,7 @@ func (x *ProjectAccess) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectAccess.ProtoReflect.Descriptor instead.
 func (*ProjectAccess) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{9}
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ProjectAccess) GetSlug() string {
@@ -683,7 +875,7 @@ type ListDownloadersRequest struct {
 
 func (x *ListDownloadersRequest) Reset() {
 	*x = ListDownloadersRequest{}
-	mi := &file_catalog_v1_catalog_proto_msgTypes[10]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -695,7 +887,7 @@ func (x *ListDownloadersRequest) String() string {
 func (*ListDownloadersRequest) ProtoMessage() {}
 
 func (x *ListDownloadersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_catalog_proto_msgTypes[10]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -708,7 +900,7 @@ func (x *ListDownloadersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDownloadersRequest.ProtoReflect.Descriptor instead.
 func (*ListDownloadersRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{10}
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListDownloadersRequest) GetVersionId() string {
@@ -741,7 +933,7 @@ type ListDownloadersResponse struct {
 
 func (x *ListDownloadersResponse) Reset() {
 	*x = ListDownloadersResponse{}
-	mi := &file_catalog_v1_catalog_proto_msgTypes[11]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -753,7 +945,7 @@ func (x *ListDownloadersResponse) String() string {
 func (*ListDownloadersResponse) ProtoMessage() {}
 
 func (x *ListDownloadersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_catalog_proto_msgTypes[11]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -766,7 +958,7 @@ func (x *ListDownloadersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDownloadersResponse.ProtoReflect.Descriptor instead.
 func (*ListDownloadersResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{11}
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListDownloadersResponse) GetUserIds() []string {
@@ -781,7 +973,19 @@ var File_catalog_v1_catalog_proto protoreflect.FileDescriptor
 const file_catalog_v1_catalog_proto_rawDesc = "" +
 	"\n" +
 	"\x18catalog/v1/catalog.proto\x12\n" +
-	"catalog.v1\"}\n" +
+	"catalog.v1\"4\n" +
+	"\x11ListSharesRequest\x12\x1f\n" +
+	"\vproject_ids\x18\x01 \x03(\tR\n" +
+	"projectIds\"K\n" +
+	"\x12ListSharesResponse\x125\n" +
+	"\bprojects\x18\x01 \x03(\v2\x19.catalog.v1.ProjectSharesR\bprojects\"Y\n" +
+	"\rProjectShares\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12)\n" +
+	"\x06shares\x18\x02 \x03(\v2\x11.catalog.v1.ShareR\x06shares\"=\n" +
+	"\x05Share\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1b\n" +
+	"\tshare_bps\x18\x02 \x01(\x05R\bshareBps\"}\n" +
 	"\x16AuthorizeUploadRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1f\n" +
 	"\n" +
@@ -843,14 +1047,16 @@ const file_catalog_v1_catalog_proto_rawDesc = "" +
 	"\x05after\x18\x02 \x01(\tR\x05after\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\"4\n" +
 	"\x17ListDownloadersResponse\x12\x19\n" +
-	"\buser_ids\x18\x01 \x03(\tR\auserIds2\xba\x04\n" +
+	"\buser_ids\x18\x01 \x03(\tR\auserIds2\x87\x05\n" +
 	"\x0eCatalogService\x12Z\n" +
 	"\x0fAuthorizeUpload\x12\".catalog.v1.AuthorizeUploadRequest\x1a#.catalog.v1.AuthorizeUploadResponse\x12`\n" +
 	"\x11CheckReportTarget\x12$.catalog.v1.CheckReportTargetRequest\x1a%.catalog.v1.CheckReportTargetResponse\x12U\n" +
 	"\x11GetSearchDocument\x12$.catalog.v1.GetSearchDocumentRequest\x1a\x1a.catalog.v1.SearchDocument\x12c\n" +
 	"\x12ListPublicProjects\x12%.catalog.v1.ListPublicProjectsRequest\x1a&.catalog.v1.ListPublicProjectsResponse\x12R\n" +
 	"\x10GetProjectAccess\x12#.catalog.v1.GetProjectAccessRequest\x1a\x19.catalog.v1.ProjectAccess\x12Z\n" +
-	"\x0fListDownloaders\x12\".catalog.v1.ListDownloadersRequest\x1a#.catalog.v1.ListDownloadersResponseB@Z>github.com/UnknowUser0/modkitsu/api/proto/catalog/v1;catalogv1b\x06proto3"
+	"\x0fListDownloaders\x12\".catalog.v1.ListDownloadersRequest\x1a#.catalog.v1.ListDownloadersResponse\x12K\n" +
+	"\n" +
+	"ListShares\x12\x1d.catalog.v1.ListSharesRequest\x1a\x1e.catalog.v1.ListSharesResponseB@Z>github.com/UnknowUser0/modkitsu/api/proto/catalog/v1;catalogv1b\x06proto3"
 
 var (
 	file_catalog_v1_catalog_proto_rawDescOnce sync.Once
@@ -864,39 +1070,47 @@ func file_catalog_v1_catalog_proto_rawDescGZIP() []byte {
 	return file_catalog_v1_catalog_proto_rawDescData
 }
 
-var file_catalog_v1_catalog_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_catalog_v1_catalog_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_catalog_v1_catalog_proto_goTypes = []any{
-	(*AuthorizeUploadRequest)(nil),     // 0: catalog.v1.AuthorizeUploadRequest
-	(*AuthorizeUploadResponse)(nil),    // 1: catalog.v1.AuthorizeUploadResponse
-	(*CheckReportTargetRequest)(nil),   // 2: catalog.v1.CheckReportTargetRequest
-	(*CheckReportTargetResponse)(nil),  // 3: catalog.v1.CheckReportTargetResponse
-	(*GetSearchDocumentRequest)(nil),   // 4: catalog.v1.GetSearchDocumentRequest
-	(*SearchDocument)(nil),             // 5: catalog.v1.SearchDocument
-	(*ListPublicProjectsRequest)(nil),  // 6: catalog.v1.ListPublicProjectsRequest
-	(*ListPublicProjectsResponse)(nil), // 7: catalog.v1.ListPublicProjectsResponse
-	(*GetProjectAccessRequest)(nil),    // 8: catalog.v1.GetProjectAccessRequest
-	(*ProjectAccess)(nil),              // 9: catalog.v1.ProjectAccess
-	(*ListDownloadersRequest)(nil),     // 10: catalog.v1.ListDownloadersRequest
-	(*ListDownloadersResponse)(nil),    // 11: catalog.v1.ListDownloadersResponse
+	(*ListSharesRequest)(nil),          // 0: catalog.v1.ListSharesRequest
+	(*ListSharesResponse)(nil),         // 1: catalog.v1.ListSharesResponse
+	(*ProjectShares)(nil),              // 2: catalog.v1.ProjectShares
+	(*Share)(nil),                      // 3: catalog.v1.Share
+	(*AuthorizeUploadRequest)(nil),     // 4: catalog.v1.AuthorizeUploadRequest
+	(*AuthorizeUploadResponse)(nil),    // 5: catalog.v1.AuthorizeUploadResponse
+	(*CheckReportTargetRequest)(nil),   // 6: catalog.v1.CheckReportTargetRequest
+	(*CheckReportTargetResponse)(nil),  // 7: catalog.v1.CheckReportTargetResponse
+	(*GetSearchDocumentRequest)(nil),   // 8: catalog.v1.GetSearchDocumentRequest
+	(*SearchDocument)(nil),             // 9: catalog.v1.SearchDocument
+	(*ListPublicProjectsRequest)(nil),  // 10: catalog.v1.ListPublicProjectsRequest
+	(*ListPublicProjectsResponse)(nil), // 11: catalog.v1.ListPublicProjectsResponse
+	(*GetProjectAccessRequest)(nil),    // 12: catalog.v1.GetProjectAccessRequest
+	(*ProjectAccess)(nil),              // 13: catalog.v1.ProjectAccess
+	(*ListDownloadersRequest)(nil),     // 14: catalog.v1.ListDownloadersRequest
+	(*ListDownloadersResponse)(nil),    // 15: catalog.v1.ListDownloadersResponse
 }
 var file_catalog_v1_catalog_proto_depIdxs = []int32{
-	0,  // 0: catalog.v1.CatalogService.AuthorizeUpload:input_type -> catalog.v1.AuthorizeUploadRequest
-	2,  // 1: catalog.v1.CatalogService.CheckReportTarget:input_type -> catalog.v1.CheckReportTargetRequest
-	4,  // 2: catalog.v1.CatalogService.GetSearchDocument:input_type -> catalog.v1.GetSearchDocumentRequest
-	6,  // 3: catalog.v1.CatalogService.ListPublicProjects:input_type -> catalog.v1.ListPublicProjectsRequest
-	8,  // 4: catalog.v1.CatalogService.GetProjectAccess:input_type -> catalog.v1.GetProjectAccessRequest
-	10, // 5: catalog.v1.CatalogService.ListDownloaders:input_type -> catalog.v1.ListDownloadersRequest
-	1,  // 6: catalog.v1.CatalogService.AuthorizeUpload:output_type -> catalog.v1.AuthorizeUploadResponse
-	3,  // 7: catalog.v1.CatalogService.CheckReportTarget:output_type -> catalog.v1.CheckReportTargetResponse
-	5,  // 8: catalog.v1.CatalogService.GetSearchDocument:output_type -> catalog.v1.SearchDocument
-	7,  // 9: catalog.v1.CatalogService.ListPublicProjects:output_type -> catalog.v1.ListPublicProjectsResponse
-	9,  // 10: catalog.v1.CatalogService.GetProjectAccess:output_type -> catalog.v1.ProjectAccess
-	11, // 11: catalog.v1.CatalogService.ListDownloaders:output_type -> catalog.v1.ListDownloadersResponse
-	6,  // [6:12] is the sub-list for method output_type
-	0,  // [0:6] is the sub-list for method input_type
-	0,  // [0:0] is the sub-list for extension type_name
-	0,  // [0:0] is the sub-list for extension extendee
-	0,  // [0:0] is the sub-list for field type_name
+	2,  // 0: catalog.v1.ListSharesResponse.projects:type_name -> catalog.v1.ProjectShares
+	3,  // 1: catalog.v1.ProjectShares.shares:type_name -> catalog.v1.Share
+	4,  // 2: catalog.v1.CatalogService.AuthorizeUpload:input_type -> catalog.v1.AuthorizeUploadRequest
+	6,  // 3: catalog.v1.CatalogService.CheckReportTarget:input_type -> catalog.v1.CheckReportTargetRequest
+	8,  // 4: catalog.v1.CatalogService.GetSearchDocument:input_type -> catalog.v1.GetSearchDocumentRequest
+	10, // 5: catalog.v1.CatalogService.ListPublicProjects:input_type -> catalog.v1.ListPublicProjectsRequest
+	12, // 6: catalog.v1.CatalogService.GetProjectAccess:input_type -> catalog.v1.GetProjectAccessRequest
+	14, // 7: catalog.v1.CatalogService.ListDownloaders:input_type -> catalog.v1.ListDownloadersRequest
+	0,  // 8: catalog.v1.CatalogService.ListShares:input_type -> catalog.v1.ListSharesRequest
+	5,  // 9: catalog.v1.CatalogService.AuthorizeUpload:output_type -> catalog.v1.AuthorizeUploadResponse
+	7,  // 10: catalog.v1.CatalogService.CheckReportTarget:output_type -> catalog.v1.CheckReportTargetResponse
+	9,  // 11: catalog.v1.CatalogService.GetSearchDocument:output_type -> catalog.v1.SearchDocument
+	11, // 12: catalog.v1.CatalogService.ListPublicProjects:output_type -> catalog.v1.ListPublicProjectsResponse
+	13, // 13: catalog.v1.CatalogService.GetProjectAccess:output_type -> catalog.v1.ProjectAccess
+	15, // 14: catalog.v1.CatalogService.ListDownloaders:output_type -> catalog.v1.ListDownloadersResponse
+	1,  // 15: catalog.v1.CatalogService.ListShares:output_type -> catalog.v1.ListSharesResponse
+	9,  // [9:16] is the sub-list for method output_type
+	2,  // [2:9] is the sub-list for method input_type
+	2,  // [2:2] is the sub-list for extension type_name
+	2,  // [2:2] is the sub-list for extension extendee
+	0,  // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_catalog_v1_catalog_proto_init() }
@@ -904,7 +1118,7 @@ func file_catalog_v1_catalog_proto_init() {
 	if File_catalog_v1_catalog_proto != nil {
 		return
 	}
-	file_catalog_v1_catalog_proto_msgTypes[0].OneofWrappers = []any{
+	file_catalog_v1_catalog_proto_msgTypes[4].OneofWrappers = []any{
 		(*AuthorizeUploadRequest_VersionId)(nil),
 		(*AuthorizeUploadRequest_ProjectId)(nil),
 	}
@@ -914,7 +1128,7 @@ func file_catalog_v1_catalog_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_catalog_v1_catalog_proto_rawDesc), len(file_catalog_v1_catalog_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -27,6 +27,7 @@ const (
 	CatalogService_ListPublicProjects_FullMethodName = "/catalog.v1.CatalogService/ListPublicProjects"
 	CatalogService_GetProjectAccess_FullMethodName   = "/catalog.v1.CatalogService/GetProjectAccess"
 	CatalogService_ListDownloaders_FullMethodName    = "/catalog.v1.CatalogService/ListDownloaders"
+	CatalogService_ListShares_FullMethodName         = "/catalog.v1.CatalogService/ListShares"
 )
 
 // CatalogServiceClient is the client API for CatalogService service.
@@ -52,6 +53,9 @@ type CatalogServiceClient interface {
 	GetProjectAccess(ctx context.Context, in *GetProjectAccessRequest, opts ...grpc.CallOption) (*ProjectAccess, error)
 	// ListDownloaders pages through the signed-in people who downloaded a version.
 	ListDownloaders(ctx context.Context, in *ListDownloadersRequest, opts ...grpc.CallOption) (*ListDownloadersResponse, error)
+	// ListShares says how the revenue of projects is divided: the accepted members
+	// with a share. Unknown projects are left out.
+	ListShares(ctx context.Context, in *ListSharesRequest, opts ...grpc.CallOption) (*ListSharesResponse, error)
 }
 
 type catalogServiceClient struct {
@@ -122,6 +126,16 @@ func (c *catalogServiceClient) ListDownloaders(ctx context.Context, in *ListDown
 	return out, nil
 }
 
+func (c *catalogServiceClient) ListShares(ctx context.Context, in *ListSharesRequest, opts ...grpc.CallOption) (*ListSharesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSharesResponse)
+	err := c.cc.Invoke(ctx, CatalogService_ListShares_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CatalogServiceServer is the server API for CatalogService service.
 // All implementations must embed UnimplementedCatalogServiceServer
 // for forward compatibility.
@@ -145,6 +159,9 @@ type CatalogServiceServer interface {
 	GetProjectAccess(context.Context, *GetProjectAccessRequest) (*ProjectAccess, error)
 	// ListDownloaders pages through the signed-in people who downloaded a version.
 	ListDownloaders(context.Context, *ListDownloadersRequest) (*ListDownloadersResponse, error)
+	// ListShares says how the revenue of projects is divided: the accepted members
+	// with a share. Unknown projects are left out.
+	ListShares(context.Context, *ListSharesRequest) (*ListSharesResponse, error)
 	mustEmbedUnimplementedCatalogServiceServer()
 }
 
@@ -172,6 +189,9 @@ func (UnimplementedCatalogServiceServer) GetProjectAccess(context.Context, *GetP
 }
 func (UnimplementedCatalogServiceServer) ListDownloaders(context.Context, *ListDownloadersRequest) (*ListDownloadersResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListDownloaders not implemented")
+}
+func (UnimplementedCatalogServiceServer) ListShares(context.Context, *ListSharesRequest) (*ListSharesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListShares not implemented")
 }
 func (UnimplementedCatalogServiceServer) mustEmbedUnimplementedCatalogServiceServer() {}
 func (UnimplementedCatalogServiceServer) testEmbeddedByValue()                        {}
@@ -302,6 +322,24 @@ func _CatalogService_ListDownloaders_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CatalogService_ListShares_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSharesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CatalogServiceServer).ListShares(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CatalogService_ListShares_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CatalogServiceServer).ListShares(ctx, req.(*ListSharesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // CatalogService_ServiceDesc is the grpc.ServiceDesc for CatalogService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -332,6 +370,10 @@ var CatalogService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListDownloaders",
 			Handler:    _CatalogService_ListDownloaders_Handler,
+		},
+		{
+			MethodName: "ListShares",
+			Handler:    _CatalogService_ListShares_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

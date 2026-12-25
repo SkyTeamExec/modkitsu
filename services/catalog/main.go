@@ -18,6 +18,7 @@ import (
 	"github.com/UnknowUser0/modkitsu/platform/auth"
 	"github.com/UnknowUser0/modkitsu/platform/event"
 	"github.com/UnknowUser0/modkitsu/platform/service"
+	"github.com/UnknowUser0/modkitsu/platform/visitor"
 )
 
 //go:embed migrations/*.sql
@@ -37,6 +38,9 @@ const (
 	reviewRequested  = "catalog.review.requested.v1"
 	// A version people may have downloaded has a malicious file.
 	versionBlocked = "catalog.version.blocked.v1"
+	// Said to analytics for every download, and heard from it for every day.
+	downloadRecorded = "analytics.download.recorded.v1"
+	dayClosed        = "analytics.daily.closed.v1"
 )
 
 type settings struct {
@@ -76,15 +80,21 @@ func newService(s settings) (service.Service, error) {
 	if err != nil {
 		return service.Service{}, err
 	}
+	var visitors *visitor.Hasher // nil only for migrate, which serves nothing
+	if s.RedisURL != "" {
+		if visitors, err = visitor.New(s.RedisURL); err != nil {
+			return service.Service{}, err
+		}
+	}
 	return service.Service{
 		Name:       "catalog",
 		Migrations: migrations,
-		Publishes:  []string{projectChanged, projectHidden, versionPublished, reviewRequested, versionBlocked},
+		Publishes:  []string{projectChanged, projectHidden, versionPublished, reviewRequested, versionBlocked, downloadRecorded},
 		Consumes: map[string]event.Handler{fileUploaded: attachFile, imageUploaded: attachImage,
 			scanCompleted: recordScan, decisionMade: applyDecision, hashUnblocked: forgetVerdict,
-			event.UserDeleted: event.Erase(eraseUser)},
+			dayClosed: addDownloads, event.UserDeleted: event.Erase(eraseUser)},
 		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
-			(&api{pool: pool, filesURL: s.PublicFilesURL}).register(mux, m)
+			(&api{pool: pool, filesURL: s.PublicFilesURL, visitors: visitors, clientIP: m.ClientIP}).register(mux, m)
 		},
 		GRPC: func(g *grpc.Server, pool *pgxpool.Pool) {
 			catalogv1.RegisterCatalogServiceServer(g, grpcServer{pool: pool})

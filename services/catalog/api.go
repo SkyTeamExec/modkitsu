@@ -14,11 +14,14 @@ import (
 	"github.com/UnknowUser0/modkitsu/platform/auth"
 	"github.com/UnknowUser0/modkitsu/platform/db"
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
+	"github.com/UnknowUser0/modkitsu/platform/visitor"
 )
 
 type api struct {
 	pool     *pgxpool.Pool
 	filesURL string
+	visitors *visitor.Hasher
+	clientIP func(*http.Request) string
 }
 
 // Project roles, which are separate from the global ones.

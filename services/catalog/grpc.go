@@ -182,3 +182,35 @@ func (s grpcServer) ListDownloaders(ctx context.Context, req *catalogv1.ListDown
 	}
 	return &catalogv1.ListDownloadersResponse{UserIds: ids}, nil
 }
+
+// ListShares implements catalog.proto.
+func (s grpcServer) ListShares(ctx context.Context, req *catalogv1.ListSharesRequest) (*catalogv1.ListSharesResponse, error) {
+	if len(req.GetProjectIds()) > 1000 {
+		return nil, status.Error(codes.InvalidArgument, "too many projects")
+	}
+	ids := make([]uuid.UUID, len(req.GetProjectIds()))
+	for i, raw := range req.GetProjectIds() {
+		var err error
+		if ids[i], err = uuid.Parse(raw); err != nil {
+			return nil, status.Error(codes.InvalidArgument, "bad id")
+		}
+	}
+	rows, _ := s.pool.Query(ctx, `SELECT project_id::text, user_id::text, share_bps FROM project_members
+		WHERE project_id = ANY($1) AND accepted AND share_bps > 0 ORDER BY project_id, user_id`, ids)
+	out := &catalogv1.ListSharesResponse{}
+	var project, user string
+	var bps int32
+	_, err := pgx.ForEachRow(rows, []any{&project, &user, &bps}, func() error {
+		if n := len(out.Projects); n == 0 || out.Projects[n-1].ProjectId != project {
+			out.Projects = append(out.Projects, &catalogv1.ProjectShares{ProjectId: project})
+		}
+		last := out.Projects[len(out.Projects)-1]
+		last.Shares = append(last.Shares, &catalogv1.Share{UserId: user, ShareBps: bps})
+		return nil
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "list shares", "error", err)
+		return nil, status.Error(codes.Internal, "read failed")
+	}
+	return out, nil
+}

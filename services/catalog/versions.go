@@ -13,6 +13,7 @@ import (
 
 	"github.com/UnknowUser0/modkitsu/platform/event"
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
+	"github.com/UnknowUser0/modkitsu/platform/visitor"
 )
 
 var (
@@ -392,9 +393,45 @@ func (a *api) download(w http.ResponseWriter, r *http.Request) error {
 			slog.ErrorContext(r.Context(), "record download", "error", err)
 		}
 	}
+	// HEAD asks about a file without downloading it.
+	if r.Method == http.MethodGet {
+		a.countDownload(r, projectID, id)
+	}
 	w.Header().Set("Cache-Control", "no-store") // a takedown must apply at once
 	http.Redirect(w, r, a.filesURL+"/"+sha, http.StatusFound)
 	return nil
+}
+
+type downloadData struct {
+	ProjectID   uuid.UUID `json:"project_id"`
+	VersionID   uuid.UUID `json:"version_id"`
+	VisitorHash string    `json:"visitor_hash"`
+	Country     string    `json:"country"`
+	Source      string    `json:"source"`
+}
+
+var countryCode = regexp.MustCompile(`^[A-Z]{2}$`)
+
+// countDownload tells analytics. The address stays here: only its hash of the
+// day is sent. Bots do not count, and a failure here does not stop the download.
+func (a *api) countDownload(r *http.Request, project, version uuid.UUID) {
+	if visitor.Bot(r.UserAgent()) {
+		return
+	}
+	hash, err := a.visitors.Hash(r.Context(), a.clientIP(r))
+	if err == nil {
+		d := downloadData{project, version, hash, r.Header.Get("CF-IPCountry"), "web"}
+		if !countryCode.MatchString(d.Country) {
+			d.Country = ""
+		}
+		err = pgx.BeginFunc(r.Context(), a.pool, func(tx pgx.Tx) error {
+			_, err := event.Enqueue(r.Context(), tx, downloadRecorded, d)
+			return err
+		})
+	}
+	if err != nil {
+		slog.ErrorContext(r.Context(), "count download", "error", err)
+	}
 }
 
 const maxLookup = 100

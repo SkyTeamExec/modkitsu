@@ -25,6 +25,27 @@ service CatalogService {
   rpc GetProjectAccess(GetProjectAccessRequest) returns (ProjectAccess);
   // ListDownloaders pages through the signed-in people who downloaded a version.
   rpc ListDownloaders(ListDownloadersRequest) returns (ListDownloadersResponse);
+  // ListShares says how the revenue of projects is divided: the accepted members
+  // with a share. Unknown projects are left out.
+  rpc ListShares(ListSharesRequest) returns (ListSharesResponse);
+}
+
+message ListSharesRequest {
+  repeated string project_ids = 1; // at most 1000
+}
+
+message ListSharesResponse {
+  repeated ProjectShares projects = 1;
+}
+
+message ProjectShares {
+  string project_id = 1;
+  repeated Share shares = 2;
+}
+
+message Share {
+  string user_id = 1;
+  int32 share_bps = 2;
 }
 
 message AuthorizeUploadRequest {

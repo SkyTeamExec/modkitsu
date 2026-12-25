@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -141,4 +144,76 @@ func TestMaliciousPublishedFile(t *testing.T) {
 	svctest.Eventually(t, "download records to be erased", func() bool {
 		return a.Str(t, "SELECT count(*)::text FROM version_downloads") == "0"
 	})
+}
+
+func TestDownloadsAreAnnouncedAndCounted(t *testing.T) {
+	a := start(t)
+	m := a.team(t, "counted")
+	v := a.want(t, m.owner, "POST", "/v1/projects/"+m.id+"/versions", versionBody, 201, "").S("id")
+	a.upload(t, m.id, v, m.owner, hashOf("c"), true)
+	a.Exec(t, "UPDATE version_files SET verdict = 'clean'; UPDATE versions SET status = 'published', published_at = now()")
+	a.Exec(t, "UPDATE projects SET visibility = 'public' WHERE id = $1", m.id)
+	download := a.URL + "/v1/versions/" + v + "/download"
+	get := func(method, agent string) {
+		t.Helper()
+		if got := svctest.Do(t, nil, method, download, "", "User-Agent", agent, "CF-IPCountry", "ID"); got.Status != 302 {
+			t.Fatalf("download: %d %s", got.Status, got.Raw)
+		}
+	}
+	get("GET", "PrismLauncher/9.0")
+	get("GET", "Googlebot/2.1") // a bot
+	get("HEAD", "curl/8.5.0")   // asks, does not download
+	sent := a.events(t, downloadRecorded)
+	if strings.Count(sent, v) != 1 || !strings.Contains(sent, `"country": "ID"`) || !strings.Contains(sent, `"visitor_hash": "`) || strings.Contains(sent, "127.0.0.1") {
+		t.Fatalf("announced: %s", sent)
+	}
+
+	// A closed day adds to the count, however often it is delivered.
+	day := map[string]any{"day": "2027-01-01", "part": 1, "parts": 1, "projects": []map[string]any{
+		{"project_id": m.id, "downloads": 7, "views": 3}, {"project_id": uuid.New(), "downloads": 1, "views": 0}}}
+	a.publishTwice(t, dayClosed, day)
+	downloads := func() string { return a.Str(t, "SELECT downloads::text FROM projects WHERE id = $1", m.id) }
+	svctest.Eventually(t, "the count", func() bool { return downloads() == "7" })
+	a.publishEvent(t, dayClosed, map[string]any{"day": "2027-01-02", "part": 1, "parts": 1, "projects": []map[string]any{{"project_id": m.id, "downloads": 1}}})
+	svctest.Eventually(t, "the next day", func() bool { return downloads() == "8" })
+	if !strings.Contains(a.events(t, projectChanged), m.id) {
+		t.Fatal("search is not told")
+	}
+
+	conn, err := grpc.NewClient(a.GRPCAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	got, err := catalogv1.NewCatalogServiceClient(conn).ListShares(context.Background(),
+		&catalogv1.ListSharesRequest{ProjectIds: []string{m.id, uuid.NewString()}})
+	if err != nil || len(got.Projects) != 1 || got.Projects[0].ProjectId != m.id || len(got.Projects[0].Shares) != 3 {
+		t.Fatalf("shares = %v, %v", got, err)
+	}
+	var all int32
+	for _, s := range got.Projects[0].Shares {
+		all += s.ShareBps
+	}
+	if all != 10000 {
+		t.Fatalf("shares add up to %d", all)
+	}
+}
+
+// publishTwice delivers one event, with one id, two times.
+func (a app) publishTwice(t *testing.T, subject string, data any) {
+	t.Helper()
+	nc, js, err := event.Connect(a.NATSURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer nc.Close()
+	raw, _ := json.Marshal(data)
+	msg, _ := json.Marshal(event.Envelope{ID: uuid.New(), Type: subject, OccurredAt: time.Now(), Data: raw})
+	svctest.Eventually(t, "publish", func() bool {
+		_, err := js.Publish(context.Background(), subject, msg)
+		return err == nil
+	})
+	if _, err := js.Publish(context.Background(), subject, msg); err != nil {
+		t.Fatal(err)
+	}
 }

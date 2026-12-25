@@ -12,6 +12,7 @@ import (
 // Config is the configuration shared by all services.
 type Config struct {
 	ServiceName, HTTPAddr, DatabaseURL, NATSURL, OTLPEndpoint string
+	GRPCAddr                                                  string // only for services that serve gRPC
 	ShutdownTimeout                                           time.Duration
 }
 
@@ -20,6 +21,7 @@ func Load(service string) (Config, error) {
 	c := Config{
 		ServiceName:     service,
 		HTTPAddr:        cmp.Or(os.Getenv("HTTP_ADDR"), ":8080"),
+		GRPCAddr:        cmp.Or(os.Getenv("GRPC_ADDR"), ":9090"),
 		DatabaseURL:     os.Getenv("DATABASE_URL"),
 		NATSURL:         os.Getenv("NATS_URL"),
 		OTLPEndpoint:    os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),

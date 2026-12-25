@@ -1,5 +1,5 @@
-// Package service is the process lifecycle shared by all services: the "serve"
-// and "migrate" commands, startup order and graceful shutdown.
+// Package service is the process lifecycle shared by all services: the "serve",
+// "migrate" and service specific commands, startup order and graceful shutdown.
 package service
 
 import (
@@ -8,17 +8,20 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go/jetstream"
+	"google.golang.org/grpc"
 
 	"github.com/UnknowUser0/modkitsu/platform/config"
 	"github.com/UnknowUser0/modkitsu/platform/db"
@@ -34,9 +37,13 @@ type Service struct {
 	Publishes  []string                 // subjects this service enqueues
 	Consumes   map[string]event.Handler // by subject
 	Routes     func(mux *http.ServeMux, pool *pgxpool.Pool)
+	// GRPC, if set, registers in-cluster services served on Config.GRPCAddr.
+	GRPC func(s *grpc.Server, pool *pgxpool.Pool)
+	// Commands are one-off admin tasks, run as "<binary> <name> [args]".
+	Commands map[string]func(ctx context.Context, pool *pgxpool.Pool, args []string) error
 }
 
-// Main runs "<binary> serve" or "<binary> migrate" and exits non-zero on failure.
+// Main runs "serve", "migrate" or one of the Commands and exits non-zero on failure.
 func Main(s Service) {
 	if err := run(s, os.Args[1:]); err != nil {
 		slog.Error("exit", "error", err)
@@ -45,8 +52,14 @@ func Main(s Service) {
 }
 
 func run(s Service, args []string) error {
-	if len(args) != 1 || (args[0] != "serve" && args[0] != "migrate") {
-		return fmt.Errorf("usage: %s serve|migrate", s.Name)
+	var command func(context.Context, *pgxpool.Pool, []string) error
+	if len(args) > 0 {
+		command = s.Commands[args[0]]
+	}
+	if command == nil && (len(args) != 1 || (args[0] != "serve" && args[0] != "migrate")) {
+		usage := []string{"serve", "migrate"}
+		usage = append(usage, slices.Sorted(maps.Keys(s.Commands))...)
+		return fmt.Errorf("usage: %s %s", s.Name, strings.Join(usage, "|"))
 	}
 	cfg, err := config.Load(s.Name)
 	if err != nil {
@@ -54,6 +67,14 @@ func run(s Service, args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if command != nil {
+		pool, err := db.Open(ctx, cfg.DatabaseURL)
+		if err != nil {
+			return err
+		}
+		defer pool.Close()
+		return command(ctx, pool, args[1:])
+	}
 	if args[0] == "migrate" {
 		return Migrate(ctx, cfg, s)
 	}
@@ -121,6 +142,31 @@ func Serve(ctx context.Context, cfg config.Config, ln net.Listener, s Service) e
 		}
 		errs <- err
 	}
+	stopGRPC := func() error { return nil }
+	if s.GRPC != nil {
+		gln, err := net.Listen("tcp", cfg.GRPCAddr)
+		if err != nil {
+			stopLoops()
+			return fmt.Errorf("listen grpc: %w", err)
+		}
+		srv := grpc.NewServer()
+		s.GRPC(srv, pool)
+		served := make(chan error, 1)
+		go func() {
+			err := srv.Serve(gln)
+			if err != nil {
+				slog.Error("grpc server stopped", "error", err)
+				fail()
+			}
+			served <- err
+		}()
+		stopGRPC = func() error {
+			force := time.AfterFunc(cfg.ShutdownTimeout, srv.Stop)
+			defer force.Stop()
+			srv.GracefulStop()
+			return <-served
+		}
+	}
 	wg.Go(func() {
 		// Publishing before the stream exists would postpone the event.
 		if !ensureStreams(loops, js, s) {
@@ -133,6 +179,7 @@ func Serve(ctx context.Context, cfg config.Config, ln net.Listener, s Service) e
 	})
 
 	err = httpx.Run(ctx, ln, httpx.Problems(mux), cfg.ShutdownTimeout)
+	err = errors.Join(err, stopGRPC())
 	stopLoops()
 	wg.Wait()
 	close(errs)

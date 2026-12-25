@@ -176,4 +176,3 @@ func TestGRPC(t *testing.T) {
 		t.Errorf("internal error: %v", err)
 	}
 }
-

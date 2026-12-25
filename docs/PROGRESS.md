@@ -2,7 +2,7 @@
 
 | Stage | Branch | Status |
 | --- | --- | --- |
-| 1. Foundation | stage-01-foundation | code done; CI unverified on GitHub |
+| 1. Foundation | stage-01-foundation | done; CI passes on GitHub |
 | 2. Identity | stage-02-identity | done in the sandbox; real OAuth apps and R2 untested |
 | 3. Catalog and file | stage-03-catalog-file | done in the sandbox, R2 untested |
 | 4. Scan and moderation | stage-04-scan-moderation | done in the sandbox (compose, real ClamAV and yara), R2 untested |
@@ -169,13 +169,13 @@ Lighthouse 12, simulated slow phone and desktop, compose stack in the sandbox:
 
 ## Last commit
 
-see `git log` of `main` (not pushed).
+see `git log` of `main`.
 
 ## Not verified
 
 - On a VPS: `install.sh` with k3s under systemd, deploy over SSH, the provider's firewall, and NetworkPolicy blocking (the sandbox kernel cannot enforce it).
-- With real accounts: GitHub and Discord sign-in, Cloudflare in front, R2 (signed uploads, browser CORS, backups), Infisical, pulling from GHCR.
-- CI, image signing and the deploy workflow on GitHub.
+- With real accounts: GitHub and Discord sign-in, Cloudflare in front, R2 (signed uploads, browser CORS, backups), Infisical.
+- The deploy workflow on GitHub (it needs a VPS). CI passes there and publishes the 12 images, signed.
 - The real-restore runbook with `DB_HOST` (the drill into a throwaway cluster is verified).
 - Load on writes and on pages of the web server, load through Kubernetes and mTLS, and search and reads under each other's load at full size.
 - Safari, Firefox, real phones and field INP; screen readers by ear; uploads near 250 MiB through a browser.
@@ -212,7 +212,6 @@ see `git log` of `main` (not pushed).
 
 ## Blockers (need the user)
 
-- GitHub: create the repo and push. Then make the GHCR packages public or add an image pull secret.
 - VPS: run `deploy/cluster/install.sh`; set repo secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`. The SSH user needs helm, kubectl and read access to the k3s kubeconfig.
 - Infisical: fill the values of `deploy/.env.example`; `deploy/cluster/secrets.sh` makes the Secrets.
 - Domain and Cloudflare origin certificate before Envoy is made public.

@@ -272,6 +272,64 @@ services:
       nats: {condition: service_started}
       identity: {condition: service_started}
       catalog: {condition: service_started}
+  meilisearch:
+    image: getmeili/meilisearch:v1.60.2
+    environment:
+      MEILI_MASTER_KEY: dev-only-meili-master-key # DEV ONLY
+      MEILI_NO_ANALYTICS: "true"
+    volumes: ["meilisearch:/meili_data"]
+  qdrant:
+    image: qdrant/qdrant:v1.21.0
+    environment: {QDRANT__TELEMETRY_DISABLED: "true"}
+    volumes: ["qdrant:/qdrant/storage"]
+  # multilingual-e5-small on CPU. The model is downloaded once, into the volume.
+  embedding:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.1
+    command: ["--model-id", "intfloat/multilingual-e5-small", "--revision", "614241f622f53c4eeff9890bdc4f31cfecc418b3", "--port", "80"]
+    volumes: ["embedding:/data"]
+    mem_limit: 2g
+  search-db:
+    image: postgres:18-alpine
+    environment: {PGHOST: postgres, PGUSER: modkitsu, PGPASSWORD: modkitsu, PGDATABASE: ping}
+    command:
+      - sh
+      - -c
+      - psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'search'" | grep -q 1 || createdb search
+    depends_on:
+      postgres: {condition: service_healthy}
+  search-migrate:
+    image: modkitsu-search
+    build: &search-build
+      context: ..
+      args: {SERVICE: search}
+    command: [migrate]
+    environment: &search-env
+      DATABASE_URL: postgres://modkitsu:modkitsu@postgres:5432/search?sslmode=disable
+      NATS_URL: nats://nats:4222
+    depends_on:
+      search-db: {condition: service_completed_successfully}
+  # Neither engine is waited for: search starts, and keeps answering, without them.
+  search:
+    image: modkitsu-search
+    build: *search-build
+    environment:
+      <<: *search-env
+      REDIS_URL: redis://redis:6379
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+      CATALOG_ADDR: catalog:9090
+      MEILI_URL: http://meilisearch:7700
+      MEILI_KEY: dev-only-meili-master-key # DEV ONLY
+      QDRANT_URL: http://qdrant:6333
+      EMBED_URL: http://embedding
+    ports: ["127.0.0.1:8085:8080"]
+    depends_on:
+      search-migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      nats: {condition: service_started}
+      catalog: {condition: service_started}
+      meilisearch: {condition: service_started}
+      qdrant: {condition: service_started}
+      embedding: {condition: service_started}
   # Signs anyone in as anyone.
   fakeoauth:
     build:
@@ -293,3 +351,6 @@ volumes:
   rustfs:
   clamav:
   scan-tmp:
+  meilisearch:
+  qdrant:
+  embedding:

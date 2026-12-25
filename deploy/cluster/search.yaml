@@ -1,0 +1,227 @@
+# The search engines and the embedding model, with the versions of
+# deploy/compose.yaml. Their data is rebuilt by "search reindex": no backups.
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: meilisearch
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 5Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: meilisearch
+spec:
+  replicas: 1
+  strategy: {type: Recreate} # the volume has one writer
+  selector:
+    matchLabels: {app.kubernetes.io/name: meilisearch}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: meilisearch}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: meilisearch
+          image: getmeili/meilisearch:v1.60.2
+          env:
+            - {name: MEILI_ENV, value: production}
+            - {name: MEILI_NO_ANALYTICS, value: "true"}
+            # The same Secret search reads, so the key is written once.
+            - name: MEILI_MASTER_KEY
+              valueFrom: {secretKeyRef: {name: search-env, key: MEILI_KEY}}
+          ports:
+            - {containerPort: 7700}
+          readinessProbe:
+            tcpSocket: {port: 7700}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /meili_data}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: meilisearch}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: meilisearch
+spec:
+  selector: {app.kubernetes.io/name: meilisearch}
+  ports:
+    - {port: 7700}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: meilisearch
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: meilisearch}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: search}
+      ports:
+        - {protocol: TCP, port: 7700}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: qdrant
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 5Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qdrant
+spec:
+  replicas: 1
+  strategy: {type: Recreate} # the volume has one writer
+  selector:
+    matchLabels: {app.kubernetes.io/name: qdrant}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: qdrant}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: qdrant
+          image: qdrant/qdrant:v1.21.0-unprivileged
+          env:
+            - {name: QDRANT__TELEMETRY_DISABLED, value: "true"}
+          ports:
+            - {containerPort: 6333}
+          readinessProbe:
+            tcpSocket: {port: 6333}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /qdrant/storage}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: qdrant}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: qdrant
+spec:
+  selector: {app.kubernetes.io/name: qdrant}
+  ports:
+    - {port: 6333}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: qdrant
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: qdrant}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: search}
+      ports:
+        - {protocol: TCP, port: 6333}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: embedding
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 2Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: embedding
+spec:
+  replicas: 1
+  strategy: {type: Recreate} # the volume has one writer
+  selector:
+    matchLabels: {app.kubernetes.io/name: embedding}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: embedding}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: embedding
+          image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.1
+          args: [--model-id, intfloat/multilingual-e5-small, --revision, 614241f622f53c4eeff9890bdc4f31cfecc418b3, --port, "8080"]
+          ports:
+            - {containerPort: 8080}
+          readinessProbe:
+            tcpSocket: {port: 8080}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 1Gi}
+            limits: {memory: 2Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: embedding}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: embedding
+spec:
+  selector: {app.kubernetes.io/name: embedding}
+  ports:
+    - {port: 8080}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: embedding
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: embedding}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: search}
+      ports:
+        - {protocol: TCP, port: 8080}

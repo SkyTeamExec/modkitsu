@@ -106,14 +106,18 @@ jobs:
               -v "$PWD/sbom:/sbom" "$TRIVY" image "$@"
           }
           # publish <name> <image>: nothing with a known, fixable hole is pushed.
+          # Chained with &&, because set -e is off in a function called before ||.
           publish() {
-            trivy --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$2"
-            trivy --format cyclonedx --output "/sbom/$1.cdx.json" "$2"
-            docker push "$2"
-            digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$2")
-            cosign sign --yes "$digest"
-            cosign attest --yes --type cyclonedx --predicate "sbom/$1.cdx.json" "$digest"
+            trivy --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$2" &&
+              trivy --format cyclonedx --output "/sbom/$1.cdx.json" "$2" &&
+              docker push "$2" &&
+              digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$2") &&
+              cosign sign --yes "$digest" &&
+              cosign attest --yes --type cyclonedx --predicate "sbom/$1.cdx.json" "$digest"
           }
+          # One bad image must not keep the others from being built: the next push
+          # only looks at what changed since this commit.
+          failed=
           # Shared code changed, or no previous commit to compare with: build everything.
           if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null ||
             ! git diff --quiet "$BEFORE" HEAD -- api platform go.mod Dockerfile; then
@@ -126,13 +130,15 @@ jobs:
             image=ghcr.io/${GITHUB_REPOSITORY,,}/$s:$GITHUB_SHA
             file=Dockerfile
             [ ! -f "services/$s/Dockerfile" ] || file=services/$s/Dockerfile
-            docker build -f "$file" --build-arg SERVICE="$s" -t "$image" .
-            publish "$s" "$image"
+            { docker build -f "$file" --build-arg SERVICE="$s" -t "$image" . && publish "$s" "$image"; } || failed="$failed $s"
           done
           if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null || ! git diff --quiet "$BEFORE" HEAD -- web; then
             image=ghcr.io/${GITHUB_REPOSITORY,,}/web:$GITHUB_SHA
-            docker build -t "$image" web
-            publish web "$image"
+            { docker build -t "$image" web && publish web "$image"; } || failed="$failed web"
+          fi
+          if [ -n "$failed" ]; then
+            echo "::error::not published:$failed"
+            exit 1
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

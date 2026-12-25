@@ -52,17 +52,18 @@ END $$`); err != nil {
 	return nil
 }
 
-// CheckRuntime fails if the role of pool could rewrite an append-only table: it
-// changes rows there, or owns the table and so can drop its triggers. A service
-// given the migration role must not start.
+// CheckRuntime fails if the role of pool owns a table, and so can change the schema
+// and drop triggers, or may change rows in an append-only one. A service given the
+// migration role must not start.
 func CheckRuntime(ctx context.Context, pool *pgxpool.Pool) error {
 	var tables *string
 	if err := pool.QueryRow(ctx, `SELECT string_agg(c.relname, ', ' ORDER BY c.relname) FROM pg_class c
-		WHERE `+appendOnly+` AND (pg_has_role(c.relowner, 'MEMBER') OR has_table_privilege(c.oid, 'UPDATE, DELETE, TRUNCATE'))`).Scan(&tables); err != nil {
+		WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND (pg_has_role(c.relowner, 'MEMBER')
+			OR (`+appendOnly+` AND has_table_privilege(c.oid, 'UPDATE, DELETE, TRUNCATE')))`).Scan(&tables); err != nil {
 		return fmt.Errorf("check database role: %w", err)
 	}
 	if tables != nil {
-		return fmt.Errorf("DATABASE_URL has a role that can rewrite %s: serve needs the runtime role, not the owner", *tables)
+		return fmt.Errorf("DATABASE_URL has a role that owns or can rewrite %s: serve needs the runtime role, not the owner", *tables)
 	}
 	return nil
 }

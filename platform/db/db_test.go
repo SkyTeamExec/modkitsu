@@ -86,6 +86,13 @@ func TestCheckRuntime(t *testing.T) {
 		return p
 	}
 	o := pool(owner)
+	// Also without any append-only table: the owner can still change the schema.
+	if _, err := o.Exec(ctx, "CREATE TABLE plain (id int)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CheckRuntime(ctx, o); err == nil {
+		t.Error("the owner of a plain table passed")
+	}
 	for _, sql := range []string{
 		"CREATE TABLE log (id int)", "CREATE TABLE goose_db_version (id int)",
 		"CREATE FUNCTION no() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''no''; END'",

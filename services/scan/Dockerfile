@@ -8,7 +8,7 @@ RUN go mod download
 COPY api api
 COPY platform platform
 COPY services services
-RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/app ./services/scan
+RUN --mount=type=cache,target=/root/.cache/go-build,sharing=locked CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/app ./services/scan
 
 FROM alpine:3.23
 # The tag lags behind its own security updates.

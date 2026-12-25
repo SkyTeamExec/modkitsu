@@ -135,7 +135,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: novu-api
-          image: ghcr.io/novuhq/novu/api:3.22.0
+          image: ghcr.io/novuhq/novu/api:3.21.0
           envFrom:
             - secretRef: {name: novu-env}
           env:
@@ -201,7 +201,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: novu-worker
-          image: ghcr.io/novuhq/novu/worker:3.22.0
+          image: ghcr.io/novuhq/novu/worker:3.21.0
           envFrom:
             - secretRef: {name: novu-env}
           env:

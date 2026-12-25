@@ -8,7 +8,7 @@
 | 4. Scan and moderation | stage-04-scan-moderation | done in the sandbox (compose, real ClamAV and yara); not deployed to k3s, R2 untested |
 | 5. Search | stage-05-search | done in the sandbox (compose, real Meilisearch, Qdrant and e5 model); not deployed to k3s |
 | 6. Web | stage-06-web | done in the sandbox (compose, both main flows in Playwright); not deployed to k3s, real OAuth and R2 uploads untested |
-| 7. Community and notification | | todo |
+| 7. Community and notification | stage-07-community-notification | done in the sandbox (compose, follow/comment/warn/erase flow in Playwright); no email reaches anybody yet (no addresses); not deployed to k3s |
 | 8. Analytics and revenue | | todo |
 | 9. Landing page | | todo |
 | 10. Hardening | | todo |
@@ -51,8 +51,22 @@
 - [x] A design system, app shell, public pages, sign-in and 2FA, imgproxy, Envoy in compose, chart, CI job, `deploy/e2e/web.sh`
 - [x] B settings, creator dashboard, moderation pages, report form; the upload and moderation flows in Playwright
 
+## Stage 7 tasks
+
+- [x] A catalog: invitations need consent, deleted accounts erased, downloads of signed-in people recorded, malicious published files announced; file and moderation erase too
+- [x] B community service (follows, comments) and notification service (preferences, inbox, Novu hand-over)
+- [x] C web (follow, comments, inbox, preferences, invitations, leave team), compose with the `novu` profile, chart values, `deploy/cluster/novu.yaml`, smoke scripts
+
 ## Decisions
 
+- Stage 7: Novu 3.21.0, the newest tag of `api` and `worker` on ghcr.io (the upstream compose file names 3.22.0, which was not published). Verified against it in the sandbox: a comment reached Novu as an in-app message, account deletion removed the subscriber, the email workflow is created (and reports the missing mail provider).
+- Stage 7: an invited member has no rights, no share and is not listed; the owner sets the share after they accept. Members that existed before count as accepted.
+- Stage 7: the inbox is served by notification itself, so the site works without Novu. Email is off by default.
+- Stage 7: ModKitsu stores no email addresses, so Novu gets none and mails nothing. Collecting them means asking GitHub and Discord for the email scope: a product and privacy decision that is not taken here.
+- Stage 7: deleting an account anonymises what belongs to a project (version authors, uploads, reports, appeals) and removes what belongs to the person (follows, comments, memberships, notifications, preferences, download records, the Novu subscriber). A sole owner's role goes to the highest other member.
+- Stage 7: a comment notification carries no name or text, so nothing about its author is copied out of community.
+- Stage 7: `revenue.period.settled.v1` is consumed as `{period, user_ids}`; stage 8 has to publish that shape.
+- Stage 7: additions to the design: gRPC `catalog.GetProjectAccess`/`ListDownloaders`, `catalog.version.blocked.v1`, `POST /v1/projects/{id}/members/accept`, `GET /v1/me/invitations`, `GET /v1/projects/{id}/follow`.
 - Stage 6: the web app calls services directly with the visitor's address in `X-Forwarded-For`; through Envoy all visitors would share one rate limit.
 - Stage 6: `api/openapi.yaml` gained response schemas; `web/src/lib/api/schema.d.ts` is generated from it and CI fails when they differ.
 - Stage 6: additions to the API for the web app: `GET /v1/projects/{slug}` also takes an id and tells a member their `member_role`; `GET /v1/users/{user}` (signed in) finds a person by name or id; `GET /v1/moderation/items/{id}`; decisions carry the state of their appeal.
@@ -101,10 +115,11 @@
 
 ## Last commit
 
-see `git log` of stage-06-web (not pushed).
+see `git log` of stage-07-community-notification (not pushed).
 
 ## Not verified
 
+- Stage 7: k3s deploy of community, notification and `deploy/cluster/novu.yaml` (never applied to a cluster); Novu sending real email (no provider, no addresses), its idempotency on a repeated trigger; fan-out to very many followers (one event, one transaction).
 - Stage 6: k3s deploy of web and imgproxy; the image domain and its route (needs the domain); the 4 GiB limit of the embedding server there; uploads near 250 MiB through a browser.
 - Stage 5: k3s deploy of search, Meilisearch, Qdrant and the embedding server (non-root users, memory limits, model download); search quality and latency at scale (the 300 ms p95 target is stage 10).
 - Stage 4: k3s deploy of scan, moderation and ClamAV; files near the 250 MiB limit (time and memory); freshclam updates; detection of real malware; replay of a dead-lettered scan by `rescan` against a real outage.
@@ -113,15 +128,17 @@ see `git log` of stage-06-web (not pushed).
 ## Known gaps
 
 - Too many sign-in attempts still answer with the API's JSON.
-- Profile names cannot be changed: identity has no endpoint for it. Members cannot leave a team on the web yet (the API can).
+- Profile names cannot be changed: identity has no endpoint for it.
 - Moderators see findings and file lists, but cannot download a quarantined file.
 - Project pages do not name the team: no public endpoint returns it.
 - The download page picks from the newest 500 versions of a project, since the API cannot filter versions.
 - Meaning search has no relevance cut-off: a query that matches nothing still returns the nearest projects.
 - Download counts in the index change only when the project does (nothing counts downloads before stage 8).
-- Downloaders of a file later found malicious are not notified (stage 7).
-- catalog does not yet consume `identity.user.deleted.v1`: a deleted account stays a project member.
-- Members are added without consent or an existence check (needs invitations).
+- Invitations are not checked for an existing account through the API (the web looks the name up), and an invitee is not notified: they see it on their dashboard.
+- Downloads are recorded from stage 7 on and only for signed-in people; earlier or anonymous downloaders cannot be warned.
+- Deleted accounts' ids remain in outbox rows, NATS streams (until their retention ends) and audit logs.
+- `/v1/me/export` does not include follows, comments, notifications or preferences.
+- A sole owner who deletes their account leaves the project without members.
 
 - Sign-in against real GitHub and Discord; backups against Cloudflare R2; outbound HTTPS under an enforced NetworkPolicy.
 - Backup failure alerting (stage 10).

@@ -381,7 +381,7 @@ services:
       retries: 30
   novu-api:
     profiles: [novu]
-    image: ghcr.io/novuhq/novu/api:3.22.0
+    image: ghcr.io/novuhq/novu/api:3.21.0
     environment: &novu-env
       NODE_ENV: local
       PORT: "3000"
@@ -421,7 +421,7 @@ services:
       novu-redis: {condition: service_healthy}
   novu-worker:
     profiles: [novu]
-    image: ghcr.io/novuhq/novu/worker:3.22.0
+    image: ghcr.io/novuhq/novu/worker:3.21.0
     environment:
       <<: *novu-env
       PORT: "3004"

@@ -107,7 +107,7 @@ Compose also runs community on <http://localhost:8087> and notification on
 
 Email goes through a self-hosted [Novu](https://novu.co), which is optional. ModKitsu does
 not collect email addresses yet, so nothing is mailed; the hand-over to Novu works. To run it
-(about 4 GB of images and 2 GB of RAM):
+(about 6 GB of images):
 
     docker compose -f deploy/compose.yaml --profile novu up -d --wait
     # Register a local account and read the API key of its environment:

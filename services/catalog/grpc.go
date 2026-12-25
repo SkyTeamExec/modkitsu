@@ -53,3 +53,28 @@ func (s grpcServer) AuthorizeUpload(ctx context.Context, req *catalogv1.Authoriz
 	}
 	return &catalogv1.AuthorizeUploadResponse{ProjectId: projectID.String()}, nil
 }
+
+// CheckReportTarget implements catalog.proto.
+func (s grpcServer) CheckReportTarget(ctx context.Context, req *catalogv1.CheckReportTargetRequest) (*catalogv1.CheckReportTargetResponse, error) {
+	project, err := uuid.Parse(req.GetProjectId())
+	var version *uuid.UUID
+	if err == nil && req.GetVersionId() != "" {
+		var v uuid.UUID
+		v, err = uuid.Parse(req.GetVersionId())
+		version = &v
+	}
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "bad id")
+	}
+	var found bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects p WHERE p.id = $1 AND p.visibility IN ('public', 'unlisted')
+		AND ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM versions v WHERE v.id = $2 AND v.project_id = p.id AND v.status = 'published')))`,
+		project, version).Scan(&found); err != nil {
+		slog.ErrorContext(ctx, "check report target", "error", err)
+		return nil, status.Error(codes.Internal, "check failed")
+	}
+	if !found {
+		return nil, status.Error(codes.NotFound, "no such target")
+	}
+	return &catalogv1.CheckReportTargetResponse{}, nil
+}

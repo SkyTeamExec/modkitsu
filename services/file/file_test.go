@@ -1,10 +1,17 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/sha512"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"hash/crc32"
+	"image"
+	"image/jpeg"
+	"image/png"
 	"io"
 	"net/http"
 	"strings"
@@ -248,6 +255,12 @@ func TestUploadStaysInQuarantine(t *testing.T) {
 	if strings.Count(events, sum(data)) != 1 || !strings.Contains(events, a.catalog.version.String()) {
 		t.Errorf("events = %q", events)
 	}
+	// The URL does not let its holder copy another object into the upload.
+	copying := svctest.Response{Body: map[string]any{"url": r.S("url"),
+		"headers": map[string]any{"X-Amz-Copy-Source": "/quarantine/blobs/" + sum(data)}}}
+	if code := put(t, copying, data); code != 403 {
+		t.Errorf("unsigned copy header = %d", code)
+	}
 	// Nothing is reachable without credentials, in either bucket.
 	for _, url := range []string{a.private("blobs/" + sum(data)), a.private("uploads/" + r.S("id")), a.public(sum(data))} {
 		if code, _, _ := get(t, url); code == 200 {
@@ -289,18 +302,54 @@ func TestUploadStaysInQuarantine(t *testing.T) {
 func TestImages(t *testing.T) {
 	a := start(t)
 	images := "/v1/projects/" + a.catalog.project.String() + "/uploads"
-	up := func(data, purpose string) string {
-		b, _ := json.Marshal(map[string]any{"filename": "i.png", "size_bytes": len(data), "purpose": purpose})
+	up := func(name, data, purpose string) string {
+		b, _ := json.Marshal(map[string]any{"filename": name, "size_bytes": len(data), "purpose": purpose})
 		r := a.want(t, a.maintainer, "POST", images, string(b), 201, "")
 		put(t, r, data)
 		return "/v1/uploads/" + r.S("id") + "/complete"
 	}
-	// The content decides, not the name.
-	a.want(t, a.maintainer, "POST", up(`<svg xmlns="http://www.w3.org/2000/svg"/>`, "icon"), "", 422, "invalid_image")
-	png := "\x89PNG\r\n\x1a\n0000"
-	a.want(t, a.maintainer, "POST", up(png, "gallery"), "", 200, "")
-	code, body, header := get(t, a.public("img/"+sum(png)))
-	if code != 200 || body != png || header.Get("Content-Type") != "image/png" {
+	encode := func(enc func(io.Writer, image.Image) error) string {
+		var b bytes.Buffer
+		if err := enc(&b, image.NewGray(image.Rect(0, 0, 2, 2))); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	pngData := encode(png.Encode)
+	jpegData := encode(func(w io.Writer, m image.Image) error { return jpeg.Encode(w, m, nil) })
+	var zipped bytes.Buffer
+	z := zip.NewWriter(&zipped)
+	if _, err := z.Create("a.class"); err != nil {
+		t.Fatal(err)
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	webp := "RIFF\x10\x00\x00\x00WEBPVP8 \x04\x00\x00\x00abcd"
+	huge := []byte(pngData) // the header claims 65536 x 65536
+	copy(huge[16:24], "\x00\x01\x00\x00\x00\x01\x00\x00")
+	binary.BigEndian.PutUint32(huge[29:33], crc32.ChecksumIEEE(huge[12:29]))
+
+	// The content decides, and it must be nothing but the declared image.
+	for name, c := range map[string]struct{ file, data string }{
+		"svg":             {"i.png", `<svg xmlns="http://www.w3.org/2000/svg"/>`},
+		"header only":     {"i.png", "\x89PNG\r\n\x1a\n0000"},
+		"png and zip":     {"i.png", pngData + zipped.String()},
+		"jpeg and zip":    {"i.jpg", jpegData + zipped.String()},
+		"wrong extension": {"i.jpg", pngData},
+		"too many pixels": {"i.png", string(huge)},
+		"webp with tail":  {"i.webp", webp + zipped.String()},
+		"webp truncated":  {"i.webp", webp[:len(webp)-1]},
+	} {
+		if r := svctest.Do(t, a.maintainer, "POST", a.URL+up(c.file, c.data, "icon"), ""); r.Status != 422 {
+			t.Errorf("%s = %d %s", name, r.Status, r.Raw)
+		}
+	}
+	a.want(t, a.maintainer, "POST", up("i.jpeg", jpegData, "gallery"), "", 200, "")
+	a.want(t, a.maintainer, "POST", up("i.webp", webp, "gallery"), "", 200, "")
+	a.want(t, a.maintainer, "POST", up("i.PNG", pngData, "gallery"), "", 200, "")
+	code, body, header := get(t, a.public("img/"+sum(pngData)))
+	if code != 200 || body != pngData || header.Get("Content-Type") != "image/png" {
 		t.Errorf("image = %d %q %s", code, body, header.Get("Content-Type"))
 	}
 	if !strings.Contains(a.events(t, imageUploaded), `"purpose": "gallery"`) || a.events(t, fileUploaded) != "" {
@@ -381,6 +430,34 @@ func TestPublishAndHide(t *testing.T) {
 	published(now.Add(3*time.Second), p1, uuid.New(), never)
 	if code, _, _ := get(t, a.public(never)); code == 200 {
 		t.Error("blocked file is public")
+	}
+}
+
+// Another project publishing the same bytes must not rename the public file.
+func TestSharedObjectKeepsItsName(t *testing.T) {
+	a := start(t)
+	r := a.begin(t, a.uploader, "mod.jar", "same")
+	a.want(t, a.uploader, "POST", "/v1/uploads/"+r.S("id")+"/complete", "", 200, "")
+	for i, name := range []string{"original.jar", "renamed.jar"} {
+		a.send(t, versionPublished, time.Now(), publishedData{uuid.New(), uuid.New(), []publishedFile{{sum("same"), name}}})
+		_, _, header := get(t, a.public(sum("same")))
+		if got := header.Get("Content-Disposition"); !strings.Contains(got, "original.jar") {
+			t.Errorf("publish %d: %q", i, got)
+		}
+	}
+}
+
+// A publication that failed halfway leaves an object without a reference.
+func TestHideRemovesOrphans(t *testing.T) {
+	a := start(t)
+	r := a.begin(t, a.uploader, "mod.jar", "orphan")
+	a.want(t, a.uploader, "POST", "/v1/uploads/"+r.S("id")+"/complete", "", 200, "")
+	now := time.Now()
+	a.send(t, versionPublished, now, publishedData{a.catalog.project, uuid.New(), []publishedFile{{sum("orphan"), "a.jar"}}})
+	a.Exec(t, "DELETE FROM public_refs")
+	a.send(t, projectHidden, now.Add(time.Second), map[string]any{"project_id": a.catalog.project})
+	if code, _, _ := get(t, a.public(sum("orphan"))); code == 200 {
+		t.Error("orphan is still public")
 	}
 }
 

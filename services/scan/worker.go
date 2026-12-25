@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -141,6 +142,37 @@ func rescan(ctx context.Context, pool *pgxpool.Pool, _ []string) error {
 	})
 	if err == nil {
 		fmt.Printf("queued %d files for scanning; the running service picks them up\n", n)
+	}
+	return err
+}
+
+type unblockedData struct {
+	SHA512 string `json:"sha512"`
+}
+
+// unblock is "scan unblock <sha512> <reason>": it lifts the block on a false
+// positive here and tells the other services to do the same.
+func unblock(ctx context.Context, pool *pgxpool.Pool, args []string) error {
+	if len(args) != 2 || strings.TrimSpace(args[1]) == "" {
+		return errors.New(`usage: scan unblock <sha512> "<reason>"`)
+	}
+	sum, reason := args[0], args[1]
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, "DELETE FROM hash_verdicts WHERE sha512 = $1 AND verdict = 'malicious'", sum)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errors.New("that hash is not blocked")
+		}
+		if _, err := tx.Exec(ctx, "INSERT INTO audit_log (action, sha512, reason) VALUES ('hash.unblock', $1, $2)", sum, reason); err != nil {
+			return err
+		}
+		_, err = event.Enqueue(ctx, tx, hashUnblocked, unblockedData{sum})
+		return err
+	})
+	if err == nil {
+		fmt.Println("unblocked; fix the rule, then run \"scan rescan\" to judge the file again")
 	}
 	return err
 }

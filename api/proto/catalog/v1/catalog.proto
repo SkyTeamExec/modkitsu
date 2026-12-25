@@ -1,4 +1,4 @@
-// Contract between catalog and file. In-cluster only.
+// What file and moderation ask catalog. In-cluster only.
 syntax = "proto3";
 
 package catalog.v1;
@@ -12,6 +12,9 @@ service CatalogService {
   // PERMISSION_DENIED: the member's role is too low.
   // FAILED_PRECONDITION: the version is no longer a draft, or the project is hidden.
   rpc AuthorizeUpload(AuthorizeUploadRequest) returns (AuthorizeUploadResponse);
+  // CheckReportTarget succeeds if anyone can see the project and, when given,
+  // that published version of it. NOT_FOUND otherwise.
+  rpc CheckReportTarget(CheckReportTargetRequest) returns (CheckReportTargetResponse);
 }
 
 message AuthorizeUploadRequest {
@@ -26,3 +29,10 @@ message AuthorizeUploadRequest {
 message AuthorizeUploadResponse {
   string project_id = 1;
 }
+
+message CheckReportTargetRequest {
+  string project_id = 1;
+  string version_id = 2; // optional
+}
+
+message CheckReportTargetResponse {}

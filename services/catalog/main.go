@@ -29,6 +29,7 @@ const (
 	fileUploaded     = "file.upload.completed.v1"
 	imageUploaded    = "file.image.uploaded.v1"
 	scanCompleted    = "scan.completed.v1"
+	hashUnblocked    = "scan.hash.unblocked.v1"
 	decisionMade     = "moderation.decision.made.v1"
 	projectChanged   = "catalog.project.changed.v1"
 	projectHidden    = "catalog.project.hidden.v1"
@@ -78,7 +79,7 @@ func newService(s settings) (service.Service, error) {
 		Migrations: migrations,
 		Publishes:  []string{projectChanged, projectHidden, versionPublished, reviewRequested},
 		Consumes: map[string]event.Handler{fileUploaded: attachFile, imageUploaded: attachImage,
-			scanCompleted: recordScan, decisionMade: applyDecision},
+			scanCompleted: recordScan, decisionMade: applyDecision, hashUnblocked: forgetVerdict},
 		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
 			(&api{pool: pool, filesURL: s.PublicFilesURL}).register(mux, m)
 		},

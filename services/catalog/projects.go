@@ -309,7 +309,10 @@ func (a *api) checkVisibility(ctx context.Context, tx pgx.Tx, p project, to stri
 		if !staff(me) {
 			return httpx.ErrForbidden
 		}
-		return nil
+		if to == "hidden" || to == "draft" {
+			return nil
+		}
+		// Lifting a hide shows the project, so the rule below applies.
 	case role < maintainer:
 		return httpx.ErrForbidden
 	case to == "draft":

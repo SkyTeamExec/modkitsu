@@ -113,24 +113,33 @@ func (s *store) remove(ctx context.Context, bucket, key string) error {
 	return nil
 }
 
-// hash reads a quarantine object and returns its SHA-512, size and first bytes.
-func (s *store) hash(ctx context.Context, key string) (sum string, size int64, head []byte, err error) {
+// hash reads a quarantine object and returns its SHA-512 and size.
+func (s *store) hash(ctx context.Context, key string) (string, int64, error) {
 	obj, err := s.client.GetObject(ctx, s.quarantine, key, minio.GetObjectOptions{})
 	if err != nil {
-		return "", 0, nil, fmt.Errorf("open %s: %w", key, err)
+		return "", 0, fmt.Errorf("open %s: %w", key, err)
 	}
 	defer func() { _ = obj.Close() }()
 	h := sha512.New()
-	head = make([]byte, 512)
-	n, err := io.ReadFull(io.TeeReader(obj, h), head)
-	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
-		return "", 0, nil, fmt.Errorf("read %s: %w", key, err)
-	}
-	rest, err := io.Copy(h, obj)
+	size, err := io.Copy(h, obj)
 	if err != nil {
-		return "", 0, nil, fmt.Errorf("read %s: %w", key, err)
+		return "", 0, fmt.Errorf("read %s: %w", key, err)
 	}
-	return hex.EncodeToString(h.Sum(nil)), int64(n) + rest, head[:n], nil
+	return hex.EncodeToString(h.Sum(nil)), size, nil
+}
+
+// read returns a whole quarantine object; only for ones known to be small.
+func (s *store) read(ctx context.Context, key string) ([]byte, error) {
+	obj, err := s.client.GetObject(ctx, s.quarantine, key, minio.GetObjectOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("open %s: %w", key, err)
+	}
+	defer func() { _ = obj.Close() }()
+	b, err := io.ReadAll(obj)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", key, err)
+	}
+	return b, nil
 }
 
 // download makes browsers save a file instead of rendering it.

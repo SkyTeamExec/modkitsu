@@ -31,6 +31,7 @@ const (
 	fileUploaded    = "file.upload.completed.v1"
 	rescanRequested = "scan.rescan.requested.v1"
 	scanCompleted   = "scan.completed.v1"
+	hashUnblocked   = "scan.hash.unblocked.v1"
 )
 
 const (
@@ -113,11 +114,11 @@ func newService(s settings) (service.Service, error) {
 	return service.Service{
 		Name:           "scan",
 		Migrations:     migrations,
-		Publishes:      []string{scanCompleted, rescanRequested},
+		Publishes:      []string{scanCompleted, rescanRequested, hashUnblocked},
 		Consumes:       map[string]event.Handler{fileUploaded: w.handle, rescanRequested: w.handle},
 		HandlerTimeout: s.Timeout,
 		// Only the health endpoints; Routes is where the pool arrives.
 		Routes:   func(_ *http.ServeMux, pool *pgxpool.Pool) { w.pool = pool },
-		Commands: map[string]func(context.Context, *pgxpool.Pool, []string) error{"rescan": rescan},
+		Commands: map[string]func(context.Context, *pgxpool.Pool, []string) error{"rescan": rescan, "unblock": unblock},
 	}, nil
 }

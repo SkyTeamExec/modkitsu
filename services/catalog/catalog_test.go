@@ -462,3 +462,111 @@ func TestOpenAPIDocumentsEveryRoute(t *testing.T) {
 	}
 	svctest.Documented(t, patterns...)
 }
+
+// A replacement primary must not unseat the old one when the version is full.
+func TestPrimaryOnFullVersion(t *testing.T) {
+	a := start(t)
+	m := a.team(t, "full")
+	vid := a.want(t, m.owner, "POST", "/v1/projects/"+m.id+"/versions", versionBody, 201, "").S("id")
+	a.upload(t, m.id, vid, m.owner, hashOf("a"), true)
+	a.upload(t, m.id, vid, m.owner, hashOf("b"), false)
+	a.Exec(t, `INSERT INTO version_files (version_id, sha512, filename, size_bytes, uploader_id)
+		SELECT $1, 'x' || i, 'x.jar', 1, $2 FROM generate_series(1, 18) i`, vid, m.owner.ID)
+	primary := func() string {
+		return a.Str(t, "SELECT coalesce(string_agg(left(sha512, 1), ''), '') FROM version_files WHERE version_id = $1 AND is_primary", vid)
+	}
+	a.publishEvent(t, fileUploaded, uploadedData{ProjectID: uuid.MustParse(m.id), VersionID: uuid.MustParse(vid),
+		UploaderID: m.owner.ID, SHA512: hashOf("c"), Filename: "c.jar", Size: 1, Primary: true})
+	svctest.Eventually(t, "upload to be consumed", func() bool {
+		return a.Str(t, "SELECT count(*)::text FROM processed_events") == "3"
+	})
+	if got := primary(); got != "a" {
+		t.Errorf("primary = %q", got)
+	}
+	// A file the version already has can still become primary.
+	a.publishEvent(t, fileUploaded, uploadedData{ProjectID: uuid.MustParse(m.id), VersionID: uuid.MustParse(vid),
+		UploaderID: m.owner.ID, SHA512: hashOf("b"), Filename: "b.jar", Size: 1, Primary: true})
+	svctest.Eventually(t, "b to be primary", func() bool { return primary() == "b" })
+}
+
+func TestHiddenDependencies(t *testing.T) {
+	a := start(t)
+	m, lib := a.team(t, "app-mod"), a.team(t, "library")
+	version := func(t2 team, number string) string {
+		return a.want(t, t2.owner, "POST", "/v1/projects/"+t2.id+"/versions",
+			strings.Replace(versionBody, "1.0.0", number, 1), 201, "").S("id")
+	}
+	released, unreleased := version(lib, "1.0.0"), version(lib, "2.0.0")
+	vid := version(m, "1.0.0")
+	a.Exec(t, "UPDATE versions SET status = 'published', published_at = now() WHERE id = ANY($1)", []string{released, vid})
+	a.Exec(t, "UPDATE projects SET visibility = 'public' WHERE id = $1", m.id)
+	for _, target := range []string{released, unreleased} {
+		a.Exec(t, `INSERT INTO version_dependencies (id, version_id, target_project_id, target_version_id, kind)
+			VALUES ($1, $2, $3, $4, 'required')`, uuid.Must(uuid.NewV7()), vid, lib.id, target)
+	}
+	list := func(c who) string { return a.want(t, c, "GET", "/v1/projects/"+m.id+"/versions", "", 200, "").Raw }
+	mod := svctest.NewCaller(auth.RoleModerator)
+	for _, visibility := range []string{"draft", "hidden"} {
+		a.Exec(t, "UPDATE projects SET visibility = $2 WHERE id = $1", lib.id, visibility)
+		if got := list(nil); strings.Contains(got, lib.id) || strings.Contains(got, released) {
+			t.Errorf("%s dependency leaks: %s", visibility, got)
+		}
+		for _, c := range []who{m.viewer, &mod} {
+			if got := list(c); !containsAll(got, lib.id, released, unreleased) {
+				t.Errorf("team and staff see all: %s", got)
+			}
+		}
+	}
+	a.Exec(t, "UPDATE projects SET visibility = 'public' WHERE id = $1", lib.id)
+	if got := list(nil); !containsAll(got, lib.id, released) || strings.Contains(got, unreleased) {
+		t.Errorf("public dependency = %s", got)
+	}
+}
+
+func TestHiddenProjectRules(t *testing.T) {
+	a := start(t)
+	m := a.team(t, "rules")
+	vid := a.want(t, m.owner, "POST", "/v1/projects/"+m.id+"/versions", versionBody, 201, "").S("id")
+	a.upload(t, m.id, vid, m.owner, hashOf("a"), true)
+	mod := svctest.NewCaller(auth.RoleModerator)
+	a.want(t, &mod, "PATCH", "/v1/projects/"+m.id, `{"visibility":"hidden"}`, 200, "")
+	a.want(t, m.owner, "POST", "/v1/versions/"+vid+"/submit", "", 409, "project_hidden")
+	// Never published: hiding is no way around review.
+	for _, to := range []string{"public", "unlisted"} {
+		a.want(t, &mod, "PATCH", "/v1/projects/"+m.id, `{"visibility":"`+to+`"}`, 409, "no_published_version")
+	}
+	a.want(t, &mod, "PATCH", "/v1/projects/"+m.id, `{"visibility":"draft"}`, 200, "")
+}
+
+func TestCheckReportTarget(t *testing.T) {
+	a := start(t)
+	m, other := a.team(t, "reported"), a.team(t, "bystander")
+	vid := a.want(t, m.owner, "POST", "/v1/projects/"+m.id+"/versions", versionBody, 201, "").S("id")
+	conn, err := grpc.NewClient(a.GRPCAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	client := catalogv1.NewCatalogServiceClient(conn)
+	check := func(project, version string, want codes.Code) {
+		t.Helper()
+		_, err := client.CheckReportTarget(context.Background(), &catalogv1.CheckReportTargetRequest{ProjectId: project, VersionId: version})
+		if got := status.Code(err); got != want {
+			t.Errorf("check %s %s = %v, want %v", project, version, got, want)
+		}
+	}
+	check("x", "", codes.InvalidArgument)
+	check(m.id, "x", codes.InvalidArgument)
+	check(uuid.NewString(), "", codes.NotFound)
+	check(m.id, "", codes.NotFound) // a draft is visible to nobody else
+	a.Exec(t, "UPDATE projects SET visibility = 'public'")
+	check(m.id, "", codes.OK)
+	check(m.id, vid, codes.NotFound)
+	a.Exec(t, "UPDATE versions SET status = 'published', published_at = now()")
+	check(m.id, vid, codes.OK)
+	check(other.id, vid, codes.NotFound)
+	a.Exec(t, "UPDATE projects SET visibility = 'unlisted'")
+	check(m.id, vid, codes.OK)
+	a.Exec(t, "UPDATE projects SET visibility = 'hidden'")
+	check(m.id, "", codes.NotFound)
+}

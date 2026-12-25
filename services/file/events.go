@@ -75,9 +75,17 @@ func (s *store) publish(ctx context.Context, tx pgx.Tx, e event.Envelope) error 
 		if blocked {
 			continue
 		}
+		// The object exists and keeps the name it was first published under.
+		var public bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM public_refs WHERE sha512 = $1)", f.SHA512).Scan(&public); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, "INSERT INTO public_refs (sha512, version_id, project_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
 			f.SHA512, d.VersionID, d.ProjectID); err != nil {
 			return err
+		}
+		if public {
+			continue
 		}
 		if err := s.copy(ctx, "blobs/"+f.SHA512, s.bucket, f.SHA512, download(f.Filename)); err != nil {
 			return err
@@ -104,8 +112,9 @@ func (s *store) hide(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 // unpublish drops the references of a project or version, and the public objects
 // nothing else refers to. column is one of our own names.
 func (s *store) unpublish(ctx context.Context, tx pgx.Tx, column string, id uuid.UUID) error {
-	rows, _ := tx.Query(ctx, `SELECT sha512 FROM blobs WHERE sha512 IN (SELECT sha512 FROM public_refs WHERE `+column+` = $1)
-		ORDER BY sha512 FOR UPDATE`, id)
+	// Uploads too: a publication that failed halfway left objects without a reference.
+	rows, _ := tx.Query(ctx, `SELECT sha512 FROM blobs WHERE sha512 IN (SELECT sha512 FROM public_refs WHERE `+column+` = $1
+		UNION SELECT sha512 FROM uploads WHERE `+column+` = $1 AND purpose = 'file') ORDER BY sha512 FOR UPDATE`, id)
 	hashes, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return err
@@ -166,4 +175,17 @@ func (s *store) withdraw(ctx context.Context, tx pgx.Tx, e event.Envelope) error
 		return nil
 	}
 	return s.unpublish(ctx, tx, "version_id", *d.VersionID)
+}
+
+// unblock lifts the block after an operator found it to be a false positive.
+// Versions come back through a rescan and an appeal.
+func unblock(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
+	var d struct {
+		SHA512 string `json:"sha512"`
+	}
+	if err := json.Unmarshal(e.Data, &d); err != nil {
+		return fmt.Errorf("decode %s: %w", e.Type, err)
+	}
+	_, err := tx.Exec(ctx, "UPDATE blobs SET blocked = false WHERE sha512 = $1", d.SHA512)
+	return err
 }

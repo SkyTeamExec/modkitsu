@@ -34,7 +34,6 @@ const (
 var (
 	fileTypes  = []string{".jar", ".zip", ".mrpack"}
 	imageTypes = []string{".png", ".jpg", ".jpeg", ".webp"}
-	imageMIME  = []string{"image/png", "image/jpeg", "image/webp"}
 )
 
 type api struct {
@@ -278,16 +277,23 @@ func (a *api) complete(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer func() { _ = a.store.remove(context.WithoutCancel(ctx), a.store.quarantine, staging) }()
-	sum, size, head, err := a.store.hash(ctx, staging)
+	sum, size, err := a.store.hash(ctx, staging)
 	if err != nil {
 		return err
 	}
 	if size != u.Size {
 		return a.reject(ctx, id, wrongSize)
 	}
-	contentType := http.DetectContentType(head)
-	if u.Purpose != "file" && !slices.Contains(imageMIME, contentType) {
-		return a.reject(ctx, id, httpx.Invalid("invalid_image", "images must be PNG, JPEG or WebP"))
+	var contentType string
+	if u.Purpose != "file" {
+		data, err := a.store.read(ctx, staging) // at most maxImage, see the size check
+		if err != nil {
+			return err
+		}
+		var ok bool
+		if contentType, ok = checkImage(u.Filename, data); !ok {
+			return a.reject(ctx, id, httpx.Invalid("invalid_image", "images must be a plain PNG, JPEG or WebP matching the file name"))
+		}
 	}
 	if err := a.store.copy(ctx, staging, a.store.quarantine, "blobs/"+sum, nil); err != nil {
 		return err

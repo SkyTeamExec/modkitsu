@@ -277,8 +277,10 @@ func (a *api) report(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx, me := r.Context(), userID(r)
+	if err := a.reportable(ctx, in.ProjectID, in.VersionID); err != nil {
+		return err
+	}
 	code := http.StatusCreated
-	// ponytail: the project is not checked to exist; a moderator dismisses noise.
 	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		if err := serialize(ctx, tx); err != nil { // the limit must hold
 			return err
@@ -353,6 +355,21 @@ type decisionRow struct {
 	Decision  string     `json:"decision"`
 	Reason    string     `json:"reason"`
 	CreatedAt time.Time  `json:"created_at"`
+}
+
+// reportable asks catalog whether the public can see what is reported.
+func (a *api) reportable(ctx context.Context, project uuid.UUID, version *uuid.UUID) error {
+	req := &catalogv1.CheckReportTargetRequest{ProjectId: project.String()}
+	if version != nil {
+		req.VersionId = version.String()
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	_, err := a.catalog.CheckReportTarget(ctx, req)
+	if status.Code(err) == codes.NotFound {
+		return httpx.ErrNotFound
+	}
+	return err
 }
 
 // member asks catalog whether the caller belongs to the team: as uploader or
@@ -561,7 +578,7 @@ func overturn(ctx context.Context, tx pgx.Tx, itemID uuid.UUID, was string, me u
 	if err != nil {
 		return err
 	}
-	// ponytail: a false positive of the scanner needs an operator to unblock the hash.
+	// A false positive needs "scan unblock" and a rescan first.
 	if has(found, malicious) {
 		return httpx.Conflict("malicious_file", "a file of this version is malicious; it cannot be published")
 	}

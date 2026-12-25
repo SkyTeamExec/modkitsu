@@ -65,6 +65,12 @@ func attachFile(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	} else if err != nil {
 		return err
 	}
+	// A full version takes nothing new, so the old primary must stay.
+	var full bool
+	if err := tx.QueryRow(ctx, "SELECT count(*) >= $3 AND NOT coalesce(bool_or(sha512 = $2), false) FROM version_files WHERE version_id = $1",
+		d.VersionID, d.SHA512, maxFiles).Scan(&full); err != nil || full {
+		return err
+	}
 	if d.Primary {
 		if _, err := tx.Exec(ctx, "UPDATE version_files SET is_primary = false WHERE version_id = $1", d.VersionID); err != nil {
 			return err
@@ -78,6 +84,7 @@ func attachFile(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	_, err = tx.Exec(ctx, `INSERT INTO version_files (version_id, sha512, filename, size_bytes, uploader_id, verdict, is_primary)
 		SELECT $1, $2, $3, $4, $5, coalesce((SELECT verdict FROM file_verdicts WHERE sha512 = $2), 'pending'), NOT EXISTS (SELECT 1 FROM version_files WHERE version_id = $1 AND is_primary)
 		WHERE (SELECT count(*) FROM version_files WHERE version_id = $1) < $6
+			OR EXISTS (SELECT 1 FROM version_files WHERE version_id = $1 AND sha512 = $2)
 		ON CONFLICT (version_id, sha512) DO UPDATE SET is_primary = EXCLUDED.is_primary OR version_files.is_primary`,
 		d.VersionID, d.SHA512, d.Filename, d.Size, d.UploaderID, maxFiles)
 	return err
@@ -255,4 +262,20 @@ func attachImage(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 		return err
 	}
 	return changed(ctx, tx, id)
+}
+
+// forgetVerdict lets the next scan of an unblocked file decide again.
+func forgetVerdict(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
+	var v fileVerdict
+	if err := json.Unmarshal(e.Data, &v); err != nil {
+		return fmt.Errorf("decode %s: %w", e.Type, err)
+	}
+	if err := lockHash(ctx, tx, v.SHA512); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM file_verdicts WHERE sha512 = $1 AND verdict = 'malicious'", v.SHA512); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, "UPDATE version_files SET verdict = 'pending' WHERE sha512 = $1 AND verdict = 'malicious'", v.SHA512)
+	return err
 }

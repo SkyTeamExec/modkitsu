@@ -31,6 +31,7 @@ const (
 	versionPublished = "catalog.version.published.v1"
 	projectHidden    = "catalog.project.hidden.v1"
 	scanCompleted    = "scan.completed.v1"
+	hashUnblocked    = "scan.hash.unblocked.v1"
 	decisionMade     = "moderation.decision.made.v1"
 	fileUploaded     = "file.upload.completed.v1"
 	imageUploaded    = "file.image.uploaded.v1"
@@ -128,7 +129,7 @@ func newService(s settings) (service.Service, error) {
 		Migrations: migrations,
 		Publishes:  []string{fileUploaded, imageUploaded},
 		Consumes: map[string]event.Handler{versionPublished: st.publish, projectHidden: st.hide,
-			scanCompleted: st.block, decisionMade: st.withdraw},
+			scanCompleted: st.block, decisionMade: st.withdraw, hashUnblocked: unblock},
 		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
 			(&api{pool: pool, store: st, catalog: catalog, maxUpload: s.MaxUpload}).register(mux, m)
 		},

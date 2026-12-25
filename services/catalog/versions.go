@@ -238,7 +238,45 @@ func (a *api) listVersions(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if role == 0 && !staff(caller(r)) {
+		if err := hideDependencies(r.Context(), a.pool, items); err != nil {
+			return err
+		}
+	}
 	page(w, items, limit, func(v version) string { return v.ID.String() })
+	return nil
+}
+
+// hideDependencies drops what the public may not know about: projects that are
+// drafts or hidden, and the ids of unpublished versions.
+func hideDependencies(ctx context.Context, q querier, items []version) error {
+	var ids []uuid.UUID
+	for _, v := range items {
+		for _, d := range v.Dependencies {
+			ids = append(ids, d.ProjectID)
+			if d.VersionID != nil {
+				ids = append(ids, *d.VersionID)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, _ := q.Query(ctx, `SELECT id FROM projects WHERE id = ANY($1) AND visibility IN ('public', 'unlisted')
+		UNION ALL SELECT id FROM versions WHERE id = ANY($1) AND status = 'published'`, ids)
+	shown, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return err
+	}
+	for i := range items {
+		deps := slices.DeleteFunc(items[i].Dependencies, func(d dependency) bool { return !slices.Contains(shown, d.ProjectID) })
+		for j := range deps {
+			if deps[j].VersionID != nil && !slices.Contains(shown, *deps[j].VersionID) {
+				deps[j].VersionID = nil
+			}
+		}
+		items[i].Dependencies = deps
+	}
 	return nil
 }
 
@@ -265,8 +303,10 @@ func (a *api) submitVersion(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		// Project before version, the lock order of every transaction here.
-		if _, _, err := authorize(ctx, tx, projectID, me, uploader); err != nil {
+		if p, _, err := authorize(ctx, tx, projectID, me, uploader); err != nil {
 			return err
+		} else if p.Visibility == "hidden" {
+			return httpx.Conflict("project_hidden", "a hidden project cannot submit versions")
 		}
 		var status string
 		if err := tx.QueryRow(ctx, "SELECT status FROM versions WHERE id = $1 FOR UPDATE", id).Scan(&status); err != nil {

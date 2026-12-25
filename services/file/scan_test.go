@@ -31,6 +31,12 @@ func TestTakedown(t *testing.T) {
 	r := a.begin(t, a.uploader, "a.jar", "evil")
 	a.want(t, a.uploader, "POST", "/v1/uploads/"+r.S("id")+"/complete", "", 422, "blocked_file")
 
+	a.Publish(t, hashUnblocked, map[string]string{"sha512": sum("evil")})
+	svctest.Eventually(t, "evil to be unblocked", func() bool {
+		return a.Str(t, "SELECT blocked::text FROM blobs WHERE sha512 = $1", sum("evil")) == "false"
+	})
+	upload("evil")
+
 	a.Publish(t, decisionMade, map[string]any{"version_id": version, "decision": "rejected"})
 	svctest.Eventually(t, "rejected to be gone", func() bool { return status("unwanted") != 200 })
 }

@@ -79,11 +79,12 @@ func TestScanResultsAndDecisions(t *testing.T) {
 	// Hiding: the project and its downloads go away, and come back on restore.
 	a.decision(t, m.id, second, "approved", "clean", hashOf("b"))
 	a.awaitValue(t, "published", status, second)
+	// Submitted before the project is hidden, approved after.
+	third := a.submitted(t, m, "1.2.0", hashOf("c"), false)
 	a.decision(t, m.id, "", "hidden", "", "")
 	visibility := "SELECT visibility FROM projects WHERE id = $1"
 	a.awaitValue(t, "hidden", visibility, m.id)
 	a.want(t, nil, "GET", "/v1/versions/"+second+"/download", "", 404, "")
-	third := a.submitted(t, m, "1.2.0", hashOf("c"), false)
 	before := a.Str(t, "SELECT count(*)::text FROM outbox WHERE subject = $1", versionPublished)
 	a.decision(t, m.id, third, "approved", "clean", hashOf("c"))
 	a.awaitValue(t, "published", status, third)
@@ -104,4 +105,17 @@ func containsAll(s string, parts ...string) bool {
 		}
 	}
 	return true
+}
+
+func TestUnblockedHash(t *testing.T) {
+	a := start(t)
+	m := a.team(t, "unblock")
+	first := a.submitted(t, m, "1.0.0", hashOf("a"), false)
+	a.Publish(t, scanCompleted, map[string]any{"sha512": hashOf("a"), "verdict": "malicious"})
+	verdict := "SELECT verdict FROM version_files WHERE version_id = $1"
+	a.awaitValue(t, "malicious", verdict, first)
+	a.Publish(t, hashUnblocked, map[string]any{"sha512": hashOf("a")})
+	a.awaitValue(t, "pending", verdict, first)
+	a.Publish(t, scanCompleted, map[string]any{"sha512": hashOf("a"), "verdict": "clean"})
+	a.awaitValue(t, "clean", verdict, first)
 }

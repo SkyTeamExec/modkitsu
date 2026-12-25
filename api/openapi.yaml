@@ -498,6 +498,7 @@ paths:
       requestBody: {required: true, content: {application/json: {schema: {type: object, required: [project_id, reason], properties: {project_id: {type: string, format: uuid}, version_id: {type: string, format: uuid}, reason: {type: string, maxLength: 2000}}}}}}
       responses:
         "201": {description: "id"}
+        "404": {description: "no such public project or published version"}
         "409": {description: "too many open reports"}
         default: {$ref: "#/components/responses/problem"}
   /v1/moderation/reports:

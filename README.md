@@ -36,6 +36,15 @@ Admin commands:
 two-factor, signs the user out and is audited. Check who is asking before you run it.
 In the cluster: `kubectl -n modkitsu exec deploy/identity -- /app reset-mfa <username>`.
 
+A scanner false positive blocks a file everywhere. After checking it, lift the block,
+fix the rule, then queue a rescan:
+
+    docker compose -f deploy/compose.yaml exec scan /app unblock <sha512> "<reason>"
+    docker compose -f deploy/compose.yaml exec scan /app rescan
+
+The unblock is audited. A version rejected for that file stays rejected until its team
+appeals.
+
 ## Upload a file (catalog and file)
 
 Compose also runs catalog on <http://localhost:8082>, file on <http://localhost:8083> and

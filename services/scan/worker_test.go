@@ -84,6 +84,30 @@ func TestWorker(t *testing.T) {
 		t.Errorf("broken: %q %s, clean: %s", verdictOf(broken), events(broken), events(clean))
 	}
 
+	// An operator lifts a false positive; the next scan judges the file again.
+	ctx := context.Background()
+	if unblock(ctx, app.Pool, []string{bad.SHA512}) == nil || unblock(ctx, app.Pool, []string{bad.SHA512, " "}) == nil {
+		t.Error("unblocked without a reason")
+	}
+	if unblock(ctx, app.Pool, []string{clean.SHA512, "why"}) == nil {
+		t.Error("unblocked a hash that is not blocked")
+	}
+	if err := unblock(ctx, app.Pool, []string{bad.SHA512, "rule was wrong"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := app.Str(t, "SELECT count(*)::text FROM hash_verdicts WHERE sha512 = $1", bad.SHA512); got != "0" {
+		t.Error("the hash is still blocked")
+	}
+	if got := app.Str(t, "SELECT payload->'data'->>'sha512' FROM outbox WHERE subject = $1", hashUnblocked); got != bad.SHA512 {
+		t.Errorf("unblock event = %s", got)
+	}
+	if got := app.Str(t, "SELECT action || ':' || reason FROM audit_log WHERE sha512 = $1", bad.SHA512); got != "hash.unblock:rule was wrong" {
+		t.Errorf("audit = %s", got)
+	}
+	if _, err := app.Pool.Exec(ctx, "DELETE FROM audit_log"); err == nil {
+		t.Error("the audit log can be changed")
+	}
+
 	if err := rescan(context.Background(), app.Pool, nil); err != nil {
 		t.Fatal(err)
 	}

@@ -76,9 +76,7 @@
 
 ## Known gaps
 
-- A scanner false positive blocks the hash for good; unblocking needs manual SQL in scan, moderation, catalog and file.
 - Downloaders of a file later found malicious are not notified (stage 7).
-- Reports are not checked against an existing project.
 - catalog does not yet consume `identity.user.deleted.v1`: a deleted account stays a project member.
 - Members are added without consent or an existence check (needs invitations).
 

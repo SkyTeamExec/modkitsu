@@ -221,3 +221,16 @@ func decide(ctx context.Context, tx pgx.Tx, it item, moderator *uuid.UUID, decis
 	}
 	return announce(ctx, tx, it, decisionData{DecisionID: &id, Decision: decision, Reason: reason, ModeratorID: moderator, Files: found})
 }
+
+// onHashUnblocked forgets a verdict that an operator found to be wrong.
+func onHashUnblocked(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
+	var d scanData
+	if err := json.Unmarshal(e.Data, &d); err != nil {
+		return fmt.Errorf("decode %s: %w", e.Type, err)
+	}
+	if err := serialize(ctx, tx); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, "DELETE FROM file_verdicts WHERE sha512 = $1 AND verdict = 'malicious'", d.SHA512)
+	return err
+}

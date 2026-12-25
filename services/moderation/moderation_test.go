@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -20,6 +21,18 @@ import (
 type fakeCatalog struct {
 	catalogv1.UnimplementedCatalogServiceServer
 	members map[string]string // target id to user id
+	public  sync.Map          // project id, or project id/version id
+}
+
+func (f *fakeCatalog) CheckReportTarget(_ context.Context, r *catalogv1.CheckReportTargetRequest) (*catalogv1.CheckReportTargetResponse, error) {
+	key := r.GetProjectId()
+	if v := r.GetVersionId(); v != "" {
+		key += "/" + v
+	}
+	if _, ok := f.public.Load(key); !ok {
+		return nil, status.Error(codes.NotFound, "no")
+	}
+	return &catalogv1.CheckReportTargetResponse{}, nil
 }
 
 func (f *fakeCatalog) AuthorizeUpload(_ context.Context, r *catalogv1.AuthorizeUploadRequest) (*catalogv1.AuthorizeUploadResponse, error) {
@@ -211,6 +224,10 @@ func TestReports(t *testing.T) {
 	a := start(t)
 	project := uuid.NewString()
 	body := `{"project_id":"` + project + `","reason":"steals accounts"}`
+	a.want(t, a.user, "POST", "/v1/reports", body, 404, "")
+	a.catalog.public.Store(project, true)
+	a.want(t, a.user, "POST", "/v1/reports",
+		`{"project_id":"`+project+`","version_id":"`+uuid.NewString()+`","reason":"no such version"}`, 404, "")
 	a.want(t, nil, "POST", "/v1/reports", body, 401, "")
 	id := a.want(t, a.user, "POST", "/v1/reports", body, 201, "").S("id")
 	a.want(t, a.user, "GET", "/v1/moderation/reports", "", 403, "")
@@ -234,4 +251,18 @@ func TestReports(t *testing.T) {
 		patterns = append(patterns, r.pattern)
 	}
 	svctest.Documented(t, patterns...)
+}
+
+func TestUnblockedHash(t *testing.T) {
+	a := start(t)
+	a.scanned(t, hashOf("a"), "malicious")
+	bad := a.submit(t, false, uuid.New(), hashOf("a"))
+	a.await(t, bad.VersionID, "rejected")
+	a.Publish(t, hashUnblocked, map[string]string{"sha512": hashOf("a")})
+	svctest.Eventually(t, "verdict to be forgotten", func() bool {
+		return a.Str(t, "SELECT count(*)::text FROM file_verdicts WHERE sha512 = $1", hashOf("a")) == "0"
+	})
+	a.scanned(t, hashOf("a"), "clean")
+	again := a.submit(t, false, uuid.New(), hashOf("a"))
+	a.await(t, again.VersionID, "approved")
 }

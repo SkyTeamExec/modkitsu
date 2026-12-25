@@ -26,6 +26,7 @@ var migrations embed.FS
 // Events. scan publishes the first, catalog the second, moderation the third.
 const (
 	scanCompleted   = "scan.completed.v1"
+	hashUnblocked   = "scan.hash.unblocked.v1"
 	reviewRequested = "catalog.review.requested.v1"
 	decisionMade    = "moderation.decision.made.v1"
 )
@@ -80,7 +81,7 @@ func newService(s settings) (service.Service, error) {
 		Name:       "moderation",
 		Migrations: migrations,
 		Publishes:  []string{decisionMade},
-		Consumes:   map[string]event.Handler{scanCompleted: onScanCompleted, reviewRequested: onReviewRequested},
+		Consumes:   map[string]event.Handler{scanCompleted: onScanCompleted, reviewRequested: onReviewRequested, hashUnblocked: onHashUnblocked},
 		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
 			(&api{pool: pool, catalog: catalog}).register(mux, m)
 		},

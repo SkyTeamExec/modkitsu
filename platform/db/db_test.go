@@ -57,7 +57,7 @@ func TestOpenDeadAddress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 
 	start := time.Now()
 	pool, err := db.Open(context.Background(), "postgres://u:p@"+ln.Addr().String()+"/db?sslmode=disable")

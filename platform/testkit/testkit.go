@@ -52,7 +52,7 @@ func NATS(t *testing.T) (url string, stop, start func()) {
 		t.Fatal(err)
 	}
 	port := ln.Addr().(*net.TCPAddr).AddrPort().Port()
-	ln.Close()
+	_ = ln.Close()
 
 	c := run(t, "nats:2.15-alpine",
 		testcontainers.WithExposedPorts("4222/tcp"),

@@ -47,7 +47,7 @@ func setup(t *testing.T, endpoint string) func() []map[string]any {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
 		_ = shutdown(ctx) // fails on purpose when the endpoint is unreachable
-		f.Close()
+		_ = f.Close()
 	})
 	return func() []map[string]any {
 		b, err := os.ReadFile(f.Name())
@@ -98,7 +98,7 @@ func do(t *testing.T, req *http.Request) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
+	_ = res.Body.Close()
 	if res.StatusCode != http.StatusCreated {
 		t.Fatalf("status %d", res.StatusCode)
 	}
@@ -155,7 +155,7 @@ func TestLogsDoNotLeak(t *testing.T) {
 	}
 	for _, s := range rec.Ended() {
 		for _, a := range s.Attributes() {
-			if strings.Contains(a.Value.Emit(), "s3cret") {
+			if strings.Contains(a.Value.String(), "s3cret") {
 				t.Fatalf("span %q leaks %s", s.Name(), a.Key)
 			}
 		}
@@ -286,7 +286,7 @@ func TestProbesAndPollingAreNotRecorded(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		res.Body.Close()
+		_ = res.Body.Close()
 	}
 	get("/healthz")
 	get("/readyz")

@@ -81,7 +81,7 @@ func (a app) do(t *testing.T, method, path, key, body string) response {
 		t.Error(err)
 		return response{}
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	b, err := io.ReadAll(res.Body)
 	if err != nil {
 		t.Error(err)

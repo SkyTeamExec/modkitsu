@@ -2,7 +2,7 @@
 
 | Stage | Branch | Status |
 | --- | --- | --- |
-| 1. Foundation | stage-01-foundation | in progress |
+| 1. Foundation | stage-01-foundation | code done; CI unverified on GitHub |
 | 2. Identity | | todo |
 | 3. Catalog and file | | todo |
 | 4. Scan and moderation | | todo |
@@ -15,25 +15,42 @@
 
 ## Stage 1 tasks
 
-- [ ] 1 config and HTTP server
-- [ ] 2 database and migrations
-- [ ] 3 outbox, relay, consumer
-- [ ] 4 telemetry
-- [ ] 5 ping service and local environment
-- [ ] 6 k3s and Envoy Gateway
-- [ ] 7 CI and deploy
+- [x] 1 config and HTTP server
+- [x] 2 database and migrations
+- [x] 3 outbox, relay, consumer
+- [x] 4 telemetry
+- [x] 5 ping service and local environment
+- [x] 6 k3s and Envoy Gateway
+- [x] 7 CI and deploy
 
 ## Decisions
 
 - Tests run in a Docker cloud sandbox (`scripts/sbx.sh`); the Windows host has no Docker.
 - PROMPT.md was recovered byte-for-byte from the chat paste, then split with the awk commands in it.
 
-## Blockers
+- `platform/service` (not in the plan's file table) holds the serve/migrate lifecycle shared by all services.
+- `outbox.next_attempt_at` is a column beyond the design: it stops a rejected row from starving the others.
+- k3s deploy verified in the cloud sandbox, not on a VPS. `deploy.sh` rollback tested there for a failing `/readyz` and a failing smoke test: old version kept serving (no 5xx).
+- `golang.org/x/net` raised to 0.64.0 (GO-2026-7051).
 
-- None yet.
+## Last commit
+
+`ci: add checks, image build, and manual deploy` (branch stage-01-foundation, not pushed).
+
+## Not verified
+
+- CI and deploy workflows have never run on GitHub (only actionlint and the same commands in the sandbox), including "a failing PR is red" and the image build.
+- NetworkPolicy blocking (see task 6 notes).
+
+## Blockers (need the user)
+
+- GitHub: create the repo and push. Then make the GHCR packages public or add an image pull secret.
+- VPS: run `deploy/cluster/install.sh`; set repo secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`. The SSH user needs helm, kubectl and read access to the k3s kubeconfig.
+- Infisical: fill the `ping-env` Secret.
+- Domain and Cloudflare origin certificate before Envoy is made public.
 
 ## Task 6 notes
 
 - Verified on real k3s v1.37.4 in the cloud sandbox (`scripts/sbx-k3s.sh`), not on a VPS.
-- **Not verified: NetworkPolicy blocking.** The sandbox kernel cannot enforce it. Test on the VPS: a pod without the service labels must not reach `http://ping/healthz`.
+- **Not verified: NetworkPolicy blocking.** The sandbox kernel cannot enforce it (no `xt_physdev`). Test on the VPS: a pod without the service labels must not reach `http://ping/healthz`.
 - Envoy is a ClusterIP service until the domain and Cloudflare certificate exist.

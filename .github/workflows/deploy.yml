@@ -1,0 +1,49 @@
+name: deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: Service name, e.g. ping
+        required: true
+      sha:
+        description: Full commit SHA whose image is already in GHCR
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SERVICE: ${{ inputs.service }}
+      SHA: ${{ inputs.sha }}
+    steps:
+      # Both values end up in a remote shell command line.
+      - name: Validate inputs
+        run: |
+          [[ $SERVICE =~ ^[a-z][a-z0-9-]*$ ]] || { echo "bad service name" >&2; exit 1; }
+          [[ $SHA =~ ^[0-9a-f]{40}$ ]] || { echo "sha must be 40 hex characters" >&2; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - name: Run deploy.sh on the VPS
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077; printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy)
+          # Pinned host key: never trust whatever the server presents.
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          tar -cz deploy | ssh -i ~/.ssh/deploy -o StrictHostKeyChecking=yes "$TARGET" \
+            "d=\$(mktemp -d) && trap 'rm -rf \"\$d\"' EXIT && tar -xz -C \"\$d\" && bash \"\$d/deploy/deploy.sh\" '$SERVICE' '$SHA'"

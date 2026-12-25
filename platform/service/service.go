@@ -77,7 +77,7 @@ func Migrate(ctx context.Context, cfg config.Config, s Service) error {
 // Serve runs s on ln until ctx is cancelled. It needs the database at startup but
 // not NATS. On shutdown HTTP drains first, then the event loops stop.
 func Serve(ctx context.Context, cfg config.Config, ln net.Listener, s Service) error {
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	shutdown, err := telemetry.Setup(ctx, cfg.ServiceName, cfg.OTLPEndpoint)
 	if err != nil {
 		return err

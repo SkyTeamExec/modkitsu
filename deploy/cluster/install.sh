@@ -19,7 +19,7 @@ if ! kubectl get nodes >/dev/null 2>&1; then
   curl -sfL "https://raw.githubusercontent.com/k3s-io/k3s/${K3S_VERSION/+/%2B}/install.sh" |
     INSTALL_K3S_VERSION=$K3S_VERSION sh -s - server --disable traefik --disable gateway-api-crd
 fi
-for _ in $(seq 60); do kubectl get nodes 2>/dev/null | grep -q . && break; sleep 2; done
+for _ in $(seq 60); do [ -n "$(kubectl get nodes 2>/dev/null)" ] && break; sleep 2; done
 kubectl wait --for=condition=Ready node --all --timeout=180s
 
 helm upgrade --install eg oci://docker.io/envoyproxy/gateway-helm --version "$ENVOY_GATEWAY_VERSION" \

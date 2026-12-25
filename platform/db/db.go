@@ -42,7 +42,7 @@ func Migrate(ctx context.Context, url string, migrations fs.FS) error {
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	p, err := goose.NewProvider(goose.DialectPostgres, conn, migrations)
 	if err != nil {
 		return fmt.Errorf("load migrations: %w", err)

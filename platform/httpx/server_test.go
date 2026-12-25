@@ -33,7 +33,7 @@ func TestRunDrainsInFlightRequests(t *testing.T) {
 			status <- 0
 			return
 		}
-		res.Body.Close()
+		_ = res.Body.Close()
 		status <- res.StatusCode
 	}()
 	<-started
@@ -41,7 +41,7 @@ func TestRunDrainsInFlightRequests(t *testing.T) {
 
 	time.Sleep(50 * time.Millisecond)
 	if c, err := net.DialTimeout("tcp", ln.Addr().String(), time.Second); err == nil {
-		c.Close()
+		_ = c.Close()
 		t.Error("new connection accepted during shutdown")
 	}
 	if got := <-status; got != 200 {

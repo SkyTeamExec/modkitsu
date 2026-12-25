@@ -117,7 +117,7 @@ func relayOnce(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream) 
 	}
 	// Rows already published must be marked even if ctx is cancelled mid-batch.
 	done := context.WithoutCancel(ctx)
-	defer tx.Rollback(done)
+	defer func() { _ = tx.Rollback(done) }()
 
 	rows, err := tx.Query(ctx, `SELECT id, subject, payload, traceparent FROM outbox
 		WHERE published_at IS NULL AND next_attempt_at <= now()

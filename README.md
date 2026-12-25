@@ -119,6 +119,11 @@ In the cluster, apply `deploy/cluster/novu.yaml` (its Secrets are described at i
 `NOVU_URL=http://novu-api:3000` and `NOVU_API_KEY` in the Secret `notification-env`, then
 `kubectl -n modkitsu exec deploy/notification -- /app setup-novu email`.
 
+`setup-novu` only creates the workflows that are missing and leaves existing ones as they are.
+To take a changed template, delete the `modkitsu-*` workflows in the Novu dashboard and run it
+again, or edit the email body there. Workflows made by an earlier version need
+`{{payload.message | escape}}` in the email body: project titles are typed by creators.
+
 ## Web
 
 `web/` is SvelteKit on Bun, rendered on the server. It calls the services directly and passes

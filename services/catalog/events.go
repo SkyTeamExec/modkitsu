@@ -63,6 +63,13 @@ func attachFile(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	if err := json.Unmarshal(e.Data, &d); err != nil {
 		return fmt.Errorf("decode %s: %w", e.Type, err)
 	}
+	// Heard of after the account was deleted: the file stays, under nobody's id.
+	// Asked before any row is locked, in the order event.Erase takes them.
+	if gone, err := event.Erased(ctx, tx, d.UploaderID); err != nil {
+		return err
+	} else if gone {
+		d.UploaderID = uuid.New()
+	}
 	var draft bool
 	err := tx.QueryRow(ctx, "SELECT status = 'draft' FROM versions WHERE id = $1 AND project_id = $2 FOR UPDATE",
 		d.VersionID, d.ProjectID).Scan(&draft)

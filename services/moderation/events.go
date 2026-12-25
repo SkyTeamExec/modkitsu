@@ -102,12 +102,21 @@ func onReviewRequested(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	if err := json.Unmarshal(e.Data, &d); err != nil {
 		return fmt.Errorf("decode %s: %w", e.Type, err)
 	}
+	// A request heard of after the account was deleted names nobody.
+	gone, err := event.Erased(ctx, tx, d.SubmittedBy)
+	if err != nil {
+		return err
+	}
+	submitter := &d.SubmittedBy
+	if gone {
+		submitter = nil
+	}
 	if err := serialize(ctx, tx); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO review_items (kind, project_id, version_id, submitted_by, new_creator, files, status)
 		VALUES ('version', $1, $2, $3, $4, $5, 'scanning') ON CONFLICT DO NOTHING`,
-		d.ProjectID, d.VersionID, d.SubmittedBy, d.NewCreator, d.Files); err != nil {
+		d.ProjectID, d.VersionID, submitter, d.NewCreator, d.Files); err != nil {
 		return err
 	}
 	items, err := loadItems(ctx, tx, "kind = 'version' AND version_id = $1", d.VersionID)

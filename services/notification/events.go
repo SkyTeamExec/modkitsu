@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -160,16 +161,33 @@ func (n *notifier) onSettled(ctx context.Context, tx pgx.Tx, e event.Envelope) e
 	return n.tell(ctx, tx, notice{kindRevenue, "settled:" + d.Period, "Revenue for " + d.Period + " has been settled", "/dashboard"}, d.UserIDs)
 }
 
+// paged tells a long list of people, committing page by page: one transaction
+// for all of them would outlast the handler and tell nobody. A retry goes on
+// after the last page committed; tell makes a repeated page harmless.
 func (n *notifier) paged(ctx context.Context, tx pgx.Tx, news notice, next func(after string) ([]string, error)) error {
-	for after := ""; ; {
+	var after string
+	if err := n.pool.QueryRow(ctx, "SELECT after FROM fanouts WHERE key = $1", news.key).Scan(&after); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	for {
 		ids, err := next(after)
-		if err != nil || len(ids) == 0 {
+		if err != nil {
 			return err
 		}
-		if err := n.tell(ctx, tx, news, ids); err != nil {
+		if len(ids) == 0 {
+			_, err = tx.Exec(ctx, "DELETE FROM fanouts WHERE key = $1", news.key)
 			return err
 		}
 		after = ids[len(ids)-1]
+		if err := pgx.BeginFunc(ctx, n.pool, func(page pgx.Tx) error {
+			if err := n.tell(ctx, page, news, ids); err != nil {
+				return err
+			}
+			_, err := page.Exec(ctx, "INSERT INTO fanouts (key, after) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET after = $2", news.key, after)
+			return err
+		}); err != nil {
+			return err
+		}
 	}
 }
 

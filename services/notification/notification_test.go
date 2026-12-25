@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,6 +30,8 @@ import (
 type world struct {
 	public, draft, version          uuid.UUID
 	members, followers, downloaders []string
+	broken                          atomic.Bool // followers after the first page cannot be listed
+	restarts                        atomic.Int32
 }
 
 type fakeCatalog struct {
@@ -69,6 +72,11 @@ type fakeCommunity struct {
 }
 
 func (f fakeCommunity) ListFollowers(_ context.Context, r *communityv1.ListFollowersRequest) (*communityv1.ListFollowersResponse, error) {
+	if r.After == "" {
+		f.restarts.Add(1)
+	} else if f.broken.Load() {
+		return nil, status.Error(codes.Unavailable, "gone")
+	}
 	return &communityv1.ListFollowersResponse{UserIds: after(f.followers, r.After)}, nil
 }
 
@@ -240,6 +248,31 @@ func TestNewVersion(t *testing.T) {
 	}
 }
 
+// A fan-out too large for one attempt keeps what it did and goes on from there.
+func TestInterruptedFanOut(t *testing.T) {
+	a := start(t)
+	users := []who{newUser(), newUser(), newUser()}
+	for _, u := range users {
+		a.world.followers = append(a.world.followers, u.ID.String())
+	}
+	slices.SortFunc(users, func(x, y who) int { return strings.Compare(x.ID.String(), y.ID.String()) })
+	a.world.broken.Store(true)
+	a.published(t, a.world.public, a.world.version, false)
+	a.gets(t, users[0], kindVersion, 1)
+	a.gets(t, users[1], kindVersion, 0)
+	a.world.broken.Store(false)
+	for _, u := range users {
+		a.gets(t, u, kindVersion, 1)
+	}
+	if n := a.world.restarts.Load(); n != 1 {
+		t.Fatalf("started over %d times", n)
+	}
+	a.settled(t, 1)
+	if got := a.Str(t, "SELECT count(*)::text FROM fanouts"); got != "0" {
+		t.Fatalf("%s cursors left", got)
+	}
+}
+
 func TestOtherKinds(t *testing.T) {
 	a := start(t)
 	owner, author, downloader, quiet, payee := newUser(), newUser(), newUser(), newUser(), newUser()
@@ -349,6 +382,10 @@ func TestSetupNovu(t *testing.T) {
 		}
 	}
 	made := novu.made("POST", "/v2/workflows")
+	// Titles are what creators typed: not HTML.
+	if raw, _ := json.Marshal(made[0].body); !strings.Contains(string(raw), "{{payload.message | escape}}\\u003c/p") {
+		t.Fatalf("unescaped email body: %s", raw)
+	}
 	if len(made) != 4 || len(made[0].body["steps"].([]any)) != 2 || made[0].body["active"] != true {
 		t.Fatalf("workflows: %+v", made)
 	}

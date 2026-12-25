@@ -85,7 +85,12 @@ func TestDeletedAccountIsErased(t *testing.T) {
 	if got := a.Str(t, "SELECT count(*)::text FROM project_members WHERE project_id = $1", solo); got != "0" {
 		t.Fatalf("solo project keeps %s members", got)
 	}
-	// And cannot come back.
+	// And cannot come back, also not by an upload that is heard of afterwards.
+	late := a.want(t, m.maintainer, "POST", "/v1/projects/"+m.id+"/versions", strings.Replace(versionBody, "1.0.0", "1.0.1", 1), 201, "").S("id")
+	a.upload(t, m.id, late, m.owner, hashOf("e"), true)
+	if got := gone(m.owner); got != "0" {
+		t.Fatalf("a late upload brought the account back: %s", got)
+	}
 	a.want(t, m.maintainer, "PUT", "/v1/projects/"+m.id+"/members",
 		members(m.maintainer, "owner", 9000, m.uploader, "uploader", 1000, m.owner, "viewer", 0), 422, "invalid_members")
 }

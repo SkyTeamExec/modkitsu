@@ -25,4 +25,14 @@ func TestDeletedAccountIsErased(t *testing.T) {
 	if got := a.Str(t, "SELECT (SELECT count(*) FROM reports)::text || (SELECT count(*) FROM appeals)::text"); got != "11" {
 		t.Fatalf("moderation records are gone: %s", got)
 	}
+	// A review request that arrives late does not bring the account back.
+	version := uuid.New()
+	a.Publish(t, reviewRequested, map[string]any{"project_id": uuid.New(), "version_id": version, "submitted_by": user,
+		"files": []any{map[string]any{"sha512": "ab", "filename": "a.jar", "size_bytes": 1}}})
+	svctest.Eventually(t, "the item", func() bool {
+		return a.Str(t, "SELECT count(*)::text FROM review_items WHERE version_id = $1", version) == "1"
+	})
+	if got := a.Str(t, "SELECT coalesce(submitted_by::text, 'nobody') FROM review_items WHERE version_id = $1", version); got != "nobody" {
+		t.Fatalf("submitted_by = %s", got)
+	}
 }

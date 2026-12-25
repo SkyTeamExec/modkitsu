@@ -20,6 +20,7 @@ const (
 )
 
 type notifier struct {
+	pool       *pgxpool.Pool // for work committed apart from an event's transaction
 	catalog    catalogv1.CatalogServiceClient
 	community  communityv1.CommunityServiceClient
 	webURL     string

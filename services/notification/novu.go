@@ -99,7 +99,8 @@ func (c *novuClient) forget(ctx context.Context, subscriber string) error {
 // Existing ones are left as somebody may have edited them.
 func (c *novuClient) setup(ctx context.Context, steps []string) error {
 	controls := map[string]map[string]string{
-		"email":  {"subject": "{{payload.message}}", "body": `<p>{{payload.message}}</p><p><a href="{{payload.url}}">Open ModKitsu</a></p>`, "editorType": "html"},
+		// A message holds a project title, which its creator typed: escaped in HTML.
+		"email":  {"subject": "{{payload.message}}", "body": `<p>{{payload.message | escape}}</p><p><a href="{{payload.url | escape}}">Open ModKitsu</a></p>`, "editorType": "html"},
 		"in_app": {"body": "{{payload.message}}"},
 	}
 	var list []map[string]any

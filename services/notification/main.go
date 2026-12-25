@@ -128,6 +128,7 @@ func newService(s settings) (service.Service, error) {
 		// A popular project has many followers to page through.
 		HandlerTimeout: 2 * time.Minute,
 		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
+			n.pool = pool // Routes runs before any event is consumed.
 			(&api{pool: pool}).register(mux, m)
 		},
 		Background: n.send,

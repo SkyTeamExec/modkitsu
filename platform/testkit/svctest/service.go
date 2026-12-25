@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -60,12 +61,24 @@ func Service(t *testing.T, def service.Service) Running {
 			t.Error("service did not stop")
 		}
 	})
+	Listening(t, "http://"+ln.Addr().String())
 	pool, err := db.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
 	return Running{"http://" + ln.Addr().String(), grpcAddr, natsURL, pool}
+}
+
+// Listening returns once a service answers. Serve opens its gRPC listener before
+// it answers HTTP, so a test can dial either afterwards.
+func Listening(t *testing.T, url string) {
+	t.Helper()
+	res, err := (&http.Client{Timeout: 20 * time.Second}).Get(url + "/healthz")
+	if err != nil {
+		t.Fatalf("service did not start: %v", err)
+	}
+	_ = res.Body.Close()
 }
 
 // Publish delivers an event to a running service as its producer would.

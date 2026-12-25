@@ -25,6 +25,7 @@ import (
 	"github.com/UnknowUser0/modkitsu/platform/db"
 	"github.com/UnknowUser0/modkitsu/platform/service"
 	"github.com/UnknowUser0/modkitsu/platform/testkit"
+	"github.com/UnknowUser0/modkitsu/platform/testkit/svctest"
 )
 
 const web = "https://web.example.test"
@@ -82,6 +83,7 @@ func start(t *testing.T, tweak ...func(*settings)) app {
 			t.Error("service did not stop")
 		}
 	})
+	svctest.Listening(t, s.PublicURL)
 	pool, err := db.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		t.Fatal(err)

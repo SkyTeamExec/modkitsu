@@ -10,7 +10,7 @@
 | 6. Web | stage-06-web | done in the sandbox (compose, both main flows in Playwright); not deployed to k3s, real OAuth and R2 uploads untested |
 | 7. Community and notification | stage-07-community-notification | done in the sandbox (compose, follow/comment/warn/erase flow in Playwright); no email reaches anybody yet (no addresses); not deployed to k3s |
 | 8. Analytics and revenue | stage-08-analytics-revenue | done in the sandbox (compose, real ClickHouse, `deploy/e2e/revenue.sh`); no ad network, payouts off; not deployed to k3s |
-| 9. Landing page | | todo |
+| 9. Landing page | stage-09-landing | done in the sandbox (compose, Playwright, Lighthouse); GSAP's licence next to AGPL-3.0 needs a lawyer; not deployed to k3s |
 | 10. Hardening | | todo |
 
 ## Stage 1 tasks
@@ -63,7 +63,28 @@
 - [x] revenue service (rates, append-only ledger, settlement, reversal); catalog `ListShares`
 - [x] web statistics, revenue and admin pages; compose, chart, ClickHouse manifest, smoke scripts, `deploy/e2e/revenue.sh`
 
+## Stage 9 tasks
+
+- [x] four-scene story on `/`, pages `/about` and `/creators`, original SVG drawings
+- [x] GSAP on those three pages only; Motion for the filtered list, the tab line and the drawer
+- [x] reduced motion, no JavaScript, keyboard, axe, layout shift and "no other page loads GSAP" in `web/e2e/landing.spec.ts`
+- [x] `THIRD_PARTY_LICENSES.md`
+- [x] cause of the failed search tests of stage 8 (see Decisions)
+
+Lighthouse 12, simulated slow phone and desktop, compose stack in the sandbox:
+
+| Page | LCP phone / desktop | CLS | Total blocking time phone / desktop | Slowest scripted interaction phone (4x slower CPU) / desktop |
+| --- | --- | --- | --- | --- |
+| `/` | 2.4 s / 0.6 s (2.2 to 2.4 s in three runs) | 0 | 60 / 0 ms | 24 / 16 ms |
+| `/about` | 1.9 s / 0.5 s | 0 | 0 / 0 ms | 24 / 24 ms |
+| `/creators` | 2.0 s / 0.5 s | 0 | 10 / 0 ms | 24 / 32 ms |
+
 ## Decisions
+
+- Stage 9: scenes hold still with CSS `position: sticky`, not ScrollTrigger's `pin`: the space is there from the first paint, so nothing shifts and scrolling stays the browser's. The server renders every picture finished; GSAP only winds it back.
+- Stage 9: the mascot stays out of the scan scene, since it is not used around security.
+- Stage 9: small style sheets are inlined with the CSP nonce (`inlineStyleThreshold`): as nine requests they put the LCP of `/` on a phone at 2.6 s.
+- Stage 9: `deploy/e2e/web.sh` failed in stage 8 because of a product bug, not timing. `/v1/search` answered `null` instead of empty lists for a public project without a published version, and every result page holding one answered 500 (the web log has four of these errors from that time, and no 429 or search error). The database held one such project, left by hand testing; a rejection after publication leads to the same state. It passed on rerun once newer projects had pushed that one further back. search now answers empty lists.
 
 - Stage 8: ClickHouse 26.8.75.5 LTS through its HTTP interface; no driver dependency.
 - Stage 8: events wait in a PostgreSQL table (which also drops repeats) until written to ClickHouse in batches. The permanent daily rollups are in analytics' PostgreSQL, so losing ClickHouse loses only raw events (13 months).
@@ -128,10 +149,11 @@
 
 ## Last commit
 
-see `git log` of stage-08-analytics-revenue (not pushed).
+see `git log` of stage-09-landing (not pushed).
 
 ## Not verified
 
+- Stage 9: real phones, Safari and Firefox; field INP (only a scripted trace in Chromium); screen readers by ear.
 - Stage 8: k3s deploy of analytics, revenue and `deploy/cluster/clickhouse.yaml`; ClickHouse memory and disk under load; event volume beyond a test run; the salt's expiry across a real midnight; settlements with thousands of projects.
 - Stage 7: k3s deploy of community, notification and `deploy/cluster/novu.yaml` (never applied to a cluster); Novu sending real email (no provider, no addresses), its idempotency on a repeated trigger; fan-out to very many followers.
 - Stage 6: k3s deploy of web and imgproxy; the image domain and its route (needs the domain); the 4 GiB limit of the embedding server there; uploads near 250 MiB through a browser.
@@ -142,7 +164,9 @@ see `git log` of stage-08-analytics-revenue (not pushed).
 ## Known gaps
 
 - `complete` of a 250 MiB upload took 3.8 s through the gateway in the sandbox (limit 30 s), so it stays synchronous; a slower disk or store could differ.
-- `deploy/e2e/web.sh` failed 4 search tests once, run straight after the race tests; the same tests and then the whole suite passed on rerun. Cause not found.
+- A public project left without a published version is still listed in search, with nothing to download.
+- GSAP is not open source: a lawyer must review shipping it with AGPL-3.0 code (`THIRD_PARTY_LICENSES.md`).
+- The gateway does not compress HTML; Cloudflare will have to.
 - Too many sign-in attempts still answer with the API's JSON.
 - Profile names cannot be changed: identity has no endpoint for it.
 - Moderators see findings and file lists, but cannot download a quarantined file.

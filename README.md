@@ -1,6 +1,6 @@
 # ModKitsu
 
-Open source platform for Minecraft: Java Edition content. License: AGPL-3.0.
+Open source platform for Minecraft: Java Edition content. License: AGPL-3.0. Third-party licenses: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 Design: [docs/design.md](docs/design.md). Progress: [docs/PROGRESS.md](docs/PROGRESS.md).
 

@@ -7,10 +7,6 @@ set -euo pipefail
 # shellcheck source=deploy/e2e/lib.sh
 . "$(dirname "$0")/lib.sh"
 
-version_field() { api creator GET "$catalog/v1/projects/$project/versions" | jq -r --arg v "$1" ".items[] | select(.id == \$v) | $2"; }
-has_status() { [ "$(version_field "$1" .status)" = "$2" ]; }
-has_file() { [ "$(version_field "$1" '.files | length')" = 1 ]; }
-
 findings() {
   "${compose[@]}" exec -T postgres psql -U modkitsu -d scan -tAc \
     "SELECT DISTINCT f.engine || ':' || f.rule FROM scan_findings f JOIN scans s USING (upload_id) WHERE s.sha512 = '$1'"

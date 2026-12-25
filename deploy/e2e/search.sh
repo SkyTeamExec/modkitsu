@@ -19,19 +19,9 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
     z.writestr("fabric.mod.json", '{"schemaVersion":1,"id":"e2e","version":"1.0.0"}')
     z.writestr("nonce.txt", sys.argv[2])
 PY
-  upload 1.0.0 "$work/mod.jar"
-  [ "$code" = 200 ] || fail "complete = $code"
-  wait_for "the file of $2" has_file "$version"
-  api creator POST "$catalog/v1/versions/$version/submit" >/dev/null
-  wait_for "review of $2" has_status "$version" in_review
-  item=$(api admin GET "$moderation/v1/moderation/queue?limit=100" | jq -er --arg v "$version" '.items[] | select(.version_id == $v) | .id')
-  api admin POST "$moderation/v1/moderation/items/$item/decision" '{"decision":"approve","reason":"e2e"}' >/dev/null
-  wait_for "publication of $2" has_status "$version" published
+  publish_version 1.0.0 "$work/mod.jar"
   api creator PATCH "$catalog/v1/projects/$project" '{"visibility":"public"}' >/dev/null
 }
-version_field() { api creator GET "$catalog/v1/projects/$project/versions" | jq -r --arg v "$1" ".items[] | select(.id == \$v) | $2"; }
-has_status() { [ "$(version_field "$1" .status)" = "$2" ]; }
-has_file() { [ "$(version_field "$1" '.files | length')" = 1 ]; }
 
 # query <q>: sets $body and $seconds; fails unless the answer is 200.
 query() {

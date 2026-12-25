@@ -52,18 +52,38 @@ wait_for() {
   done
   fail "timed out waiting for $what"
 }
+
+version_field() { api creator GET "$catalog/v1/projects/$project/versions" | jq -r --arg v "$1" ".items[] | select(.id == \$v) | $2"; }
+has_status() { [ "$(version_field "$1" .status)" = "$2" ]; }
+has_file() { [ "$(version_field "$1" '.files | length')" = 1 ]; }
+
 # upload <version-number> <path>: sets $version and prints nothing. $code is the
-# status of completing the upload.
+# status of completing the upload. $release, if set, is JSON merged into the version.
 upload() {
   local number=$1 path=$2 begin size
-  version=$(api creator POST "$catalog/v1/projects/$project/versions" \
-    "{\"version_number\":\"$number\",\"channel\":\"release\",\"side\":\"both\",\"game_versions\":[\"1.21.4\"],\"loaders\":[\"fabric\"]}" | jq -er .id)
+  version=$(api creator POST "$catalog/v1/projects/$project/versions" "$(jq -n --arg number "$number" --argjson release "${release:-{\}}" \
+    '{version_number: $number, channel: "release", side: "both", game_versions: ["1.21.4"], loaders: ["fabric"]} + $release')" | jq -er .id)
   size=$(wc -c <"$path" | tr -d ' ')
   begin=$(api creator POST "$file/v1/versions/$version/uploads" "{\"filename\":\"mod.jar\",\"size_bytes\":$size,\"primary\":true}")
   curl -sSf -m 60 -o /dev/null -X PUT --data-binary "@$path" -H 'Content-Type:' "$(jq -er .url <<<"$begin")"
   code=$(status -b "$work/creator" -X POST -H "X-CSRF-Token: $(cat "$work/creator.csrf")" \
     "$file/v1/uploads/$(jq -er .id <<<"$begin")/complete")
 }
+
+# publish_version <version-number> <path>: upload, submit, approve if a moderator has to, wait until published.
+publish_version() {
+  upload "$1" "$2"
+  [ "$code" = 200 ] || fail "complete = $code"
+  wait_for "the file of $1" has_file "$version"
+  api creator POST "$catalog/v1/versions/$version/submit" >/dev/null
+  wait_for "the scan of $1" scanned "$version"
+  if has_status "$version" in_review; then
+    item=$(api admin GET "$moderation/v1/moderation/queue?limit=100" | jq -er --arg v "$version" '.items[] | select(.version_id == $v) | .id')
+    api admin POST "$moderation/v1/moderation/items/$item/decision" '{"decision":"approve","reason":"e2e"}' >/dev/null
+  fi
+  wait_for "publication of $1" has_status "$version" published
+}
+scanned() { has_status "$1" in_review || has_status "$1" published; }
 
 # signin: a new creator, and a new administrator with TOTP as "admin".
 signin() {

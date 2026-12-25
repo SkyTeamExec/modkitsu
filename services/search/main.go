@@ -18,11 +18,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go/jetstream"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 
 	catalogv1 "github.com/UnknowUser0/modkitsu/api/proto/catalog/v1"
 	"github.com/UnknowUser0/modkitsu/platform/auth"
 	"github.com/UnknowUser0/modkitsu/platform/event"
+	"github.com/UnknowUser0/modkitsu/platform/mtls"
 	"github.com/UnknowUser0/modkitsu/platform/ratelimit"
 	"github.com/UnknowUser0/modkitsu/platform/service"
 )
@@ -105,8 +105,11 @@ func newService(s settings) (service.Service, error) {
 		embedder: embedder{client{base: s.EmbedURL}},
 	}
 	if s.CatalogAddr != "" {
-		// ponytail: plaintext behind NetworkPolicy, like identity; mTLS in stage 10.
-		conn, err := grpc.NewClient(s.CatalogAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		creds, err := mtls.Client(s.CatalogAddr)
+		if err != nil {
+			return service.Service{}, fmt.Errorf("catalog client: %w", err)
+		}
+		conn, err := grpc.NewClient(s.CatalogAddr, grpc.WithTransportCredentials(creds))
 		if err != nil {
 			return service.Service{}, fmt.Errorf("catalog client: %w", err)
 		}

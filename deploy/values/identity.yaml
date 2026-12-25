@@ -4,6 +4,7 @@ image:
 paths: [/v1/auth, /v1/me, /v1/users]
 grpcPort: 9090
 externalHTTPS: true # the OAuth providers
+tls: true
 env:
   OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
   # Envoy appends the client address. Revisit when Cloudflare is in front of it.

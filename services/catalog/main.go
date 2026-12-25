@@ -96,6 +96,7 @@ func newService(s settings) (service.Service, error) {
 		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
 			(&api{pool: pool, filesURL: s.PublicFilesURL, visitors: visitors, clientIP: m.ClientIP}).register(mux, m)
 		},
+		GRPCCallers: []string{"analytics", "community", "file", "moderation", "notification", "revenue", "search"},
 		GRPC: func(g *grpc.Server, pool *pgxpool.Pool) {
 			catalogv1.RegisterCatalogServiceServer(g, grpcServer{pool: pool})
 		},

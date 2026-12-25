@@ -44,6 +44,12 @@ done
 kubectl -n cnpg-system rollout status deployment/barman-cloud --timeout=5m
 
 kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
+# The CA of the certificates between services; the webhook can lag, as above.
+for i in $(seq 30); do
+  kubectl -n "$NAMESPACE" apply -f grpc-ca.yaml && break
+  [ "$i" -lt 30 ] || exit 1
+  sleep 2
+done
 # Passwords of the database roles; kept if they exist.
 for db in identity catalog file scan moderation search community notification analytics revenue; do
   if ! kubectl -n "$NAMESPACE" get secret "pg-$db" >/dev/null 2>&1; then

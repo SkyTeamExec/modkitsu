@@ -12,10 +12,10 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 
 	identityv1 "github.com/UnknowUser0/modkitsu/api/proto/identity/v1"
+	"github.com/UnknowUser0/modkitsu/platform/mtls"
 )
 
 const introspectTimeout = 2 * time.Second
@@ -27,9 +27,12 @@ type Client struct {
 }
 
 // Dial does not wait for identity to be reachable.
-// ponytail: plaintext, protected by NetworkPolicy; add mTLS before the cluster gets a second node.
 func Dial(addr string) (*Client, error) {
-	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	creds, err := mtls.Client(addr)
+	if err != nil {
+		return nil, fmt.Errorf("identity client: %w", err)
+	}
+	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(creds))
 	if err != nil {
 		return nil, fmt.Errorf("identity client: %w", err)
 	}

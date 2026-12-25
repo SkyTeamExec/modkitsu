@@ -3,6 +3,7 @@ image:
   tag: dev
 paths: [/v1/projects, /v1/versions, /v1/files, /v1/me/projects, /v1/me/invitations]
 grpcPort: 9090
+tls: true
 env:
   OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
   TRUSTED_PROXY_HOPS: "1"

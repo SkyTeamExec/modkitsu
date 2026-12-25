@@ -2,6 +2,16 @@
 # file is a public dev value: never use one outside your own machine.
 name: modkitsu
 services:
+  # A new CA and one certificate per service for the gRPC between them, on each
+  # "up"; running services read theirs again for the next connection. DEV ONLY.
+  certs:
+    build:
+      context: ..
+      dockerfile: deploy/dev/certs/Dockerfile
+    command: [/certs, identity, catalog, community, file, moderation, notification, analytics, revenue, search]
+    user: "0" # the volume belongs to root
+    network_mode: none
+    volumes: ["certs:/certs"]
   postgres:
     image: postgres:18-alpine
     environment:
@@ -55,6 +65,9 @@ services:
     build: *identity-build
     environment:
       <<: *identity-env
+      GRPC_TLS_CERT: /certs/identity/tls.crt
+      GRPC_TLS_KEY: /certs/identity/tls.key
+      GRPC_TLS_CA: /certs/identity/ca.crt
       REDIS_URL: redis://redis:6379
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
       IDENTITY_KEY: ZGV2LW9ubHktbm90LWEtc2VjcmV0LTMyLWJ5dGVzISE= # DEV ONLY
@@ -73,7 +86,9 @@ services:
       DISCORD_TOKEN_URL: http://fakeoauth:9096/token
       DISCORD_USER_URL: http://fakeoauth:9096/discord/user
     ports: ["127.0.0.1:8081:8080", "127.0.0.1:9090:9090"]
+    volumes: ["certs:/certs:ro"]
     depends_on:
+      certs: {condition: service_completed_successfully}
       identity-migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
       nats: {condition: service_started}
@@ -103,13 +118,18 @@ services:
     build: *catalog-build
     environment:
       <<: *catalog-env
+      GRPC_TLS_CERT: /certs/catalog/tls.crt
+      GRPC_TLS_KEY: /certs/catalog/tls.key
+      GRPC_TLS_CA: /certs/catalog/ca.crt
       REDIS_URL: redis://redis:6379
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
       TRUSTED_PROXY_HOPS: "1"
       IDENTITY_ADDR: identity:9090
       PUBLIC_FILES_URL: http://localhost:9000/modkitsu-public
     ports: ["127.0.0.1:8082:8080"]
+    volumes: ["certs:/certs:ro"]
     depends_on:
+      certs: {condition: service_completed_successfully}
       catalog-migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
       nats: {condition: service_started}
@@ -169,6 +189,9 @@ services:
     build: *file-build
     environment:
       <<: *file-storage-env
+      GRPC_TLS_CERT: /certs/file/tls.crt
+      GRPC_TLS_KEY: /certs/file/tls.key
+      GRPC_TLS_CA: /certs/file/ca.crt
       # Upload URLs are signed for the address the browser uses.
       S3_PUBLIC_ENDPOINT: http://localhost:9000
       REDIS_URL: redis://redis:6379
@@ -177,7 +200,9 @@ services:
       IDENTITY_ADDR: identity:9090
       CATALOG_ADDR: catalog:9090
     ports: ["127.0.0.1:8083:8080"]
+    volumes: ["certs:/certs:ro"]
     depends_on:
+      certs: {condition: service_completed_successfully}
       file-migrate: {condition: service_completed_successfully}
       file-storage: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
@@ -265,13 +290,18 @@ services:
     build: *moderation-build
     environment:
       <<: *moderation-env
+      GRPC_TLS_CERT: /certs/moderation/tls.crt
+      GRPC_TLS_KEY: /certs/moderation/tls.key
+      GRPC_TLS_CA: /certs/moderation/ca.crt
       REDIS_URL: redis://redis:6379
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
       TRUSTED_PROXY_HOPS: "1"
       IDENTITY_ADDR: identity:9090
       CATALOG_ADDR: catalog:9090
     ports: ["127.0.0.1:8084:8080"]
+    volumes: ["certs:/certs:ro"]
     depends_on:
+      certs: {condition: service_completed_successfully}
       moderation-migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
       nats: {condition: service_started}
@@ -302,13 +332,18 @@ services:
     build: *community-build
     environment:
       <<: *community-env
+      GRPC_TLS_CERT: /certs/community/tls.crt
+      GRPC_TLS_KEY: /certs/community/tls.key
+      GRPC_TLS_CA: /certs/community/ca.crt
       REDIS_URL: redis://redis:6379
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
       TRUSTED_PROXY_HOPS: "1"
       IDENTITY_ADDR: identity:9090
       CATALOG_ADDR: catalog:9090
     ports: ["127.0.0.1:8087:8080"]
+    volumes: ["certs:/certs:ro"]
     depends_on:
+      certs: {condition: service_completed_successfully}
       community-migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
       nats: {condition: service_started}
@@ -339,6 +374,9 @@ services:
     build: *notification-build
     environment:
       <<: *notification-env
+      GRPC_TLS_CERT: /certs/notification/tls.crt
+      GRPC_TLS_KEY: /certs/notification/tls.key
+      GRPC_TLS_CA: /certs/notification/ca.crt
       REDIS_URL: redis://redis:6379
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
       TRUSTED_PROXY_HOPS: "1"
@@ -350,7 +388,9 @@ services:
       NOVU_URL: ${NOVU_URL:-}
       NOVU_API_KEY: ${NOVU_API_KEY:-}
     ports: ["127.0.0.1:8088:8080"]
+    volumes: ["certs:/certs:ro"]
     depends_on:
+      certs: {condition: service_completed_successfully}
       notification-migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
       nats: {condition: service_started}
@@ -470,6 +510,9 @@ services:
     build: *search-build
     environment:
       <<: *search-env
+      GRPC_TLS_CERT: /certs/search/tls.crt
+      GRPC_TLS_KEY: /certs/search/tls.key
+      GRPC_TLS_CA: /certs/search/ca.crt
       REDIS_URL: redis://redis:6379
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
       TRUSTED_PROXY_HOPS: "1"
@@ -479,7 +522,9 @@ services:
       QDRANT_URL: http://qdrant:6333
       EMBED_URL: http://embedding
     ports: ["127.0.0.1:8085:8080"]
+    volumes: ["certs:/certs:ro"]
     depends_on:
+      certs: {condition: service_completed_successfully}
       search-migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
       nats: {condition: service_started}
@@ -544,6 +589,9 @@ services:
     build: *analytics-build
     environment:
       <<: *analytics-env
+      GRPC_TLS_CERT: /certs/analytics/tls.crt
+      GRPC_TLS_KEY: /certs/analytics/tls.key
+      GRPC_TLS_CA: /certs/analytics/ca.crt
       REDIS_URL: redis://redis:6379
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
       TRUSTED_PROXY_HOPS: "1"
@@ -555,7 +603,9 @@ services:
       CLICKHOUSE_PASSWORD: dev-only-clickhouse-password # DEV ONLY
       INGEST_TOKEN: dev-only-views-ingest-token # DEV ONLY
     ports: ["127.0.0.1:8089:8080"]
+    volumes: ["certs:/certs:ro"]
     depends_on:
+      certs: {condition: service_completed_successfully}
       analytics-migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
       nats: {condition: service_started}
@@ -587,13 +637,18 @@ services:
     build: *revenue-build
     environment:
       <<: *revenue-env
+      GRPC_TLS_CERT: /certs/revenue/tls.crt
+      GRPC_TLS_KEY: /certs/revenue/tls.key
+      GRPC_TLS_CA: /certs/revenue/ca.crt
       REDIS_URL: redis://redis:6379
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
       TRUSTED_PROXY_HOPS: "1"
       IDENTITY_ADDR: identity:9090
       CATALOG_ADDR: catalog:9090
     ports: ["127.0.0.1:8090:8080"]
+    volumes: ["certs:/certs:ro"]
     depends_on:
+      certs: {condition: service_completed_successfully}
       revenue-migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
       nats: {condition: service_started}
@@ -647,6 +702,7 @@ networks:
   sealed:
     internal: true
 volumes:
+  certs:
   postgres:
   nats:
   rustfs:

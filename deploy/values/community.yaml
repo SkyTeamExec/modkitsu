@@ -5,6 +5,7 @@ paths: [/v1/comments, /v1/me/follows]
 # Under catalog's prefix; Envoy tries regular expressions first.
 regexPaths: ["/v1/projects/[^/]+/(follow|comments)"]
 grpcPort: 9090
+tls: true
 env:
   OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
   TRUSTED_PROXY_HOPS: "1"

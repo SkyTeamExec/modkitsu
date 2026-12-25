@@ -2,6 +2,7 @@ image:
   repository: ghcr.io/unknowuser0/modkitsu/notification
   tag: dev
 paths: [/v1/me/notifications, /v1/me/notification-preferences]
+tls: true
 # The Secret "notification-env" adds NOVU_URL and NOVU_API_KEY to send email.
 env:
   OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318

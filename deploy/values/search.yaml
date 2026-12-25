@@ -4,6 +4,7 @@ image:
 paths: [/v1/search]
 # Under catalog's prefix; Envoy tries regular expressions first.
 regexPaths: ["/v1/projects/[^/]+/similar"]
+tls: true
 env:
   OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
   TRUSTED_PROXY_HOPS: "1"

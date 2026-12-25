@@ -4,6 +4,7 @@ image:
 # Only the statistics are public. /v1/views is for the web server, inside the cluster.
 paths: []
 regexPaths: ["/v1/projects/[^/]+/stats"]
+tls: true
 # The Secret "analytics-env" adds CLICKHOUSE_PASSWORD and INGEST_TOKEN.
 env:
   OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318

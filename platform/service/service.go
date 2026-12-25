@@ -27,6 +27,7 @@ import (
 	"github.com/UnknowUser0/modkitsu/platform/db"
 	"github.com/UnknowUser0/modkitsu/platform/event"
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
+	"github.com/UnknowUser0/modkitsu/platform/mtls"
 	"github.com/UnknowUser0/modkitsu/platform/telemetry"
 )
 
@@ -43,6 +44,8 @@ type Service struct {
 	Background func(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream)
 	// GRPC, if set, registers in-cluster services served on Config.GRPCAddr.
 	GRPC func(s *grpc.Server, pool *pgxpool.Pool)
+	// GRPCCallers are the services that may call GRPC, by certificate name.
+	GRPCCallers []string
 	// Commands are one-off admin tasks, run as "<binary> <name> [args]".
 	Commands map[string]func(ctx context.Context, pool *pgxpool.Pool, args []string) error
 }
@@ -148,12 +151,17 @@ func Serve(ctx context.Context, cfg config.Config, ln net.Listener, s Service) e
 	}
 	stopGRPC := func() error { return nil }
 	if s.GRPC != nil {
+		creds, err := mtls.Server(cfg.GRPCAddr, s.GRPCCallers)
+		if err != nil {
+			stopLoops()
+			return err
+		}
 		gln, err := net.Listen("tcp", cfg.GRPCAddr)
 		if err != nil {
 			stopLoops()
 			return fmt.Errorf("listen grpc: %w", err)
 		}
-		srv := grpc.NewServer()
+		srv := grpc.NewServer(grpc.Creds(creds))
 		s.GRPC(srv, pool)
 		served := make(chan error, 1)
 		go func() {

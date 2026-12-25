@@ -5,6 +5,7 @@ paths: [/v1/uploads]
 # These sit under catalog's prefixes; Envoy tries regular expressions first.
 regexPaths: ["/v1/versions/[^/]+/uploads", "/v1/projects/[^/]+/uploads"]
 externalHTTPS: true # object storage
+tls: true
 env:
   OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
   TRUSTED_PROXY_HOPS: "1"

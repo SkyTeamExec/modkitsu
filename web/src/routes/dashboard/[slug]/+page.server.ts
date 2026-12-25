@@ -1,4 +1,4 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { atLeast } from '#lib/content.ts';
 import { api, attempt, ok } from '#lib/server/api.ts';
 import { appeal } from '#lib/server/appeal.ts';
@@ -22,6 +22,16 @@ export async function load(event) {
 
 export const actions = {
 	appeal,
+	leave: async (event) => {
+		const { csrf, project, id } = await managed(event);
+		const { problem } = await attempt(
+			api(event).DELETE('/v1/projects/{id}/members/{user_id}', {
+				params: { header: csrf, path: { id: project.id, user_id: id! } }
+			})
+		);
+		if (problem) return fail(problem.status, { leave: problem });
+		redirect(303, '/dashboard');
+	},
 	publish: async (event) => {
 		const { csrf, project } = await managed(event);
 		const { problem } = await attempt(

@@ -11,6 +11,7 @@
 		tabs={[
 			['/settings', 'Account'],
 			['/settings/security', 'Security'],
+			['/settings/notifications', 'Notifications'],
 			['/settings/tokens', 'API tokens']
 		]}
 	/>

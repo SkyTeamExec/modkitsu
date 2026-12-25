@@ -1,4 +1,12 @@
-import { CATALOG_URL, FILE_URL, IDENTITY_URL, MODERATION_URL, SEARCH_URL } from '$app/env/private';
+import {
+	CATALOG_URL,
+	COMMUNITY_URL,
+	FILE_URL,
+	IDENTITY_URL,
+	MODERATION_URL,
+	NOTIFICATION_URL,
+	SEARCH_URL
+} from '$app/env/private';
 import { error, type Cookies, type RequestEvent } from '@sveltejs/kit';
 import createClient from 'openapi-fetch';
 import type { components, paths } from '#lib/api/schema.d.ts';
@@ -17,7 +25,15 @@ export function upstream(path: string): string {
 	if (path === '/v1/search' || /^\/v1\/projects\/[^/]+\/similar$/.test(path)) return SEARCH_URL;
 	if (/^\/v1\/(uploads\/|(versions|projects)\/[^/]+\/uploads$)/.test(path)) return FILE_URL;
 	if (/^\/v1\/(moderation|reports)(\/|$)/.test(path)) return MODERATION_URL;
-	if (path !== '/v1/me/projects' && /^\/v1\/(auth|me|users)(\/|$)/.test(path)) return IDENTITY_URL;
+	if (/^\/v1\/(comments\/|me\/follows$|projects\/[^/]+\/(follow|comments)$)/.test(path)) return COMMUNITY_URL;
+	if (/^\/v1\/me\/notification(s|-preferences)(\/|$)/.test(path)) return NOTIFICATION_URL;
+	// Under /v1/me, but about projects.
+	if (
+		path !== '/v1/me/projects' &&
+		path !== '/v1/me/invitations' &&
+		/^\/v1\/(auth|me|users)(\/|$)/.test(path)
+	)
+		return IDENTITY_URL;
 	return CATALOG_URL;
 }
 

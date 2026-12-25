@@ -1,4 +1,6 @@
-import { api, ok } from '#lib/server/api.ts';
+import { fail } from '@sveltejs/kit';
+import { api, attempt, ok } from '#lib/server/api.ts';
+import { read } from '#lib/server/form.ts';
 import { picture } from '#lib/server/images.ts';
 import { signedIn } from '#lib/server/session.ts';
 
@@ -8,7 +10,9 @@ export async function load(event) {
 	const { items, next_cursor } = await ok(
 		api(event).GET('/v1/me/projects', { params: { query: { cursor } } })
 	);
+	const invitations = await ok(api(event).GET('/v1/me/invitations'));
 	return {
+		invitations: invitations.items,
 		projects: items.map(({ id, slug, title, type, visibility, icon, updated_at }) => ({
 			...{ id, slug, title, type, visibility, updated_at },
 			icon: picture(icon, 'icon')
@@ -16,3 +20,24 @@ export async function load(event) {
 		next: next_cursor
 	};
 }
+
+export const actions = {
+	accept: async (event) => {
+		const { csrf } = await signedIn(event);
+		const { project } = read(await event.request.formData(), 'project');
+		const { problem } = await attempt(
+			api(event).POST('/v1/projects/{id}/members/accept', { params: { header: csrf, path: { id: project } } })
+		);
+		if (problem) return fail(problem.status, { problem });
+	},
+	decline: async (event) => {
+		const { csrf, id } = await signedIn(event);
+		const { project } = read(await event.request.formData(), 'project');
+		const { problem } = await attempt(
+			api(event).DELETE('/v1/projects/{id}/members/{user_id}', {
+				params: { header: csrf, path: { id: project, user_id: id! } }
+			})
+		);
+		if (problem) return fail(problem.status, { problem });
+	}
+};

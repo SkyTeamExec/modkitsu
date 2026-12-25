@@ -6,6 +6,8 @@ mock.module('$app/env/private', () => ({
 	SEARCH_URL: 'http://search',
 	FILE_URL: 'http://file',
 	MODERATION_URL: 'http://moderation',
+	COMMUNITY_URL: 'http://community',
+	NOTIFICATION_URL: 'http://notification',
 	IMAGES_URL: 'http://images',
 	// The example of the imgproxy documentation.
 	IMGPROXY_KEY: Buffer.from('943b421c9eb07c830af81030552c86009268de4e532ba2ee2eab8247c6da0881', 'hex'),
@@ -63,6 +65,13 @@ test('routes like the gateway', () => {
 	expect(upstream('/v1/moderation/queue')).toBe('http://moderation');
 	expect(upstream('/v1/reports')).toBe('http://moderation');
 	expect(upstream('/v1/users/x')).toBe('http://identity');
+	expect(upstream('/v1/me/invitations')).toBe('http://catalog');
+	expect(upstream('/v1/me/follows')).toBe('http://community');
+	expect(upstream('/v1/projects/x/follow')).toBe('http://community');
+	expect(upstream('/v1/projects/x/comments')).toBe('http://community');
+	expect(upstream('/v1/comments/x')).toBe('http://community');
+	expect(upstream('/v1/me/notifications/read')).toBe('http://notification');
+	expect(upstream('/v1/me/notification-preferences')).toBe('http://notification');
 });
 
 test('only returns to paths of this site', () => {

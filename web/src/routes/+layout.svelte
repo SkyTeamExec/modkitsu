@@ -89,6 +89,11 @@
 			{/if}
 			<div class="account">
 				{#if data.user}
+					<a class="inbox" href="/notifications">
+						Inbox{#if data.unread}<span class="count">
+								{data.unread > 99 ? '99+' : data.unread}<span class="visually-hidden"> unread</span>
+							</span>{/if}
+					</a>
 					<span class="name">{data.user.username}</span>
 					<form method="POST" action="/signin?/signout"><button>Sign out</button></form>
 				{:else if data.owesCode}
@@ -222,6 +227,21 @@
 		gap: 0.75rem;
 		min-width: 0;
 		margin-inline-start: auto;
+	}
+	.inbox {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		min-height: 2.5rem;
+		color: inherit;
+	}
+	.count {
+		padding: 0 0.4rem;
+		border-radius: var(--radius);
+		background: var(--accent);
+		color: var(--on-accent);
+		font-size: var(--small);
+		font-weight: 600;
 	}
 	.name {
 		overflow: hidden;

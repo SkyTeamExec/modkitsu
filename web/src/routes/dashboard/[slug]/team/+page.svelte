@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import Badge from '#lib/components/Badge.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Problem from '#lib/components/Problem.svelte';
 	import Table from '#lib/components/Table.svelte';
@@ -27,7 +28,10 @@
 	<form method="POST" action="?/save" class="stack" {@attach enhance(submit('Team saved'))}>
 		<Table caption="Team" columns={['Member', 'Role', 'Share in %', 'Remove']} items={data.members}>
 			{#snippet row(m)}
-				<td>{m.name}</td>
+				<td>
+					{m.name}
+					{#if !m.accepted}<Badge tone="warn">Invited</Badge>{/if}
+				</td>
 				<td>
 					<select name="role-{m.id}" value={m.role} aria-label="Role of {m.name}">
 						{#each Object.entries(ROLES) as [role, text] (role)}<option value={role}>{text}</option>{/each}
@@ -41,6 +45,7 @@
 						max="100"
 						step="0.01"
 						required
+						readonly={!m.accepted}
 						inputmode="decimal"
 						aria-label="Share of {m.name} in percent"
 						value={m.share_bps / 100}
@@ -66,13 +71,16 @@
 </section>
 
 <section class="stack narrow">
-	<h2>Add somebody</h2>
-	<p>They join at once with a share of 0%. Check the name: this gives access to your drafts.</p>
+	<h2>Invite somebody</h2>
+	<p>
+		They join once they accept, on their dashboard, and can have a share from then on. Check the name: a
+		member can see your drafts.
+	</p>
 	<form
 		method="POST"
 		action="?/add"
 		class="stack"
-		{@attach enhance(submit('Added to the team', { reset: true }))}
+		{@attach enhance(submit('Invitation sent', { reset: true }))}
 	>
 		<Field label="User name" error={at(add?.problem, 'no_user')}>
 			{#snippet control(attrs)}
@@ -95,7 +103,7 @@
 			{/snippet}
 		</Field>
 		<Problem problem={add?.problem} fields={['no_user']} />
-		<div><button>Add to the team</button></div>
+		<div><button>Send invitation</button></div>
 	</form>
 </section>
 

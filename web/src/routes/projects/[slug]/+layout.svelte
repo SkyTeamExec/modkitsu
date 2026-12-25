@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProjectIcon from '#lib/components/ProjectIcon.svelte';
 	import Tabs from '#lib/components/Tabs.svelte';
 	import { TYPES } from '#lib/content.ts';
+	import { submit } from '#lib/form.ts';
 
 	let { data, children } = $props();
 	let p = $derived(data.project);
@@ -20,7 +22,8 @@
 		[base, 'Description'],
 		[`${base}/versions`, 'Versions'],
 		[`${base}/gallery`, 'Gallery'],
-		[`${base}/dependencies`, 'Dependencies']
+		[`${base}/dependencies`, 'Dependencies'],
+		...(data.open ? ([[`${base}/comments`, 'Comments']] as [string, string][]) : [])
 	]);
 </script>
 
@@ -42,9 +45,21 @@
 				{#if p.visibility === 'public' || p.visibility === 'unlisted'}<a href="{base}/report">Report</a>{/if}
 			</p>
 		</div>
-		{#if page.url.pathname !== `${base}/download`}
-			<a class="button primary" href="{base}/download{chosen}"><Icon name="download" />Download</a>
-		{/if}
+		<div class="actions">
+			{#if data.open && !data.signedIn}
+				<a class="button" href="/signin?next={encodeURIComponent(page.url.pathname)}">Follow</a>
+			{:else if data.following !== undefined}
+				<form method="POST" action="{base}/follow" {@attach enhance(submit())}>
+					<input type="hidden" name="back" value={page.url.pathname + page.url.search} />
+					<button name="follow" value={data.following ? '' : '1'}>
+						{data.following ? 'Unfollow' : 'Follow'}
+					</button>
+				</form>
+			{/if}
+			{#if page.url.pathname !== `${base}/download`}
+				<a class="button primary" href="{base}/download{chosen}"><Icon name="download" />Download</a>
+			{/if}
+		</div>
 	</header>
 
 	<Tabs label="Project" {tabs} query={chosen} />
@@ -61,7 +76,7 @@
 		gap: 1rem;
 		overflow-wrap: anywhere;
 	}
-	header div {
+	header div:not(.actions) {
 		display: grid;
 		gap: 0.25rem;
 	}
@@ -70,8 +85,15 @@
 		flex-wrap: wrap;
 		gap: 0 1rem;
 	}
-	header .button {
+	.actions {
 		grid-column: 1 / -1;
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: 0.5rem;
+	}
+	.actions > a:last-child {
+		flex: 1;
 	}
 	@media (min-width: 48rem) {
 		header {
@@ -79,7 +101,7 @@
 			grid-template-columns: auto minmax(0, 1fr) auto;
 			gap: 1.25rem;
 		}
-		header .button {
+		.actions {
 			grid-column: auto;
 		}
 	}

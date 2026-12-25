@@ -17,6 +17,8 @@ export const variables = defineEnvVars({
 	SEARCH_URL: { schema: url, description: 'search service' },
 	FILE_URL: { schema: url, description: 'file service' },
 	MODERATION_URL: { schema: url, description: 'moderation service' },
+	COMMUNITY_URL: { schema: url, description: 'community service' },
+	NOTIFICATION_URL: { schema: url, description: 'notification service' },
 	IMAGES_URL: { schema: url, description: 'where browsers reach imgproxy; an origin of its own' },
 	UPLOADS_URL: { schema: url, description: 'object storage that browsers upload to' },
 	IMGPROXY_KEY: { schema: hex, description: 'hex key imgproxy checks signatures with' },

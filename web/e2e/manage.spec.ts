@@ -1,78 +1,25 @@
-import { expect, type Browser, type Page } from '@playwright/test';
-import { createHash, randomUUID } from 'node:crypto';
+import { expect, type Page } from '@playwright/test';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { eicar, jar, png } from './files.ts';
-import { inspectBoth, open, signIn, test, totp } from './helpers.ts';
+import {
+	clean,
+	createProject,
+	enrol,
+	inspectBoth,
+	main,
+	moderator,
+	open,
+	person,
+	promote,
+	signIn,
+	submitVersion,
+	test,
+	totp,
+	unique
+} from './helpers.ts';
 
-const { SLUG = '', ADMIN_SESSION = '', ADMIN_CSRF = '' } = process.env;
-const unique = () => randomUUID().slice(0, 8);
-const main = (page: Page) => page.getByRole('main');
-
-/** A person of their own window; the names are new, so that runs do not meet. */
-async function person(browser: Browser, name: string, next = '/') {
-	const page = await (await browser.newContext()).newPage();
-	await signIn(page, name, next);
-	return page;
-}
-
-/** Gives a signed-in person a role, as the seeded administrator would. */
-async function promote(page: Page, name: string, role: string) {
-	const headers = { cookie: `__Host-session=${ADMIN_SESSION}`, 'x-csrf-token': ADMIN_CSRF };
-	const { id } = await (await page.request.fetch(`/v1/users/${name}`, { headers })).json();
-	const answer = await page.request.fetch(`/v1/users/${id}/role`, { method: 'PUT', headers, data: { role } });
-	expect(answer.status()).toBe(200);
-}
-
-/** Turns on two-factor on the open settings page and returns the key. */
-async function enrol(page: Page) {
-	await page.getByRole('button', { name: 'Set up two-factor' }).click();
-	const secret = (await main(page).locator('code').textContent())!.replaceAll(' ', '');
-	await page.getByLabel('Six-digit code').fill(totp(secret));
-	await page.getByRole('button', { name: 'Turn on' }).click();
-	await expect(page.getByRole('heading', { name: 'Turn it off' })).toBeVisible();
-	return secret;
-}
-
-async function moderator(browser: Browser, name: string) {
-	const page = await person(browser, name);
-	await promote(page, name, 'moderator');
-	await page.goto('/moderation');
-	await expect(page).toHaveURL('/settings/security');
-	await enrol(page);
-	return page;
-}
-
-async function createProject(page: Page, slug: string, title: string) {
-	await open(page, '/dashboard/new');
-	await page.getByLabel('Address').fill(slug);
-	await page.getByLabel('Title').fill(title);
-	await page.getByLabel('Summary').fill('Made by a test');
-	await page.getByLabel('License').fill('MIT');
-	await page.getByRole('button', { name: 'Create project' }).click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
-}
-
-/** Adds a version with one file and submits it. */
-async function submitVersion(page: Page, slug: string, number: string, file: Buffer) {
-	await open(page, `/dashboard/${slug}/versions/new`);
-	await page.getByLabel('Version number').fill(number);
-	await page.getByRole('checkbox', { name: 'Fabric' }).check();
-	await page.getByRole('checkbox', { name: '1.21.4' }).check();
-	await page.getByRole('button', { name: 'Continue to the file' }).click();
-	await expect(page.getByRole('heading', { name: `Version ${number}` })).toBeVisible();
-	await page.getByLabel('File', { exact: true }).setInputFiles({
-		name: 'test.jar',
-		mimeType: 'application/java-archive',
-		buffer: file
-	});
-	await page.getByRole('button', { name: 'Upload file' }).click();
-	await expect(page.getByText('test.jar').first()).toBeVisible();
-	await page.getByRole('button', { name: 'Submit for review' }).click();
-}
-
-const clean = () =>
-	jar({ 'fabric.mod.json': '{"schemaVersion":1,"id":"e2e","version":"1"}', nonce: unique() });
-
+const { SLUG = '' } = process.env;
 test('from a new project to a download, a rejection, an appeal and a report', async ({
 	browser,
 	page
@@ -275,12 +222,22 @@ test('team: roles and shares', async ({ browser, page }, info) => {
 	await main(page).getByRole('link', { name: 'Team' }).click();
 	const name = page.getByLabel('User name');
 	await name.fill(`nobody${id}`);
-	await page.getByRole('button', { name: 'Add to the team' }).click();
+	await page.getByRole('button', { name: 'Send invitation' }).click();
 	await expect(name).toHaveAccessibleDescription('Nobody here has that user name.');
 	await name.fill(`Helper${id}`);
-	await page.getByRole('button', { name: 'Add to the team' }).click();
+	await page.getByRole('button', { name: 'Send invitation' }).click();
 	const share = (who: string) => page.getByLabel(`Share of ${who}${id} in percent`);
 	await expect(share('helper')).toHaveValue('0');
+	// Only invited so far: no drafts until they accept.
+	await expect(page.getByText('Invited', { exact: true })).toBeVisible();
+	await expect(share('helper')).not.toBeEditable();
+	expect((await helper.goto(`/dashboard/${slug}`))!.status()).toBe(404);
+	await open(helper, '/dashboard');
+	await inspectBoth(helper, info, `invitation-${info.project.name}`);
+	await helper.getByRole('button', { name: `Accept Team ${id}` }).click();
+	await expect(main(helper).getByRole('link', { name: `Team ${id}` })).toBeVisible();
+	await page.reload();
+	await expect(page.getByText('Invited', { exact: true })).toHaveCount(0);
 
 	await share('helper').fill('33.33');
 	await expect(page.getByText('Total 133.33%, but it must be 100%')).toBeVisible();

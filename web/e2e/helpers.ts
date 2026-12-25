@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test as base, type Page, type TestInfo } from '@playwright/test';
-import { createHmac } from 'node:crypto';
+import { expect, test as base, type Browser, type Page, type TestInfo } from '@playwright/test';
+import { createHmac, randomUUID } from 'node:crypto';
+import { jar } from './files.ts';
 
 // Every test fails on a script error or on anything the security policy blocked.
 export const test = base.extend<{ watch: void }>({
@@ -75,3 +76,72 @@ export async function inspect(page: Page, info: TestInfo, name: string) {
 	expect(violations.map((v) => `${name}, ${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)).toEqual([]);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 }
+
+const { ADMIN_SESSION = '', ADMIN_CSRF = '' } = process.env;
+export const unique = () => randomUUID().slice(0, 8);
+export const main = (page: Page) => page.getByRole('main');
+
+/** A person of their own window; the names are new, so that runs do not meet. */
+export async function person(browser: Browser, name: string, next = '/') {
+	const page = await (await browser.newContext()).newPage();
+	await signIn(page, name, next);
+	return page;
+}
+
+/** Gives a signed-in person a role, as the seeded administrator would. */
+export async function promote(page: Page, name: string, role: string) {
+	const headers = { cookie: `__Host-session=${ADMIN_SESSION}`, 'x-csrf-token': ADMIN_CSRF };
+	const { id } = await (await page.request.fetch(`/v1/users/${name}`, { headers })).json();
+	const answer = await page.request.fetch(`/v1/users/${id}/role`, { method: 'PUT', headers, data: { role } });
+	expect(answer.status()).toBe(200);
+}
+
+/** Turns on two-factor on the open settings page and returns the key. */
+export async function enrol(page: Page) {
+	await page.getByRole('button', { name: 'Set up two-factor' }).click();
+	const secret = (await main(page).locator('code').textContent())!.replaceAll(' ', '');
+	await page.getByLabel('Six-digit code').fill(totp(secret));
+	await page.getByRole('button', { name: 'Turn on' }).click();
+	await expect(page.getByRole('heading', { name: 'Turn it off' })).toBeVisible();
+	return secret;
+}
+
+export async function moderator(browser: Browser, name: string) {
+	const page = await person(browser, name);
+	await promote(page, name, 'moderator');
+	await page.goto('/moderation');
+	await expect(page).toHaveURL('/settings/security');
+	await enrol(page);
+	return page;
+}
+
+export async function createProject(page: Page, slug: string, title: string) {
+	await open(page, '/dashboard/new');
+	await page.getByLabel('Address').fill(slug);
+	await page.getByLabel('Title').fill(title);
+	await page.getByLabel('Summary').fill('Made by a test');
+	await page.getByLabel('License').fill('MIT');
+	await page.getByRole('button', { name: 'Create project' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+}
+
+/** Adds a version with one file and submits it. */
+export async function submitVersion(page: Page, slug: string, number: string, file: Buffer) {
+	await open(page, `/dashboard/${slug}/versions/new`);
+	await page.getByLabel('Version number').fill(number);
+	await page.getByRole('checkbox', { name: 'Fabric' }).check();
+	await page.getByRole('checkbox', { name: '1.21.4' }).check();
+	await page.getByRole('button', { name: 'Continue to the file' }).click();
+	await expect(page.getByRole('heading', { name: `Version ${number}` })).toBeVisible();
+	await page.getByLabel('File', { exact: true }).setInputFiles({
+		name: 'test.jar',
+		mimeType: 'application/java-archive',
+		buffer: file
+	});
+	await page.getByRole('button', { name: 'Upload file' }).click();
+	await expect(page.getByText('test.jar').first()).toBeVisible();
+	await page.getByRole('button', { name: 'Submit for review' }).click();
+}
+
+export const clean = () =>
+	jar({ 'fabric.mod.json': '{"schemaVersion":1,"id":"e2e","version":"1"}', nonce: unique() });

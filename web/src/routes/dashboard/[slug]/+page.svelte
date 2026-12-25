@@ -82,8 +82,20 @@
 	<Pages next={data.next} first="Newest versions" more="Older versions" />
 </section>
 
+<section class="stack narrow leave">
+	<h2>Leave the team</h2>
+	<p>You lose access to its drafts. Your share of future earnings goes to an owner.</p>
+	<form method="POST" action="?/leave" class="stack" {@attach enhance(submit('You left the team'))}>
+		<Problem problem={form && 'leave' in form ? form.leave : undefined} />
+		<div><button class="danger">Leave team</button></div>
+	</form>
+</section>
+
 <style>
 	.head {
 		justify-content: space-between;
+	}
+	.leave {
+		margin-top: 1.25rem;
 	}
 </style>

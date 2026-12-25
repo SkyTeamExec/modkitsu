@@ -136,6 +136,9 @@ create still-secret mod "Still Secret" "Not published"
   echo "ADMIN=admin$run"
   echo "CREATOR=creator$run"
   echo "TOTP_SECRET=$secret"
+  # The browser tests give their own people the moderator role with these.
+  echo "ADMIN_SESSION=$(awk '$6 == "__Host-session" {print $7}' "$work/admin")"
+  echo "ADMIN_CSRF=$(cat "$work/admin.csrf")"
 } >"$root/web/e2e/.env.seed"
 [ -z "${SEED_ONLY:-}" ] || exit 0
 

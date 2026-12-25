@@ -4,7 +4,9 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
 	testDir: 'e2e',
 	fullyParallel: true,
-	workers: 4,
+	// All tests share one address, and the services limit each address.
+	workers: 2,
+	timeout: 120_000,
 	forbidOnly: !!process.env.CI,
 	reporter: 'list',
 	use: { baseURL: process.env.BASE_URL ?? 'http://localhost:8080', trace: 'retain-on-failure' },

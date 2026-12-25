@@ -1,7 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test as base, type Page } from '@playwright/test';
-import { createHash, createHmac } from 'node:crypto';
+import { expect } from '@playwright/test';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { inspect, open, signIn, test, totp } from './helpers.ts';
 
 const { SLUG = '', DRAFT_SLUG = '', SHA512 = '', ADMIN = '', CREATOR = '', TOTP_SECRET = '' } = process.env;
 const project = `/projects/${SLUG}`;
@@ -19,54 +20,11 @@ const pages = {
 	'download-none': `${project}/download?loader=paper&game_version=1.8.9`,
 	'not-found': '/projects/there-is-no-such-project',
 	signin: '/signin',
+	'signin-cancelled': '/signin?problem=cancelled',
 	terms: '/legal/terms',
 	privacy: '/legal/privacy',
 	'content-rules': '/legal/content-rules'
 };
-
-// Every test fails on a script error or on anything the security policy blocked.
-const test = base.extend<{ watch: void }>({
-	watch: [
-		async ({ page }, use) => {
-			const problems: string[] = [];
-			page.on('pageerror', (error) => problems.push(String(error)));
-			page.on('console', (message) => {
-				// Chromium logs the 404 that a test asked for.
-				if (message.type() === 'error' && !message.text().startsWith('Failed to load resource'))
-					problems.push(message.text());
-			});
-			await use();
-			expect(problems).toEqual([]);
-		},
-		{ auto: true }
-	]
-});
-
-/** Waits until scripts run, so that a click is handled by them. */
-async function open(page: Page, path: string) {
-	const response = await page.goto(path);
-	await page.waitForFunction(() => document.querySelector('#svelte-announcer'));
-	return response;
-}
-
-function totp(at = Date.now()) {
-	const bits = [...TOTP_SECRET]
-		.map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0'))
-		.join('');
-	const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((b) => parseInt(b, 2)));
-	const counter = Buffer.alloc(8);
-	counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
-	const mac = createHmac('sha1', key).update(counter).digest();
-	const code = (mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1_000_000;
-	return String(code).padStart(6, '0');
-}
-
-async function signIn(page: Page, name: string, next = '/') {
-	await page.goto(`/signin?next=${encodeURIComponent(next)}`);
-	await page.getByRole('link', { name: 'Continue with GitHub' }).click();
-	await page.getByLabel('Sign in as').fill(name);
-	await page.getByRole('button', { name: 'Continue' }).click();
-}
 
 test('search with filters, open the project, download the matching file', async ({ page }) => {
 	await open(page, '/');
@@ -201,6 +159,18 @@ test('sign in, see an own draft, sign out', async ({ page }) => {
 	expect((await page.goto(`/projects/${DRAFT_SLUG}`))!.status()).toBe(404);
 });
 
+test('cancelling at the provider leads back to a page', async ({ page }) => {
+	await page.goto(`/signin?next=${encodeURIComponent(project)}`);
+	await page.getByRole('link', { name: 'Continue with GitHub' }).click();
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await expect(page.getByText('You cancelled signing in')).toBeVisible();
+	// The second try still leads where the first one would have.
+	await page.getByRole('link', { name: 'Continue with GitHub' }).click();
+	await page.getByLabel('Sign in as').fill(CREATOR);
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page).toHaveURL(project);
+});
+
 test('two-factor stands between signing in and the account', async ({ page }) => {
 	// The two sizes run at once, and each code works once per account.
 	test.slow();
@@ -212,7 +182,7 @@ test('two-factor stands between signing in and the account', async ({ page }) =>
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await expect(code).toHaveAccessibleDescription('The code has six digits.');
 	await expect(async () => {
-		await code.fill(totp());
+		await code.fill(totp(TOTP_SECRET));
 		await page.getByRole('button', { name: 'Continue' }).click();
 		await expect(page).toHaveURL('/search?type=mod', { timeout: 2000 });
 	}).toPass({ intervals: [12_000], timeout: 80_000 });
@@ -275,26 +245,7 @@ for (const [name, path] of Object.entries(pages)) {
 		test(`${name}, ${colorScheme}: accessible and fits`, async ({ page }, info) => {
 			await page.emulateMedia({ colorScheme });
 			await open(page, path);
-			await page.evaluate(() => document.fonts.ready);
-			// Lazy images below the fold would be missing from the picture.
-			for (const image of await page.locator('main img').all()) {
-				await image.scrollIntoViewIfNeeded();
-				await expect
-					.poll(() => image.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0))
-					.toBe(true);
-			}
-			await page.evaluate(() => scrollTo(0, 0));
-			await page.screenshot({
-				path: `test-results/shots/${name}-${info.project.name}-${colorScheme}.png`,
-				fullPage: true
-			});
-			const { violations } = await new AxeBuilder({ page })
-				.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
-				.analyze();
-			expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)).toEqual([]);
-			expect(
-				await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-			).toBeLessThanOrEqual(0);
+			await inspect(page, info, `${name}-${info.project.name}-${colorScheme}`);
 		});
 	}
 }

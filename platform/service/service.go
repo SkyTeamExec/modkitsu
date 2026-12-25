@@ -111,15 +111,25 @@ func Serve(ctx context.Context, cfg config.Config, ln net.Listener, s Service) e
 	loops, stopLoops := context.WithCancel(context.WithoutCancel(ctx))
 	var wg sync.WaitGroup
 	errs := make(chan error, len(s.Consumes)+1)
+	// A dead event loop must not leave a healthy-looking pod behind.
+	ctx, fail := context.WithCancel(ctx)
+	defer fail()
+	report := func(err error) {
+		if err != nil {
+			slog.Error("event loop stopped", "error", err)
+			fail()
+		}
+		errs <- err
+	}
 	wg.Go(func() {
 		// Publishing before the stream exists would postpone the event.
 		if !ensureStreams(loops, js, s) {
 			return
 		}
 		for subject, h := range s.Consumes {
-			wg.Go(func() { errs <- event.Consume(loops, pool, js, s.Name, subject, h) })
+			wg.Go(func() { report(event.Consume(loops, pool, js, s.Name, subject, h)) })
 		}
-		errs <- event.RunRelay(loops, pool, js)
+		report(event.RunRelay(loops, pool, js))
 	})
 
 	err = httpx.Run(ctx, ln, httpx.Problems(mux), cfg.ShutdownTimeout)

@@ -13,7 +13,8 @@ spec:
       labels: {app.kubernetes.io/name: {{ .Release.Name }}, app.kubernetes.io/component: server}
     spec:
       {{- include "podSecurity" . | nindent 6 }}
-      terminationGracePeriodSeconds: 30
+      # HTTP drain, event handlers, and telemetry flush together can pass 30s.
+      terminationGracePeriodSeconds: 60
       containers:
         - {{- include "container" . | nindent 10 }}
           args: [serve]

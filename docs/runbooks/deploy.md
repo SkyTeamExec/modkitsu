@@ -15,9 +15,9 @@ On the server, from a checkout of that commit:
 It migrates (as the owner), rolls out and smoke tests; on failure the previous release
 keeps serving. Check the image signature first if in doubt:
 
-    cosign verify ghcr.io/unknowuser0/modkitsu/catalog:<sha> \
+    cosign verify ghcr.io/skyteamexec/modkitsu/catalog:<sha> \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-      --certificate-identity https://github.com/UnknowUser0/modkitsu/.github/workflows/ci.yml@refs/heads/main
+      --certificate-identity https://github.com/SkyTeamExec/modkitsu/.github/workflows/ci.yml@refs/heads/main
 
 Watch:
 

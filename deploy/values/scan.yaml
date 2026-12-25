@@ -1,5 +1,5 @@
 image:
-  repository: ghcr.io/unknowuser0/modkitsu/scan
+  repository: ghcr.io/skyteamexec/modkitsu/scan
   tag: dev
 worker: true
 replicas: 1

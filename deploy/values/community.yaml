@@ -1,5 +1,5 @@
 image:
-  repository: ghcr.io/unknowuser0/modkitsu/community
+  repository: ghcr.io/skyteamexec/modkitsu/community
   tag: dev
 paths: [/v1/comments, /v1/me/follows]
 # Under catalog's prefix; Envoy tries regular expressions first.

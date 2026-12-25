@@ -1,5 +1,5 @@
 image:
-  repository: ghcr.io/unknowuser0/modkitsu/revenue
+  repository: ghcr.io/skyteamexec/modkitsu/revenue
   tag: dev
 paths: [/v1/me/revenue, /v1/me/payouts, /v1/admin/revenue]
 tls: true

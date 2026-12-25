@@ -1,5 +1,5 @@
 image:
-  repository: ghcr.io/unknowuser0/modkitsu/analytics
+  repository: ghcr.io/skyteamexec/modkitsu/analytics
   tag: dev
 # Only the statistics are public. /v1/views is for the web server, inside the cluster.
 paths: []

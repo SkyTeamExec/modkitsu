@@ -36,7 +36,7 @@ images() {
   local s image file
   for s in ${SERVICES:-$services fakeoauth}; do
     step "image $s:$TAG"
-    image=ghcr.io/unknowuser0/modkitsu/$s:$TAG
+    image=ghcr.io/skyteamexec/modkitsu/$s:$TAG
     case $s in
       web) docker build -q -t "$image" web ;;
       fakeoauth) docker build -q -t "$image" -f deploy/dev/fakeoauth/Dockerfile . ;;
@@ -106,7 +106,7 @@ spec:
     spec:
       containers:
         - name: fakeoauth
-          image: ghcr.io/unknowuser0/modkitsu/fakeoauth:$TAG
+          image: ghcr.io/skyteamexec/modkitsu/fakeoauth:$TAG
           env: [{name: HTTP_ADDR, value: ":9096"}]
           ports: [{containerPort: 9096}]
 ---
@@ -291,7 +291,7 @@ roll() {
 # A release that migrates and then never becomes ready.
 rollback() {
   step "a bad release of catalog under load"
-  local before image=ghcr.io/unknowuser0/modkitsu/catalog
+  local before image=ghcr.io/skyteamexec/modkitsu/catalog
   before=$(k get deployment catalog -o jsonpath='{.spec.template.spec.containers[0].image}')
   { docker build -q -t "$image:bad" --build-arg SERVICE=catalog . &&
     printf 'FROM %s:bad\nENV HTTP_ADDR=:9999\n' "$image" | docker build -q -t "$image:bad" -; } >/dev/null

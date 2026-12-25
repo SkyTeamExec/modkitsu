@@ -1,5 +1,5 @@
 image:
-  repository: ghcr.io/unknowuser0/modkitsu/moderation
+  repository: ghcr.io/skyteamexec/modkitsu/moderation
   tag: dev
 paths: [/v1/moderation, /v1/reports]
 tls: true

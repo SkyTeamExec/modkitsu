@@ -1,5 +1,5 @@
 image:
-  repository: ghcr.io/unknowuser0/modkitsu/notification
+  repository: ghcr.io/skyteamexec/modkitsu/notification
   tag: dev
 paths: [/v1/me/notifications, /v1/me/notification-preferences]
 tls: true

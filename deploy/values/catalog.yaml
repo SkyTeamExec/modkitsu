@@ -1,5 +1,5 @@
 image:
-  repository: ghcr.io/unknowuser0/modkitsu/catalog
+  repository: ghcr.io/skyteamexec/modkitsu/catalog
   tag: dev
 paths: [/v1/projects, /v1/versions, /v1/files, /v1/me/projects, /v1/me/invitations]
 grpcPort: 9090

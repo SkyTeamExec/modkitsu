@@ -1,5 +1,5 @@
 image:
-  repository: ghcr.io/unknowuser0/modkitsu/web
+  repository: ghcr.io/skyteamexec/modkitsu/web
   tag: dev
 # Everything no service claims; longer prefixes win.
 paths: [/]

@@ -1,5 +1,5 @@
 image:
-  repository: ghcr.io/unknowuser0/modkitsu/identity
+  repository: ghcr.io/skyteamexec/modkitsu/identity
   tag: dev
 paths: [/v1/auth, /v1/me, /v1/users]
 grpcPort: 9090

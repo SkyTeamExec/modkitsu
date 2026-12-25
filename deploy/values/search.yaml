@@ -1,5 +1,5 @@
 image:
-  repository: ghcr.io/unknowuser0/modkitsu/search
+  repository: ghcr.io/skyteamexec/modkitsu/search
   tag: dev
 paths: [/v1/search]
 # Under catalog's prefix; Envoy tries regular expressions first.

@@ -27,7 +27,7 @@ services:
       retries: 30
   nats:
     image: nats:2.15-alpine
-    command: ["-js", "-sd", "/data"]
+    command: ["-js", "-sd", "/data", "-m", "8222"]
     ports: ["127.0.0.1:4222:4222"]
     networks: [default, sealed]
     volumes: ["nats:/data"]
@@ -747,6 +747,19 @@ services:
     image: grafana/otel-lgtm:0.44.0
     ports: ["127.0.0.1:3000:3000", "127.0.0.1:4318:4318"]
     networks: [default, sealed]
+    # Alert rules (Prometheus, shown in Grafana) and the dashboard.
+    volumes:
+      - ./observability/prometheus.yaml:/otel-lgtm/prometheus.yaml:ro
+      - ./observability/rules.yaml:/otel-lgtm/modkitsu-rules.yaml:ro
+      - ./observability/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/modkitsu.yaml:ro
+      - ./observability/modkitsu.json:/otel-lgtm/modkitsu.json:ro
+  nats-exporter:
+    image: natsio/prometheus-nats-exporter:0.20.3
+    command: ["-jsz=all", "http://nats:8222"]
+  # Sees only the volume it is given, which is on the disk of all volumes.
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    volumes: ["postgres:/data:ro"]
 networks:
   default:
   sealed:

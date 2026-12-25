@@ -4,5 +4,8 @@ config:
     fileStore:
       pvc:
         size: 10Gi
+# Queue depths and the dead-letter stream, for the alerts.
+promExporter:
+  enabled: true
 natsBox:
   enabled: false

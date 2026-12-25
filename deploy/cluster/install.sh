@@ -72,6 +72,9 @@ done
 helm upgrade --install nats nats --repo https://nats-io.github.io/k8s/helm/charts/ --version "$NATS_CHART_VERSION" \
   --namespace "$NAMESPACE" -f nats-values.yaml --wait --timeout 5m
 
+# Dashboard and alert rules; restart lgtm after changing them.
+kubectl -n "$NAMESPACE" create configmap observability --from-file=../observability --dry-run=client -o yaml |
+  kubectl -n "$NAMESPACE" apply -f -
 kubectl -n "$NAMESPACE" apply -f observability.yaml -f gateway.yaml -f redis.yaml -f clamav.yaml -f search.yaml \
   -f imgproxy.yaml -f clickhouse.yaml
 # The scanner's way out. Its pod starts once the Secret "scan-env" exists.

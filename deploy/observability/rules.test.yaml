@@ -1,0 +1,33 @@
+# promtool test rules rules.test.yaml
+rule_files: [rules.yaml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: barman_cloud_cloudnative_pg_io_last_available_backup_timestamp
+        values: "0x40"
+      - series: barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp
+        values: "60x40"
+      - series: 'jetstream_stream_total_messages{stream_name="DLQ"}'
+        values: "1x40"
+      - series: 'http_server_request_duration_seconds_count{service_name="catalog",http_response_status_code="500"}'
+        values: "0+10x40"
+      - series: 'http_server_request_duration_seconds_count{service_name="catalog",http_response_status_code="200"}'
+        values: "0+90x40"
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 30m
+        exp_samples:
+          - {labels: '{alertname="BackupFailed"}', value: 1}
+          - {labels: '{alertname="DeadLetters"}', value: 1}
+          - {labels: '{alertname="HighErrorRate"}', value: 1}
+  # A day and a half after the last backup.
+  - interval: 1m
+    input_series:
+      - series: barman_cloud_cloudnative_pg_io_last_available_backup_timestamp
+        values: "1x2200"
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BackupTooOld", alertstate="firing"})
+        eval_time: 36h
+        exp_samples:
+          - {value: 1}

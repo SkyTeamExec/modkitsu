@@ -1,0 +1,97 @@
+# Check with: promtool check rules rules.yaml && promtool test rules rules.test.yaml
+# What to do about each: docs/runbooks/.
+groups:
+  - name: http
+    rules:
+      - alert: HighErrorRate
+        expr: |
+          sum by (service_name) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+            / sum by (service_name) (rate(http_server_request_duration_seconds_count[5m])) > 0.05
+        for: 5m
+        labels: {severity: critical}
+        annotations: {summary: "{{ $labels.service_name }} answers more than 5% of requests with a 5xx"}
+      # The targets of docs/design.md.
+      - alert: SlowReads
+        expr: |
+          histogram_quantile(0.95, sum by (service_name, le) (rate(http_server_request_duration_seconds_bucket{http_request_method="GET",service_name!="search"}[5m]))) > 0.2
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "p95 of reads from {{ $labels.service_name }} is above 200 ms"}
+      - alert: SlowSearch
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_name="search"}[5m]))) > 0.3
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "p95 of search is above 300 ms"}
+  - name: events
+    rules:
+      - alert: ScanQueueBacklog
+        expr: sum(jetstream_consumer_num_pending{consumer_name="scan"} + jetstream_consumer_num_ack_pending{consumer_name="scan"}) > 20
+        for: 30m
+        labels: {severity: warning}
+        annotations: {summary: "{{ $value }} files have been waiting for a scan for half an hour"}
+      - alert: ConsumerBacklog
+        expr: sum by (consumer_name, stream_name) (jetstream_consumer_num_pending{consumer_name!="scan"} + jetstream_consumer_num_ack_pending{consumer_name!="scan"}) > 100
+        for: 15m
+        labels: {severity: warning}
+        annotations: {summary: "{{ $labels.consumer_name }} is behind on {{ $labels.stream_name }}"}
+      - alert: DeadLetters
+        expr: sum(jetstream_stream_total_messages{stream_name="DLQ"}) > 0
+        labels: {severity: warning}
+        annotations: {summary: "{{ $value }} events were given up on and wait in the DLQ stream"}
+      - alert: OutboxBacklog
+        expr: max by (service_name) (outbox_pending) > 1000
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "{{ $labels.service_name }} has {{ $value }} unpublished events"}
+      - alert: OutboxStuck
+        expr: max by (service_name) (outbox_oldest_pending_seconds) > 300
+        for: 5m
+        labels: {severity: critical}
+        annotations: {summary: "{{ $labels.service_name }} has not published an event for {{ $value | humanizeDuration }}"}
+  - name: disk
+    rules:
+      - alert: DiskFilling
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|ramfs|squashfs"} / node_filesystem_size_bytes < 0.15
+        for: 15m
+        labels: {severity: warning}
+        annotations: {summary: "less than 15% of {{ $labels.mountpoint }} is free"}
+      - alert: DiskFull
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|ramfs|squashfs"} / node_filesystem_size_bytes < 0.05
+        for: 5m
+        labels: {severity: critical}
+        annotations: {summary: "less than 5% of {{ $labels.mountpoint }} is free"}
+  - name: backup
+    rules:
+      - alert: BackupFailed
+        expr: |
+          max(barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp)
+            > max(barman_cloud_cloudnative_pg_io_last_available_backup_timestamp)
+        labels: {severity: critical}
+        annotations: {summary: "the last database backup failed"}
+      # Daily backups; 0 means there never was one.
+      - alert: BackupTooOld
+        expr: time() - max(barman_cloud_cloudnative_pg_io_last_available_backup_timestamp) > 93600
+        for: 15m
+        labels: {severity: critical}
+        annotations: {summary: "no database backup for more than 26 hours"}
+      # Only where PostgreSQL is scraped, so not in compose.
+      - alert: BackupMetricsMissing
+        expr: count(up{job="postgres"}) > 0 unless count(barman_cloud_cloudnative_pg_io_last_available_backup_timestamp) > 0
+        for: 30m
+        labels: {severity: critical}
+        annotations: {summary: "PostgreSQL reports no backups: are they enabled (deploy/backup/enable.sh)?"}
+      - alert: WALArchivingFails
+        expr: max(cnpg_pg_stat_archiver_last_failed_time) > max(cnpg_pg_stat_archiver_last_archived_time)
+        for: 15m
+        labels: {severity: critical}
+        annotations: {summary: "WAL archiving is failing: point-in-time recovery is falling behind"}
+  - name: targets
+    rules:
+      - alert: ScrapeDown
+        expr: up{job=~"nats|node|postgres"} == 0
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "{{ $labels.job }} metrics cannot be read from {{ $labels.instance }}"}

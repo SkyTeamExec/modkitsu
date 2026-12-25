@@ -221,6 +221,8 @@ func directory(p string, stopAbove int) (count int, size int64, err error) {
 	return count, size, nil
 }
 
+var openZip = zip.OpenReader // replaced by a test, to fail
+
 // errStop ends the walk of an archive that has already failed for good.
 var errStop = errors.New("stop")
 
@@ -264,7 +266,7 @@ func (w *walker) walk(p, prefix string, depth int, named bool) error {
 	if size += int64(n) * int64(len(prefix)); w.dirBytes+size > w.limits.directory {
 		return w.reject("directory_too_large", prefix)
 	}
-	z, err := zip.OpenReader(p)
+	z, err := openZip(p)
 	switch {
 	case err == nil:
 	case depth == 0 && (errors.Is(err, zip.ErrFormat) || errors.Is(err, zip.ErrInsecurePath) || errors.Is(err, io.ErrUnexpectedEOF)):
@@ -272,6 +274,10 @@ func (w *walker) walk(p, prefix string, depth int, named bool) error {
 	case depth == 0:
 		return err
 	default:
+		// A failing disk must not pass for a file that is no archive.
+		if _, local := errors.AsType[*fs.PathError](err); local {
+			return err
+		}
 		// A resource may start like an archive without being one.
 		if named {
 			w.report.add("archive", "unreadable_nested_archive", verdictSuspicious, prefix)

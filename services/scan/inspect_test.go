@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"io/fs"
 	"net"
@@ -256,6 +257,23 @@ func TestScannerFailureGivesNoVerdict(t *testing.T) {
 		if verdict, f, err := run(t, c.s, "a.jar", c.data); err == nil {
 			t.Errorf("%s: verdict %s %+v", name, verdict, f)
 		}
+	}
+}
+
+// A disk that fails while a nested archive is opened says nothing about the file.
+func TestLocalFaultGivesNoVerdict(t *testing.T) {
+	real := openZip
+	t.Cleanup(func() { openZip = real })
+	opened := 0
+	openZip = func(p string) (*zip.ReadCloser, error) {
+		if opened++; opened > 1 {
+			return nil, &fs.PathError{Op: "read", Path: p, Err: errors.New("input/output error")}
+		}
+		return real(p)
+	}
+	inner := zipOf(t, entry{name: "x", data: []byte("x")})
+	if verdict, f, err := run(t, testScanner(t), "a.jar", zipOf(t, entry{name: "in.jar", data: inner})); err == nil {
+		t.Fatalf("verdict %s %+v", verdict, f)
 	}
 }
 

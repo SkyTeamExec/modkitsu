@@ -89,14 +89,18 @@ type app struct {
 	stopQdrant, stopMeili  func()
 	meiliURL, qdrantURL    string
 	qdrantSlow, embedCalls *atomic.Int64
-	prefixes               *sync.Map
-	sent                   *atomic.Int64 // events published
+	// If set, sees each request to Qdrant and reports whether it answered it.
+	qdrantFault *atomic.Pointer[func(w http.ResponseWriter, r *http.Request, next http.Handler) bool]
+	reindex     func() error
+	prefixes    *sync.Map
+	sent        *atomic.Int64 // events published
 }
 
 func start(t *testing.T) app {
 	t.Helper()
 	a := app{catalog: &fakeCatalog{docs: map[string]*catalogv1.SearchDocument{}},
-		qdrantSlow: &atomic.Int64{}, embedCalls: &atomic.Int64{}, prefixes: &sync.Map{}, sent: &atomic.Int64{}}
+		qdrantSlow: &atomic.Int64{}, embedCalls: &atomic.Int64{}, prefixes: &sync.Map{}, sent: &atomic.Int64{},
+		qdrantFault: &atomic.Pointer[func(http.ResponseWriter, *http.Request, http.Handler) bool]{}}
 	redisURL, _ := testkit.Redis(t)
 	meiliURL, stopMeili := testkit.Meilisearch(t)
 	qdrantURL, stopQdrant := testkit.Qdrant(t)
@@ -132,6 +136,9 @@ func start(t *testing.T) app {
 		case <-r.Context().Done():
 			return
 		}
+		if f := a.qdrantFault.Load(); f != nil && (*f)(w, r, proxy) {
+			return
+		}
 		proxy.ServeHTTP(w, r)
 	}))
 	t.Cleanup(slow.Close)
@@ -151,6 +158,7 @@ func start(t *testing.T) app {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
+	a.reindex = func() error { return def.Commands["reindex"](context.Background(), a.Pool, nil) }
 	return a
 }
 
@@ -428,6 +436,96 @@ func TestReindex(t *testing.T) {
 	if got := a.search(t, "q=underground"); !slices.Contains(got, "Grotto") {
 		t.Fatalf("a new project is not found by meaning: %v", got)
 	}
+}
+
+// A failed reindex must never drop the collection that answers searches, also
+// when Qdrant switched the alias but the answer got lost.
+func TestFailedReindexKeepsTheLiveCollection(t *testing.T) {
+	a := start(t)
+	corpus(t, a)
+	q := qdrant{client{base: a.qdrantURL}}
+	collections := func() int {
+		var res struct {
+			Result struct {
+				Collections []any `json:"collections"`
+			} `json:"result"`
+		}
+		if err := q.do(context.Background(), "GET", "/collections", nil, &res); err != nil {
+			t.Fatal(err)
+		}
+		return len(res.Result.Collections)
+	}
+	for _, c := range []struct {
+		name              string
+		applied, liveDown bool
+		left              int // collections: the live one, and what nobody could judge
+	}{{"refused", false, false, 1}, {"applied, answer lost", true, false, 1}, {"applied, then unreachable", true, true, 2}} {
+		t.Run(c.name, func(t *testing.T) {
+			var switched atomic.Bool
+			fault := func(w http.ResponseWriter, r *http.Request, next http.Handler) bool {
+				switch {
+				case r.URL.Path == "/collections/aliases":
+					if c.applied {
+						next.ServeHTTP(httptest.NewRecorder(), r)
+					}
+					switched.Store(true)
+				case c.liveDown && switched.Load() && r.URL.Path == "/aliases":
+				default:
+					return false
+				}
+				w.WriteHeader(http.StatusBadGateway)
+				return true
+			}
+			a.qdrantFault.Store(&fault)
+			err := a.reindex()
+			a.qdrantFault.Store(nil)
+			if err == nil {
+				t.Fatal("reindex hid the failure")
+			}
+			if got := a.search(t, "q=underground"); !slices.Contains(got, "Cavern Overhaul") {
+				t.Errorf("search = %v", got)
+			}
+			// Only the vectors relate these two words.
+			ids, err := q.nearest(context.Background(), vector("creepy"), nil, 1)
+			if err != nil || len(ids) != 1 {
+				t.Errorf("the live collection is gone: %v %v", ids, err)
+			}
+			if n := collections(); n != c.left {
+				t.Errorf("%d collections left, want %d", n, c.left)
+			}
+		})
+	}
+}
+
+// Pages that began without meaning go on without it, or they would repeat and
+// skip results.
+func TestKeywordOnlyPagesStayKeywordOnly(t *testing.T) {
+	a := start(t)
+	a.put(t, &catalogv1.SearchDocument{Title: "Cave cave", Summary: "creepy darkness horror"})
+	a.put(t, &catalogv1.SearchDocument{Title: "Deeper", Summary: "One cave"})
+	a.put(t, &catalogv1.SearchDocument{Title: "Hollow", Summary: "Some words before the cave"})
+	a.put(t, &catalogv1.SearchDocument{Title: "Grotto", Summary: "cavern underground"})
+	a.settled(t)
+	a.qdrantSlow.Store(int64(3 * time.Second))
+	whole := a.search(t, "q=cave")
+	if len(whole) != 4 { // "cave" also begins "cavern"
+		t.Fatalf("keyword results = %v", whole)
+	}
+	first := svctest.Want(t, nil, "GET", a.URL+"/v1/search?q=cave&limit=1", "", 200, "")
+	a.qdrantSlow.Store(0)
+	embedded := a.embedCalls.Load()
+	got := titles(first)
+	for cursor := first.S("next_cursor"); cursor != ""; {
+		r := svctest.Want(t, nil, "GET", a.URL+"/v1/search?q=cave&limit=1&cursor="+cursor, "", 200, "")
+		got, cursor = append(got, titles(r)...), r.S("next_cursor")
+	}
+	if !slices.Equal(got, whole) {
+		t.Errorf("paged = %v, want %v", got, whole)
+	}
+	if n := a.embedCalls.Load(); n != embedded {
+		t.Errorf("later pages asked the model %d times", n-embedded)
+	}
+	svctest.Want(t, nil, "GET", a.URL+"/v1/search?q=cave&cursor=kx", "", 422, "invalid_cursor")
 }
 
 func TestQdrantSlowOrStopped(t *testing.T) {

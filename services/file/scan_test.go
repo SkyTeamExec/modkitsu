@@ -1,11 +1,16 @@
 package main
 
 import (
+	"context"
+	"database/sql"
+	"io/fs"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/pressly/goose/v3"
 
+	"github.com/UnknowUser0/modkitsu/platform/testkit"
 	"github.com/UnknowUser0/modkitsu/platform/testkit/svctest"
 )
 
@@ -95,4 +100,37 @@ func TestPublicationBeforeUnblock(t *testing.T) {
 	}
 	a.PublishAt(t, hashUnblocked, t0.Add(time.Minute), map[string]string{"sha512": sha})
 	svctest.Eventually(t, "the file", func() bool { return status() == 200 })
+}
+
+// What happened to a version before version_state existed is not known, so any
+// event about it, also one from before the migration, must count.
+func TestMigrationKeepsOldVersionsOpenToEvents(t *testing.T) {
+	ctx := context.Background()
+	conn, err := sql.Open("pgx", testkit.Postgres(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	dir, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := goose.NewProvider(goose.DialectPostgres, conn, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(ctx, `INSERT INTO blobs (sha512, size_bytes) VALUES ('a', 1);
+		INSERT INTO public_refs (sha512, version_id, project_id) VALUES ('a', uuidv7(), uuidv7())`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var known bool
+	if err := conn.QueryRowContext(ctx, "SELECT changed_at > '-infinity' FROM version_state").Scan(&known); err != nil || known {
+		t.Fatalf("an old version claims a decision time: %v %v", known, err)
+	}
 }

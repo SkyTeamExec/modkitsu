@@ -192,7 +192,7 @@ spec:
             periodSeconds: 5
           resources:
             requests: {cpu: 100m, memory: 1Gi}
-            limits: {memory: 2Gi}
+            limits: {memory: 4Gi} # loading peaks at 3.1 GB with 8 cores
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}

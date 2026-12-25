@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -28,6 +29,8 @@ const (
 	rrfK      = 60
 	maxOffset = 1000 // Meilisearch's maxTotalHits
 	maxQuery  = 200  // characters
+
+	keywordCursor = "k" // starts the cursor of pages ranked by keyword only
 )
 
 // The patterns catalog accepts for versions, which also keep filter values inert.
@@ -124,7 +127,10 @@ func (a *api) search(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	limit, limitOK := number(params.Get("limit"), 20, 1, 100)
-	offset, offsetOK := number(params.Get("cursor"), 0, 0, maxOffset)
+	// Once a page came without meaning, the following ones must too: the fused
+	// and the keyword ranking differ, so mixing them repeats and skips results.
+	cursor, keywordOnly := strings.CutPrefix(params.Get("cursor"), keywordCursor)
+	offset, offsetOK := number(cursor, 0, 0, maxOffset)
 	switch {
 	case !utf8.ValidString(q) || utf8.RuneCountInString(q) > maxQuery:
 		return httpx.Invalid("invalid_query", "q must be at most 200 characters")
@@ -138,7 +144,7 @@ func (a *api) search(w http.ResponseWriter, r *http.Request) error {
 
 	var found []document
 	if order == "relevance" && q != "" {
-		if found, err = a.hybrid(r.Context(), q, conditions); err == nil {
+		if found, keywordOnly, err = a.hybrid(r.Context(), q, conditions, keywordOnly); err == nil {
 			found = found[min(offset, len(found)):]
 		}
 	} else {
@@ -157,6 +163,9 @@ func (a *api) search(w http.ResponseWriter, r *http.Request) error {
 		found = found[:limit]
 		if offset+limit <= maxOffset {
 			next = strconv.Itoa(offset + limit)
+			if keywordOnly {
+				next = keywordCursor + next
+			}
 		}
 	}
 	write(w, found, next)
@@ -165,10 +174,21 @@ func (a *api) search(w http.ResponseWriter, r *http.Request) error {
 
 // hybrid asks both engines at once and fuses their rankings (Reciprocal Rank
 // Fusion). Only Meilisearch decides what exists: an id that only Qdrant returned
-// counts if Meilisearch has it under the same filters.
-func (a *api) hybrid(ctx context.Context, q string, conditions []condition) ([]document, error) {
-	semantic := make(chan []string, 1)
+// counts if Meilisearch has it under the same filters. It also reports whether
+// the ranking is by keyword only: asked for, or because meaning was unavailable.
+// ponytail: if meaning fails after a fused page, the next page can repeat or skip
+// results once; keep the fused ids of a search in Redis if that matters.
+func (a *api) hybrid(ctx context.Context, q string, conditions []condition, keywordOnly bool) ([]document, bool, error) {
+	type answer struct {
+		ids    []string
+		failed bool
+	}
+	semantic := make(chan answer, 1)
 	go func() {
+		if keywordOnly {
+			semantic <- answer{failed: true}
+			return
+		}
 		ctx, cancel := context.WithTimeout(ctx, semanticBudget)
 		defer cancel()
 		ids, err := a.nearText(ctx, q, conditions)
@@ -176,12 +196,12 @@ func (a *api) hybrid(ctx context.Context, q string, conditions []condition) ([]d
 		if err != nil && !hasStatus(err, http.StatusNotFound) {
 			slog.WarnContext(ctx, "semantic search skipped", "error", err)
 		}
-		semantic <- ids
+		semantic <- answer{ids, err != nil}
 	}()
 	keyword, err := a.ix.meili.search(ctx, q, meiliFilter(conditions), nil, 0, window)
 	near := <-semantic
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	byID := map[string]document{}
 	score := map[string]float64{}
@@ -190,7 +210,7 @@ func (a *api) hybrid(ctx context.Context, q string, conditions []condition) ([]d
 		score[d.ID] += 1 / float64(rrfK+rank+1)
 	}
 	var missing []string
-	for rank, id := range near {
+	for rank, id := range near.ids {
 		score[id] += 1 / float64(rrfK+rank+1)
 		if _, ok := byID[id]; !ok {
 			missing = append(missing, id)
@@ -198,7 +218,7 @@ func (a *api) hybrid(ctx context.Context, q string, conditions []condition) ([]d
 	}
 	more, err := a.ix.meili.byID(ctx, missing, conditions)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	for _, d := range more {
 		byID[d.ID] = d
@@ -210,7 +230,7 @@ func (a *api) hybrid(ctx context.Context, q string, conditions []condition) ([]d
 	for i, id := range ids {
 		out[i] = byID[id]
 	}
-	return out, nil
+	return out, near.failed, nil
 }
 
 func (a *api) nearText(ctx context.Context, q string, conditions []condition) ([]string, error) {

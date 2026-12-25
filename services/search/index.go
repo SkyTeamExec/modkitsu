@@ -285,7 +285,14 @@ func (ix *indexer) reindex(ctx context.Context, pool *pgxpool.Pool, _ []string) 
 		if _, uerr := pool.Exec(cleanup, "UPDATE index_state SET building = NULL"); uerr != nil {
 			return errors.Join(err, uerr) // the worker still writes there: keep it
 		}
-		old = name
+		// Qdrant may have switched the alias before the call failed, so ask it
+		// what is live. Without an answer, leftovers are better than a loss.
+		if live, lerr := ix.qdrant.live(cleanup); lerr != nil {
+			slog.WarnContext(cleanup, "collections kept: the live one is unknown", "built", name, "error", lerr)
+			old = ""
+		} else if live != name {
+			old = name
+		}
 	}
 	// The Meilisearch index of this name holds what is no longer live.
 	if derr := ix.meili.task(cleanup, "DELETE", "/indexes/"+name, nil); derr != nil {

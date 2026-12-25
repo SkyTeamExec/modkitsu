@@ -5,8 +5,8 @@ CREATE TABLE version_state (
   withdrawn   boolean NOT NULL,
   changed_at  timestamptz NOT NULL
 );
--- Published before this table existed.
-INSERT INTO version_state SELECT DISTINCT version_id, false, now() FROM public_refs;
+-- Published before this table existed, at a time nobody recorded.
+INSERT INTO version_state SELECT DISTINCT version_id, false, '-infinity'::timestamptz FROM public_refs;
 ALTER TABLE blobs
   ADD COLUMN malicious_at timestamptz NOT NULL DEFAULT '-infinity',
   ADD COLUMN unblocked_at timestamptz NOT NULL DEFAULT '-infinity';

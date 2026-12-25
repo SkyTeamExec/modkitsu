@@ -11,7 +11,8 @@ COPY services services
 RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/app ./services/scan
 
 FROM alpine:3.23
-RUN apk add --no-cache yara
+# The tag lags behind its own security updates.
+RUN apk upgrade --no-cache && apk add --no-cache yara
 COPY --from=build /out/app /app
 COPY services/scan/rules /rules
 ENV YARA_RULES=/rules/modkitsu.yar

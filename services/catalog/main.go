@@ -23,10 +23,13 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-// Events. file publishes the first two, catalog the rest.
+// Events. file publishes the first two, scan the third, moderation the fourth,
+// catalog the rest.
 const (
 	fileUploaded     = "file.upload.completed.v1"
 	imageUploaded    = "file.image.uploaded.v1"
+	scanCompleted    = "scan.completed.v1"
+	decisionMade     = "moderation.decision.made.v1"
 	projectChanged   = "catalog.project.changed.v1"
 	projectHidden    = "catalog.project.hidden.v1"
 	versionPublished = "catalog.version.published.v1"
@@ -74,7 +77,8 @@ func newService(s settings) (service.Service, error) {
 		Name:       "catalog",
 		Migrations: migrations,
 		Publishes:  []string{projectChanged, projectHidden, versionPublished, reviewRequested},
-		Consumes:   map[string]event.Handler{fileUploaded: attachFile, imageUploaded: attachImage},
+		Consumes: map[string]event.Handler{fileUploaded: attachFile, imageUploaded: attachImage,
+			scanCompleted: recordScan, decisionMade: applyDecision},
 		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
 			(&api{pool: pool, filesURL: s.PublicFilesURL}).register(mux, m)
 		},

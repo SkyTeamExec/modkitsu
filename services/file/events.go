@@ -98,13 +98,19 @@ func (s *store) hide(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	if hidden, err := lockProject(ctx, tx, d.ProjectID, true, e.OccurredAt); err != nil || !hidden {
 		return err
 	}
-	rows, _ := tx.Query(ctx, `SELECT sha512 FROM blobs WHERE sha512 IN (SELECT sha512 FROM public_refs WHERE project_id = $1)
-		ORDER BY sha512 FOR UPDATE`, d.ProjectID)
+	return s.unpublish(ctx, tx, "project_id", d.ProjectID)
+}
+
+// unpublish drops the references of a project or version, and the public objects
+// nothing else refers to. column is one of our own names.
+func (s *store) unpublish(ctx context.Context, tx pgx.Tx, column string, id uuid.UUID) error {
+	rows, _ := tx.Query(ctx, `SELECT sha512 FROM blobs WHERE sha512 IN (SELECT sha512 FROM public_refs WHERE `+column+` = $1)
+		ORDER BY sha512 FOR UPDATE`, id)
 	hashes, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, "DELETE FROM public_refs WHERE project_id = $1", d.ProjectID); err != nil {
+	if _, err := tx.Exec(ctx, "DELETE FROM public_refs WHERE "+column+" = $1", id); err != nil {
 		return err
 	}
 	for _, sha := range hashes {
@@ -120,4 +126,44 @@ func (s *store) hide(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 		}
 	}
 	return nil
+}
+
+// block marks a malicious hash for good and takes it out of the public bucket,
+// whoever refers to it.
+func (s *store) block(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
+	var d struct {
+		SHA512  string `json:"sha512"`
+		Verdict string `json:"verdict"`
+	}
+	if err := json.Unmarshal(e.Data, &d); err != nil {
+		return fmt.Errorf("decode %s: %w", e.Type, err)
+	}
+	if d.Verdict != "malicious" {
+		return nil
+	}
+	// The row lock holds off a concurrent publish, which then sees the block.
+	if _, err := tx.Exec(ctx, "UPDATE blobs SET blocked = true WHERE sha512 = $1", d.SHA512); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM public_refs WHERE sha512 = $1", d.SHA512); err != nil {
+		return err
+	}
+	return s.remove(ctx, s.bucket, d.SHA512)
+}
+
+// withdraw removes the files of a rejected version, which may have been public.
+// ponytail: a publish event redelivered after this puts them back (not if
+// malicious); keep a per-version state like project_state if that happens.
+func (s *store) withdraw(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
+	var d struct {
+		VersionID *uuid.UUID `json:"version_id"`
+		Decision  string     `json:"decision"`
+	}
+	if err := json.Unmarshal(e.Data, &d); err != nil {
+		return fmt.Errorf("decode %s: %w", e.Type, err)
+	}
+	if d.Decision != "rejected" || d.VersionID == nil {
+		return nil
+	}
+	return s.unpublish(ctx, tx, "version_id", *d.VersionID)
 }

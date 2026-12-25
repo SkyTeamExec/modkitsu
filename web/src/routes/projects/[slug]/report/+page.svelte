@@ -1,0 +1,58 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import Field from '#lib/components/Field.svelte';
+	import Problem from '#lib/components/Problem.svelte';
+	import ReasonField from '#lib/components/ReasonField.svelte';
+	import { submit } from '#lib/form.ts';
+
+	let { data, form } = $props();
+	let failed = $derived(form && 'problem' in form ? form : undefined);
+	let sent = $derived(form && 'sent' in form);
+</script>
+
+<svelte:head><title>Report {data.project.title} | ModKitsu</title></svelte:head>
+
+<section class="stack narrow">
+	<h2>Report this project</h2>
+	<div role="status">
+		{#if sent}
+			<div class="panel stack">
+				<p><strong>Thank you, the report was sent.</strong> A moderator will read it and decide.</p>
+				<p><a href="/projects/{data.project.slug}">Back to the project</a></p>
+			</div>
+		{/if}
+	</div>
+	{#if !sent}
+		<p>
+			Tell us about malware, stolen work or anything else against the <a href="/legal/content-rules">
+				content rules
+			</a>. Moderators see your user name; the project's team does not.
+		</p>
+		<form method="POST" class="stack" {@attach enhance(submit())}>
+			<Field label="Version" hint="Choose one if the problem is in a certain file">
+				{#snippet control(attrs)}
+					<select name="version" value={failed?.values?.version ?? ''} {...attrs}>
+						<option value="">The whole project</option>
+						{#each data.versions as version (version.id)}
+							<option value={version.id}>{version.version_number}</option>
+						{/each}
+					</select>
+				{/snippet}
+			</Field>
+			<ReasonField
+				label="What is wrong?"
+				hint="Say what you saw and where. Links help."
+				value={failed?.values?.reason}
+				problem={failed?.problem}
+			/>
+			<Problem problem={failed?.problem} fields={['invalid_reason']} />
+			<div><button>Send report</button></div>
+		</form>
+	{/if}
+</section>
+
+<style>
+	[role='status']:empty {
+		position: absolute;
+	}
+</style>

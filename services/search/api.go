@@ -65,9 +65,12 @@ func (a *api) register(mux *http.ServeMux, m *auth.Middleware) {
 
 func write(w http.ResponseWriter, documents []document, next string) {
 	items := make([]item, len(documents))
+	// The API promises lists, but a public project whose versions were all
+	// rejected later is indexed without any, which would come out as null.
+	list := func(values []string) []string { return append([]string{}, values...) }
 	for i, d := range documents {
 		items[i] = item{d.ID, d.Slug, d.Type, d.Title, d.Summary, d.Icon, d.Downloads, time.Unix(d.UpdatedAt, 0).UTC(),
-			d.GameVersions, d.Loaders, d.Sides}
+			list(d.GameVersions), list(d.Loaders), list(d.Sides)}
 	}
 	var cursor *string
 	if next != "" {

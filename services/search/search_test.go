@@ -394,6 +394,22 @@ func TestSearch(t *testing.T) {
 	})
 }
 
+// The web page of the list broke on a null here.
+func TestProjectWithoutPublishedVersionsHasEmptyLists(t *testing.T) {
+	a := start(t)
+	a.put(t, &catalogv1.SearchDocument{Title: "Withdrawn"})
+	a.settled(t)
+	items, _ := svctest.Want(t, nil, "GET", a.URL+"/v1/search?sort=updated", "", 200, "").Body["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("items = %v", items)
+	}
+	for _, field := range []string{"game_versions", "loaders", "sides"} {
+		if list, ok := items[0].(map[string]any)[field].([]any); !ok || len(list) != 0 {
+			t.Errorf("%s = %v, want []", field, items[0].(map[string]any)[field])
+		}
+	}
+}
+
 func TestReindex(t *testing.T) {
 	a := start(t)
 	corpus(t, a)

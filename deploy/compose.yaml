@@ -58,8 +58,9 @@ services:
       REDIS_URL: redis://redis:6379
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
       IDENTITY_KEY: ZGV2LW9ubHktbm90LWEtc2VjcmV0LTMyLWJ5dGVzISE= # DEV ONLY
-      PUBLIC_URL: http://localhost:8081
-      WEB_URL: http://localhost:8081
+      TRUSTED_PROXY_HOPS: "1"
+      PUBLIC_URL: http://localhost:8080
+      WEB_URL: http://localhost:8080
       # The browser uses localhost; identity reaches the fake provider by name.
       GITHUB_CLIENT_ID: fake-client
       GITHUB_CLIENT_SECRET: fake-secret
@@ -104,6 +105,7 @@ services:
       <<: *catalog-env
       REDIS_URL: redis://redis:6379
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+      TRUSTED_PROXY_HOPS: "1"
       IDENTITY_ADDR: identity:9090
       PUBLIC_FILES_URL: http://localhost:9000/modkitsu-public
     ports: ["127.0.0.1:8082:8080"]
@@ -170,6 +172,7 @@ services:
       S3_PUBLIC_ENDPOINT: http://localhost:9000
       REDIS_URL: redis://redis:6379
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+      TRUSTED_PROXY_HOPS: "1"
       IDENTITY_ADDR: identity:9090
       CATALOG_ADDR: catalog:9090
     ports: ["127.0.0.1:8083:8080"]
@@ -263,6 +266,7 @@ services:
       <<: *moderation-env
       REDIS_URL: redis://redis:6379
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+      TRUSTED_PROXY_HOPS: "1"
       IDENTITY_ADDR: identity:9090
       CATALOG_ADDR: catalog:9090
     ports: ["127.0.0.1:8084:8080"]
@@ -287,7 +291,7 @@ services:
     image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.1
     command: ["--model-id", "intfloat/multilingual-e5-small", "--revision", "614241f622f53c4eeff9890bdc4f31cfecc418b3", "--port", "80"]
     volumes: ["embedding:/data"]
-    mem_limit: 2g
+    mem_limit: 4g # loading peaks at 3.1 GB with 8 cores
   search-db:
     image: postgres:18-alpine
     environment: {PGHOST: postgres, PGUSER: modkitsu, PGPASSWORD: modkitsu, PGDATABASE: ping}
@@ -316,6 +320,7 @@ services:
       <<: *search-env
       REDIS_URL: redis://redis:6379
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+      TRUSTED_PROXY_HOPS: "1"
       CATALOG_ADDR: catalog:9090
       MEILI_URL: http://meilisearch:7700
       MEILI_KEY: dev-only-meili-master-key # DEV ONLY
@@ -330,6 +335,48 @@ services:
       meilisearch: {condition: service_started}
       qdrant: {condition: service_started}
       embedding: {condition: service_started}
+  # Resizes what is under img/ in the public bucket, for signed URLs only. An
+  # origin of its own, like the files: http://localhost:8086.
+  imgproxy:
+    image: ghcr.io/imgproxy/imgproxy:v4.0.28
+    environment:
+      IMGPROXY_KEY: 6465762d6f6e6c792d696d6770726f78792d6b6579 # DEV ONLY
+      IMGPROXY_SALT: 6465762d6f6e6c792d696d6770726f78792d73616c74 # DEV ONLY
+      IMGPROXY_BASE_URL: http://rustfs:9000/modkitsu-public/img/
+      IMGPROXY_ALLOWED_SOURCES: http://rustfs:9000/modkitsu-public/img/
+      IMGPROXY_MAX_SRC_RESOLUTION: "17"
+      IMGPROXY_MAX_SRC_FILE_SIZE: "5242880"
+    ports: ["127.0.0.1:8086:8080"]
+    healthcheck:
+      test: ["CMD", "imgproxy", "health"]
+      interval: 2s
+      retries: 30
+    depends_on:
+      file-storage: {condition: service_completed_successfully}
+  web:
+    image: modkitsu-web
+    build: {context: ../web}
+    environment:
+      ORIGIN: http://localhost:8080
+      IDENTITY_URL: http://identity:8080
+      CATALOG_URL: http://catalog:8080
+      SEARCH_URL: http://search:8080
+      IMAGES_URL: http://localhost:8086
+      IMGPROXY_KEY: 6465762d6f6e6c792d696d6770726f78792d6b6579 # DEV ONLY
+      IMGPROXY_SALT: 6465762d6f6e6c792d696d6770726f78792d73616c74 # DEV ONLY
+    read_only: true
+    healthcheck:
+      test: ["CMD", "bun", "-e", "process.exit((await fetch('http://127.0.0.1:8080/readyz')).ok ? 0 : 1)"]
+      interval: 2s
+      retries: 30
+  # The site: http://localhost:8080
+  envoy:
+    image: envoyproxy/envoy:distroless-v1.40.2
+    command: ["-c", "/etc/envoy/envoy.yaml", "--log-level", "warning"]
+    volumes: ["./dev/envoy.yaml:/etc/envoy/envoy.yaml:ro"]
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      web: {condition: service_healthy}
   # Signs anyone in as anyone.
   fakeoauth:
     build:

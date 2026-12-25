@@ -51,7 +51,7 @@ spec:
     local:
       rules:
         - limit:
-            requests: 300
+            requests: 6000 # a page is about 20 requests with its scripts and fonts
             unit: Minute
   timeout:
     http:

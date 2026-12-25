@@ -12,4 +12,6 @@ memory: 256Mi
 tmpSizeLimit: "" # if set, a writable /tmp of at most this size
 egressProxy: "" # if set, the pods of this name are reachable on 3128, instead of externalHTTPS
 replicas: 2
+migrate: true # false for a service without a database
+upstreams: [] # services this one calls over HTTP; only web, on behalf of a visitor
 gateway: modkitsu

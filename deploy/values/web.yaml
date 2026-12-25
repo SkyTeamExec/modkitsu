@@ -1,0 +1,11 @@
+image:
+  repository: ghcr.io/unknowuser0/modkitsu/web
+  tag: dev
+# Everything no service claims; longer prefixes win.
+paths: [/]
+migrate: false
+upstreams: [identity, catalog, search]
+env:
+  IDENTITY_URL: http://identity
+  CATALOG_URL: http://catalog
+  SEARCH_URL: http://search

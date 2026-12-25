@@ -14,6 +14,9 @@ spec:
             matchLabels:
               gateway.envoyproxy.io/owning-gateway-name: {{ .Values.gateway }}
               gateway.envoyproxy.io/owning-gateway-namespace: {{ .Release.Namespace }}
+        # Renders pages from the API and names the visitor in X-Forwarded-For.
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: web, app.kubernetes.io/component: server}
       ports:
         - {protocol: TCP, port: 8080}
     {{- with .Values.grpcPort }}
@@ -38,6 +41,13 @@ spec:
             matchLabels: {app.kubernetes.io/name: {{ . }}}
       ports:
         - {protocol: TCP, port: 3128}
+    {{- end }}
+    {{- range .Values.upstreams }}
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: {{ . }}}
+      ports:
+        - {protocol: TCP, port: 8080}
     {{- end }}
     # Virus scanning.
     - to:

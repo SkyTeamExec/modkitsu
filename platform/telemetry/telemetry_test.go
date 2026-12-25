@@ -3,6 +3,7 @@ package telemetry_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/UnknowUser0/modkitsu/platform/db"
 	"github.com/UnknowUser0/modkitsu/platform/event"
@@ -263,4 +265,42 @@ func TestTraceCrossesOutbox(t *testing.T) {
 		}
 	}
 	t.Fatal("outbox_pending not reported")
+}
+
+// Probes and the background polling of the database would otherwise drown real traces.
+func TestProbesAndPollingAreNotRecorded(t *testing.T) {
+	logs := setup(t, "")
+	rec := record()
+	var ready error
+	mux := http.NewServeMux()
+	httpx.RegisterHealth(mux, func(ctx context.Context) error {
+		_, s := otel.Tracer("t").Start(ctx, "ping", trace.WithSpanKind(trace.SpanKindClient))
+		s.End()
+		return ready
+	})
+	url, stop := serve(t, mux)
+	get := func(path string) {
+		res, err := http.Get(url + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+	}
+	get("/healthz")
+	get("/readyz")
+	if n := len(rec.Ended()); n != 0 {
+		t.Errorf("%d spans from healthy probes", n)
+	}
+	ready = errors.New("down")
+	get("/readyz")
+	stop()
+	var routes []any
+	for _, l := range logs() {
+		if l["msg"] == "request" {
+			routes = append(routes, l["status"])
+		}
+	}
+	if !slices.Equal(routes, []any{float64(503)}) {
+		t.Errorf("logged statuses %v, want only the failed probe", routes)
+	}
 }

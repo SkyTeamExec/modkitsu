@@ -40,7 +40,8 @@ func Setup(ctx context.Context, service, endpoint string) (shutdown func(context
 	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) { stdout.Warn("telemetry", "error", err) }))
 
 	// The tracer exists even without an exporter so logs always carry a trace_id.
-	traces := []sdktrace.TracerProviderOption{sdktrace.WithResource(res)}
+	traces := []sdktrace.TracerProviderOption{sdktrace.WithResource(res),
+		sdktrace.WithSampler(sdktrace.ParentBased(rootSampler{}))}
 	metrics := []sdkmetric.Option{sdkmetric.WithResource(res)}
 	var stops []func(context.Context) error
 	if endpoint != "" {
@@ -84,6 +85,19 @@ func Setup(ctx context.Context, service, endpoint string) (shutdown func(context
 		return errors.Join(errs...)
 	}, nil
 }
+
+// rootSampler records every new trace except one started by an outgoing call:
+// that is background polling or a health probe, not work anyone asked for.
+type rootSampler struct{}
+
+func (rootSampler) ShouldSample(p sdktrace.SamplingParameters) sdktrace.SamplingResult {
+	if p.Kind == trace.SpanKindClient {
+		return sdktrace.NeverSample().ShouldSample(p)
+	}
+	return sdktrace.AlwaysSample().ShouldSample(p)
+}
+
+func (rootSampler) Description() string { return "DropClientRoots" }
 
 // traceHandler adds the trace_id of the context to each record.
 type traceHandler struct{ slog.Handler }

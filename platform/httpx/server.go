@@ -19,7 +19,8 @@ import (
 // in-flight requests to finish. Every request is traced and logged.
 func Run(ctx context.Context, ln net.Listener, h http.Handler, shutdown time.Duration) error {
 	srv := &http.Server{
-		Handler:           otelhttp.NewHandler(logRequests(h), "http"),
+		Handler: otelhttp.NewHandler(logRequests(h), "http",
+			otelhttp.WithFilter(func(r *http.Request) bool { return !isProbe(r) })),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -44,6 +45,10 @@ func Run(ctx context.Context, ln net.Listener, h http.Handler, shutdown time.Dur
 	return err
 }
 
+func isProbe(r *http.Request) bool {
+	return r.URL.Path == "/healthz" || r.URL.Path == "/readyz"
+}
+
 // logRequests logs the route pattern, never the URL or headers, which can carry secrets.
 func logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -55,6 +60,9 @@ func logRequests(next http.Handler) http.Handler {
 		// ServeMux sets r.Pattern while routing, so it is only known now.
 		if r.Pattern != "" {
 			trace.SpanFromContext(r.Context()).SetName(r.Pattern)
+		}
+		if isProbe(r) && m.Code < http.StatusBadRequest {
+			return
 		}
 		slog.InfoContext(r.Context(), "request", "method", r.Method, "route", r.Pattern,
 			"status", m.Code, "duration", m.Duration)

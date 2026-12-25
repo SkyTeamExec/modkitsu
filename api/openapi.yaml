@@ -407,6 +407,63 @@ paths:
       responses:
         "200": {description: "projects"}
         default: {$ref: "#/components/responses/problem"}
+  /v1/versions/{id}/uploads:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Presigned upload of a file into quarantine (uploader); PUT it with the returned headers
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {$ref: "#/components/parameters/idempotencyKey"}
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [filename, size_bytes], properties: {filename: {type: string, maxLength: 255, description: ".jar .zip or .mrpack"}, size_bytes: {type: integer, minimum: 1}, primary: {type: boolean}}}
+      responses:
+        "201": {description: "id, url, headers, expires_at"}
+        "200": {description: "replay"}
+        "403": {description: "role too low"}
+        "404": {description: "not found"}
+        "409": {description: "not a draft, too many pending uploads or key reused"}
+        "422": {description: "bad name or size"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/projects/{id}/uploads:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Presigned upload of a PNG, JPEG or WebP icon or gallery image (maintainer)
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {$ref: "#/components/parameters/idempotencyKey"}
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [filename, size_bytes, purpose], properties: {filename: {type: string, maxLength: 255}, size_bytes: {type: integer, minimum: 1, maximum: 5242880}, purpose: {enum: [icon, gallery]}}}
+      responses:
+        "201": {description: "id, url, headers, expires_at"}
+        "200": {description: "replay"}
+        "403": {description: "role too low"}
+        "404": {description: "not found"}
+        "422": {description: "bad name, size or purpose"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/uploads/{id}/complete:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Verify and hash an upload; API tokens need version:write
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "200": {description: "id, status, sha512, size_bytes"}
+        "404": {description: "not found"}
+        "409": {description: "nothing uploaded, expired or target closed"}
+        "422": {description: "wrong size, wrong type or blocked hash"}
+        default: {$ref: "#/components/responses/problem"}
 components:
   securitySchemes:
     session: {type: apiKey, in: cookie, name: __Host-session}

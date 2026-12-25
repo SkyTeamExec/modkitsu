@@ -141,6 +141,8 @@ see `git log` of stage-08-analytics-revenue (not pushed).
 
 ## Known gaps
 
+- `complete` of a 250 MiB upload took 3.8 s through the gateway in the sandbox (limit 30 s), so it stays synchronous; a slower disk or store could differ.
+- `deploy/e2e/web.sh` failed 4 search tests once, run straight after the race tests; the same tests and then the whole suite passed on rerun. Cause not found.
 - Too many sign-in attempts still answer with the API's JSON.
 - Profile names cannot be changed: identity has no endpoint for it.
 - Moderators see findings and file lists, but cannot download a quarantined file.

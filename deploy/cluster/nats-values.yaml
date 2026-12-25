@@ -1,0 +1,8 @@
+config:
+  jetstream:
+    enabled: true
+    fileStore:
+      pvc:
+        size: 10Gi
+natsBox:
+  enabled: false

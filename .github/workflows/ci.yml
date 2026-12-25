@@ -1,0 +1,72 @@
+name: ci
+
+on:
+  pull_request:
+    paths-ignore: ["**.md"]
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+
+permissions:
+  contents: read
+
+# Every push to main gets its own group: a cancelled run would leave its images unbuilt.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - run: go vet ./...
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          version: v2.16.0
+      - run: go test -race ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - run: for f in deploy/values/*.yaml; do helm lint deploy/chart -f "$f"; done
+
+  images:
+    if: github.event_name == 'push'
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push changed services
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Shared code changed, or no previous commit to compare with: build everything.
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null ||
+            ! git diff --quiet "$BEFORE" HEAD -- platform go.mod Dockerfile; then
+            services=$(ls services)
+          else
+            services=$(git diff --name-only "$BEFORE" HEAD -- services | cut -d/ -f2 | sort -u)
+          fi
+          for s in $services; do
+            [ -d "services/$s" ] || continue # deleted service
+            image=ghcr.io/${GITHUB_REPOSITORY,,}/$s:$GITHUB_SHA
+            docker build --build-arg SERVICE="$s" -t "$image" .
+            docker push "$image"
+          done

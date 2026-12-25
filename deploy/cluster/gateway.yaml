@@ -1,0 +1,57 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: eg
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+---
+# ClusterIP keeps Envoy private. A LoadBalancer service would be published by k3s
+# on port 80 past the host firewall; switch only once the domain and the
+# Cloudflare origin certificate are in place.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: internal
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        type: ClusterIP
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: modkitsu
+spec:
+  gatewayClassName: eg
+  infrastructure:
+    parametersRef:
+      group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      name: internal
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: defaults
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: modkitsu
+  # Per Envoy pod and shared by all clients. Per-user limits need Redis (stage 2).
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - limit:
+            requests: 300
+            unit: Minute
+  timeout:
+    http:
+      requestTimeout: 30s

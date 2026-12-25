@@ -1,0 +1,8 @@
+image:
+  repository: "" # required
+  tag: "" # required
+path: "" # required: path prefix routed to this service, e.g. /v1/pings
+# Non-secret environment. Secrets come from the Secret "<release>-env".
+env: {}
+replicas: 2
+gateway: modkitsu

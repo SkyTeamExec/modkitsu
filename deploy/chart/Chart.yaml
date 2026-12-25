@@ -1,0 +1,4 @@
+apiVersion: v2
+name: service
+description: One ModKitsu HTTP service. The release name is the service name.
+version: 0.1.0

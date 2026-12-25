@@ -1,0 +1,26 @@
+# Local dependencies only, bound to 127.0.0.1. These credentials are not secrets.
+name: modkitsu
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: modkitsu
+      POSTGRES_PASSWORD: modkitsu
+      POSTGRES_DB: ping
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["postgres:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "modkitsu", "-d", "ping"]
+      interval: 2s
+      retries: 30
+  nats:
+    image: nats:2.15-alpine
+    command: ["-js", "-sd", "/data"]
+    ports: ["127.0.0.1:4222:4222"]
+    volumes: ["nats:/data"]
+  lgtm:
+    image: grafana/otel-lgtm:0.44.0
+    ports: ["127.0.0.1:3000:3000", "127.0.0.1:4318:4318"]
+volumes:
+  postgres:
+  nats:

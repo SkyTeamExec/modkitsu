@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  replicas: {{ .Values.replicas }}
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app.kubernetes.io/name: {{ .Release.Name }}, app.kubernetes.io/component: server}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: {{ .Release.Name }}, app.kubernetes.io/component: server}
+    spec:
+      {{- include "podSecurity" . | nindent 6 }}
+      # HTTP drain, event handlers, and telemetry flush together can pass 30s.
+      terminationGracePeriodSeconds: 60
+      containers:
+        - {{- include "container" . | nindent 10 }}
+          args: [serve]
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          lifecycle:
+            # Keep serving while Envoy drops this pod from its endpoints.
+            preStop: {sleep: {seconds: 5}}

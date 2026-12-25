@@ -1,0 +1,81 @@
+// Package testkit starts real dependencies in Docker for tests.
+package testkit
+
+import (
+	"context"
+	"net"
+	"net/netip"
+	"strconv"
+	"testing"
+
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/wait"
+)
+
+func run(t *testing.T, image string, opts ...testcontainers.ContainerCustomizer) *testcontainers.DockerContainer {
+	t.Helper()
+	c, err := testcontainers.Run(context.Background(), image, opts...)
+	testcontainers.CleanupContainer(t, c)
+	if err != nil {
+		t.Fatalf("start %s: %v", image, err)
+	}
+	return c
+}
+
+// Postgres returns the URL of a fresh database.
+func Postgres(t *testing.T) string {
+	t.Helper()
+	c := run(t, "postgres:18-alpine",
+		testcontainers.WithExposedPorts("5432/tcp"),
+		testcontainers.WithEnv(map[string]string{"POSTGRES_PASSWORD": "test"}),
+		// The first "ready" comes from the temporary init server.
+		testcontainers.WithWaitStrategy(wait.ForAll(
+			wait.ForLog("database system is ready to accept connections").WithOccurrence(2),
+			wait.ForListeningPort("5432/tcp"),
+		)),
+	)
+	addr, err := c.PortEndpoint(context.Background(), "5432/tcp", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "postgres://postgres:test@" + addr + "/postgres?sslmode=disable"
+}
+
+// NATS returns a JetStream server whose URL stays the same across stop and start.
+func NATS(t *testing.T) (url string, stop, start func()) {
+	t.Helper()
+	// Docker picks a new random port on restart, so bind a fixed one.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).AddrPort().Port()
+	_ = ln.Close()
+
+	c := run(t, "nats:2.15-alpine",
+		testcontainers.WithExposedPorts("4222/tcp"),
+		testcontainers.WithCmd("-js", "-sd", "/data"),
+		testcontainers.WithHostConfigModifier(func(h *container.HostConfig) {
+			h.PortBindings = network.PortMap{network.MustParsePort("4222/tcp"): {{
+				HostIP:   netip.MustParseAddr("127.0.0.1"),
+				HostPort: strconv.Itoa(int(port)),
+			}}}
+		}),
+		testcontainers.WithWaitStrategy(wait.ForListeningPort("4222/tcp")),
+	)
+	stop = func() {
+		t.Helper()
+		if err := c.Stop(context.Background(), nil); err != nil {
+			t.Fatalf("stop nats: %v", err)
+		}
+	}
+	start = func() {
+		t.Helper()
+		if err := c.Start(context.Background()); err != nil {
+			t.Fatalf("start nats: %v", err)
+		}
+	}
+	return "nats://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(int(port))), stop, start
+}

@@ -2,7 +2,7 @@ import { error, fail } from '@sveltejs/kit';
 import { ROLES, type Role } from '#lib/content.ts';
 import { api, attempt, ok, type Member } from '#lib/server/api.ts';
 import { read } from '#lib/server/form.ts';
-import { people } from '#lib/server/names.ts';
+import { named, people } from '#lib/server/names.ts';
 import { managed } from '#lib/server/projects.ts';
 import type { RequestEvent } from './$types';
 
@@ -20,7 +20,7 @@ export async function load(event) {
 		members: items.map((m) => ({
 			...m,
 			id: m.user_id,
-			name: names[m.user_id]?.username ?? 'Deleted account'
+			name: named(names, m.user_id, (u) => u.username, 'Deleted account')
 		}))
 	};
 }

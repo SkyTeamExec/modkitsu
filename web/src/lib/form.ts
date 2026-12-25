@@ -21,15 +21,16 @@ export function submit(done = '', { reset = false } = {}): SubmitFunction {
 				toast('This is not working right now. Nothing was saved; try again soon.');
 				return;
 			}
+			// Following it would throw away what was typed.
+			if (result.type === 'redirect' && result.location.startsWith('/signin')) {
+				toast('Session ended; sign in in another tab, then send again');
+				return;
+			}
 			await update({ reset });
 			if (result.type === 'failure') {
 				await tick();
 				formElement.querySelector<HTMLElement>('[aria-invalid]')?.focus();
-			} else if (
-				done &&
-				(result.type === 'success' || (result.type === 'redirect' && !result.location.startsWith('/signin')))
-			)
-				toast(done);
+			} else if (done && (result.type === 'success' || result.type === 'redirect')) toast(done);
 		};
 	};
 }

@@ -11,7 +11,7 @@
 	let { data, form } = $props();
 	let item = $derived(data.item);
 	let report = $derived(item.kind === 'report');
-	let title = $derived(data.project?.title ?? 'Deleted project');
+	let title = $derived(data.title);
 	let same = $derived(item.diff && !item.diff.added.length && !item.diff.removed.length);
 </script>
 
@@ -122,6 +122,14 @@
 	{/if}
 
 	<h3>Decision</h3>
+	{#if !data.approvable && item.status !== 'closed'}
+		<Notice>
+			<p>
+				The project or version could not be loaded, so you cannot see all of it.
+				{report ? '' : 'Approval is off; reload to try again.'}
+			</p>
+		</Notice>
+	{/if}
 	{#if item.status === 'closed'}
 		<p>This item was decided: {item.outcome}.</p>
 	{:else if item.status === 'scanning'}
@@ -146,7 +154,9 @@
 							Take the version down
 						</button>{/if}
 				{:else}
-					<button class="primary" name="decision" value="approve">Approve and publish</button>
+					<button class="primary" name="decision" value="approve" disabled={!data.approvable}>
+						Approve and publish
+					</button>
 					<button class="danger" name="decision" value="reject">Reject</button>
 				{/if}
 				<button class="danger" name="decision" value="hide">Hide the project</button>

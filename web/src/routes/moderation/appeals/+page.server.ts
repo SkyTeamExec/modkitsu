@@ -1,7 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { api, attempt, ok } from '#lib/server/api.ts';
 import { read } from '#lib/server/form.ts';
-import { people, projects } from '#lib/server/names.ts';
+import { named, people, projects } from '#lib/server/names.ts';
 import { staff } from '#lib/server/session.ts';
 
 export async function load(event) {
@@ -24,7 +24,8 @@ export async function load(event) {
 		appeals: items.map((a) => ({
 			...a,
 			project: projectNames[a.project_id],
-			by: names[a.user_id]?.username ?? 'Deleted account'
+			title: named(projectNames, a.project_id, (p) => p.title, 'Deleted project'),
+			by: named(names, a.user_id, (u) => u.username, 'Deleted account')
 		})),
 		next: next_cursor
 	};

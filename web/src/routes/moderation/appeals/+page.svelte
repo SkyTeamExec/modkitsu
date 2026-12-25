@@ -20,7 +20,7 @@
 		<ul>
 			{#each data.appeals as appeal (appeal.id)}
 				{const failed = $derived(form?.id === appeal.id ? form : undefined)}
-				{const title = $derived(appeal.project?.title ?? 'Deleted project')}
+				{const title = $derived(appeal.title)}
 				<li class="panel stack">
 					<div class="row">
 						<h3>{title}</h3>

@@ -1,5 +1,5 @@
 import { api, ok } from '#lib/server/api.ts';
-import { people, projects } from '#lib/server/names.ts';
+import { named, people, projects } from '#lib/server/names.ts';
 
 export async function load(event) {
 	await event.parent();
@@ -20,8 +20,8 @@ export async function load(event) {
 	return {
 		reports: items.map((r) => ({
 			...r,
-			project: projectNames[r.project_id]?.title ?? 'Deleted project',
-			by: names[r.reporter_id]?.username ?? 'Deleted account'
+			project: named(projectNames, r.project_id, (p) => p.title, 'Deleted project'),
+			by: named(names, r.reporter_id, (u) => u.username, 'Deleted account')
 		})),
 		next: next_cursor
 	};

@@ -108,8 +108,10 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 		type: 'data',
 		nodes: [{ type: 'skip' }, { type: 'error', error: { status: 429, message: 'x' } }]
 	};
+	const failed = page.waitForResponse(/__data\.json/, { timeout: 30_000 });
 	await page.route(/__data\.json/, (route) => route.fulfill({ json: trouble }), { times: 1 });
-	await expect(page.getByRole('heading', { name: 'Too many requests' })).toBeVisible({ timeout: 30_000 });
+	await failed;
+	await expect(page.getByRole('heading', { name: 'Too many requests' })).toHaveCount(0);
 	await expect(main(page).getByText('In review', { exact: true })).toBeVisible({ timeout: 30_000 });
 
 	// The moderator is sent to two-factor first, then approves.

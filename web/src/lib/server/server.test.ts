@@ -18,6 +18,8 @@ const { localPath, me, signedIn, staff } = await import('./session.ts');
 const { picture } = await import('./images.ts');
 const { bestVersion } = await import('./projects.ts');
 const { actions } = await import('../../routes/signin/+page.server.ts');
+const { people, named } = await import('./names.ts');
+const { load: review } = await import('../../routes/moderation/items/[id]/+page.server.ts');
 
 afterEach(() => mock.restore());
 
@@ -189,4 +191,54 @@ test('a page asks once who is there, a form asks again', async () => {
 		await signedIn(event);
 		expect(fetched).toHaveBeenCalledTimes(times);
 	}
+});
+
+/** Answers each path with the given status or body. */
+function serve(answers: Record<string, number | object>) {
+	spyOn(console, 'error').mockImplementation(() => {});
+	spyOn(globalThis, 'fetch').mockImplementation((async (request: Request) => {
+		const answer = answers[new URL(request.url).pathname] ?? 404;
+		return typeof answer === 'number' ? Response.json({}, { status: answer }) : Response.json(answer);
+	}) as unknown as typeof fetch);
+}
+const visitor = { cookies: { get: () => 's', set: () => {} }, getClientAddress: () => '192.0.2.1' };
+
+test('says deleted only for what is gone', async () => {
+	serve({ '/v1/users/a': { username: 'ann' }, '/v1/users/c': 503 });
+	const found = await people(visitor as never, ['a', 'b', 'c', null]);
+	const name = (id: string | null) => named(found, id, (u) => u.username, 'Deleted account');
+	expect(['a', 'b', 'c', null].map(name)).toEqual([
+		'ann',
+		'Deleted account',
+		'Could not load',
+		'Deleted account'
+	]);
+});
+
+test('nothing is approved that could not be read', async () => {
+	const item = { id: 'i', kind: 'version', project_id: 'p', version_id: 'v', files: [], submitted_by: null };
+	const project = { id: 'p', slug: 'p', title: 'P', summary: '', body_md: '' };
+	const version = { id: 'v', changelog_md: '' };
+	const event = {
+		...visitor,
+		url: new URL('http://web/'),
+		request: { method: 'GET' },
+		params: { id: 'i' },
+		locals: {},
+		parent: async () => ({})
+	};
+	const answers = {
+		'/v1/me': { id: 'm', role: 'moderator', mfa_passed: true, csrf_token: 'x' },
+		'/v1/moderation/items/i': item,
+		'/v1/projects/p': project,
+		'/v1/projects/p/versions': { items: [version] }
+	};
+	const approvable = async (broken: object) => {
+		mock.restore();
+		serve({ ...answers, ...broken });
+		return (await review(event as never)).approvable;
+	};
+	expect(await approvable({})).toBe(true);
+	expect(await approvable({ '/v1/projects/p': 503 })).toBe(false);
+	expect(await approvable({ '/v1/projects/p/versions': 503 })).toBe(false);
 });

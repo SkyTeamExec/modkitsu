@@ -5,7 +5,15 @@
 	import Dependencies from '#lib/components/Dependencies.svelte';
 	import Problem from '#lib/components/Problem.svelte';
 	import Upload from '#lib/components/Upload.svelte';
-	import { atLeast, formatBytes, loaderName, newestFirst, SIDES, STATUSES } from '#lib/content.ts';
+	import {
+		atLeast,
+		formatBytes,
+		loaderName,
+		newestFirst,
+		SIDES,
+		STATUSES,
+		versionSays
+	} from '#lib/content.ts';
 	import { submit } from '#lib/form.ts';
 	import { poll } from '#lib/poll.ts';
 
@@ -22,18 +30,14 @@
 	let overturned = $derived(v.status === 'rejected' && data.decisions[0]?.decision === 'approved');
 	// A person may take days.
 	let slow = $derived(v.status === 'in_review' || data.decisions[0]?.appeal === 'open');
-	let every = $derived(waiting || v.status === 'scanning' || overturned ? 2000 : slow ? 15_000 : 0);
+	// Likewise of a rejection.
+	let rejecting = $derived(data.decisions[0]?.decision === 'rejected' && v.status !== 'rejected');
+	let every = $derived(
+		waiting || v.status === 'scanning' || overturned || rejecting ? 2000 : slow ? 15_000 : 0
+	);
 	$effect(() => {
 		if (every) return poll(every);
 	});
-	const says: Record<string, string> = {
-		draft: 'Add the file, then submit the version. Its files are fixed from then on.',
-		scanning: 'The files are being scanned. This page updates by itself.',
-		in_review: 'The scan is done and a moderator will look at this version. This page updates by itself.',
-		published: 'This version passed and can be downloaded.',
-		rejected: 'This version was not published. The reason is below.',
-		withdrawn: 'This version is no longer offered.'
-	};
 	const verdicts: Record<string, string> = {
 		clean: 'No known threats found',
 		suspicious: 'The scan was not conclusive',
@@ -48,8 +52,15 @@
 		<h2>Version {v.version_number}</h2>
 		<Badge tone={status.tone}>{status.label}</Badge>
 	</div>
-	<p role="status">{says[v.status] ?? ''}</p>
-	{#if v.status === 'published' && data.project.visibility === 'draft'}
+	<p role="status">
+		{versionSays({
+			status: v.status,
+			visibility: data.project.visibility,
+			role: data.role,
+			decision: data.decisions[0]?.decision
+		})}
+	</p>
+	{#if v.status === 'published' && data.project.visibility === 'draft' && atLeast(data.role, 'maintainer')}
 		<p><a class="button primary" href="/dashboard/{data.project.slug}">Next: make the project public</a></p>
 	{:else if v.status === 'published' && data.project.visibility !== 'hidden'}
 		<p><a href="/projects/{data.project.slug}/download?version={v.id}">See its download page</a></p>

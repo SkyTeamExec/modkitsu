@@ -75,8 +75,10 @@ func serve(t *testing.T, h http.Handler) (url string, stop func()) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- httpx.Run(ctx, ln, h, 5*time.Second) }()
+	// Shutdown treats a never-used connection as idle only after 5s, so allow more.
+	go func() { done <- httpx.Run(ctx, ln, h, 10*time.Second) }()
 	return "http://" + ln.Addr().String(), func() {
+		http.DefaultClient.CloseIdleConnections()
 		cancel()
 		if err := <-done; err != nil {
 			t.Fatal(err)

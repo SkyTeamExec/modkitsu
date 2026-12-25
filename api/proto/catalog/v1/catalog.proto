@@ -1,4 +1,4 @@
-// What file and moderation ask catalog. In-cluster only.
+// What file, moderation and search ask catalog. In-cluster only.
 syntax = "proto3";
 
 package catalog.v1;
@@ -15,6 +15,11 @@ service CatalogService {
   // CheckReportTarget succeeds if anyone can see the project and, when given,
   // that published version of it. NOT_FOUND otherwise.
   rpc CheckReportTarget(CheckReportTargetRequest) returns (CheckReportTargetResponse);
+  // GetSearchDocument returns what search indexes about a public project.
+  // NOT_FOUND for any other, which search takes out of its indexes.
+  rpc GetSearchDocument(GetSearchDocumentRequest) returns (SearchDocument);
+  // ListPublicProjects pages through the public project ids, for a reindex.
+  rpc ListPublicProjects(ListPublicProjectsRequest) returns (ListPublicProjectsResponse);
 }
 
 message AuthorizeUploadRequest {
@@ -36,3 +41,34 @@ message CheckReportTargetRequest {
 }
 
 message CheckReportTargetResponse {}
+
+message GetSearchDocumentRequest {
+  string project_id = 1;
+}
+
+message SearchDocument {
+  string id = 1;
+  string slug = 2;
+  string type = 3;
+  string title = 4;
+  string summary = 5;
+  string body_md = 6;
+  string icon = 7;
+  int64 downloads = 8;
+  int64 updated_at_unix = 9;
+  // Of the published versions.
+  repeated string game_versions = 10;
+  repeated string loaders = 11;
+  repeated string sides = 12; // a "both" version counts as client and server too
+  // "<game_version>|<loader>" pairs that one version has together.
+  repeated string compat = 13;
+}
+
+message ListPublicProjectsRequest {
+  string after = 1; // id, empty for the first page
+  int32 limit = 2;
+}
+
+message ListPublicProjectsResponse {
+  repeated string ids = 1;
+}

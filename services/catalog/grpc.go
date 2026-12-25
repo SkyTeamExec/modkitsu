@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -77,4 +78,54 @@ func (s grpcServer) CheckReportTarget(ctx context.Context, req *catalogv1.CheckR
 		return nil, status.Error(codes.NotFound, "no such target")
 	}
 	return &catalogv1.CheckReportTargetResponse{}, nil
+}
+
+// searchDocument reads a public project and what its published versions support.
+// compat keeps game version and loader of one version together, so a filter on
+// both cannot be satisfied by two different versions.
+const searchDocument = `
+WITH v AS (SELECT id, side FROM versions WHERE project_id = $1 AND status = 'published')
+SELECT slug, type, title, summary, body_md, coalesce(icon_blob, ''), downloads, extract(epoch FROM updated_at)::bigint,
+	ARRAY(SELECT DISTINCT game_version FROM version_game_versions JOIN v ON v.id = version_id ORDER BY 1),
+	ARRAY(SELECT DISTINCT loader FROM version_loaders JOIN v ON v.id = version_id ORDER BY 1),
+	ARRAY(SELECT DISTINCT s FROM v, unnest(CASE v.side WHEN 'both' THEN ARRAY['both','client','server'] ELSE ARRAY[v.side] END) s ORDER BY 1),
+	ARRAY(SELECT DISTINCT g.game_version || '|' || l.loader FROM v
+		JOIN version_game_versions g ON g.version_id = v.id JOIN version_loaders l ON l.version_id = v.id ORDER BY 1)
+FROM projects WHERE id = $1 AND visibility = 'public'`
+
+// GetSearchDocument implements catalog.proto.
+func (s grpcServer) GetSearchDocument(ctx context.Context, req *catalogv1.GetSearchDocumentRequest) (*catalogv1.SearchDocument, error) {
+	id, err := uuid.Parse(req.GetProjectId())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "bad id")
+	}
+	d := &catalogv1.SearchDocument{Id: id.String()}
+	switch err := s.pool.QueryRow(ctx, searchDocument, id).Scan(&d.Slug, &d.Type, &d.Title, &d.Summary, &d.BodyMd, &d.Icon,
+		&d.Downloads, &d.UpdatedAtUnix, &d.GameVersions, &d.Loaders, &d.Sides, &d.Compat); {
+	case isNoRows(err):
+		return nil, status.Error(codes.NotFound, "no such public project")
+	case err != nil:
+		slog.ErrorContext(ctx, "search document", "error", err)
+		return nil, status.Error(codes.Internal, "read failed")
+	}
+	return d, nil
+}
+
+// ListPublicProjects implements catalog.proto.
+func (s grpcServer) ListPublicProjects(ctx context.Context, req *catalogv1.ListPublicProjectsRequest) (*catalogv1.ListPublicProjectsResponse, error) {
+	after := uuid.Nil
+	if a := req.GetAfter(); a != "" {
+		var err error
+		if after, err = uuid.Parse(a); err != nil {
+			return nil, status.Error(codes.InvalidArgument, "bad id")
+		}
+	}
+	limit := min(max(req.GetLimit(), 1), 500)
+	rows, _ := s.pool.Query(ctx, "SELECT id::text FROM projects WHERE visibility = 'public' AND id > $1 ORDER BY id LIMIT $2", after, limit)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		slog.ErrorContext(ctx, "list public projects", "error", err)
+		return nil, status.Error(codes.Internal, "read failed")
+	}
+	return &catalogv1.ListPublicProjectsResponse{Ids: ids}, nil
 }

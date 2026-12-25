@@ -6,7 +6,7 @@
 | 2. Identity | stage-02-identity | done in the sandbox; real OAuth apps and R2 untested |
 | 3. Catalog and file | stage-03-catalog-file | done in the sandbox (compose); not deployed to k3s, R2 untested |
 | 4. Scan and moderation | stage-04-scan-moderation | done in the sandbox (compose, real ClamAV and yara); not deployed to k3s, R2 untested |
-| 5. Search | | todo |
+| 5. Search | stage-05-search | done in the sandbox (compose, real Meilisearch, Qdrant and e5 model); not deployed to k3s |
 | 6. Web | | todo |
 | 7. Community and notification | | todo |
 | 8. Analytics and revenue | | todo |
@@ -40,8 +40,21 @@
 - [x] B moderation: queue, decisions, reports, appeals; catalog and file consumers
 - [x] C compose, chart (`worker`, `tmpSizeLimit`, `egressCIDRs`), ClamAV manifest, `deploy/e2e/scan.sh`
 
+## Stage 5 tasks
+
+- [x] A catalog gRPC: `GetSearchDocument`, `ListPublicProjects`
+- [x] B search service: indexing, hybrid search, similar, `search reindex`
+- [x] C compose, chart, `deploy/cluster/search.yaml`, `deploy/e2e/search.sh` (shares `e2e/lib.sh` with `scan.sh`)
+
 ## Decisions
 
+- Stage 5: events only mark a project as pending; one worker copies what catalog says now. Event order does not matter and an engine outage delays indexing instead of dead-lettering events.
+- Stage 5: Meilisearch alone decides what is returned. Ids only Qdrant found are looked up there with the same filters, so a vector that outlived a hidden project stays unseen.
+- Stage 5: `sort=downloads|updated` and an empty `q` rank keyword matches only; meaning is fused into `sort=relevance`, over the best 100 of each engine.
+- Stage 5: `game_version` with `loader` must hold for one published version; `side=client|server` includes `both` versions.
+- Stage 5: similar projects answer 503 while Qdrant is down.
+- Stage 5: Meilisearch has no aliases, so reindex swaps indexes there and switches the alias in Qdrant.
+- Stage 5: Meilisearch v1.60.2, Qdrant v1.21.0, text-embeddings-inference cpu-1.10.1 with `intfloat/multilingual-e5-small` at revision `614241f`.
 - Stage 4: moderation is the only publisher: clean files of established creators are approved automatically; `moderation.decision.made.v1` also announces `in_review`.
 - Stage 4: the scanner has no internet in compose or k3s; in k3s it reads R2 through `scan-egress`, a proxy that only reaches the host of `S3_ENDPOINT`.
 - Stage 4: appeals need the uploader role or above (maintainer for a hidden project), checked through `AuthorizeUpload`. A rejection for a malicious file can be appealed but not accepted. No approval of any kind goes through unless every file has a clean or suspicious verdict.
@@ -69,15 +82,18 @@
 
 ## Last commit
 
-`feat(deploy): run scan and moderation, with an end-to-end test` (branch stage-04-scan-moderation, not pushed).
+`feat(search): keyword and meaning search` (branch stage-05-search, not pushed).
 
 ## Not verified
 
+- Stage 5: k3s deploy of search, Meilisearch, Qdrant and the embedding server (non-root users, memory limits, model download); search quality and latency at scale (the 300 ms p95 target is stage 10).
 - Stage 4: k3s deploy of scan, moderation and ClamAV; files near the 250 MiB limit (time and memory); freshclam updates; detection of real malware; replay of a dead-lettered scan by `rescan` against a real outage.
 - Stage 3: R2 (signed `Content-Length` on presigned PUT, copy headers), browser CORS, k3s deploy of catalog and file and their regex routes.
 
 ## Known gaps
 
+- Meaning search has no relevance cut-off: a query that matches nothing still returns the nearest projects.
+- Download counts in the index change only when the project does (nothing counts downloads before stage 8).
 - Downloaders of a file later found malicious are not notified (stage 7).
 - catalog does not yet consume `identity.user.deleted.v1`: a deleted account stays a project member.
 - Members are added without consent or an existence check (needs invitations).

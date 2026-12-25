@@ -397,6 +397,49 @@ paths:
         "200": {description: "items"}
         "422": {description: "invalid hashes"}
         default: {$ref: "#/components/responses/problem"}
+  /v1/search:
+    get:
+      summary: Search public projects by keyword and meaning
+      description: |
+        With q and sort=relevance, keyword and meaning results are fused; meaning is left out
+        if it takes longer than 150 ms, and at most about 200 results can be paged through.
+        sort=downloads or updated orders the keyword matches.
+      security: []
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 200}}
+        - {name: type, in: query, schema: {type: string, enum: [mod, plugin, modpack, resourcepack, datapack]}}
+        - {name: game_version, in: query, schema: {type: string}}
+        - {name: loader, in: query, schema: {type: string}, description: "with game_version, one published version has both"}
+        - {name: side, in: query, schema: {type: string, enum: [client, server, both]}}
+        - {name: sort, in: query, schema: {type: string, enum: [relevance, downloads, updated], default: relevance}}
+        - {name: cursor, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        "200":
+          description: a page of projects
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/searchResults"}
+        "422": {description: invalid parameter}
+        "503": {description: the keyword index is unavailable}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/projects/{id}/similar:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Public projects closest in meaning
+      security: []
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 20, default: 10}}
+      responses:
+        "200":
+          description: nearest first
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/searchResults"}
+        "404": {description: no such public project}
+        "503": {description: an index is unavailable}
+        default: {$ref: "#/components/responses/problem"}
   /v1/me/projects:
     get:
       summary: "Projects the caller is a member of: items and next_cursor"
@@ -572,6 +615,28 @@ paths:
         "409": {description: "not open or malicious file"}
         default: {$ref: "#/components/responses/problem"}
 components:
+  schemas:
+    searchResults:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        next_cursor: {type: [string, "null"]}
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: string, format: uuid}
+              slug: {type: string}
+              type: {type: string}
+              title: {type: string}
+              summary: {type: string}
+              icon: {type: string, description: SHA-512 of the image, or empty}
+              downloads: {type: integer}
+              updated_at: {type: string, format: date-time}
+              game_versions: {type: array, items: {type: string}}
+              loaders: {type: array, items: {type: string}}
+              sides: {type: array, items: {type: string}}
   securitySchemes:
     session: {type: apiKey, in: cookie, name: __Host-session}
     apiToken: {type: http, scheme: bearer}

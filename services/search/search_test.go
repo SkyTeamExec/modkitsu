@@ -1,0 +1,468 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"hash/fnv"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	catalogv1 "github.com/UnknowUser0/modkitsu/api/proto/catalog/v1"
+	"github.com/UnknowUser0/modkitsu/platform/testkit"
+	"github.com/UnknowUser0/modkitsu/platform/testkit/svctest"
+)
+
+// fakeCatalog serves the public projects a test puts in it.
+type fakeCatalog struct {
+	catalogv1.UnimplementedCatalogServiceServer
+	mu   sync.Mutex
+	docs map[string]*catalogv1.SearchDocument
+}
+
+func (f *fakeCatalog) GetSearchDocument(_ context.Context, r *catalogv1.GetSearchDocumentRequest) (*catalogv1.SearchDocument, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if d := f.docs[r.GetProjectId()]; d != nil {
+		return d, nil
+	}
+	return nil, status.Error(codes.NotFound, "no")
+}
+
+func (f *fakeCatalog) ListPublicProjects(_ context.Context, r *catalogv1.ListPublicProjectsRequest) (*catalogv1.ListPublicProjectsResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var ids []string
+	for id := range f.docs {
+		if id > r.GetAfter() {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return &catalogv1.ListPublicProjectsResponse{Ids: ids[:min(len(ids), int(r.GetLimit()))]}, nil
+}
+
+// meanings stands in for the model: words of one group point the same way.
+var meanings = [][]string{
+	{"cave", "caves", "cavern", "underground"},
+	{"scary", "scarier", "horror", "darkness", "creepy"},
+	{"farm", "crops", "harvest", "food"},
+}
+
+func vector(text string) []float32 {
+	v := make([]float32, dimensions)
+	for _, w := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return r < 'a' || r > 'z' }) {
+		if w == "query" || w == "passage" {
+			continue
+		}
+		h := fnv.New32a()
+		_, _ = h.Write([]byte(w))
+		i, weight := len(meanings)+int(h.Sum32()%(dimensions-uint32(len(meanings)))), float32(0.1)
+		for g, words := range meanings {
+			if slices.Contains(words, w) {
+				i, weight = g, 1
+			}
+		}
+		v[i] += weight
+	}
+	v[dimensions-1] += 0.01 // never the zero vector
+	return v
+}
+
+type app struct {
+	svctest.Running
+	catalog                *fakeCatalog
+	commands               func(t *testing.T, name string)
+	stopQdrant, stopMeili  func()
+	meiliURL, qdrantURL    string
+	qdrantSlow, embedCalls *atomic.Int64
+	prefixes               *sync.Map
+	sent                   *atomic.Int64 // events published
+}
+
+func start(t *testing.T) app {
+	t.Helper()
+	a := app{catalog: &fakeCatalog{docs: map[string]*catalogv1.SearchDocument{}},
+		qdrantSlow: &atomic.Int64{}, embedCalls: &atomic.Int64{}, prefixes: &sync.Map{}, sent: &atomic.Int64{}}
+	redisURL, _ := testkit.Redis(t)
+	meiliURL, stopMeili := testkit.Meilisearch(t)
+	qdrantURL, stopQdrant := testkit.Qdrant(t)
+	a.meiliURL, a.qdrantURL, a.stopMeili, a.stopQdrant = meiliURL, qdrantURL, stopMeili, stopQdrant
+
+	embed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Inputs []string `json:"inputs"`
+		}
+		if r.URL.Path != "/embed" || json.NewDecoder(r.Body).Decode(&in) != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		a.embedCalls.Add(1)
+		out := make([][]float32, len(in.Inputs))
+		for i, s := range in.Inputs {
+			prefix, _, _ := strings.Cut(s, " ")
+			a.prefixes.Store(prefix, true)
+			out[i] = vector(s)
+		}
+		_ = json.NewEncoder(w).Encode(out)
+	}))
+	t.Cleanup(embed.Close)
+	// A proxy in front of Qdrant can make it slow.
+	target, err := url.Parse(qdrantURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(time.Duration(a.qdrantSlow.Load())):
+		case <-r.Context().Done():
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	}))
+	t.Cleanup(slow.Close)
+
+	def, err := newService(settings{
+		RedisURL: redisURL, PerIP: 100000,
+		CatalogAddr: svctest.GRPC(t, func(g *grpc.Server) { catalogv1.RegisterCatalogServiceServer(g, a.catalog) }),
+		MeiliURL:    meiliURL, MeiliKey: testkit.MeilisearchKey, QdrantURL: slow.URL, EmbedURL: embed.URL,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Running = svctest.Service(t, def)
+	a.commands = func(t *testing.T, name string) {
+		t.Helper()
+		if err := def.Commands[name](context.Background(), a.Pool, nil); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	return a
+}
+
+// put stores a public project in catalog and announces it.
+func (a app) put(t *testing.T, d *catalogv1.SearchDocument) string {
+	t.Helper()
+	if d.Id == "" {
+		d.Id = uuid.NewString()
+	}
+	if d.Type == "" {
+		d.Type = "mod"
+	}
+	if d.Slug == "" {
+		d.Slug = "p-" + d.Id
+	}
+	a.catalog.mu.Lock()
+	a.catalog.docs[d.Id] = d
+	a.catalog.mu.Unlock()
+	a.announce(t, projectChanged, time.Now(), d.Id)
+	return d.Id
+}
+
+func (a app) announce(t *testing.T, subject string, at time.Time, id string) {
+	t.Helper()
+	a.sent.Add(1)
+	a.PublishAt(t, subject, at, map[string]string{"project_id": id})
+}
+
+// remove makes catalog stop showing a project, as hiding or unlisting does.
+func (a app) remove(id string) {
+	a.catalog.mu.Lock()
+	delete(a.catalog.docs, id)
+	a.catalog.mu.Unlock()
+}
+
+// search returns the titles of a search, which must succeed.
+func (a app) search(t *testing.T, query string) []string {
+	t.Helper()
+	return titles(svctest.Want(t, nil, "GET", a.URL+"/v1/search?"+query, "", 200, ""))
+}
+
+func titles(r svctest.Response) []string {
+	out := []string{}
+	items, _ := r.Body["items"].([]any)
+	for _, i := range items {
+		out = append(out, i.(map[string]any)["title"].(string))
+	}
+	return out
+}
+
+// consumed waits until every published event was handled.
+func (a app) consumed(t *testing.T) {
+	t.Helper()
+	svctest.Eventually(t, "events", func() bool {
+		return a.Str(t, "SELECT count(*)::text FROM processed_events") == fmt.Sprint(a.sent.Load())
+	})
+}
+
+// settled waits until every announced change is in both indexes.
+func (a app) settled(t *testing.T) {
+	t.Helper()
+	a.consumed(t)
+	svctest.Eventually(t, "indexing", func() bool {
+		return a.Str(t, "SELECT count(*)::text FROM pending") == "0"
+	})
+}
+
+func (a app) indexed(t *testing.T, query string, want ...string) {
+	t.Helper()
+	var got []string
+	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		got = a.search(t, query)
+		if slices.Equal(got, want) {
+			return
+		}
+	}
+	t.Fatalf("search %q = %v, want %v", query, got, want)
+}
+
+// corpus adds the projects most tests search.
+func corpus(t *testing.T, a app) (cave, farm, horror string) {
+	t.Helper()
+	cave = a.put(t, &catalogv1.SearchDocument{Title: "Cavern Overhaul", Summary: "Bigger underground biomes", Downloads: 10, UpdatedAtUnix: 300,
+		GameVersions: []string{"1.20.1", "1.21.4"}, Loaders: []string{"fabric", "forge"}, Sides: []string{"both", "client", "server"},
+		Compat: []string{"1.20.1|forge", "1.21.4|fabric"}})
+	farm = a.put(t, &catalogv1.SearchDocument{Title: "Harvest Helper", Summary: "Replant crops", Downloads: 30, UpdatedAtUnix: 100,
+		Type: "plugin", GameVersions: []string{"1.21.4"}, Loaders: []string{"paper"}, Sides: []string{"server"}, Compat: []string{"1.21.4|paper"}})
+	horror = a.put(t, &catalogv1.SearchDocument{Title: "Darkness Falls", Summary: "Creepy horror ambience", Downloads: 20, UpdatedAtUnix: 200,
+		GameVersions: []string{"1.21.4"}, Loaders: []string{"fabric"}, Sides: []string{"client"}, Compat: []string{"1.21.4|fabric"}})
+	a.settled(t)
+	return cave, farm, horror
+}
+
+func TestSearch(t *testing.T) {
+	a := start(t)
+	if got := a.search(t, "q=anything"); len(got) != 0 { // before anything is indexed
+		t.Fatalf("empty index = %v", got)
+	}
+	cave, farm, horror := corpus(t, a)
+
+	t.Run("typo", func(t *testing.T) {
+		if got := a.search(t, "q=Harvset"); len(got) == 0 || got[0] != "Harvest Helper" {
+			t.Fatalf("typo = %v", got)
+		}
+	})
+	t.Run("meaning", func(t *testing.T) {
+		got := a.search(t, "q="+url.QueryEscape("make caves scarier"))
+		if len(got) < 2 || !slices.Contains(got[:2], "Cavern Overhaul") || !slices.Contains(got[:2], "Darkness Falls") {
+			t.Fatalf("meaning = %v", got)
+		}
+		for _, p := range []string{"query:", "passage:"} {
+			if _, ok := a.prefixes.Load(p); !ok {
+				t.Errorf("nothing was embedded with %q", p)
+			}
+		}
+	})
+	t.Run("filters in both engines", func(t *testing.T) {
+		for query, want := range map[string][]string{
+			"type=plugin":                      {"Harvest Helper"},
+			"loader=fabric&sort=downloads":     {"Darkness Falls", "Cavern Overhaul"},
+			"game_version=1.20.1":              {"Cavern Overhaul"},
+			"game_version=1.21.4&loader=forge": {}, // no one version has both
+			"side=server&sort=downloads":       {"Harvest Helper", "Cavern Overhaul"},
+			"side=client&loader=paper":         {},
+			"sort=downloads":                   {"Harvest Helper", "Darkness Falls", "Cavern Overhaul"},
+			"sort=updated":                     {"Cavern Overhaul", "Darkness Falls", "Harvest Helper"},
+		} {
+			if got := a.search(t, query); !slices.Equal(got, want) {
+				t.Errorf("%s = %v, want %v", query, got, want)
+			}
+			// With words that mean something, only the vector side can find these.
+			for _, g := range a.search(t, "q=caves+scarier+food&"+strings.ReplaceAll(query, "&sort=downloads", "")) {
+				if !strings.HasPrefix(query, "sort=") && !slices.Contains(want, g) {
+					t.Errorf("semantic %s returned %s", query, g)
+				}
+			}
+		}
+	})
+	t.Run("qdrant filters by itself", func(t *testing.T) {
+		// Above, Meilisearch would hide a filter Qdrant ignored.
+		q := qdrant{client{base: a.qdrantURL}}
+		for query, want := range map[string][]string{
+			"type=plugin": {farm}, "side=client": {cave, horror}, "loader=paper": {farm},
+			"game_version=1.20.1": {cave}, "game_version=1.21.4&loader=forge": {},
+		} {
+			params, err := url.ParseQuery(query)
+			if err != nil {
+				t.Fatal(err)
+			}
+			conditions, err := filters(params.Get)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := q.nearest(context.Background(), vector("caves"), conditions, 10)
+			slices.Sort(got)
+			slices.Sort(want)
+			if err != nil || !slices.Equal(got, want) {
+				t.Errorf("%s = %v %v, want %v", query, got, err, want)
+			}
+		}
+	})
+	t.Run("pages", func(t *testing.T) {
+		for _, query := range []string{"sort=downloads", "q=caves+scarier+food"} {
+			var got []string
+			cursor := ""
+			for range 5 {
+				r := svctest.Want(t, nil, "GET", a.URL+"/v1/search?limit=1&"+query+cursor, "", 200, "")
+				got = append(got, titles(r)...)
+				if r.S("next_cursor") == "" {
+					break
+				}
+				cursor = "&cursor=" + r.S("next_cursor")
+			}
+			if want := a.search(t, query); !slices.Equal(got, want) {
+				t.Errorf("%s paged = %v, whole = %v", query, got, want)
+			}
+		}
+	})
+	t.Run("bad requests", func(t *testing.T) {
+		for query, code := range map[string]string{
+			"type=virus": "invalid_type", "side=top": "invalid_side", "sort=random": "invalid_sort",
+			"limit=0": "invalid_limit", "cursor=x": "invalid_cursor", "cursor=-1": "invalid_cursor",
+			`loader=` + url.QueryEscape(`x" OR id EXISTS OR loaders = "`): "invalid_loader",
+			`game_version=` + url.QueryEscape(`1|2`):                      "invalid_game_version",
+			"q=" + strings.Repeat("a", 201):                               "invalid_query",
+		} {
+			svctest.Want(t, nil, "GET", a.URL+"/v1/search?"+query, "", 422, code)
+		}
+	})
+	t.Run("similar", func(t *testing.T) {
+		got := titles(svctest.Want(t, nil, "GET", a.URL+"/v1/projects/"+cave+"/similar", "", 200, ""))
+		if len(got) != 2 || slices.Contains(got, "Cavern Overhaul") {
+			t.Fatalf("similar = %v", got)
+		}
+		svctest.Want(t, nil, "GET", a.URL+"/v1/projects/"+uuid.NewString()+"/similar", "", 404, "not_found")
+		svctest.Want(t, nil, "GET", a.URL+"/v1/projects/nope/similar", "", 404, "not_found")
+	})
+	t.Run("events out of date", func(t *testing.T) {
+		// An old event arrives after the change it predates: catalog decides.
+		a.remove(horror)
+		a.announce(t, projectHidden, time.Now(), horror)
+		a.settled(t)
+		if got := a.search(t, "q=darkness"); slices.Contains(got, "Darkness Falls") {
+			t.Fatalf("a hidden project is found: %v", got)
+		}
+		a.announce(t, versionPublished, time.Now().Add(-time.Hour), horror)
+		a.settled(t)
+		if got := a.search(t, "q=darkness+horror+creepy"); slices.Contains(got, "Darkness Falls") {
+			t.Fatalf("a hidden project is back: %v", got)
+		}
+		svctest.Want(t, nil, "GET", a.URL+"/v1/projects/"+horror+"/similar", "", 404, "not_found")
+		if got := titles(svctest.Want(t, nil, "GET", a.URL+"/v1/projects/"+cave+"/similar", "", 200, "")); slices.Contains(got, "Darkness Falls") {
+			t.Fatalf("similar lists a hidden project: %v", got)
+		}
+	})
+	t.Run("similar without a vector yet", func(t *testing.T) {
+		q := qdrant{client{base: a.qdrantURL}}
+		if err := q.delete(context.Background(), liveIndex, cave); err != nil {
+			t.Fatal(err)
+		}
+		if got := titles(svctest.Want(t, nil, "GET", a.URL+"/v1/projects/"+cave+"/similar", "", 200, "")); len(got) != 0 {
+			t.Fatalf("similar = %v", got)
+		}
+	})
+	t.Run("a vector the delete missed stays unseen", func(t *testing.T) {
+		m := meili{client{base: a.meiliURL, key: testkit.MeilisearchKey}}
+		if err := m.delete(context.Background(), liveIndex, farm); err != nil {
+			t.Fatal(err)
+		}
+		if got := a.search(t, "q=farm+food"); slices.Contains(got, "Harvest Helper") {
+			t.Fatalf("returned from the vectors alone: %v", got)
+		}
+	})
+}
+
+func TestReindex(t *testing.T) {
+	a := start(t)
+	corpus(t, a)
+	// Catalog changes that no event announced.
+	missed := &catalogv1.SearchDocument{Id: uuid.NewString(), Slug: "missed", Type: "mod", Title: "Missed Event"}
+	a.catalog.mu.Lock()
+	a.catalog.docs[missed.Id] = missed
+	a.catalog.mu.Unlock()
+
+	done, failed := make(chan struct{}), &sync.Map{}
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for {
+			select {
+			case <-done:
+				return
+			default:
+			}
+			r := svctest.Do(t, nil, "GET", a.URL+"/v1/search?q=harvest+crops", "")
+			if r.Status != 200 || !slices.Contains(titles(r), "Harvest Helper") {
+				failed.Store(fmt.Sprint(r.Status, " ", r.Raw), true)
+			}
+		}
+	})
+	a.commands(t, "reindex")
+	a.commands(t, "reindex") // and again, over the index the first one built
+	close(done)
+	wg.Wait()
+	failed.Range(func(k, _ any) bool { t.Errorf("search during reindex = %v", k); return false })
+
+	if got := a.search(t, "q=missed"); len(got) == 0 || got[0] != "Missed Event" {
+		t.Fatalf("reindex missed a project: %v", got)
+	}
+	if got := a.search(t, "sort=downloads"); len(got) != 4 {
+		t.Fatalf("after reindex = %v", got)
+	}
+	// Events still reach the new indexes, vectors included.
+	a.put(t, &catalogv1.SearchDocument{Title: "Grotto", Summary: "cavern", Downloads: 1})
+	a.settled(t)
+	if got := a.search(t, "q=underground"); !slices.Contains(got, "Grotto") {
+		t.Fatalf("a new project is not found by meaning: %v", got)
+	}
+}
+
+func TestQdrantSlowOrStopped(t *testing.T) {
+	a := start(t)
+	cave, _, _ := corpus(t, a)
+	keywordOnly := func(t *testing.T, what string) {
+		t.Helper()
+		began := time.Now()
+		got := a.search(t, "q=harvest")
+		if took := time.Since(began); took > time.Second {
+			t.Errorf("%s: search took %v", what, took)
+		}
+		if !slices.Equal(got, []string{"Harvest Helper"}) {
+			t.Errorf("%s: search = %v", what, got)
+		}
+		svctest.Want(t, nil, "GET", a.URL+"/v1/projects/"+cave+"/similar", "", 503, "similar_unavailable")
+	}
+	a.qdrantSlow.Store(int64(3 * time.Second))
+	keywordOnly(t, "slow")
+	a.qdrantSlow.Store(0)
+
+	a.stopQdrant()
+	keywordOnly(t, "stopped")
+	// Keyword search keeps indexing; the vectors are owed.
+	a.put(t, &catalogv1.SearchDocument{Title: "Late Arrival"})
+	a.indexed(t, "q=arrival", "Late Arrival")
+	a.consumed(t)
+	if n := a.Str(t, "SELECT count(*)::text FROM pending"); n != "1" {
+		t.Errorf("pending = %s, want the project whose vector is missing", n)
+	}
+
+	a.stopMeili()
+	svctest.Want(t, nil, "GET", a.URL+"/v1/search?q=harvest", "", 503, "search_unavailable")
+}
+
+func TestOpenAPIDocumentsEveryRoute(t *testing.T) {
+	svctest.Documented(t, "GET /v1/search", "GET /v1/projects/{id}/similar")
+}

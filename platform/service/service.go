@@ -39,6 +39,8 @@ type Service struct {
 	// HandlerTimeout, if set, lets one event take longer than the default.
 	HandlerTimeout time.Duration
 	Routes         func(mux *http.ServeMux, pool *pgxpool.Pool)
+	// Background, if set, runs beside the server until its context ends.
+	Background func(ctx context.Context, pool *pgxpool.Pool)
 	// GRPC, if set, registers in-cluster services served on Config.GRPCAddr.
 	GRPC func(s *grpc.Server, pool *pgxpool.Pool)
 	// Commands are one-off admin tasks, run as "<binary> <name> [args]".
@@ -168,6 +170,9 @@ func Serve(ctx context.Context, cfg config.Config, ln net.Listener, s Service) e
 			srv.GracefulStop()
 			return <-served
 		}
+	}
+	if s.Background != nil {
+		wg.Go(func() { s.Background(loops, pool) })
 	}
 	wg.Go(func() {
 		// Publishing before the stream exists would postpone the event.

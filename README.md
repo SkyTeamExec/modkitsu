@@ -73,6 +73,25 @@ again (this also retries files whose scans kept failing):
 
 In the cluster: `kubectl -n modkitsu exec deploy/scan -- /app rescan`.
 
+## Search
+
+Compose also runs search on <http://localhost:8085> with Meilisearch, Qdrant and a CPU
+embedding server for `multilingual-e5-small` (about 1 GB of disk for image and model, which
+is downloaded on first start). Public projects appear a moment after they change:
+
+    curl 'http://localhost:8085/v1/search?q=make+caves+scarier&loader=fabric'
+    curl 'http://localhost:8085/v1/projects/<id>/similar'
+
+`deploy/e2e/search.sh` publishes three mods, finds them by typo and by meaning, then stops
+Qdrant and checks that keyword search still answers quickly.
+
+The indexes hold no source data. After losing one, changing index settings or the model,
+rebuild both from catalog while search keeps answering:
+
+    docker compose -f deploy/compose.yaml exec search /app reindex
+
+In the cluster: `kubectl -n modkitsu exec deploy/search -- /app reindex`.
+
 ## Test
 
 Tests start their own containers, so only Docker has to be running, plus the `yara` program
@@ -115,7 +134,9 @@ in Infisical: the database backup is useless for two-factor without it.
 
 For catalog and file, fill `catalog-env` and `file-env` the same way (databases `catalog`
 and `file`, passwords in `pg-catalog` and `pg-file`), and `scan-env` and `moderation-env`
-(databases `scan` and `moderation`). `install.sh` also runs ClamAV. The scan worker may only
+(databases `scan` and `moderation`), and `search-env` (database `search`, plus `MEILI_KEY`,
+which Meilisearch waits for). `install.sh` also runs ClamAV, Meilisearch, Qdrant and the
+embedding server. The scan worker may only
 reach the database, NATS, ClamAV and object storage: its values file lists Cloudflare's
 ranges, so change `egressCIDRs` for another store.
 

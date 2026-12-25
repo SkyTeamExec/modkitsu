@@ -14,7 +14,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // Waits between attempts; the failure after the last one is dead-lettered.
@@ -83,6 +88,8 @@ func Consume(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream, na
 func deliver(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream, name string, msg jetstream.Msg, h Handler) {
 	ctx = propagation.TraceContext{}.Extract(ctx,
 		propagation.MapCarrier{"traceparent": msg.Headers().Get("traceparent")})
+	ctx, span := otel.Tracer(scope).Start(ctx, "consume "+msg.Subject(), trace.WithSpanKind(trace.SpanKindConsumer))
+	defer span.End()
 
 	hctx, cancel := context.WithTimeout(ctx, handlerTimeout)
 	err := process(hctx, pool, name, msg.Data(), h)
@@ -91,6 +98,8 @@ func deliver(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream, na
 		settle(ctx, msg.Ack())
 		return
 	}
+
+	span.SetStatus(codes.Error, err.Error())
 
 	meta, merr := msg.Metadata()
 	if merr != nil {
@@ -117,7 +126,17 @@ func deliver(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream, na
 		settle(ctx, msg.NakWithDelay(retryDelays[len(retryDelays)-1]))
 		return
 	}
+	countDeadLetter(ctx, name)
 	settle(ctx, msg.Term())
+}
+
+func countDeadLetter(ctx context.Context, consumer string) {
+	c, err := otel.Meter(scope).Int64Counter("events_dead_lettered_total")
+	if err != nil {
+		slog.ErrorContext(ctx, "dead-letter metric", "error", err)
+		return
+	}
+	c.Add(ctx, 1, metric.WithAttributes(attribute.String("consumer", consumer)))
 }
 
 // process runs h once per event ID; a nil result means the message can be acked.

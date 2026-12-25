@@ -13,6 +13,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -21,6 +24,7 @@ const (
 	relayInterval = 500 * time.Millisecond
 	relayBatch    = 100
 	ioTimeout     = 5 * time.Second
+	scope         = "github.com/UnknowUser0/modkitsu/platform/event"
 )
 
 // Enqueue stores an event in the outbox as part of tx.
@@ -56,6 +60,11 @@ func Enqueue(ctx context.Context, tx pgx.Tx, eventType string, data any) (uuid.U
 // one database. A crash between publish and commit republishes the row, which
 // JetStream deduplication and processed_events absorb.
 func RunRelay(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream) error {
+	reg, err := observePending(pool)
+	if err != nil {
+		return fmt.Errorf("register outbox metric: %w", err)
+	}
+	defer func() { _ = reg.Unregister() }()
 	tick := time.NewTicker(relayInterval)
 	defer tick.Stop()
 	for ctx.Err() == nil {
@@ -72,6 +81,25 @@ func RunRelay(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream) e
 		}
 	}
 	return nil
+}
+
+// observePending reports the number of unpublished outbox rows as outbox_pending.
+func observePending(pool *pgxpool.Pool) (metric.Registration, error) {
+	m := otel.Meter(scope)
+	g, err := m.Int64ObservableGauge("outbox_pending")
+	if err != nil {
+		return nil, err
+	}
+	return m.RegisterCallback(func(ctx context.Context, o metric.Observer) error {
+		ctx, cancel := context.WithTimeout(ctx, ioTimeout)
+		defer cancel()
+		var n int64
+		if err := pool.QueryRow(ctx, "SELECT count(*) FROM outbox WHERE published_at IS NULL").Scan(&n); err != nil {
+			return fmt.Errorf("count outbox: %w", err)
+		}
+		o.ObserveInt64(g, n)
+		return nil
+	}, g)
 }
 
 type pending struct {
@@ -103,13 +131,7 @@ func relayOnce(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream) 
 	var sent []uuid.UUID
 	var pubErr error
 	for _, p := range batch {
-		msg := &nats.Msg{Subject: p.Subject, Data: p.Payload, Header: nats.Header{}}
-		if p.Traceparent != nil {
-			msg.Header.Set("traceparent", *p.Traceparent)
-		}
-		pctx, cancel := context.WithTimeout(ctx, ioTimeout)
-		_, err := js.PublishMsg(pctx, msg, jetstream.WithMsgID(p.ID.String()))
-		cancel()
+		err := publish(ctx, js, p)
 		if err == nil {
 			sent = append(sent, p.ID)
 			continue
@@ -134,4 +156,28 @@ func relayOnce(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream) 
 		}
 	}
 	return len(sent), pubErr
+}
+
+// publish sends one row under a span that continues the trace of its Enqueue.
+func publish(ctx context.Context, js jetstream.JetStream, p pending) error {
+	w3c := propagation.TraceContext{}
+	if p.Traceparent != nil {
+		ctx = w3c.Extract(ctx, propagation.MapCarrier{"traceparent": *p.Traceparent})
+	}
+	ctx, span := otel.Tracer(scope).Start(ctx, "publish "+p.Subject, trace.WithSpanKind(trace.SpanKindProducer))
+	defer span.End()
+
+	carrier := propagation.MapCarrier{}
+	w3c.Inject(ctx, carrier)
+	msg := &nats.Msg{Subject: p.Subject, Data: p.Payload, Header: nats.Header{}}
+	if tp := carrier.Get("traceparent"); tp != "" {
+		msg.Header.Set("traceparent", tp)
+	}
+	pctx, cancel := context.WithTimeout(ctx, ioTimeout)
+	defer cancel()
+	_, err := js.PublishMsg(pctx, msg, jetstream.WithMsgID(p.ID.String()))
+	if err != nil {
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return err
 }

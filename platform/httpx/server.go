@@ -8,13 +8,18 @@ import (
 	"net"
 	"net/http"
 	"time"
+
+	"github.com/felixge/httpsnoop"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // Run serves h on ln until ctx is cancelled, then waits up to shutdown for
-// in-flight requests to finish.
+// in-flight requests to finish. Every request is traced and logged.
 func Run(ctx context.Context, ln net.Listener, h http.Handler, shutdown time.Duration) error {
 	srv := &http.Server{
-		Handler:           h,
+		Handler:           otelhttp.NewHandler(logRequests(h), "http"),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -37,6 +42,23 @@ func Run(ctx context.Context, ln net.Listener, h http.Handler, shutdown time.Dur
 		return errors.Join(err, serveErr)
 	}
 	return err
+}
+
+// logRequests logs the route pattern, never the URL or headers, which can carry secrets.
+func logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.RawQuery != "" {
+			// otelhttp records the query and only redacts a few known keys.
+			trace.SpanFromContext(r.Context()).SetAttributes(attribute.String("url.query", ""))
+		}
+		m := httpsnoop.CaptureMetrics(next, w, r)
+		// ServeMux sets r.Pattern while routing, so it is only known now.
+		if r.Pattern != "" {
+			trace.SpanFromContext(r.Context()).SetName(r.Pattern)
+		}
+		slog.InfoContext(r.Context(), "request", "method", r.Method, "route", r.Pattern,
+			"status", m.Code, "duration", m.Duration)
+	})
 }
 
 // RegisterHealth adds /healthz (process is up) and /readyz (dependencies are up).

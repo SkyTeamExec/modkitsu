@@ -201,6 +201,10 @@ see `git log` of stage-09-landing (not pushed).
 - Deleted accounts' ids remain in outbox rows, NATS streams (until their retention ends) and audit logs.
 - `/v1/me/export` does not include follows, comments, notifications or preferences.
 - A sole owner who deletes their account leaves the project without members.
+- Staff cannot suspend or close an account: identity has no route or command for it.
+- A creator cannot withdraw a published version: the status `withdrawn` exists, but nothing sets it.
+- No SDK is generated from `api/`, and there is no staging namespace (both named in the design).
+- A project hidden during a month still earns its share of that month when it is settled. Payouts are off; decide the rule before turning them on.
 
 - Sign-in against real GitHub and Discord; backups against Cloudflare R2; outbound HTTPS under an enforced NetworkPolicy.
 - CI and deploy workflows have never run on GitHub (only actionlint and the same commands in the sandbox), including "a failing PR is red" and the image build.

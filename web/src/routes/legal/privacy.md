@@ -13,7 +13,7 @@ We also store:
 
 # When you only visit
 
-You can search and download without an account. Your IP address is used for about a minute to limit how many requests one visitor makes. There are no advertising or tracking cookies.
+You can search and download without an account. Your IP address is used for about a minute to limit how many requests one visitor makes. To count views and downloads without counting the same visitor twice, we also turn it into a code with a secret that changes every day and is then deleted. That code is stored with the time, the project and the country, not with your account, for up to 13 months. There are no advertising or tracking cookies.
 
 # Cookies
 

@@ -19,6 +19,23 @@ Needs Go 1.27 and Docker.
 
 Traces are in Grafana at <http://127.0.0.1:3000> (Explore, Tempo).
 
+## Sign in locally (identity)
+
+`docker compose -f deploy/compose.yaml up -d --wait --build` also builds and starts identity
+on <http://localhost:8081>, with a fake OAuth provider that signs anyone in as anyone. Its
+credentials and keys in `deploy/compose.yaml` are public development values. Open
+<http://localhost:8081/v1/auth/github/start?redirect=/v1/me> (Chrome or Firefox; use
+`localhost`, not `127.0.0.1`) and type any name.
+
+Admin commands:
+
+    docker compose -f deploy/compose.yaml exec identity /app grant-admin <username>
+    docker compose -f deploy/compose.yaml exec identity /app reset-mfa <username>
+
+`reset-mfa` is for a lost authenticator (there are no recovery codes): it removes
+two-factor, signs the user out and is audited. Check who is asking before you run it.
+In the cluster: `kubectl -n modkitsu exec deploy/identity -- /app reset-mfa <username>`.
+
 ## Test
 
 Tests start their own containers, so only Docker has to be running:
@@ -52,6 +69,25 @@ Then copy them into the cluster without writing them to disk:
     infisical export --env=dev --path=/ping --format=dotenv \
       | kubectl -n modkitsu create secret generic ping-env --from-env-file=/dev/stdin \
           --dry-run=client -o yaml | kubectl apply -f -
+
+For identity, fill the Secret `identity-env` with the variables in
+[deploy/.env.example](deploy/.env.example). Its database is `identity` on `pg-rw:5432`,
+user `identity`, password in the Secret `pg-identity`. Keep a copy of `IDENTITY_KEY`
+in Infisical: the database backup is useless for two-factor without it.
+
+### Backups
+
+Daily base backup plus continuous WAL archiving (at most 5 minutes behind) to any
+S3-compatible store outside the server, kept 30 days. Create the bucket, then:
+
+    kubectl -n modkitsu create secret generic backup-s3 --from-env-file=/dev/stdin  # ACCESS_KEY_ID=…, ACCESS_SECRET_KEY=…
+    BACKUP_BUCKET=<bucket> BACKUP_ENDPOINT=https://<account>.r2.cloudflarestorage.com deploy/backup/enable.sh
+
+Every month run `deploy/backup/restore-test.sh`. It restores into a temporary empty
+cluster `pg-restore` at a point in time, checks markers and row counts, and deletes it;
+the server needs free disk for a second copy of the database. To try it without R2,
+apply `deploy/backup/test-store.yaml` and use bucket `modkitsu-test` with endpoint
+`http://test-store:9000`.
 
 ### Release a service
 

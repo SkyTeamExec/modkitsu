@@ -165,26 +165,60 @@ func (a *api) setRole(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// findUser resolves a username for the admin commands. Names are first come,
+// first served, so it also returns the provider accounts to show who this is.
+func findUser(ctx context.Context, pool *pgxpool.Pool, username string) (id uuid.UUID, accounts string, err error) {
+	err = pool.QueryRow(ctx, `SELECT u.id, coalesce(string_agg(o.provider || ':' || o.provider_user_id, ', '), '')
+		FROM users u LEFT JOIN oauth_accounts o ON o.user_id = u.id
+		WHERE lower(u.username) = lower($1) AND u.deleted_at IS NULL GROUP BY u.id`, username).Scan(&id, &accounts)
+	if isNoRows(err) {
+		err = fmt.Errorf("no user %q: sign in once first", username)
+	}
+	return id, accounts, err
+}
+
 // grantAdmin is "identity grant-admin <username>", the way to the first admin.
 func grantAdmin(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 	if len(args) != 1 {
 		return errors.New("usage: identity grant-admin <username>")
 	}
-	var id uuid.UUID
-	var accounts string
-	err := pool.QueryRow(ctx, `SELECT u.id, coalesce(string_agg(o.provider || ':' || o.provider_user_id, ', '), '')
-		FROM users u LEFT JOIN oauth_accounts o ON o.user_id = u.id
-		WHERE lower(u.username) = lower($1) AND u.deleted_at IS NULL GROUP BY u.id`, args[0]).Scan(&id, &accounts)
-	if isNoRows(err) {
-		return fmt.Errorf("no user %q: sign in once first", args[0])
-	}
+	id, accounts, err := findUser(ctx, pool, args[0])
 	if err != nil {
 		return err
 	}
 	if err := changeRole(ctx, pool, nil, id, auth.RoleAdmin); err != nil {
 		return err
 	}
-	// Names are first come, first served: show whose account this really is.
 	fmt.Printf("granted admin to %s (user %s, %s); rights apply after two-factor is set up\n", args[0], id, accounts)
+	return nil
+}
+
+// resetMFA is "identity reset-mfa <username>", the only way back for someone who
+// lost their authenticator: there are no recovery codes. It signs them out.
+func resetMFA(ctx context.Context, pool *pgxpool.Pool, args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: identity reset-mfa <username>")
+	}
+	id, accounts, err := findUser(ctx, pool, args[0])
+	if err != nil {
+		return err
+	}
+	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, "DELETE FROM mfa_credentials WHERE user_id = $1", id)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return fmt.Errorf("%q has no two-factor to reset", args[0])
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM sessions WHERE user_id = $1", id); err != nil {
+			return err
+		}
+		return audit(ctx, tx, nil, "mfa.reset", &id, nil)
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Printf("reset two-factor of %s (user %s, %s)\n", args[0], id, accounts)
 	return nil
 }

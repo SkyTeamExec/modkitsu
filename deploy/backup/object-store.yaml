@@ -1,0 +1,22 @@
+# Applied by enable.sh, which fills in BACKUP_BUCKET and BACKUP_ENDPOINT.
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: backup
+spec:
+  retentionPolicy: 30d
+  configuration:
+    destinationPath: s3://${BACKUP_BUCKET}/pg
+    endpointURL: ${BACKUP_ENDPOINT}
+    s3Credentials:
+      accessKeyId: {name: backup-s3, key: ACCESS_KEY_ID}
+      secretAccessKey: {name: backup-s3, key: ACCESS_SECRET_KEY}
+    wal:
+      compression: gzip
+    data:
+      compression: gzip
+  # S3-compatible stores (R2, ...) reject the newer default checksums.
+  instanceSidecarConfiguration:
+    env:
+      - {name: AWS_REQUEST_CHECKSUM_CALCULATION, value: when_required}
+      - {name: AWS_RESPONSE_CHECKSUM_VALIDATION, value: when_required}

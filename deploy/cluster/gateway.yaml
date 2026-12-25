@@ -44,7 +44,8 @@ spec:
     - group: gateway.networking.k8s.io
       kind: Gateway
       name: modkitsu
-  # Per Envoy pod and shared by all clients. Per-user limits need Redis (stage 2).
+  # Per Envoy pod and shared by all clients. Per-IP and per-account limits are
+  # enforced by the services with Redis, not here.
   rateLimit:
     type: Local
     local:

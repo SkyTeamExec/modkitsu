@@ -3,7 +3,7 @@
 | Stage | Branch | Status |
 | --- | --- | --- |
 | 1. Foundation | stage-01-foundation | code done; CI unverified on GitHub |
-| 2. Identity | | todo |
+| 2. Identity | stage-02-identity | done in the sandbox; real OAuth apps and R2 untested |
 | 3. Catalog and file | | todo |
 | 4. Scan and moderation | | todo |
 | 5. Search | | todo |
@@ -23,7 +23,17 @@
 - [x] 6 k3s and Envoy Gateway
 - [x] 7 CI and deploy
 
+## Stage 2 tasks
+
+- [x] A identity service, platform/auth, platform/ratelimit, fake OAuth
+- [x] B compose, chart, Redis, identity database, backup and restore test, `reset-mfa`
+
 ## Decisions
+
+- Stage 2: per-IP and per-account limits live in the services (Redis), not in the gateway.
+- Stage 2: gRPC is plaintext behind NetworkPolicy until mTLS in stage 10.
+- Stage 2: backups use the CloudNativePG Barman Cloud plugin v0.16.0 with cert-manager v1.22.0; `deploy/backup/enable.sh` turns them on.
+- Stage 2: verified in the sandbox: compose fake login and `/v1/me`, identity on k3s (`deploy.sh` smoke), `restore-test.sh` with PITR against RustFS 1.1.0.
 
 - Tests run in a Docker cloud sandbox (`scripts/sbx.sh`); the Windows host has no Docker.
 - PROMPT.md was recovered byte-for-byte from the chat paste, then split with the awk commands in it.
@@ -35,10 +45,12 @@
 
 ## Last commit
 
-`ci: add checks, image build, and manual deploy` (branch stage-01-foundation, not pushed).
+`feat(deploy): run identity locally and on k3s, back up PostgreSQL` (branch stage-02-identity, not pushed).
 
 ## Not verified
 
+- Sign-in against real GitHub and Discord; backups against Cloudflare R2; outbound HTTPS under an enforced NetworkPolicy.
+- Backup failure alerting (stage 10).
 - CI and deploy workflows have never run on GitHub (only actionlint and the same commands in the sandbox), including "a failing PR is red" and the image build.
 - NetworkPolicy blocking (see task 6 notes).
 
@@ -48,6 +60,8 @@
 - VPS: run `deploy/cluster/install.sh`; set repo secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`. The SSH user needs helm, kubectl and read access to the k3s kubeconfig.
 - Infisical: fill the `ping-env` Secret.
 - Domain and Cloudflare origin certificate before Envoy is made public.
+- OAuth apps at GitHub and Discord (client id and secret) for the `identity-env` Secret.
+- Cloudflare R2 bucket and keys for backups.
 
 ## Task 6 notes
 

@@ -124,6 +124,6 @@ func newService(s settings) (service.Service, error) {
 			})
 		},
 		GRPC:     func(g *grpc.Server, pool *pgxpool.Pool) { auth.RegisterServer(g, store{pool}) },
-		Commands: map[string]command{"grant-admin": grantAdmin},
+		Commands: map[string]command{"grant-admin": grantAdmin, "reset-mfa": resetMFA},
 	}, nil
 }

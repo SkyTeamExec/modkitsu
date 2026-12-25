@@ -20,6 +20,9 @@ spec:
           args: [serve]
           ports:
             - {name: http, containerPort: 8080}
+            {{- with .Values.grpcPort }}
+            - {name: grpc, containerPort: {{ . }}}
+            {{- end }}
           readinessProbe:
             httpGet: {path: /readyz, port: http}
             periodSeconds: 5

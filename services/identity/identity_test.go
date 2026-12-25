@@ -589,6 +589,30 @@ func TestGrantAdmin(t *testing.T) {
 	}
 }
 
+func TestResetMFA(t *testing.T) {
+	a := start(t)
+	admin, id := a.seed(t, auth.RoleAdmin, true)
+	name := a.str(t, "SELECT username FROM users WHERE id = $1", id)
+	if err := resetMFA(t.Context(), a.pool, []string{"nobody"}); err == nil {
+		t.Error("unknown user accepted")
+	}
+	if err := resetMFA(t.Context(), a.pool, nil); err == nil {
+		t.Error("missing argument accepted")
+	}
+	if err := resetMFA(t.Context(), a.pool, []string{strings.ToUpper(name)}); err != nil {
+		t.Fatal(err)
+	}
+	// Whoever held the old factor is signed out.
+	admin.want(t, "GET", "/v1/me", "", 401, "unauthenticated")
+	if a.str(t, "SELECT count(*)::text FROM mfa_credentials") != "0" ||
+		a.str(t, "SELECT count(*)::text FROM audit_log WHERE action = 'mfa.reset' AND actor_id IS NULL") != "1" {
+		t.Error("not reset or not audited")
+	}
+	if err := resetMFA(t.Context(), a.pool, []string{name}); err == nil {
+		t.Error("reset without two-factor reported success")
+	}
+}
+
 func TestExportAndDelete(t *testing.T) {
 	a := start(t)
 	c := a.login(t, "discord", "carol")

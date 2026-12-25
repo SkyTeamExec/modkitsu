@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/unknowuser0/modkitsu/ping
   tag: dev
-path: /v1/pings
+paths: [/v1/pings]
 env:
   OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318

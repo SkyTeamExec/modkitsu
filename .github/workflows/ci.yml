@@ -59,7 +59,7 @@ jobs:
         run: |
           # Shared code changed, or no previous commit to compare with: build everything.
           if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null ||
-            ! git diff --quiet "$BEFORE" HEAD -- platform go.mod Dockerfile; then
+            ! git diff --quiet "$BEFORE" HEAD -- api platform go.mod Dockerfile; then
             services=$(ls services)
           else
             services=$(git diff --name-only "$BEFORE" HEAD -- services | cut -d/ -f2 | sort -u)

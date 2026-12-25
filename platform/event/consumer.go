@@ -31,6 +31,26 @@ const (
 	runningMark    = "!running"       // suffix of the consumer name of a mark
 )
 
+// CaughtUp reports whether the consumer of name has handled everything its
+// stream holds on subject. Without that consumer the answer is an error.
+func CaughtUp(ctx context.Context, js jetstream.JetStream, name, subject string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, ioTimeout)
+	defer cancel()
+	stream, err := js.StreamNameBySubject(ctx, subject)
+	if err != nil {
+		return false, fmt.Errorf("find stream for %s: %w", subject, err)
+	}
+	c, err := js.Consumer(ctx, stream, name)
+	if err != nil {
+		return false, fmt.Errorf("consumer %s: %w", name, err)
+	}
+	info, err := c.Info(ctx)
+	if err != nil {
+		return false, fmt.Errorf("consumer %s: %w", name, err)
+	}
+	return info.NumPending == 0 && info.NumAckPending == 0, nil
+}
+
 // Consume runs h for events on subject until ctx is cancelled. Instances sharing
 // name share the work. An event that keeps failing is copied to "dlq.<subject>".
 // slow, if positive, replaces the default time one attempt may take.

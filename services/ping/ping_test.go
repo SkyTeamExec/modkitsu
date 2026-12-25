@@ -27,10 +27,14 @@ type app struct {
 func start(t *testing.T, natsURL string) app {
 	t.Helper()
 	cfg := config.Config{ServiceName: "ping", DatabaseURL: testkit.Postgres(t), NATSURL: natsURL, ShutdownTimeout: 5 * time.Second}
+	owner := cfg.DatabaseURL
+	runtime := testkit.AsRole(t, owner)
+	cfg.DatabaseRole = testkit.Role
 	ctx, cancel := context.WithCancel(context.Background())
 	if err := service.Migrate(ctx, cfg, definition); err != nil {
 		t.Fatal(err)
 	}
+	cfg.DatabaseURL = runtime
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -48,7 +52,7 @@ func start(t *testing.T, natsURL string) app {
 			t.Error("service did not stop")
 		}
 	})
-	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	pool, err := db.Open(ctx, owner)
 	if err != nil {
 		t.Fatal(err)
 	}

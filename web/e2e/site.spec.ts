@@ -85,7 +85,9 @@ test('results continue on the next page', async ({ page }) => {
 	expect(second.length).toBeGreaterThan(0);
 	expect(first.filter((href) => second.includes(href))).toEqual([]);
 	await page.getByRole('link', { name: 'First page' }).click();
-	await expect(titles.first()).toHaveAttribute('href', first[0]!);
+	await page.waitForURL((url) => !url.searchParams.has('cursor'));
+	// Others publish meanwhile, so it need not be first any more.
+	await expect(page.getByRole('main').locator(`a[href="${first[0]}"]`)).toBeVisible();
 });
 
 test.describe('without JavaScript', () => {

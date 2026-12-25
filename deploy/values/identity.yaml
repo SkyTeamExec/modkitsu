@@ -4,7 +4,10 @@ image:
 paths: [/v1/auth, /v1/me, /v1/users]
 grpcPort: 9090
 externalHTTPS: true # the OAuth providers
+tls: true
 env:
+  # The migration Job logs in as the owner, from the Secret "identity-migrate-env".
+  DATABASE_RUNTIME_ROLE: identity_app
   OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
-  # Envoy appends the client address. Revisit when Cloudflare is in front of it.
+  # Envoy appends the client address; behind Cloudflare, see cluster/gateway-public.yaml.
   TRUSTED_PROXY_HOPS: "1"

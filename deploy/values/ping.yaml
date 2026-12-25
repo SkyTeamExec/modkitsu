@@ -3,4 +3,6 @@ image:
   tag: dev
 paths: [/v1/pings]
 env:
+  # The migration Job logs in as the owner, from the Secret "ping-migrate-env".
+  DATABASE_RUNTIME_ROLE: ping_app
   OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318

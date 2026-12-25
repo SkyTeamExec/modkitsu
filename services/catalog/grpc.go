@@ -92,7 +92,7 @@ SELECT slug, type, title, summary, body_md, coalesce(icon_blob, ''), downloads, 
 	ARRAY(SELECT DISTINCT s FROM v, unnest(CASE v.side WHEN 'both' THEN ARRAY['both','client','server'] ELSE ARRAY[v.side] END) s ORDER BY 1),
 	ARRAY(SELECT DISTINCT g.game_version || '|' || l.loader FROM v
 		JOIN version_game_versions g ON g.version_id = v.id JOIN version_loaders l ON l.version_id = v.id ORDER BY 1)
-FROM projects WHERE id = $1 AND visibility = 'public'`
+FROM projects WHERE id = $1 AND ` + listed
 
 // GetSearchDocument implements catalog.proto.
 func (s grpcServer) GetSearchDocument(ctx context.Context, req *catalogv1.GetSearchDocumentRequest) (*catalogv1.SearchDocument, error) {
@@ -122,7 +122,7 @@ func (s grpcServer) ListPublicProjects(ctx context.Context, req *catalogv1.ListP
 		}
 	}
 	limit := min(max(req.GetLimit(), 1), 500)
-	rows, _ := s.pool.Query(ctx, "SELECT id::text FROM projects WHERE visibility = 'public' AND id > $1 ORDER BY id LIMIT $2", after, limit)
+	rows, _ := s.pool.Query(ctx, "SELECT id::text FROM projects WHERE "+listed+" AND id > $1 ORDER BY id LIMIT $2", after, limit)
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		slog.ErrorContext(ctx, "list public projects", "error", err)

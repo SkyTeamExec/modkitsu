@@ -259,14 +259,17 @@ func TestTraceCrossesOutbox(t *testing.T) {
 	if err := reader.Collect(ctx, &rm); err != nil {
 		t.Fatal(err)
 	}
+	var names []string
 	for _, sm := range rm.ScopeMetrics {
 		for _, met := range sm.Metrics {
-			if met.Name == "outbox_pending" {
-				return
-			}
+			names = append(names, met.Name)
 		}
 	}
-	t.Fatal("outbox_pending not reported")
+	for _, want := range []string{"outbox_pending", "outbox_oldest_pending_seconds"} {
+		if !slices.Contains(names, want) {
+			t.Fatalf("%s not reported: %v", want, names)
+		}
+	}
 }
 
 // Probes and the background polling of the database would otherwise drown real traces.

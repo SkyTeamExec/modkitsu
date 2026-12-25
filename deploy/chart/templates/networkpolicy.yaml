@@ -100,7 +100,8 @@ spec:
         - {protocol: TCP, port: 3000}
     - to:
         - podSelector:
-            matchLabels: {cnpg.io/cluster: pg}
+            # pg-restore serves after a restore (docs/runbooks/restore.md).
+            matchExpressions: [{key: cnpg.io/cluster, operator: In, values: [pg, pg-restore]}]
       ports:
         - {protocol: TCP, port: 5432}
     - to:

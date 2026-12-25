@@ -25,10 +25,12 @@ import (
 // Running is a service started for a test.
 type Running struct {
 	URL, GRPCAddr, NATSURL string
-	Pool                   *pgxpool.Pool
+	Pool                   *pgxpool.Pool // of the owner, to set up and inspect
+	App                    *pgxpool.Pool // of the runtime role the service runs as
 }
 
-// Service migrates a fresh database and runs def, as "<name> serve" does.
+// Service migrates a fresh database and runs def, as "<name> serve" does: with a
+// role that does not own the schema.
 func Service(t *testing.T, def service.Service) Running {
 	t.Helper()
 	natsURL, _, _ := testkit.NATS(t)
@@ -44,10 +46,14 @@ func Service(t *testing.T, def service.Service) Running {
 	_ = grpcLn.Close()
 	cfg := config.Config{ServiceName: def.Name, DatabaseURL: testkit.Postgres(t), NATSURL: natsURL,
 		GRPCAddr: grpcAddr, ShutdownTimeout: 5 * time.Second}
+	owner := cfg.DatabaseURL
+	app := testkit.AsRole(t, owner)
+	cfg.DatabaseRole = testkit.Role
 	ctx, cancel := context.WithCancel(context.Background())
 	if err := service.Migrate(ctx, cfg, def); err != nil {
 		t.Fatal(err)
 	}
+	cfg.DatabaseURL = app
 	done := make(chan error, 1)
 	go func() { done <- service.Serve(ctx, cfg, ln, def) }()
 	t.Cleanup(func() {
@@ -62,12 +68,15 @@ func Service(t *testing.T, def service.Service) Running {
 		}
 	})
 	Listening(t, "http://"+ln.Addr().String())
-	pool, err := db.Open(ctx, cfg.DatabaseURL)
-	if err != nil {
-		t.Fatal(err)
+	open := func(url string) *pgxpool.Pool {
+		pool, err := db.Open(ctx, url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(pool.Close)
+		return pool
 	}
-	t.Cleanup(pool.Close)
-	return Running{"http://" + ln.Addr().String(), grpcAddr, natsURL, pool}
+	return Running{"http://" + ln.Addr().String(), grpcAddr, natsURL, open(owner), open(app)}
 }
 
 // Listening returns once a service answers. Serve opens its gRPC listener before

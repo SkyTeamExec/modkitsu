@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -31,6 +32,7 @@ const (
 	maxQuery  = 200  // characters
 
 	keywordCursor = "k" // starts the cursor of pages ranked by keyword only
+	sortedCursor  = "s" // starts the cursor of a list in a chosen order
 )
 
 // The patterns catalog accepts for versions, which also keep filter values inert.
@@ -133,7 +135,14 @@ func (a *api) search(w http.ResponseWriter, r *http.Request) error {
 	// Once a page came without meaning, the following ones must too: the fused
 	// and the keyword ranking differ, so mixing them repeats and skips results.
 	cursor, keywordOnly := strings.CutPrefix(params.Get("cursor"), keywordCursor)
-	offset, offsetOK := number(cursor, 0, 0, maxOffset)
+	var after position
+	var offset int
+	var offsetOK bool
+	if rest, ok := strings.CutPrefix(cursor, sortedCursor); ok {
+		after, offset, offsetOK = parsePosition(rest)
+	} else {
+		offset, offsetOK = number(cursor, 0, 0, maxOffset)
+	}
 	switch {
 	case !utf8.ValidString(q) || utf8.RuneCountInString(q) > maxQuery:
 		return httpx.Invalid("invalid_query", "q must be at most 200 characters")
@@ -146,7 +155,8 @@ func (a *api) search(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	var found []document
-	if order == "relevance" && q != "" {
+	ranked := order == "relevance" && q != ""
+	if ranked {
 		if found, keywordOnly, err = a.hybrid(r.Context(), q, conditions, keywordOnly); err == nil {
 			found = found[min(offset, len(found)):]
 		}
@@ -156,7 +166,11 @@ func (a *api) search(w http.ResponseWriter, r *http.Request) error {
 		if order == "relevance" {
 			order = "downloads"
 		}
-		found, err = a.ix.meili.search(r.Context(), q, meiliFilter(conditions), sorts[order], offset, limit+1)
+		filter := meiliFilter(conditions)
+		if after.set {
+			filter = after.filter(order, filter)
+		}
+		found, err = a.ix.meili.search(r.Context(), q, filter, sorts[order], offset, limit+1)
 	}
 	if err != nil {
 		return unavailable(r, "search_unavailable", err)
@@ -164,7 +178,11 @@ func (a *api) search(w http.ResponseWriter, r *http.Request) error {
 	next := ""
 	if len(found) > limit {
 		found = found[:limit]
-		if offset+limit <= maxOffset {
+		if !ranked {
+			if next = after.next(order, offset, found); next != "" {
+				next = sortedCursor + next
+			}
+		} else if offset+limit <= maxOffset {
 			next = strconv.Itoa(offset + limit)
 			if keywordOnly {
 				next = keywordCursor + next
@@ -173,6 +191,62 @@ func (a *api) search(w http.ResponseWriter, r *http.Request) error {
 	}
 	write(w, found, next)
 	return nil
+}
+
+// position is where a page of a sorted list ended: the sort values of its last
+// result. The next page starts there and skips the results with those values
+// that were already given, so what is published meanwhile, which sorts before,
+// repeats nothing. It also keeps deep pages as cheap as the first.
+type position struct {
+	first, second int64
+	set           bool
+}
+
+func keys(order string, d document) position {
+	if order == "updated" {
+		return position{d.UpdatedAt, d.Downloads, true}
+	}
+	return position{d.Downloads, d.UpdatedAt, true}
+}
+
+// filter narrows a Meilisearch filter to what sorts at or after p.
+func (p position) filter(order, filter string) string {
+	fields := sorts[order]
+	first, _, _ := strings.Cut(fields[0], ":")
+	second, _, _ := strings.Cut(fields[1], ":")
+	from := fmt.Sprintf("(%[1]s < %[3]d OR (%[1]s = %[3]d AND %[2]s <= %[4]d))", first, second, p.first, p.second)
+	if filter == "" {
+		return from
+	}
+	return filter + " AND " + from
+}
+
+// next is the cursor after page, which was asked for at p skipping skip results.
+// It is empty when more results share their sort values than one search can skip.
+func (p position) next(order string, skip int, page []document) string {
+	last := keys(order, page[len(page)-1])
+	same := 0
+	for i := len(page) - 1; i >= 0 && keys(order, page[i]) == last; i-- {
+		same++
+	}
+	if last == p {
+		same += skip
+	}
+	if same > maxOffset {
+		return ""
+	}
+	return fmt.Sprintf("%d.%d.%d", last.first, last.second, same)
+}
+
+func parsePosition(cursor string) (p position, skip int, ok bool) {
+	parts := strings.Split(cursor, ".")
+	if len(parts) != 3 {
+		return p, 0, false
+	}
+	first, err1 := strconv.ParseInt(parts[0], 10, 64)
+	second, err2 := strconv.ParseInt(parts[1], 10, 64)
+	skip, ok = number(parts[2], -1, 0, maxOffset)
+	return position{first, second, true}, skip, ok && skip >= 0 && err1 == nil && err2 == nil
 }
 
 // hybrid asks both engines at once and fuses their rankings (Reciprocal Rank

@@ -123,7 +123,8 @@ func newService(s settings) (service.Service, error) {
 				PerIP: s.PerIP, PerCaller: s.PerCaller, TrustedHops: s.TrustedProxyHopCount,
 			})
 		},
-		GRPC:     func(g *grpc.Server, pool *pgxpool.Pool) { auth.RegisterServer(g, store{pool}) },
-		Commands: map[string]command{"grant-admin": grantAdmin, "reset-mfa": resetMFA},
+		GRPCCallers: []string{"analytics", "catalog", "community", "file", "moderation", "notification", "revenue"},
+		GRPC:        func(g *grpc.Server, pool *pgxpool.Pool) { auth.RegisterServer(g, store{pool}) },
+		Commands:    map[string]command{"grant-admin": grantAdmin, "reset-mfa": resetMFA},
 	}, nil
 }

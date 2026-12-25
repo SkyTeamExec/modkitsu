@@ -9,6 +9,9 @@ url=https://github.com/k3s-io/k3s/releases/download/${K3S_VERSION/+/%2B}
 [ -e /dev/kmsg ] || sudo mknod /dev/kmsg c 1 11
 [ -e /etc/hosts ] || printf '127.0.0.1 localhost %s\n::1 localhost\n' "$(cat /proc/sys/kernel/hostname)" | sudo tee /etc/hosts >/dev/null
 
+# Without systemd "/" is not a shared mount, which node-exporter's host volume needs.
+sudo mount --make-rshared /
+
 if [ ! -x /usr/local/bin/k3s ]; then
   tmp=$(mktemp -d)
   curl -sfL "$url/k3s" -o "$tmp/k3s"

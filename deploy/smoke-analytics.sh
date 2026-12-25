@@ -13,6 +13,7 @@ expect() {
 }
 
 expect 401 "$base/v1/projects/00000000-0000-0000-0000-000000000000/stats"
-# Recording views is not reachable from outside.
-expect 404 -X POST "$base/v1/views"
+# Recording views is not reachable from outside: analytics would answer 401. The JSON
+# type is for the web app, which has the path otherwise and refuses foreign form posts.
+expect 404 -X POST -H 'Content-Type: application/json' "$base/v1/views"
 echo "smoke ok: analytics"

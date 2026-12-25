@@ -186,7 +186,18 @@ func (ix *indexer) step(ctx context.Context, pool *pgxpool.Pool) (worked bool, e
 
 // run works off the pending projects until ctx ends.
 func (ix *indexer) run(ctx context.Context, pool *pgxpool.Pool) {
+	// Settings that a new release added must reach the live index even if nothing
+	// changes: search filters on them.
+	var tried time.Time
+	configured := false
 	for ctx.Err() == nil {
+		if !configured && time.Since(tried) > 10*time.Second {
+			tried = time.Now()
+			err := locked(ctx, pool, func(pgx.Tx) error { return ix.ensure(ctx) })
+			if configured = err == nil; !configured && ctx.Err() == nil {
+				slog.WarnContext(ctx, "prepare indexes", "error", err)
+			}
+		}
 		worked, err := ix.step(ctx, pool)
 		if err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "index worker", "error", err)

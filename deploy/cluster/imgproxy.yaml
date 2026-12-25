@@ -1,7 +1,6 @@
 # Resizes project images for the web app. Only signed URLs work, and only of
 # objects under img/ in the public bucket. Its pods start once the Secret
-# "imgproxy-env" exists. Not routed yet: add an HTTPRoute with the image domain
-# as hostname (never the site's own) together with the TLS listener.
+# "imgproxy-env" exists; secrets.sh makes that and routes the host of IMAGES_URL here.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

@@ -84,23 +84,30 @@ func RunRelay(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream) e
 	return nil
 }
 
-// observePending reports the number of unpublished outbox rows as outbox_pending.
+// observePending reports the unpublished outbox rows as outbox_pending, and how
+// long the oldest has waited as outbox_oldest_pending_seconds.
 func observePending(pool *pgxpool.Pool) (metric.Registration, error) {
 	m := otel.Meter(scope)
 	g, err := m.Int64ObservableGauge("outbox_pending")
 	if err != nil {
 		return nil, err
 	}
+	age, err := m.Int64ObservableGauge("outbox_oldest_pending_seconds")
+	if err != nil {
+		return nil, err
+	}
 	return m.RegisterCallback(func(ctx context.Context, o metric.Observer) error {
 		ctx, cancel := context.WithTimeout(ctx, ioTimeout)
 		defer cancel()
-		var n int64
-		if err := pool.QueryRow(ctx, "SELECT count(*) FROM outbox WHERE published_at IS NULL").Scan(&n); err != nil {
+		var n, seconds int64
+		if err := pool.QueryRow(ctx, `SELECT count(*), coalesce(extract(epoch FROM now() - min(created_at)), 0)::bigint
+			FROM outbox WHERE published_at IS NULL`).Scan(&n, &seconds); err != nil {
 			return fmt.Errorf("count outbox: %w", err)
 		}
 		o.ObserveInt64(g, n)
+		o.ObserveInt64(age, seconds)
 		return nil
-	}, g)
+	}, g, age)
 }
 
 type pending struct {

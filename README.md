@@ -115,8 +115,9 @@ not collect email addresses yet, so nothing is mailed; the hand-over to Novu wor
     NOVU_URL=http://novu-api:3000 NOVU_API_KEY=<key> docker compose -f deploy/compose.yaml up -d notification
     docker compose -f deploy/compose.yaml exec notification /app setup-novu email
 
-In the cluster, apply `deploy/cluster/novu.yaml` (its Secrets are described at its top), put
-`NOVU_URL=http://novu-api:3000` and `NOVU_API_KEY` in the Secret `notification-env`, then
+In the cluster, apply `deploy/cluster/novu.yaml` (its Secrets are described at its top), add
+`NOVU_URL=http://novu-api:3000` and `NOVU_API_KEY` to the values of `deploy/cluster/secrets.sh`
+and run it, restart notification, then
 `kubectl -n modkitsu exec deploy/notification -- /app setup-novu email`.
 
 `setup-novu` only creates the workflows that are missing and leaves existing ones as they are.
@@ -167,48 +168,96 @@ Copy `services/ping`, then change the name, routes, events and migrations.
 
 ## Deploy (k3s)
 
-On the server, with [Helm](https://helm.sh/docs/intro/install/) 4.3 installed, as root:
+On the server, as root, from a checkout of this repository, with `curl`, `openssl` and
+[Helm](https://helm.sh/docs/intro/install/) 4.3 installed:
 
     deploy/cluster/install.sh
 
-It installs k3s, Envoy Gateway, CloudNativePG, NATS and Grafana, and is safe to run again.
+It installs k3s, Envoy Gateway, CloudNativePG, cert-manager, NATS, Redis, ClamAV, the
+search engines, ClickHouse, imgproxy and Grafana, and is safe to run again. Some pods
+show `CreateContainerConfigError` until the next step creates their Secrets.
 
 ### Secrets
 
-Each service reads the Secret `<service>-env`. Store `DATABASE_URL` and `NATS_URL`
-(`nats://nats:4222`) in Infisical under `/ping`; the database URL is the one
-CloudNativePG generated:
+Keep the values of [deploy/.env.example](deploy/.env.example) in Infisical and pipe them
+into the script, which builds every `<service>-env` Secret without writing to disk:
 
-    kubectl -n modkitsu get secret pg-app -o jsonpath='{.data.uri}' | base64 -d
+    infisical export --env=prod --format=dotenv | deploy/cluster/secrets.sh
 
-Then copy them into the cluster without writing them to disk:
+Every database has two roles: the owner, which only migrates (`<service>-migrate-env`),
+and `<service>_app`, which serves and cannot change the schema or rewrite audit logs and
+the ledger (`<service>-env`). The script reads both passwords from the Secrets
+`install.sh` made; a service refuses to start with the owner's URL. Keep a copy of
+`IDENTITY_KEY` in Infisical: the database backup is useless for two-factor without it.
 
-    infisical export --env=dev --path=/ping --format=dotenv \
-      | kubectl -n modkitsu create secret generic ping-env --from-env-file=/dev/stdin \
-          --dry-run=client -o yaml | kubectl apply -f -
+After changing a value, run the script again and restart who reads it
+([rotation](docs/runbooks/secrets-rotation.md)).
 
-For identity, fill the Secret `identity-env` with the variables in
-[deploy/.env.example](deploy/.env.example). Its database is `identity` on `pg-rw:5432`,
-user `identity`, password in the Secret `pg-identity`. Keep a copy of `IDENTITY_KEY`
-in Infisical: the database backup is useless for two-factor without it.
+The scan worker may only reach the database, NATS, ClamAV and, through a proxy, the
+host of `S3_ENDPOINT`.
 
-For catalog and file, fill `catalog-env` and `file-env` the same way (databases `catalog`
-and `file`, passwords in `pg-catalog` and `pg-file`), and `scan-env` and `moderation-env`
-(databases `scan` and `moderation`), and `search-env` (database `search`, plus `MEILI_KEY`,
-which Meilisearch waits for). For analytics and revenue (databases `analytics` and `revenue`),
-`analytics-env` also needs `CLICKHOUSE_PASSWORD`, which ClickHouse reads too, and
-`INGEST_TOKEN` (24 characters or more, the same in `web-env`). `install.sh` also runs ClamAV, Meilisearch, Qdrant and the
-embedding server. For the web app, fill `web-env` and `imgproxy-env`; imgproxy needs a domain of
-its own (see `deploy/cluster/imgproxy.yaml`). The scan worker may only
-reach the database, NATS, ClamAV and object storage: its values file lists Cloudflare's
-ranges, so change `egressCIDRs` for another store.
+### First deploy
 
-In R2, create both buckets, give only the public one a custom domain, and add a lifecycle
-rule on the quarantine bucket that deletes `uploads/` and `staging/` after one day. Browsers
-upload to it directly, so also give the quarantine bucket this CORS policy, with your site:
+In this order, with the image tag CI pushed (the commit SHA):
 
-    [{"AllowedOrigins": ["https://example.com"], "AllowedMethods": ["PUT"],
-      "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600}]
+    for s in identity catalog file scan moderation search community notification analytics revenue web; do
+      deploy/deploy.sh "$s" <sha> || break
+    done
+
+Then register, enrol two-factor on the site, and make yourself the first administrator:
+
+    kubectl -n modkitsu exec deploy/identity -- /app grant-admin <username>
+
+`ping`, the template service, has a public write route; deploy it only to try the pipeline.
+
+## Production checklist
+
+Nothing below has been run against a real server, Cloudflare or R2.
+
+1. **VPS**: 8–12 vCPU, 32 GB RAM, 300 GB NVMe, a systemd Linux. In the provider's
+   firewall allow 22 from you and 443 from [Cloudflare's ranges](https://www.cloudflare.com/ips/)
+   only. k3s publishes services past host firewalls, so this must be the provider's.
+   Never expose 6443.
+2. **GHCR pull secret** (private packages): a GitHub token with only `read:packages`, in
+   `/etc/rancher/k3s/registries.yaml` (mode 600), then `systemctl restart k3s`:
+
+       configs:
+         ghcr.io:
+           auth: {username: <github-user>, password: <token>}
+
+3. **R2**: buckets `modkitsu-quarantine`, `modkitsu-public` and one for backups. Give only
+   the public one a custom domain (`PUBLIC_FILES_URL`). On the quarantine bucket add a
+   lifecycle rule deleting `uploads/` and `staging/` after one day, and this CORS policy
+   with your site:
+
+       [{"AllowedOrigins": ["https://example.com"], "AllowedMethods": ["PUT"],
+         "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600}]
+
+   API tokens: read and write on the two content buckets (`S3_ACCESS_KEY`), read only on
+   quarantine (`SCAN_S3_ACCESS_KEY`), read and write on the backup bucket.
+4. **OAuth apps**: GitHub (Settings, Developer settings, OAuth Apps) and Discord (developer
+   portal, OAuth2), redirect URLs `<PUBLIC_URL>/v1/auth/github/callback` and
+   `.../discord/callback`; client id and secret go to Infisical.
+5. **Infisical**: a project with environment `prod` holding every variable of
+   [deploy/.env.example](deploy/.env.example); install the CLI on the server and
+   `infisical login` with a read-only machine identity.
+6. Run `install.sh`, `secrets.sh`, the backups below and the first deploy above.
+7. **DNS and TLS** (Cloudflare): proxied `A` records for the site and the image domain to
+   the server; SSL mode "Full (strict)". Create an origin certificate (SSL/TLS, Origin
+   Server) covering them, then on the server:
+
+       kubectl -n modkitsu create secret tls origin-tls --cert=origin.pem --key=origin.key
+       # only if the image domain is in another zone, with that zone's certificate:
+       kubectl -n modkitsu create secret tls origin-tls-images --cert=img.pem --key=img.key
+       deploy/cluster/install.sh
+
+   Envoy now listens publicly with TLS, and takes the visitor's address from
+   `CF-Connecting-IP` (`deploy/cluster/gateway-public.yaml`). Do not cache `/v1/*` or
+   signed-in pages in Cloudflare.
+8. **GitHub**: repository secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`
+   for the deploy workflow; the SSH user needs helm, kubectl and the kubeconfig.
+9. Check: `deploy/smoke-web.sh https://<site>`, sign in with each provider, upload a file,
+   then `deploy/backup/restore-test.sh`.
 
 ### Backups
 
@@ -232,17 +281,19 @@ apply `deploy/backup/test-store.yaml` and use bucket `modkitsu-test` with endpoi
       "$(kubectl -n envoy-gateway-system get svc -l gateway.envoyproxy.io/owning-gateway-name=modkitsu -o name)" 8080:80 &
     deploy/smoke.sh http://127.0.0.1:8080
 
-### Public access
-
-The gateway is a ClusterIP service, so nothing is public yet. Until the domain and
-the Cloudflare origin certificate are installed, the server firewall (set it at the
-provider) must allow only SSH. Never expose the k3s API port 6443 to the internet.
-To go public, add the TLS listener and change `envoyService.type` in
-`deploy/cluster/gateway.yaml` to `LoadBalancer`; k3s publishes such a service past
-host firewalls like ufw.
-
 ### Without a server
 
-In the Docker cloud sandbox, `scripts/sbx-k3s.sh` starts a throwaway k3s; then run
-`KUBECONFIG=/etc/rancher/k3s/k3s.yaml deploy/cluster/install.sh`. The sandbox kernel
-cannot enforce NetworkPolicy.
+In the Docker cloud sandbox, `scripts/sbx-k3s.sh` starts a throwaway k3s; the header of
+`deploy/e2e/cluster.sh` shows how to install everything on it and run the drills (upload
+to download, rolling restart, bad release, restore, mTLS). The sandbox kernel cannot
+enforce NetworkPolicy.
+
+## License
+
+- Everything is [AGPL-3.0](LICENSE), except as below.
+- [api/](api/) (the OpenAPI description, the protobuf definitions and the Go code
+  generated from them) is [MIT](api/LICENSE), so clients of any license can be built on it.
+- Not licensed at all: the name "ModKitsu", the logo and the mascot. A fork needs its own.
+- Dependencies keep their own licenses: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+Operating it: [docs/runbooks/](docs/runbooks/).

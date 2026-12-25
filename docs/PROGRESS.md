@@ -4,14 +4,17 @@
 | --- | --- | --- |
 | 1. Foundation | stage-01-foundation | code done; CI unverified on GitHub |
 | 2. Identity | stage-02-identity | done in the sandbox; real OAuth apps and R2 untested |
-| 3. Catalog and file | stage-03-catalog-file | done in the sandbox (compose); not deployed to k3s, R2 untested |
-| 4. Scan and moderation | stage-04-scan-moderation | done in the sandbox (compose, real ClamAV and yara); not deployed to k3s, R2 untested |
-| 5. Search | stage-05-search | done in the sandbox (compose, real Meilisearch, Qdrant and e5 model); not deployed to k3s |
-| 6. Web | stage-06-web | done in the sandbox (compose, both main flows in Playwright); not deployed to k3s, real OAuth and R2 uploads untested |
-| 7. Community and notification | stage-07-community-notification | done in the sandbox (compose, follow/comment/warn/erase flow in Playwright); no email reaches anybody yet (no addresses); not deployed to k3s |
-| 8. Analytics and revenue | stage-08-analytics-revenue | done in the sandbox (compose, real ClickHouse, `deploy/e2e/revenue.sh`); no ad network, payouts off; not deployed to k3s |
-| 9. Landing page | stage-09-landing | done in the sandbox (compose, Playwright, Lighthouse); GSAP's licence next to AGPL-3.0 needs a lawyer; not deployed to k3s |
-| 10. Hardening | | todo |
+| 3. Catalog and file | stage-03-catalog-file | done in the sandbox, R2 untested |
+| 4. Scan and moderation | stage-04-scan-moderation | done in the sandbox (compose, real ClamAV and yara), R2 untested |
+| 5. Search | stage-05-search | done in the sandbox (compose, real Meilisearch, Qdrant and e5 model) |
+| 6. Web | stage-06-web | done in the sandbox (compose, both main flows in Playwright), real OAuth and R2 uploads untested |
+| 7. Community and notification | stage-07-community-notification | done in the sandbox (compose, follow/comment/warn/erase flow in Playwright); no email reaches anybody yet (no addresses) |
+| 8. Analytics and revenue | stage-08-analytics-revenue | done in the sandbox (compose, real ClickHouse, `deploy/e2e/revenue.sh`); no ad network, payouts off |
+| 9. Landing page | stage-09-landing | done in the sandbox (compose, Playwright, Lighthouse); GSAP's licence next to AGPL-3.0 needs a lawyer |
+| 10. Hardening | stage-10-hardening | done in the sandbox: every service runs on real k3s, load targets met; no VPS, domain or real accounts yet |
+
+Since stage 10 every service, the web app and their engines also run on a real k3s in the sandbox
+(`deploy/e2e/cluster.sh`).
 
 ## Stage 1 tasks
 
@@ -79,7 +82,25 @@ Lighthouse 12, simulated slow phone and desktop, compose stack in the sandbox:
 | `/about` | 1.9 s / 0.5 s | 0 | 0 / 0 ms | 24 / 24 ms |
 | `/creators` | 2.0 s / 0.5 s | 0 | 10 / 0 ms | 24 / 32 ms |
 
+## Stage 10 tasks
+
+- [x] stage 8 review: days close only once the download events are in; rate changes log old and new; projects with nothing published leave the list and search
+- [x] mutual TLS on internal gRPC (`platform/mtls`), cert-manager certificates, throwaway ones in compose
+- [x] services run as `<name>_app`, not the owner; `serve` refuses a role that could rewrite audit logs or the ledger
+- [x] dashboard and alert rules (`deploy/observability/`), NATS and node exporters
+- [x] CI: actionlint, promtool, Trivy (dependencies, images), SBOM, keyless cosign on `main`
+- [x] MIT licence for `api/`, runbooks (`docs/runbooks/`)
+- [x] load test with 1M projects and 100M events (`deploy/load/README.md`): search p95 at most 56 ms, read API p95 at most 12 ms
+- [x] k3s from an empty cluster following README: install, secrets, all services, smoke scripts, both main flows, rolling restart (561 requests) and a bad release (8921 requests) without a 5xx, point-in-time restore in 99 s, mTLS refusing wrong certificates (`deploy/e2e/cluster.sh`)
+- [x] review of stage 9 and 10 and of the whole repository; findings fixed or listed under Known gaps
+
 ## Decisions
+
+- Stage 10: a public project without a published version keeps its visibility and is only filtered out of listings and search, so it returns by itself.
+- Stage 10: there is no flag to turn mTLS off. Without certificates gRPC works on loopback addresses only; compose uses real certificates from `deploy/dev/certs`.
+- Stage 10: append-only tables are recognised by their TRUNCATE trigger; `migrate` (with `DATABASE_RUNTIME_ROLE`) grants after each run.
+- Stage 10: queue depth and dead letters come from a NATS exporter, not from the services, so they are seen while a service is down.
+- Stage 10: metrics carry the host name as instance, or two replicas would write one series.
 
 - Stage 9: scenes hold still with CSS `position: sticky`, not ScrollTrigger's `pin`: the space is there from the first paint, so nothing shifts and scrolling stays the browser's. The server renders every picture finished; GSAP only winds it back.
 - Stage 9: the mascot stays out of the scan scene, since it is not used around security.
@@ -135,7 +156,6 @@ Lighthouse 12, simulated slow phone and desktop, compose stack in the sandbox:
 - Stage 3: the dev and test object store is RustFS 1.1.0; R2 in production.
 
 - Stage 2: per-IP and per-account limits live in the services (Redis), not in the gateway.
-- Stage 2: gRPC is plaintext behind NetworkPolicy until mTLS in stage 10.
 - Stage 2: backups use the CloudNativePG Barman Cloud plugin v0.16.0 with cert-manager v1.22.0; `deploy/backup/enable.sh` turns them on.
 - Stage 2: verified in the sandbox: compose fake login and `/v1/me`, identity on k3s (`deploy.sh` smoke), `restore-test.sh` with PITR against RustFS 1.1.0.
 
@@ -149,22 +169,28 @@ Lighthouse 12, simulated slow phone and desktop, compose stack in the sandbox:
 
 ## Last commit
 
-see `git log` of stage-09-landing (not pushed).
+see `git log` of `main` (not pushed).
 
 ## Not verified
 
-- Stage 9: real phones, Safari and Firefox; field INP (only a scripted trace in Chromium); screen readers by ear.
-- Stage 8: k3s deploy of analytics, revenue and `deploy/cluster/clickhouse.yaml`; ClickHouse memory and disk under load; event volume beyond a test run; the salt's expiry across a real midnight; settlements with thousands of projects.
-- Stage 7: k3s deploy of community, notification and `deploy/cluster/novu.yaml` (never applied to a cluster); Novu sending real email (no provider, no addresses), its idempotency on a repeated trigger; fan-out to very many followers.
-- Stage 6: k3s deploy of web and imgproxy; the image domain and its route (needs the domain); the 4 GiB limit of the embedding server there; uploads near 250 MiB through a browser.
-- Stage 5: k3s deploy of search, Meilisearch, Qdrant and the embedding server (non-root users, memory limits, model download); search quality and latency at scale (the 300 ms p95 target is stage 10).
-- Stage 4: k3s deploy of scan, moderation and ClamAV; files near the 250 MiB limit (time and memory); freshclam updates; detection of real malware; replay of a dead-lettered scan by `rescan` against a real outage.
-- Stage 3: R2 (signed `Content-Length` on presigned PUT, copy headers), browser CORS, k3s deploy of catalog and file and their regex routes.
+- On a VPS: `install.sh` with k3s under systemd, deploy over SSH, the provider's firewall, and NetworkPolicy blocking (the sandbox kernel cannot enforce it).
+- With real accounts: GitHub and Discord sign-in, Cloudflare in front, R2 (signed uploads, browser CORS, backups), Infisical, pulling from GHCR.
+- CI, image signing and the deploy workflow on GitHub.
+- The real-restore runbook with `DB_HOST` (the drill into a throwaway cluster is verified).
+- Load on writes and on pages of the web server, load through Kubernetes and mTLS, and search and reads under each other's load at full size.
+- Safari, Firefox, real phones and field INP; screen readers by ear; uploads near 250 MiB through a browser.
+- Detection of real malware beyond EICAR and the test samples; freshclam updates over time.
+- Novu sending real email; the visitor salt's expiry across a real midnight; certificate renewal after 60 days.
 
 ## Known gaps
 
+- Closing a day makes search reindex every project downloaded that day, embedding included, one at a time. That is minutes for thousands of projects and hours for 165,000; send only the changed count before growing that far.
+- Query embedding limits search: 35 searches a second take about 4.7 of 8 cores (`deploy/load/README.md`).
 - `complete` of a 250 MiB upload took 3.8 s through the gateway in the sandbox (limit 30 s), so it stays synchronous; a slower disk or store could differ.
-- A public project left without a published version is still listed in search, with nothing to download.
+- Alerts are shown in Grafana and Prometheus only: nothing sends them anywhere (no Alertmanager or contact point).
+- Projects indexed before stage 10 with nothing published stay in search until `search reindex`.
+- The web server exports no metrics, so error rate and latency cover the Go services only.
+- CI scans with Trivy and fails on a fixable HIGH or CRITICAL finding, so a new advisory in a base image can turn `main` red.
 - GSAP is not open source: a lawyer must review shipping it with AGPL-3.0 code (`THIRD_PARTY_LICENSES.md`).
 - The gateway does not compress HTML; Cloudflare will have to.
 - Too many sign-in attempts still answer with the API's JSON.
@@ -179,28 +205,23 @@ see `git log` of stage-09-landing (not pushed).
 - Deleted accounts' ids remain in outbox rows, NATS streams (until their retention ends) and audit logs.
 - `/v1/me/export` does not include follows, comments, notifications or preferences.
 - A sole owner who deletes their account leaves the project without members.
-
-- Sign-in against real GitHub and Discord; backups against Cloudflare R2; outbound HTTPS under an enforced NetworkPolicy.
-- Backup failure alerting (stage 10).
-- CI and deploy workflows have never run on GitHub (only actionlint and the same commands in the sandbox), including "a failing PR is red" and the image build.
-- NetworkPolicy blocking (see task 6 notes).
+- Staff cannot suspend or close an account: identity has no route or command for it.
+- A creator cannot withdraw a published version: the status `withdrawn` exists, but nothing sets it.
+- No SDK is generated from `api/`, and there is no staging namespace (both named in the design).
+- A project hidden during a month still earns its share of that month when it is settled. Payouts are off; decide the rule before turning them on.
 
 ## Blockers (need the user)
 
 - GitHub: create the repo and push. Then make the GHCR packages public or add an image pull secret.
 - VPS: run `deploy/cluster/install.sh`; set repo secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`. The SSH user needs helm, kubectl and read access to the k3s kubeconfig.
-- Infisical: fill the `ping-env` Secret.
+- Infisical: fill the values of `deploy/.env.example`; `deploy/cluster/secrets.sh` makes the Secrets.
 - Domain and Cloudflare origin certificate before Envoy is made public.
-- OAuth apps at GitHub and Discord (client id and secret) for the `identity-env` Secret.
-- Cloudflare R2 bucket and keys for backups.
+- OAuth apps at GitHub and Discord (client id and secret).
+- Cloudflare R2 buckets and keys for files and backups.
+- The exact steps are in README, "Production checklist".
 
 ## Task 6 notes
 
 - Verified on real k3s v1.37.4 in the cloud sandbox (`scripts/sbx-k3s.sh`), not on a VPS.
 - **Not verified: NetworkPolicy blocking.** The sandbox kernel cannot enforce it (no `xt_physdev`). Test on the VPS: a pod without the service labels must not reach `http://ping/healthz`.
 - Envoy is a ClusterIP service until the domain and Cloudflare certificate exist.
-
-## Deferred to stage 10 (from stage 2 security review)
-
-- mTLS between services (gRPC is plaintext; NetworkPolicy restricts port 9090 meanwhile).
-- Run `serve` as a non-owner database role so audit_log triggers cannot be dropped.

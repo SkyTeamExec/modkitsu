@@ -86,7 +86,7 @@ func TestWorker(t *testing.T) {
 
 	// An operator lifts a false positive; the next scan judges the file again.
 	ctx := context.Background()
-	if unblock(ctx, app.Pool, []string{bad.SHA512}) == nil || unblock(ctx, app.Pool, []string{bad.SHA512, " "}) == nil {
+	if unblock(ctx, app.App, []string{bad.SHA512}) == nil || unblock(ctx, app.Pool, []string{bad.SHA512, " "}) == nil {
 		t.Error("unblocked without a reason")
 	}
 	if unblock(ctx, app.Pool, []string{clean.SHA512, "why"}) == nil {
@@ -107,8 +107,9 @@ func TestWorker(t *testing.T) {
 	if _, err := app.Pool.Exec(ctx, "DELETE FROM audit_log"); err == nil {
 		t.Error("the audit log can be changed")
 	}
+	svctest.AppendOnly(t, app.App, "audit_log")
 
-	if err := rescan(context.Background(), app.Pool, nil); err != nil {
+	if err := rescan(context.Background(), app.App, nil); err != nil {
 		t.Fatal(err)
 	}
 	svctest.Eventually(t, "rescan", func() bool { return events(clean) == "2" })

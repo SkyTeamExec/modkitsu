@@ -109,17 +109,21 @@ func start(t *testing.T, seed uint64) *world {
 	for _, name := range []string{"catalog", "file", "moderation"} {
 		natsURL, _, _ := testkit.NATS(t)
 		database := testkit.Postgres(t)
+		runtime := testkit.AsRole(t, database)
 		addr, grpcAddr := freeAddr(t), freeAddr(t)
 		if name == "catalog" {
 			grpcAddr = catalogGRPC
 		}
-		env := append(os.Environ(), "DATABASE_URL="+database, "NATS_URL="+natsURL, "HTTP_ADDR="+addr, "GRPC_ADDR="+grpcAddr,
+		env := append(os.Environ(), "DATABASE_URL="+database, "DATABASE_RUNTIME_ROLE="+testkit.Role, "NATS_URL="+natsURL, "HTTP_ADDR="+addr, "GRPC_ADDR="+grpcAddr,
 			"REDIS_URL="+redisURL, "IDENTITY_ADDR="+identity, "CATALOG_ADDR="+catalogGRPC, "TRUSTED_PROXY_HOPS=1",
 			"PUBLIC_FILES_URL=https://files.example.test", "S3_ENDPOINT="+s3, "S3_ACCESS_KEY="+testkit.S3AccessKey,
 			"S3_SECRET_KEY="+testkit.S3SecretKey, "S3_QUARANTINE_BUCKET=quarantine", "S3_PUBLIC_BUCKET=public")
 		command := func(arg string) *exec.Cmd {
 			c := exec.Command(filepath.Join(bin, name), arg)
 			c.Env = env
+			if arg != "migrate" {
+				c.Env = append(env, "DATABASE_URL="+runtime) // the last one wins
+			}
 			return c
 		}
 		setup := []string{"migrate"}

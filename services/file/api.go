@@ -339,9 +339,7 @@ func (a *api) complete(w http.ResponseWriter, r *http.Request) error {
 	// The upload object is only a leftover now; the lifecycle rule would take it too.
 	_ = a.store.remove(context.WithoutCancel(ctx), a.store.quarantine, source)
 	if blocked {
-		if err := a.store.remove(ctx, a.store.quarantine, "blobs/"+sum); err != nil {
-			return err
-		}
+		// The quarantined blob stays: a rescan after a false positive reads it.
 		return httpx.Invalid("blocked_file", "this file is blocked")
 	}
 	if u.Status != "completed" {

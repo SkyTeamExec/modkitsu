@@ -44,6 +44,15 @@ func (f *fakeCatalog) AuthorizeUpload(_ context.Context, r *catalogv1.AuthorizeU
 	return nil, status.Error(codes.FailedPrecondition, "closed")
 }
 
+// GetProjectAccess knows one team member per project.
+func (f *fakeCatalog) GetProjectAccess(_ context.Context, r *catalogv1.GetProjectAccessRequest) (*catalogv1.ProjectAccess, error) {
+	out := &catalogv1.ProjectAccess{}
+	if f.members[r.GetProjectId()] == r.GetUserId() {
+		out.Role = "uploader"
+	}
+	return out, nil
+}
+
 type app struct {
 	svctest.Running
 	catalog                *fakeCatalog
@@ -177,6 +186,9 @@ func TestReviewQueue(t *testing.T) {
 	}
 	a.decide(t, a.user, item, "approve", 403, "")
 	a.decide(t, a.self, item, "approve", 403, "own_submission")
+	a.catalog.members[d.ProjectID.String()] = a.other.ID.String()
+	a.decide(t, a.other, item, "approve", 403, "own_project")
+	a.decide(t, a.mod, uuid.NewString(), "approve", 404, "not_found")
 	a.decide(t, a.mod, item, "maybe", 422, "invalid_decision")
 	a.want(t, a.mod, "POST", "/v1/moderation/items/"+item+"/decision", `{"decision":"approve"}`, 422, "invalid_reason")
 	a.decide(t, a.mod, item, "approve", 200, "")
@@ -188,6 +200,7 @@ func TestReviewQueue(t *testing.T) {
 	if n := a.Str(t, "SELECT count(*)::text FROM audit_log WHERE actor_id = $1", a.mod.ID); n != "1" {
 		t.Errorf("audit rows = %s", n)
 	}
+	svctest.AppendOnly(t, a.App, "audit_log", "decisions")
 }
 
 func TestAppeals(t *testing.T) {
@@ -220,6 +233,8 @@ func TestAppeals(t *testing.T) {
 	if r := a.want(t, a.other, "GET", "/v1/moderation/appeals", "", 200, ""); !strings.Contains(r.Raw, id) {
 		t.Errorf("appeals = %s", r.Raw)
 	}
+	a.catalog.members[v.ProjectID.String()] = a.self.ID.String()
+	a.want(t, a.self, "POST", decide, body, 403, "own_project")
 	a.want(t, a.other, "POST", decide, body, 200, "")
 	a.want(t, a.other, "POST", decide, body, 409, "not_open")
 	if r := a.want(t, &owner, "GET", list, "", 200, ""); !strings.Contains(r.Raw, `"appeal":"accepted","appeal_reason":"agreed"`) {

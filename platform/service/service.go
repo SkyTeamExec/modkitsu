@@ -27,6 +27,7 @@ import (
 	"github.com/UnknowUser0/modkitsu/platform/db"
 	"github.com/UnknowUser0/modkitsu/platform/event"
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
+	"github.com/UnknowUser0/modkitsu/platform/mtls"
 	"github.com/UnknowUser0/modkitsu/platform/telemetry"
 )
 
@@ -40,9 +41,11 @@ type Service struct {
 	HandlerTimeout time.Duration
 	Routes         func(mux *http.ServeMux, pool *pgxpool.Pool)
 	// Background, if set, runs beside the server until its context ends.
-	Background func(ctx context.Context, pool *pgxpool.Pool)
+	Background func(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream)
 	// GRPC, if set, registers in-cluster services served on Config.GRPCAddr.
 	GRPC func(s *grpc.Server, pool *pgxpool.Pool)
+	// GRPCCallers are the services that may call GRPC, by certificate name.
+	GRPCCallers []string
 	// Commands are one-off admin tasks, run as "<binary> <name> [args]".
 	Commands map[string]func(ctx context.Context, pool *pgxpool.Pool, args []string) error
 }
@@ -96,7 +99,13 @@ func Migrate(ctx context.Context, cfg config.Config, s Service) error {
 	if err != nil {
 		return fmt.Errorf("open migrations: %w", err)
 	}
-	return db.Migrate(ctx, cfg.DatabaseURL, files)
+	if err := db.Migrate(ctx, cfg.DatabaseURL, files); err != nil {
+		return err
+	}
+	if cfg.DatabaseRole == "" {
+		return nil
+	}
+	return db.Grant(ctx, cfg.DatabaseURL, cfg.DatabaseRole)
 }
 
 // Serve runs s on ln until ctx is cancelled. It needs the database at startup but
@@ -119,6 +128,9 @@ func Serve(ctx context.Context, cfg config.Config, ln net.Listener, s Service) e
 		return err
 	}
 	defer pool.Close()
+	if err := db.CheckRuntime(ctx, pool); err != nil {
+		return err
+	}
 	nc, js, err := event.Connect(cfg.NATSURL)
 	if err != nil {
 		return err
@@ -148,12 +160,17 @@ func Serve(ctx context.Context, cfg config.Config, ln net.Listener, s Service) e
 	}
 	stopGRPC := func() error { return nil }
 	if s.GRPC != nil {
+		creds, err := mtls.Server(cfg.GRPCAddr, s.GRPCCallers)
+		if err != nil {
+			stopLoops()
+			return err
+		}
 		gln, err := net.Listen("tcp", cfg.GRPCAddr)
 		if err != nil {
 			stopLoops()
 			return fmt.Errorf("listen grpc: %w", err)
 		}
-		srv := grpc.NewServer()
+		srv := grpc.NewServer(grpc.Creds(creds))
 		s.GRPC(srv, pool)
 		served := make(chan error, 1)
 		go func() {
@@ -172,7 +189,7 @@ func Serve(ctx context.Context, cfg config.Config, ln net.Listener, s Service) e
 		}
 	}
 	if s.Background != nil {
-		wg.Go(func() { s.Background(loops, pool) })
+		wg.Go(func() { s.Background(loops, pool, js) })
 	}
 	wg.Go(func() {
 		// Publishing before the stream exists would postpone the event.

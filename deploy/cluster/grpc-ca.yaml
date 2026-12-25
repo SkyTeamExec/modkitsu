@@ -1,0 +1,31 @@
+# The private CA of the gRPC connections between services (cert-manager). The
+# chart asks it for one certificate per service.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: selfsigned
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: grpc-ca
+spec:
+  isCA: true
+  commonName: modkitsu gRPC CA
+  secretName: grpc-ca
+  duration: 87600h # 10 years
+  renewBefore: 8760h
+  # The same key, so certificates of a renewed CA verify against the old one
+  # until every service has renewed its own.
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Never}
+  issuerRef: {name: selfsigned}
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: modkitsu-grpc
+spec:
+  ca:
+    secretName: grpc-ca

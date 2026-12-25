@@ -245,6 +245,9 @@ func (a *api) decideItem(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx, me := r.Context(), userID(r)
+	if err := a.impartial(ctx, me, "SELECT project_id FROM review_items WHERE id = $1", id); err != nil {
+		return err
+	}
 	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		if err := serialize(ctx, tx); err != nil {
 			return err
@@ -401,6 +404,29 @@ func (a *api) reportable(ctx context.Context, project uuid.UUID, version *uuid.U
 	return err
 }
 
+// impartial refuses a moderator who is on the team of the project that query
+// finds for id. It asks catalog before the transaction, which holds a lock.
+func (a *api) impartial(ctx context.Context, moderator uuid.UUID, query string, id uuid.UUID) error {
+	var project uuid.UUID
+	if err := a.pool.QueryRow(ctx, query, id).Scan(&project); errors.Is(err, pgx.ErrNoRows) {
+		return httpx.ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	p, err := a.catalog.GetProjectAccess(ctx, &catalogv1.GetProjectAccessRequest{ProjectId: project.String(), UserId: moderator.String()})
+	if status.Code(err) == codes.NotFound {
+		return nil // no project, so no team
+	} else if err != nil {
+		return err
+	}
+	if p.GetRole() != "" {
+		return &httpx.Error{Status: http.StatusForbidden, Code: "own_project", Detail: "a moderator outside the project's team must decide this"}
+	}
+	return nil
+}
+
 // member asks catalog whether the caller belongs to the team: as uploader or
 // above for a version, maintainer or above for a project. Catalog checks the
 // role before it says that the target takes no uploads.
@@ -538,6 +564,10 @@ func (a *api) decideAppeal(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx, me := r.Context(), userID(r)
+	if err := a.impartial(ctx, me, `SELECT i.project_id FROM appeals p JOIN decisions d ON d.id = p.decision_id
+		JOIN review_items i ON i.id = d.item_id WHERE p.id = $1`, id); err != nil {
+		return err
+	}
 	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		if err := serialize(ctx, tx); err != nil {
 			return err

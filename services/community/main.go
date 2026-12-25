@@ -11,12 +11,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 
 	catalogv1 "github.com/UnknowUser0/modkitsu/api/proto/catalog/v1"
 	communityv1 "github.com/UnknowUser0/modkitsu/api/proto/community/v1"
 	"github.com/UnknowUser0/modkitsu/platform/auth"
 	"github.com/UnknowUser0/modkitsu/platform/event"
+	"github.com/UnknowUser0/modkitsu/platform/mtls"
 	"github.com/UnknowUser0/modkitsu/platform/service"
 )
 
@@ -64,8 +64,11 @@ func newService(s settings) (service.Service, error) {
 	}
 	var catalog catalogv1.CatalogServiceClient
 	if s.CatalogAddr != "" {
-		// ponytail: plaintext behind NetworkPolicy, like identity; mTLS in stage 10.
-		conn, err := grpc.NewClient(s.CatalogAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		creds, err := mtls.Client(s.CatalogAddr)
+		if err != nil {
+			return service.Service{}, fmt.Errorf("catalog client: %w", err)
+		}
+		conn, err := grpc.NewClient(s.CatalogAddr, grpc.WithTransportCredentials(creds))
 		if err != nil {
 			return service.Service{}, fmt.Errorf("catalog client: %w", err)
 		}
@@ -79,6 +82,7 @@ func newService(s settings) (service.Service, error) {
 		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
 			(&api{pool: pool, catalog: catalog, limiter: m.Limiter}).register(mux, m)
 		},
+		GRPCCallers: []string{"notification"},
 		GRPC: func(g *grpc.Server, pool *pgxpool.Pool) {
 			communityv1.RegisterCommunityServiceServer(g, grpcServer{pool: pool})
 		},

@@ -154,11 +154,11 @@ func start(t *testing.T) app {
 	a.Running = svctest.Service(t, def)
 	a.commands = func(t *testing.T, name string) {
 		t.Helper()
-		if err := def.Commands[name](context.Background(), a.Pool, nil); err != nil {
+		if err := def.Commands[name](context.Background(), a.App, nil); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	a.reindex = func() error { return def.Commands["reindex"](context.Background(), a.Pool, nil) }
+	a.reindex = func() error { return def.Commands["reindex"](context.Background(), a.App, nil) }
 	return a
 }
 
@@ -542,6 +542,37 @@ func TestKeywordOnlyPagesStayKeywordOnly(t *testing.T) {
 		t.Errorf("later pages asked the model %d times", n-embedded)
 	}
 	svctest.Want(t, nil, "GET", a.URL+"/v1/search?q=cave&cursor=kx", "", 422, "invalid_cursor")
+}
+
+// A list in a chosen order goes on where the last page ended, so projects that
+// are published meanwhile do not push its results onto the next page.
+func TestSortedPagesWhileProjectsArrive(t *testing.T) {
+	a := start(t)
+	for _, p := range []struct {
+		title   string
+		updated int64
+	}{{"A", 400}, {"B", 300}, {"C", 200}, {"D", 200}, {"E", 200}, {"F", 100}} {
+		a.put(t, &catalogv1.SearchDocument{Title: p.title, UpdatedAtUnix: p.updated})
+	}
+	a.settled(t)
+	for i, order := range []string{"updated", "downloads"} {
+		whole := a.search(t, "sort="+order)
+		first := svctest.Want(t, nil, "GET", a.URL+"/v1/search?limit=2&sort="+order, "", 200, "")
+		got := titles(first)
+		a.put(t, &catalogv1.SearchDocument{Title: "New", UpdatedAtUnix: 500 + int64(i), Downloads: int64(i)})
+		a.settled(t)
+		// Three of them have equal keys, more than one page of one.
+		for cursor := first.S("next_cursor"); cursor != ""; {
+			r := svctest.Want(t, nil, "GET", a.URL+"/v1/search?limit=1&sort="+order+"&cursor="+cursor, "", 200, "")
+			got, cursor = append(got, titles(r)...), r.S("next_cursor")
+		}
+		if !slices.Equal(got, whole) {
+			t.Errorf("sort=%s paged = %v, whole before = %v", order, got, whole)
+		}
+	}
+	for _, bad := range []string{"s", "s1.2", "s1.2.x", "s1.2.-1", "s1.2.1001", "s1|2.3.0"} {
+		svctest.Want(t, nil, "GET", a.URL+"/v1/search?sort=updated&cursor="+url.QueryEscape(bad), "", 422, "invalid_cursor")
+	}
 }
 
 func TestQdrantSlowOrStopped(t *testing.T) {

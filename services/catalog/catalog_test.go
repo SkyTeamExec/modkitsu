@@ -285,6 +285,13 @@ func TestVisibilityPaginationAndHide(t *testing.T) {
 	for _, slug := range []string{"one", "two", "three", "four"} {
 		ids = append(ids, a.want(t, u, "POST", "/v1/projects", projectBody(slug), 201, "").S("id"))
 	}
+	// Only projects with a published version are listed.
+	for _, id := range ids[1:] {
+		v := a.want(t, u, "POST", "/v1/projects/"+id+"/versions", versionBody, 201, "").S("id")
+		a.Exec(t, "UPDATE versions SET status = 'published', published_at = now() WHERE id = $1", v)
+	}
+	first := a.want(t, u, "POST", "/v1/projects/"+ids[0]+"/versions", strings.Replace(versionBody, "1.0.0", "0.9.0", 1), 201, "").S("id")
+	a.Exec(t, "UPDATE versions SET status = 'published', published_at = now() WHERE id = $1", first)
 	a.Exec(t, "UPDATE projects SET visibility = 'public' WHERE slug IN ('one','two','three')")
 	a.Exec(t, "UPDATE projects SET visibility = 'unlisted' WHERE slug = 'four'")
 	a.want(t, nil, "GET", "/v1/projects/four", "", 200, "")
@@ -336,6 +343,7 @@ func TestVisibilityPaginationAndHide(t *testing.T) {
 	if n := a.Str(t, "SELECT count(*)::text FROM audit_log"); n != "2" {
 		t.Errorf("%s audit entries", n)
 	}
+	svctest.AppendOnly(t, a.App, "audit_log")
 }
 
 func TestVersionsUploadSubmitDownload(t *testing.T) {

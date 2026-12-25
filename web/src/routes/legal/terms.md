@@ -18,7 +18,7 @@ Creators provide the content, each under its own license. Files are scanned and 
 
 # Moderation
 
-We can reject a version, hide a project or close an account that breaks the content rules. We give a reason, and you can appeal.
+We can reject a version or hide a project that breaks the content rules. We give a reason, and you can appeal.
 
 # Changes and law
 

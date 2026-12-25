@@ -3,6 +3,7 @@ image:
   tag: "" # required
 paths: [] # required: path prefixes routed to this service, e.g. [/v1/pings]
 grpcPort: 0 # in-cluster gRPC, reachable only by other services; 0 for none
+tls: false # true for a service that serves or calls gRPC: mutual TLS, deploy/cluster/grpc-ca.yaml
 regexPaths: [] # routed by regular expression, for a path another service owns a prefix of
 externalHTTPS: false # allow outbound 443 to the internet
 # Non-secret environment. Secrets come from the Secret "<release>-env".

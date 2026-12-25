@@ -37,6 +37,10 @@ func TestTakedown(t *testing.T) {
 	svctest.Eventually(t, "evil to be gone", func() bool { return status("evil") != 200 })
 	r := a.begin(t, a.uploader, "a.jar", "evil")
 	a.want(t, a.uploader, "POST", "/v1/uploads/"+r.S("id")+"/complete", "", 422, "blocked_file")
+	// Kept: a rescan after a false positive needs it.
+	if got, err := read(a.store, "blobs/"+sum("evil")); err != nil || got != "evil" {
+		t.Errorf("quarantined blob = %q %v", got, err)
+	}
 
 	a.Publish(t, hashUnblocked, map[string]string{"sha512": sum("evil")})
 	svctest.Eventually(t, "evil to be unblocked", func() bool {

@@ -92,7 +92,7 @@ func (a app) close(t *testing.T, days ...time.Time) {
 	for _, d := range days {
 		args = append(args, d.Format(time.DateOnly))
 	}
-	if err := a.def.Commands["close"](context.Background(), a.Pool, args); err != nil {
+	if err := a.def.Commands["close"](context.Background(), a.App, args); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -112,6 +112,41 @@ func (a app) received(t *testing.T, events int) {
 }
 
 const browser = "Mozilla/5.0 Firefox/140.0"
+
+// A day must not close by itself while its downloads still wait in the stream,
+// as after an outage longer than CloseAfter.
+func TestNoCloseBeforeTheConsumerCaughtUp(t *testing.T) {
+	a := start(t)
+	ctx := context.Background()
+	day := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -3)
+	p, v := uuid.MustParse(a.catalog.project), uuid.New()
+	svctest.Eventually(t, "the service to start counting", func() bool {
+		return a.Str(t, "SELECT count(*)::text FROM started") == "1"
+	})
+	// Holding this table keeps the consumer from finishing its events.
+	lock, err := a.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Rollback(ctx) }()
+	if _, err := lock.Exec(ctx, "LOCK TABLE processed_events IN EXCLUSIVE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	a.send(t, uuid.New(), day.Add(time.Hour), p, v, "alice")
+	a.send(t, uuid.New(), day.Add(time.Hour), p, v, "bob")
+	a.Exec(t, "UPDATE started SET day = $1", day)
+	time.Sleep(8 * time.Second) // days are looked at every 30 ticks of 200 ms
+	if got := a.stats(t, p, day); got != "open" {
+		t.Fatalf("closed with events still in the stream: %s", got)
+	}
+	if err := lock.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	svctest.Eventually(t, "the day to close", func() bool { return a.stats(t, p, day) != "open" })
+	if got := a.stats(t, p, day); got != "2/0" {
+		t.Fatalf("closed: %s", got)
+	}
+}
 
 func TestCountingAndClosing(t *testing.T) {
 	a := start(t)

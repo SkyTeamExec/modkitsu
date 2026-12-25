@@ -66,10 +66,14 @@ func start(t *testing.T, tweak ...func(*settings)) app {
 	}
 	cfg := config.Config{ServiceName: "identity", DatabaseURL: testkit.Postgres(t), NATSURL: natsURL,
 		GRPCAddr: grpcAddr, ShutdownTimeout: 5 * time.Second}
+	owner := cfg.DatabaseURL
+	runtime := testkit.AsRole(t, owner)
+	cfg.DatabaseRole = testkit.Role
 	ctx, cancel := context.WithCancel(context.Background())
 	if err := service.Migrate(ctx, cfg, def); err != nil {
 		t.Fatal(err)
 	}
+	cfg.DatabaseURL = runtime
 	done := make(chan error, 1)
 	go func() { done <- service.Serve(ctx, cfg, ln, def) }()
 	t.Cleanup(func() {
@@ -84,11 +88,18 @@ func start(t *testing.T, tweak ...func(*settings)) app {
 		}
 	})
 	svctest.Listening(t, s.PublicURL)
-	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	pool, err := db.Open(ctx, owner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
+	appPool, err := db.Open(ctx, runtime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(appPool.Close)
+	svctest.AppendOnly(t, appPool, "audit_log")
+	// The commands run as the service does.
 	return app{s.PublicURL, grpcAddr, provider.URL, pool}
 }
 

@@ -29,8 +29,13 @@ import (
 // it is an OTLP/HTTP base URL such as "http://collector:4318".
 // Call shutdown before exit to flush what is still buffered.
 func Setup(ctx context.Context, service, endpoint string) (shutdown func(context.Context) error, err error) {
+	host, err := os.Hostname()
+	if err != nil {
+		return nil, fmt.Errorf("telemetry resource: %w", err)
+	}
 	res, err := resource.Merge(resource.Default(),
-		resource.NewSchemaless(attribute.String("service.name", service)))
+		// The instance keeps the metrics of replicas apart.
+		resource.NewSchemaless(attribute.String("service.name", service), attribute.String("service.instance.id", host)))
 	if err != nil {
 		return nil, fmt.Errorf("telemetry resource: %w", err)
 	}

@@ -19,4 +19,10 @@ spec:
       containers:
         - {{- include "container" . | nindent 10 }}
           args: [migrate]
+          envFrom:
+            - secretRef: {name: {{ .Release.Name }}-env}
+            {{- if (.Values.env).DATABASE_RUNTIME_ROLE }}
+            # The owner's DATABASE_URL: the later source wins.
+            - secretRef: {name: {{ .Release.Name }}-migrate-env}
+            {{- end }}
 {{- end }}

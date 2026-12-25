@@ -1,0 +1,21 @@
+# Behind Cloudflare, applied by install.sh with the TLS listener. The visitor is
+# whoever Cloudflare names: services and web take the one entry of X-Forwarded-For,
+# so it replaces anything the client sent. The provider firewall must admit only
+# Cloudflare's addresses on 443, or anyone can name themselves.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: cloudflare
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: modkitsu
+      sectionName: https
+  # Stops Envoy appending Cloudflare's own address after it.
+  clientIPDetection:
+    customHeader: {name: CF-Connecting-IP}
+  headers:
+    earlyRequestHeaders:
+      set:
+        - {name: X-Forwarded-For, value: "%REQ(CF-Connecting-IP)%"}

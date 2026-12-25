@@ -1,0 +1,16 @@
+{{- if .Values.tls }}
+# Served to callers and shown to the services this one calls. The pods read it
+# again for every connection, so a renewal needs no restart.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .Release.Name }}-tls
+spec:
+  secretName: {{ .Release.Name }}-tls
+  duration: 2160h
+  renewBefore: 720h
+  dnsNames: [{{ .Release.Name }}]
+  usages: [server auth, client auth]
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  issuerRef: {name: modkitsu-grpc}
+{{- end }}

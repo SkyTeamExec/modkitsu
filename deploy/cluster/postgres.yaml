@@ -13,59 +13,117 @@ spec:
   storage:
     size: 10Gi
   managed:
+    # Each service has an owner, which migrates, and "<name>_app", which serves:
+    # it may not change the schema, or rewrite audit logs and the ledger.
     roles:
+      - name: ping_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-ping-app
       - name: identity
         ensure: present
         login: true
         passwordSecret:
           name: pg-identity
+      - name: identity_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-identity-app
       - name: catalog
         ensure: present
         login: true
         passwordSecret:
           name: pg-catalog
+      - name: catalog_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-catalog-app
       - name: file
         ensure: present
         login: true
         passwordSecret:
           name: pg-file
+      - name: file_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-file-app
       - name: moderation
         ensure: present
         login: true
         passwordSecret:
           name: pg-moderation
+      - name: moderation_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-moderation-app
       - name: scan
         ensure: present
         login: true
         passwordSecret:
           name: pg-scan
+      - name: scan_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-scan-app
       - name: search
         ensure: present
         login: true
         passwordSecret:
           name: pg-search
+      - name: search_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-search-app
       - name: community
         ensure: present
         login: true
         passwordSecret:
           name: pg-community
+      - name: community_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-community-app
       - name: notification
         ensure: present
         login: true
         passwordSecret:
           name: pg-notification
+      - name: notification_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-notification-app
       - name: analytics
         ensure: present
         login: true
         passwordSecret:
           name: pg-analytics
+      - name: analytics_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-analytics-app
       - name: revenue
         ensure: present
         login: true
         passwordSecret:
           name: pg-revenue
+      - name: revenue_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-revenue-app
 ---
-# Each service gets its own database and owner, and reads no other.
+# Each service gets its own database and owner, and reads no other. CloudNativePG
+# lets only the owner connect, so the runtime role is granted it here.
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
 metadata:
@@ -75,6 +133,8 @@ spec:
     name: pg
   name: identity
   owner: identity
+  permissions:
+    connect: [{name: identity_app}]
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
@@ -85,6 +145,8 @@ spec:
     name: pg
   name: catalog
   owner: catalog
+  permissions:
+    connect: [{name: catalog_app}]
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
@@ -95,6 +157,8 @@ spec:
     name: pg
   name: file
   owner: file
+  permissions:
+    connect: [{name: file_app}]
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
@@ -105,6 +169,8 @@ spec:
     name: pg
   name: scan
   owner: scan
+  permissions:
+    connect: [{name: scan_app}]
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
@@ -115,6 +181,8 @@ spec:
     name: pg
   name: moderation
   owner: moderation
+  permissions:
+    connect: [{name: moderation_app}]
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
@@ -125,6 +193,8 @@ spec:
     name: pg
   name: search
   owner: search
+  permissions:
+    connect: [{name: search_app}]
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
@@ -135,6 +205,8 @@ spec:
     name: pg
   name: community
   owner: community
+  permissions:
+    connect: [{name: community_app}]
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
@@ -145,6 +217,8 @@ spec:
     name: pg
   name: notification
   owner: notification
+  permissions:
+    connect: [{name: notification_app}]
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
@@ -155,6 +229,8 @@ spec:
     name: pg
   name: analytics
   owner: analytics
+  permissions:
+    connect: [{name: analytics_app}]
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
@@ -165,3 +241,18 @@ spec:
     name: pg
   name: revenue
   owner: revenue
+  permissions:
+    connect: [{name: revenue_app}]
+---
+# Created by initdb above; declared again for the grant.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: ping
+spec:
+  cluster:
+    name: pg
+  name: ping
+  owner: ping
+  permissions:
+    connect: [{name: ping_app}]

@@ -18,9 +18,16 @@ spec:
       containers:
         - {{- include "container" . | nindent 10 }}
           args: [serve]
-          {{- if .Values.tmpSizeLimit }}
+          envFrom:
+            - secretRef: {name: {{ .Release.Name }}-env}
+          {{- if or .Values.tmpSizeLimit .Values.tls }}
           volumeMounts:
+            {{- if .Values.tmpSizeLimit }}
             - {name: tmp, mountPath: /tmp}
+            {{- end }}
+            {{- if .Values.tls }}
+            - {name: tls, mountPath: /tls, readOnly: true}
+            {{- end }}
           {{- end }}
           ports:
             - {name: http, containerPort: 8080}
@@ -36,7 +43,12 @@ spec:
           lifecycle:
             # Keep serving while Envoy drops this pod from its endpoints.
             preStop: {sleep: {seconds: 5}}
-      {{- with .Values.tmpSizeLimit }}
+      {{- if or .Values.tmpSizeLimit .Values.tls }}
       volumes:
+        {{- with .Values.tmpSizeLimit }}
         - {name: tmp, emptyDir: {sizeLimit: {{ . }}}}
+        {{- end }}
+        {{- if .Values.tls }}
+        - {name: tls, secret: {secretName: {{ .Release.Name }}-tls}}
+        {{- end }}
       {{- end }}

@@ -146,7 +146,7 @@ func (m meili) create(ctx context.Context, index string) error {
 	}
 	return m.task(ctx, http.MethodPatch, "/indexes/"+index+"/settings", map[string]any{
 		"searchableAttributes": []string{"title", "slug", "summary", "body"},
-		"filterableAttributes": []string{"id", "type", "game_versions", "loaders", "sides", "compat"},
+		"filterableAttributes": []string{"id", "type", "game_versions", "loaders", "sides", "compat", "downloads", "updated_at"},
 		"sortableAttributes":   []string{"downloads", "updated_at"},
 		// "sort" first, so that an asked for order is exact; without one it does nothing.
 		"rankingRules": []string{"sort", "words", "typo", "proximity", "attribute", "exactness"},

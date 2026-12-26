@@ -45,7 +45,7 @@
 <style>
 	ul {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
 		gap: 1rem;
 		padding: 0;
 		list-style: none;
@@ -54,6 +54,13 @@
 		display: block;
 		overflow: hidden;
 		border: 1px solid var(--line);
-		border-radius: var(--radius);
+		border-radius: var(--radius-lg);
+	}
+	a :global(img) {
+		width: 100%;
+		transition: scale 0.4s var(--spring);
+	}
+	a:hover :global(img) {
+		scale: 1.03;
 	}
 </style>

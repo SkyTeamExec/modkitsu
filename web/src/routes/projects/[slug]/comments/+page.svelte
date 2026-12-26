@@ -13,7 +13,7 @@
 
 <svelte:head><title>Comments on {data.project.title} | ModKitsu</title></svelte:head>
 
-<section class="stack narrow">
+<section class="stack panel">
 	<h2>Comments</h2>
 	{#if data.signedIn}
 		<form

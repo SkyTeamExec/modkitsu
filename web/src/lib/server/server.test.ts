@@ -19,7 +19,7 @@ mock.module('$app/env/private', () => ({
 const { attempt, upstream } = await import('./api.ts');
 const { destination, localPath, me, signedIn, staff } = await import('./session.ts');
 const { picture } = await import('./images.ts');
-const { bestVersion } = await import('./projects.ts');
+const { bestVersion, runsOn } = await import('./projects.ts');
 const { actions } = await import('../../routes/signin/+page.server.ts');
 const { people, named } = await import('./names.ts');
 const { recordView } = await import('./views.ts');
@@ -304,4 +304,15 @@ test('the revenue pages are for administrators with two-factor only', async () =
 	expect(await as('moderator')).toBe(404);
 	expect(await as('user')).toBe(404);
 	expect(await as('admin', false)).toBe(303);
+});
+
+test('says what the versions of a project run on together', () => {
+	const version = (side: 'client' | 'server' | 'both', game_versions: string[], loaders: string[]) => ({
+		...{ side, game_versions, loaders }
+	});
+	expect(
+		runsOn([version('both', ['1.9', '1.21'], ['quilt', 'fabric']), version('both', ['1.21'], ['fabric'])])
+	).toEqual({ gameVersions: ['1.21', '1.9'], loaders: ['fabric', 'quilt'], side: 'both' });
+	expect(runsOn([version('client', [], []), version('server', [], [])]).side).toBeNull();
+	expect(runsOn([])).toEqual({ gameVersions: [], loaders: [], side: null });
 });

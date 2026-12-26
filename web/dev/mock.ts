@@ -833,7 +833,7 @@ async function other(
 		const blob = db.blobs.get(picture[2]!);
 		return blob
 			? new Response(blob as Uint8Array<ArrayBuffer>)
-			: new Response(drawing(picture[2]!, !picture[1]!.includes(':96:')), {
+			: new Response(drawing(picture[2]!, !/:(\d+):\1\b/.test(picture[1]!)), {
 					headers: { 'content-type': 'image/svg+xml' }
 				});
 	}

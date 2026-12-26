@@ -71,6 +71,18 @@ test('another loader offers another file, or says there is none', async ({ page 
 	).toBeVisible();
 });
 
+test('a filter can be taken off, and a project says what it runs on', async ({ page }) => {
+	await open(page, '/search?q=deep+dread&loader=fabric');
+	await page.getByRole('link', { name: 'Remove Fabric' }).click();
+	await page.waitForURL('/search?q=deep+dread');
+	await expect(page.getByRole('link', { name: 'Remove Fabric' })).toHaveCount(0);
+	await open(page, project);
+	const about = page.getByRole('complementary', { name: 'About this project' });
+	await expect(about).toContainText('Client and server');
+	await about.getByRole('link', { name: 'Forge', exact: true }).click();
+	await expect(page.getByRole('heading', { name: '0.9.0' })).toBeVisible();
+});
+
 test('a wrong version is announced', async ({ page }) => {
 	await open(page, '/search');
 	await combo(page, 'Minecraft version').fill('!');

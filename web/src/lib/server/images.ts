@@ -5,6 +5,7 @@ export type Picture = { avif: string; webp: string };
 
 const sizes = {
 	icon: 'rs:fill:96:96',
+	logo: 'rs:fill:256:256',
 	cover: 'rs:fill:640:360',
 	full: 'rs:fit:1600:1200'
 };

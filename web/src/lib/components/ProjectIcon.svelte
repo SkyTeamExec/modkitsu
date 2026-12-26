@@ -24,4 +24,8 @@
 		color: var(--ink-2);
 		font-size: calc(var(--size, 3rem) / 2);
 	}
+	span :global(img) {
+		width: 100%;
+		height: 100%;
+	}
 </style>

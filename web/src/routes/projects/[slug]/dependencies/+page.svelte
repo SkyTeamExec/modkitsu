@@ -12,8 +12,8 @@
 		<p>What version {data.version.version_number} needs or works with.</p>
 		<Dependencies items={data.version.dependencies} />
 	{:else if data.version}
-		<p>Version {data.version.version_number} needs no other project.</p>
+		<p class="panel">Version {data.version.version_number} needs no other project.</p>
 	{:else}
-		<p>No version has been published yet.</p>
+		<p class="panel">No version has been published yet.</p>
 	{/if}
 </section>

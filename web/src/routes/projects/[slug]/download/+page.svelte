@@ -31,44 +31,46 @@
 <svelte:head><title>Download {data.project.title} {v?.version_number ?? ''} | ModKitsu</title></svelte:head>
 
 <section class="stack">
-	<h2>Download</h2>
-	<form class="pick" data-sveltekit-reset="false" onchange={(e) => e.currentTarget.requestSubmit()}>
-		<Field label="Minecraft version">
-			{#snippet control(attrs)}
-				<Select
-					name="game_version"
-					label="Minecraft version"
-					value={data.chosen.game_version}
-					options={[
-						any,
-						...withChosen(data.gameVersions, data.chosen.game_version).map((value) => ({
-							value,
-							label: value
-						}))
-					]}
-					{...attrs}
-				/>
-			{/snippet}
-		</Field>
-		<Field label="Loader">
-			{#snippet control(attrs)}
-				<Select
-					name="loader"
-					label="Loader"
-					value={data.chosen.loader}
-					options={[
-						any,
-						...withChosen(data.loaders, data.chosen.loader).map((value) => ({
-							value,
-							label: loaderName(value)
-						}))
-					]}
-					{...attrs}
-				/>
-			{/snippet}
-		</Field>
-		<button class="no-js">Find version</button>
-	</form>
+	<div class="panel choose">
+		<h2>Download</h2>
+		<form class="pick" data-sveltekit-reset="false" onchange={(e) => e.currentTarget.requestSubmit()}>
+			<Field label="Minecraft version">
+				{#snippet control(attrs)}
+					<Select
+						name="game_version"
+						label="Minecraft version"
+						value={data.chosen.game_version}
+						options={[
+							any,
+							...withChosen(data.gameVersions, data.chosen.game_version).map((value) => ({
+								value,
+								label: value
+							}))
+						]}
+						{...attrs}
+					/>
+				{/snippet}
+			</Field>
+			<Field label="Loader">
+				{#snippet control(attrs)}
+					<Select
+						name="loader"
+						label="Loader"
+						value={data.chosen.loader}
+						options={[
+							any,
+							...withChosen(data.loaders, data.chosen.loader).map((value) => ({
+								value,
+								label: loaderName(value)
+							}))
+						]}
+						{...attrs}
+					/>
+				{/snippet}
+			</Field>
+			<button class="no-js">Find version</button>
+		</form>
+	</div>
 
 	{#if v}
 		<article>
@@ -150,7 +152,7 @@
 		{#if data.changelog}
 			<h3>What changed</h3>
 			<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitized in lib/server/markdown.ts -->
-			<div class="prose">{@html data.changelog}</div>
+			<div class="prose panel">{@html data.changelog}</div>
 		{/if}
 	{:else if wish}
 		<EmptyState title="No version for {wish}">
@@ -163,6 +165,10 @@
 </section>
 
 <style>
+	.choose {
+		display: grid;
+		gap: 1rem;
+	}
 	.pick {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));

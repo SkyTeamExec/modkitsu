@@ -1,6 +1,6 @@
 import { error, type RequestEvent } from '@sveltejs/kit';
 import { api, ok, type SearchItem, type Version } from '#lib/server/api.ts';
-import type { ProjectType } from '#lib/content.ts';
+import { newestFirst, type ProjectType } from '#lib/content.ts';
 import { picture } from '#lib/server/images.ts';
 import { signedIn } from '#lib/server/session.ts';
 
@@ -85,6 +85,27 @@ export function bestVersion(versions: Version[], gameVersion: string, loader: st
 			(!loader || v.loaders.includes(loader))
 	);
 	return fits.find((v) => v.channel === 'release') ?? fits[0];
+}
+
+/**
+ * What the published versions of a project run on, or null while that is unknown.
+ * ponytail: looks at the newest 100; let catalog keep the sums when a project passes that.
+ */
+export async function published(event: Event, id: string) {
+	const data = await part(
+		'catalog',
+		api(event).GET('/v1/projects/{id}/versions', { params: { path: { id }, query: { limit: 100 } } })
+	);
+	return data && runsOn(data.items.filter((v) => v.status === 'published'));
+}
+export function runsOn(versions: Pick<Version, 'game_versions' | 'loaders' | 'side'>[]) {
+	const sides = new Set(versions.map((v) => v.side));
+	return {
+		gameVersions: newestFirst([...new Set(versions.flatMap((v) => v.game_versions))]),
+		loaders: [...new Set(versions.flatMap((v) => v.loaders))].sort(),
+		// One version for the client and one for the server is not the same as one for both.
+		side: sides.size === 1 ? [...sides][0]! : null
+	};
 }
 
 export async function project(event: Event, slug: string) {

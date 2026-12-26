@@ -1,0 +1,25 @@
+# Optional: S3 storage on this server, instead of Cloudflare R2 or another store.
+# Browsers upload to it and download from it, so it needs a domain, FILES_HOST, to
+# container port 9000. Back this one up too: it holds every uploaded file.
+services:
+  rustfs:
+    image: rustfs/rustfs:1.1.0
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:?see env.sh}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?see env.sh}
+    # Only for a proxy on this machine; Dokploy reaches the container itself.
+    ports: ["${STORAGE_BIND:-127.0.0.1:9000}:9000"]
+    volumes: ["rustfs:/data"]
+    networks: [modkitsu, modkitsu-sealed]
+    healthcheck:
+      test: [CMD, curl, -fsS, "http://127.0.0.1:9000/health"]
+      interval: 5s
+      retries: 30
+    mem_limit: 2g
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+networks:
+  modkitsu: {external: true}
+  modkitsu-sealed: {external: true}
+volumes:
+  rustfs:

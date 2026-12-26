@@ -1,0 +1,21 @@
+# Search by keyword. "search reindex" fills it again from the database: no backups.
+services:
+  meilisearch:
+    image: getmeili/meilisearch:v1.60.2
+    environment:
+      MEILI_ENV: production
+      MEILI_NO_ANALYTICS: "true"
+      MEILI_MASTER_KEY: ${MEILI_KEY:?see env.sh}
+    volumes: ["meilisearch:/meili_data"]
+    networks: [modkitsu]
+    healthcheck:
+      test: [CMD, curl, -fsS, "http://127.0.0.1:7700/health"]
+      interval: 5s
+      retries: 30
+    mem_limit: 1g
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+networks:
+  modkitsu: {external: true}
+volumes:
+  meilisearch:

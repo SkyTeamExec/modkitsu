@@ -166,6 +166,14 @@ Without local Docker, `scripts/sbx.sh 'go test -race ./...'` runs them in a Dock
 
 Copy `services/ping`, then change the name, routes, events and migrations.
 
+## Deploy
+
+Two ways, with the same images:
+
+- **Docker Compose or Dokploy**: one server, a stack per engine and one for ModKitsu, plain HTTP
+  on port 80 behind your proxy. Steps: [deploy/docker/README.md](deploy/docker/README.md).
+- **k3s**, below: rolling updates, continuous database backups and alert rules.
+
 ## Deploy (k3s)
 
 On the server, as root, from a checkout of this repository, with `curl`, `openssl` and

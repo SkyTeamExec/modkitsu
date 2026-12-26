@@ -1,0 +1,17 @@
+# Cache and rate limit counters only: nothing here is worth keeping. No password:
+# only the containers on the network "modkitsu" reach it.
+services:
+  redis:
+    image: redis:8-alpine
+    command: [redis-server, --save, "", --appendonly, "no", --maxmemory, 192mb, --maxmemory-policy, volatile-ttl]
+    networks: [modkitsu]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      retries: 30
+    read_only: true
+    mem_limit: 256m
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+networks:
+  modkitsu: {external: true}

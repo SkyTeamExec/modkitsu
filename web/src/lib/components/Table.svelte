@@ -30,7 +30,7 @@
 		position: relative;
 		overflow-x: auto;
 		border: 1px solid var(--line);
-		border-radius: var(--radius);
+		border-radius: var(--radius-lg);
 		background: var(--surface);
 	}
 	table {

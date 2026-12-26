@@ -73,10 +73,11 @@
 <style>
 	.page {
 		display: grid;
-		gap: 4rem;
+		gap: clamp(3rem, 7vw, 6rem);
 	}
 	h2 {
-		font-size: 1.75rem;
+		font-size: clamp(1.75rem, 1.2rem + 2vw, 2.75rem);
+		letter-spacing: -0.035em;
 	}
 	ul {
 		display: grid;

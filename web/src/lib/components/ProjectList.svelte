@@ -4,7 +4,8 @@
 	import type { Listed } from '#lib/server/projects.ts';
 	import ProjectIcon from './ProjectIcon.svelte';
 	// `query` keeps the chosen version and loader on the way to a download.
-	let { items, query = '' }: { items: Listed[]; query?: string } = $props();
+	// `cards` sets them side by side instead of in rows.
+	let { items, query = '', cards = false }: { items: Listed[]; query?: string; cards?: boolean } = $props();
 
 	// When a filter changes the list, projects that stay move to their new place and new ones fade in.
 	let list = $state<HTMLElement>();
@@ -25,7 +26,7 @@
 	});
 </script>
 
-<ul bind:this={list}>
+<ul bind:this={list} class={{ cards }}>
 	{#each items as item (item.id)}
 		<li data-id={item.id}>
 			<ProjectIcon icon={item.picture} type={item.type as ProjectType} />
@@ -38,7 +39,7 @@
 					<dt class="visually-hidden">Type</dt>
 					<dd>{TYPES[item.type as ProjectType]?.one ?? item.type}</dd>
 				</div>
-				<div>
+				<div class="loaders">
 					<dt class="visually-hidden">Loaders</dt>
 					<dd>{shorten(item.loaders.map(loaderName), 2)}</dd>
 				</div>
@@ -59,18 +60,20 @@
 	ul {
 		container-type: inline-size;
 		padding: 0;
+		overflow: hidden;
 		border: 1px solid var(--line);
-		border-radius: var(--radius);
+		border-radius: var(--radius-lg);
 		background: var(--surface);
 		list-style: none;
 	}
 	li {
+		--size: 3.75rem;
 		position: relative;
 		display: grid;
-		grid-template-columns: 3rem minmax(0, 1fr);
-		align-items: center;
-		gap: 0.25rem 0.9rem;
-		padding: 0.75rem 0.9rem;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: start;
+		gap: 0.6rem 1.1rem;
+		padding: 1.1rem 1.25rem;
 	}
 	li + li {
 		border-top: 1px solid var(--line);
@@ -79,8 +82,9 @@
 		background: var(--hover);
 	}
 	h3 {
-		font-size: 1rem;
+		font-size: 1.125rem;
 		font-weight: 500;
+		letter-spacing: -0.01em;
 		overflow-wrap: anywhere;
 	}
 	/* The whole row is the link. */
@@ -100,6 +104,7 @@
 		outline: none;
 	}
 	a:focus-visible::after {
+		border-radius: var(--radius-lg);
 		outline: var(--focus);
 		outline-offset: -3px;
 	}
@@ -109,33 +114,52 @@
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
+		margin-top: 0.15rem;
 		color: var(--ink-2);
 		overflow-wrap: anywhere;
 	}
 	dl {
 		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
 		grid-column: 2;
-		gap: 0 1rem;
+		gap: 0.25rem 1rem;
 		color: var(--ink-2);
 		font-size: var(--small);
 	}
-	@container (min-width: 56rem) {
-		li {
-			grid-template-columns: 3rem minmax(0, 1fr) 32rem;
+	.loaders {
+		padding: 0.05rem 0.6rem;
+		border: 1px solid var(--line);
+		border-radius: 99rem;
+		color: var(--ink);
+	}
+	.loaders:not(:has(dd:not(:empty))) {
+		display: none;
+	}
+	@container (min-width: 44rem) {
+		ul:not(.cards) dl div:last-child {
+			margin-inline-start: auto;
 		}
-		dl {
-			display: grid;
-			grid-template-columns: 6.5rem 8.5rem minmax(0, 1fr) 5.5rem;
-			grid-column: 3;
-			gap: 0.75rem;
+	}
+	.cards {
+		display: grid;
+		gap: 1px;
+		background: var(--line);
+	}
+	.cards li {
+		border: 0;
+		background: var(--surface);
+	}
+	.cards li:hover {
+		background: var(--hover);
+	}
+	@media (min-width: 60rem) {
+		.cards {
+			grid-template-columns: 1fr 1fr;
 		}
-		dl div:last-child {
-			text-align: end;
-		}
-		p {
-			-webkit-line-clamp: 1;
-			line-clamp: 1;
+		/* An odd one out would leave a hole. */
+		.cards li:last-child:nth-child(odd) {
+			grid-column: 1 / -1;
 		}
 	}
 </style>

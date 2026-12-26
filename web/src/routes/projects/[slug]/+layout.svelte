@@ -69,7 +69,7 @@
 
 <style>
 	header {
-		--size: 4.5rem;
+		--size: 5rem;
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
 		align-items: start;
@@ -79,6 +79,11 @@
 	header div:not(.actions) {
 		display: grid;
 		gap: 0.25rem;
+	}
+	header h1 + p {
+		max-width: 44rem;
+		color: var(--ink-2);
+		font-size: 1.125rem;
 	}
 	.links {
 		display: flex;
@@ -97,9 +102,9 @@
 	}
 	@media (min-width: 48rem) {
 		header {
-			--size: 6rem;
+			--size: 7rem;
 			grid-template-columns: auto minmax(0, 1fr) auto;
-			gap: 1.25rem;
+			gap: 1.75rem;
 		}
 		.actions {
 			grid-column: auto;

@@ -184,7 +184,8 @@ spec:
       containers:
         - name: embedding
           image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.1
-          args: [--model-id, intfloat/multilingual-e5-small, --revision, 614241f622f53c4eeff9890bdc4f31cfecc418b3, --port, "8080"]
+          # One worker per core by default, each with its own tokenizer: 31 ran out of 7 GB.
+          args: [--model-id, intfloat/multilingual-e5-small, --revision, 614241f622f53c4eeff9890bdc4f31cfecc418b3, --port, "8080", --tokenization-workers, "4"]
           ports:
             - {containerPort: 8080}
           readinessProbe:

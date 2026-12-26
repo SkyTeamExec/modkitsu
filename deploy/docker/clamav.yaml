@@ -1,0 +1,24 @@
+# The virus scanner, which updates its own signatures. The first start takes a few
+# minutes; files wait for it. It has no authentication, so it is on the sealed
+# network only with the scan worker, and on its own one for the updates.
+services:
+  clamav:
+    image: clamav/clamav:1.5
+    environment:
+      # At least the upload limit, and what cannot be scanned whole is reported, not skipped.
+      CLAMD_CONF_StreamMaxLength: 260M
+      CLAMD_CONF_MaxFileSize: 260M
+      CLAMD_CONF_MaxScanSize: 1100M
+      CLAMD_CONF_MaxFiles: "100000"
+      CLAMD_CONF_AlertExceedsMax: "yes"
+      # A reload would otherwise need the memory twice.
+      CLAMD_CONF_ConcurrentDatabaseReload: "no"
+    volumes: ["clamav:/var/lib/clamav"]
+    networks: [default, modkitsu-sealed]
+    mem_limit: 3g
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+networks:
+  modkitsu-sealed: {external: true}
+volumes:
+  clamav:

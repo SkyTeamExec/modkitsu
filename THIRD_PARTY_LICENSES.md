@@ -30,7 +30,7 @@ package's full licence text is in its directory under `web/node_modules`.
 | @sveltejs/kit | 3.7.0 | MIT | 2020 SvelteKit contributors |
 | devalue | 6.0.4 | MIT | 2018-19 devalue contributors |
 | motion (framer-motion, motion-dom 15.0.3, motion-utils 15.0.0) | 15.0.3 | MIT | Motion B.V. |
-| Rubik, variable font (@fontsource-variable/rubik) | 5.3.1 | SIL OFL 1.1 | 2015 The Rubik Project Authors |
+| Host Grotesk, variable font (@fontsource-variable/host-grotesk) | 6.0.0 | SIL OFL 1.1 | 2023 The Host Grotesk Project Authors |
 
 ## Part of the web server
 

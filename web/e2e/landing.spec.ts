@@ -85,16 +85,16 @@ test('the story follows the scroll and leaves it alone', async ({ page }, info) 
 	const start = await crate.getAttribute('transform');
 	await shot('scene-1');
 	for (const i of [1, 2, 3]) {
-		const box = await scene(page, i).evaluate((e) => {
+		const middle = (e: Element) => {
 			const { top, height } = e.getBoundingClientRect();
-			return { top: top + scrollY, spare: height - innerHeight };
-		});
-		expect(box.spare).toBeGreaterThan(0);
-		await wheelTo(page, Math.round(box.top + 10));
+			return Math.round(top + scrollY + height / 2 - innerHeight / 2);
+		};
+		// Nothing holds the page: a scene is an ordinary part of it, and scrolls past like one.
+		await expect(scene(page, i)).toHaveCSS('position', 'static');
+		await wheelTo(page, await scene(page, i).getByRole('heading').evaluate(middle));
 		await expect(page.getByRole('heading', { name: scenes[i] })).toBeInViewport();
 		await shot(`scene-${i + 1}-start`);
-		await wheelTo(page, Math.round(box.top + box.spare));
-		await expect(page.getByRole('heading', { name: scenes[i] })).toBeInViewport();
+		await wheelTo(page, await scene(page, i).locator('svg').evaluate(middle));
 		await expect(scene(page, i).locator('svg')).toBeInViewport({ ratio: 0.95 });
 		await shot(`scene-${i + 1}`);
 		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -127,7 +127,8 @@ test('with reduced motion the four scenes stand still, finished', async ({ page 
 async function readable(page: Page) {
 	for (const i of scenes.keys()) {
 		await expect(page.getByRole('heading', { name: scenes[i] })).toBeVisible();
-		await expect(scene(page, i).locator('svg')).toBeVisible();
+		// The first one also has the icon of its search box.
+		await expect(scene(page, i).locator('svg').last()).toBeVisible();
 	}
 	await expect(page.getByText('A clean file is marked “No known threats found”')).toBeVisible();
 	await expect(page.locator('.tag')).toHaveCSS('opacity', '1');
@@ -191,11 +192,16 @@ test('small interactions are short, and off with reduced motion', async ({ page,
 		await page.getByRole('link', { name: 'Versions', exact: true }).click();
 		await page.waitForURL(/versions$/);
 		await expect(page.getByRole('link', { name: 'Versions', exact: true })).toHaveAttribute('aria-current');
+		await page.getByRole('link', { name: 'Download', exact: true }).first().click();
+		await page.waitForURL(/download/);
+		await page.getByRole('link', { name: 'About', exact: true }).click();
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('A place for mods that shows its work');
 		seen.push(...(await moved()));
 		return seen;
 	};
 	const seen = await act();
-	const kinds = viewport!.width < 960 ? ['li', 'nav', 'span'] : ['li', 'span'];
+	const kinds =
+		viewport!.width < 960 ? ['a', 'button', 'li', 'main', 'nav', 'span'] : ['a', 'li', 'main', 'span'];
 	expect([...new Set(seen.map(({ what }) => what))].sort()).toEqual(kinds);
 	for (const { ms } of seen) {
 		expect(ms).toBeGreaterThanOrEqual(150);

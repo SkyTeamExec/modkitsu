@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { scrub } from '#lib/story.ts';
+	import Dots from './Dots.svelte';
 	type Props = {
 		title: string;
 		art: Snippet;
@@ -16,32 +17,46 @@
 		<h1>{title}</h1>
 		{@render children()}
 	</div>
-	{@render art()}
+	<div class="art"><Dots />{@render art()}</div>
 </section>
 
 <style>
 	section {
 		display: grid;
-		align-items: center;
-		gap: 1.25rem 3rem;
+		align-items: stretch;
+		gap: 2rem 3rem;
+		padding-top: 1rem;
 	}
 	div {
 		display: grid;
 		justify-items: start;
-		gap: 1rem;
+		align-content: center;
+		gap: 1.25rem;
+		font-size: 1.125rem;
 	}
 	h1 {
-		font-size: clamp(1.75rem, 1.2rem + 2.4vw, 2.75rem);
+		font-size: clamp(2.25rem, 1.4rem + 3.4vw, 4rem);
+		letter-spacing: -0.04em;
+		line-height: 1.02;
 	}
-	section :global(svg) {
+	.art {
+		position: relative;
+		isolation: isolate;
+		padding: 2rem 1.25rem;
+		overflow: hidden;
+		border: 1px solid var(--line);
+		border-radius: 1.25rem;
+		background: var(--surface);
+	}
+	.art :global(svg) {
 		width: 100%;
-		max-width: 38rem;
+		max-width: 34rem;
 		margin-inline: auto;
 	}
 	@media (min-width: 60rem) {
 		section {
-			grid-template-columns: 5fr 6fr;
-			min-height: min(52rem, 100svh - 7rem);
+			grid-template-columns: 1fr 1fr;
+			min-height: min(38rem, 100svh - 8rem);
 		}
 	}
 </style>

@@ -1,5 +1,6 @@
 # Shared by the end-to-end scripts, which source this file: sign-in, API calls
-# and uploads against the compose stack, or with CLUSTER=1 against k3s.
+# and uploads against the compose stack, with CLUSTER=1 against k3s, or with STACKS=1
+# against the stacks of deploy/docker.
 # shellcheck shell=bash
 identity=${IDENTITY_URL:-http://localhost:8081}
 catalog=${CATALOG_URL:-http://localhost:8082}
@@ -14,6 +15,8 @@ run=$(date +%s)
 app() {
   if [ -n "${CLUSTER:-}" ]; then
     kubectl -n "${NAMESPACE:-modkitsu}" exec "deploy/$1" -- /app "${@:2}"
+  elif [ -n "${STACKS:-}" ]; then
+    docker compose -p modkitsu-app exec -T "$1" /app "${@:2}"
   else
     "${compose[@]}" exec -T "$1" /app "${@:2}"
   fi
@@ -23,6 +26,8 @@ sql() {
   local psql=(psql -qtAX -v ON_ERROR_STOP=1 -d "$1" -c "$2")
   if [ -n "${CLUSTER:-}" ]; then
     kubectl -n "${NAMESPACE:-modkitsu}" exec pg-1 -c postgres -- "${psql[@]}"
+  elif [ -n "${STACKS:-}" ]; then
+    docker compose -p modkitsu-postgres exec -T postgres "${psql[@]}" -U modkitsu
   else
     "${compose[@]}" exec -T postgres "${psql[@]}" -U modkitsu
   fi

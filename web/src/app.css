@@ -1,23 +1,27 @@
 :root {
 	color-scheme: light dark;
-	/* Neutral grounds; orange is kept for the one action that matters on a page. */
-	--ground: light-dark(#f6f6f6, #1c1c1d);
-	--surface: light-dark(#ffffff, #252526);
-	--hover: light-dark(#f1f1f1, #2d2d2f);
-	--line: light-dark(#dbdbdb, #3c3c3e);
-	--line-strong: light-dark(#808080, #8c8c8f); /* 3:1, for the edge of a control */
-	--ink: light-dark(#1a1a1a, #ededed);
-	--ink-2: light-dark(#5b5b5b, #b4b4b6);
-	--accent: #f2701d;
-	--accent-hover: #ff8a3d;
-	--on-accent: #1a1a1a; /* white would be 3:1 only */
-	--link: light-dark(#a8430a, #ff9d61);
+	/* Warm neutrals; orange is kept for the opening panel and the one action that matters on a page. */
+	--ground: light-dark(#fffaf5, #151312);
+	--surface: light-dark(#ffffff, #1d1a19);
+	--hover: light-dark(#f7efe8, #292422);
+	--line: light-dark(#e6dcd4, #38322f);
+	--line-strong: light-dark(#8a7f78, #857a74); /* 3:1, for the edge of a control */
+	--ink: light-dark(#1d1917, #f3e8e2);
+	--ink-2: light-dark(#655b55, #b8aca5);
+	--accent: #ff6a1f;
+	--accent-hover: #ff8644;
+	--on-accent: #1a0d05; /* white would be 3:1 only */
+	--link: light-dark(#a83f06, #ff9d66);
 	--ok: light-dark(#1d6b36, #7fd198);
 	--warn: light-dark(#7d5000, #f0bf57);
 	--bad: light-dark(#b3261e, #ff9a92);
-	--radius: 4px;
-	--small: 0.8125rem;
-	--focus: 3px solid light-dark(#1a1a1a, #ffb383);
+	--radius: 0.5rem;
+	--radius-lg: 1rem;
+	--small: 0.875rem;
+	--focus: 3px solid light-dark(#1d1917, #ffb383);
+	/* The dashed guides that hold the public pages together. */
+	--guide-x: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 16px);
+	--guide-y: repeating-linear-gradient(var(--line) 0 8px, transparent 8px 16px);
 }
 
 *,
@@ -30,11 +34,11 @@
 }
 html {
 	font:
-		0.9375rem/1.55 'Rubik Variable',
+		1rem/1.55 'Host Grotesk Variable',
 		system-ui,
 		sans-serif;
 	-webkit-text-size-adjust: 100%;
-	scroll-padding-top: 1rem;
+	scroll-padding-top: 5.5rem;
 }
 body {
 	background: var(--ground);
@@ -46,17 +50,19 @@ body {
 h1,
 h2,
 h3 {
-	line-height: 1.25;
+	line-height: 1.2;
+	letter-spacing: -0.02em;
 	text-wrap: balance;
 }
 h1 {
-	font-size: 1.75rem;
-	font-weight: 600;
-	letter-spacing: -0.01em;
+	font-size: clamp(1.875rem, 1.6rem + 1.2vw, 2.5rem);
+	font-weight: 500;
+	letter-spacing: -0.03em;
+	line-height: 1.1;
 }
 h2 {
-	font-size: 1.1875rem;
-	font-weight: 600;
+	font-size: 1.375rem;
+	font-weight: 500;
 }
 p {
 	text-wrap: pretty;
@@ -89,8 +95,8 @@ input,
 select,
 textarea {
 	width: 100%;
-	height: 2.5rem;
-	padding: 0 0.7rem;
+	height: 2.75rem;
+	padding: 0 0.85rem;
 	border: 1px solid var(--line-strong);
 	border-radius: var(--radius);
 	background: var(--surface);
@@ -146,10 +152,10 @@ button,
 	align-items: center;
 	justify-content: center;
 	gap: 0.5rem;
-	min-height: 2.5rem;
-	padding: 0 1rem;
+	min-height: 2.75rem;
+	padding: 0 1.15rem;
 	border: 1px solid var(--line-strong);
-	border-radius: var(--radius);
+	border-radius: 99rem;
 	background: var(--surface);
 	color: var(--ink);
 	font-weight: 500;
@@ -194,8 +200,8 @@ form[aria-busy='true'] button {
 	background: var(--accent-hover);
 }
 .quiet {
-	min-width: 2.5rem;
-	padding: 0 0.6rem;
+	min-width: 2.75rem;
+	padding: 0 0.7rem;
 	border-color: transparent;
 	background: none;
 }
@@ -205,16 +211,16 @@ form[aria-busy='true'] button {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	align-content: start;
-	gap: 1.25rem;
+	gap: 1.5rem;
 }
 /* A form or text that should not grow to the width of a table. */
 .narrow {
 	max-width: 40rem;
 }
 .panel {
-	padding: 1.25rem;
+	padding: 1.5rem;
 	border: 1px solid var(--line);
-	border-radius: var(--radius);
+	border-radius: var(--radius-lg);
 	background: var(--surface);
 	overflow-wrap: anywhere;
 }
@@ -242,7 +248,9 @@ form[aria-busy='true'] button {
 
 /* Sanitized Markdown. */
 .prose {
-	max-width: 44rem;
+	max-width: 46rem;
+	font-size: 1.0625rem;
+	line-height: 1.65;
 	overflow-wrap: anywhere;
 }
 .prose > * + * {
@@ -266,7 +274,7 @@ form[aria-busy='true'] button {
 }
 .prose :is(pre, code) {
 	border-radius: var(--radius);
-	background: light-dark(#ececec, #333335);
+	background: light-dark(#f3e9e1, #2f2a27);
 }
 .prose code {
 	padding: 0.1em 0.3em;

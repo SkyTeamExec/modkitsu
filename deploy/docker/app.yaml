@@ -1,0 +1,568 @@
+# ModKitsu itself: every service, the web app and Envoy, in one stack. The stacks
+# beside this file must run first. It needs no other file, so it can be pasted
+# into Dokploy as a raw compose file; README.md has the steps.
+#
+# Envoy answers plain HTTP on port 80 for SITE_HOST and IMAGES_HOST. TLS belongs to
+# the proxy in front: Dokploy's Traefik, or your own.
+x-service: &service
+  pull_policy: ${PULL_POLICY:-always}
+  networks: [modkitsu]
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 256m
+  stop_grace_period: 60s
+  restart: unless-stopped
+  logging: &logging {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+x-migrate: &migrate
+  pull_policy: ${PULL_POLICY:-always}
+  command: [migrate]
+  networks: [modkitsu]
+  read_only: true
+  cap_drop: [ALL]
+  restart: "no"
+  logging: *logging
+  depends_on:
+    databases: {condition: service_completed_successfully}
+x-env: &env
+  NATS_URL: nats://nats:4222
+  REDIS_URL: redis://redis:6379
+  # Envoy leaves one address in X-Forwarded-For: the visitor's.
+  TRUSTED_PROXY_HOPS: "1"
+  IDENTITY_ADDR: identity:9090
+  CATALOG_ADDR: catalog:9090
+  GRPC_TLS_CERT: /tls/tls.crt
+  GRPC_TLS_KEY: /tls/tls.key
+  GRPC_TLS_CA: /tls/ca.crt
+  # Empty: no traces or metrics are sent.
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_ENDPOINT:-}
+
+services:
+  # A CA for the calls between services and a certificate for each, made once and
+  # again a month before they expire. The key of the CA is thrown away. Services
+  # read their files for every new connection, so none needs a restart.
+  certs:
+    image: alpine/openssl:3.5.10
+    network_mode: none
+    entrypoint: [sh, -euc]
+    command:
+      - |
+        names="identity catalog file moderation search community notification analytics revenue"
+        cd /certs
+        fresh=yes
+        for n in $$names; do
+          openssl x509 -checkend 2592000 -noout -in $$n/tls.crt >/dev/null 2>&1 || fresh=
+        done
+        [ -z "$$fresh" ] || exit 0
+        umask 077
+        ca=$$(mktemp -d)
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 825 -subj "/CN=modkitsu internal CA" \
+          -addext keyUsage=critical,keyCertSign -keyout $$ca/ca.key -out $$ca/ca.crt
+        for n in $$names; do
+          mkdir -p $$n
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 824 -subj "/CN=$$n" \
+            -CA $$ca/ca.crt -CAkey $$ca/ca.key -addext basicConstraints=critical,CA:FALSE \
+            -addext subjectAltName=DNS:$$n -addext extendedKeyUsage=serverAuth,clientAuth \
+            -keyout $$n/tls.key -out $$n/tls.crt
+          cp $$ca/ca.crt $$n/ca.crt
+          chown -R 65532:65532 $$n # who the services run as
+        done
+    tmpfs: [/tmp]
+    volumes: ["certs:/certs"]
+    restart: "no"
+    logging: *logging
+  # Each service has its own database, and a role that serves but does not own it.
+  # Runs on every deploy, so a changed password takes effect.
+  databases:
+    image: postgres:18-alpine
+    networks: [modkitsu]
+    environment:
+      PGHOST: postgres
+      PGUSER: modkitsu
+      PGPASSWORD: ${POSTGRES_PASSWORD:?see env.sh}
+      PGDATABASE: postgres
+      PASSWORD_identity: ${IDENTITY_DB_PASSWORD:?see env.sh}
+      PASSWORD_catalog: ${CATALOG_DB_PASSWORD:?see env.sh}
+      PASSWORD_file: ${FILE_DB_PASSWORD:?see env.sh}
+      PASSWORD_scan: ${SCAN_DB_PASSWORD:?see env.sh}
+      PASSWORD_moderation: ${MODERATION_DB_PASSWORD:?see env.sh}
+      PASSWORD_search: ${SEARCH_DB_PASSWORD:?see env.sh}
+      PASSWORD_community: ${COMMUNITY_DB_PASSWORD:?see env.sh}
+      PASSWORD_notification: ${NOTIFICATION_DB_PASSWORD:?see env.sh}
+      PASSWORD_analytics: ${ANALYTICS_DB_PASSWORD:?see env.sh}
+      PASSWORD_revenue: ${REVENUE_DB_PASSWORD:?see env.sh}
+    entrypoint: [sh, -euc]
+    command:
+      - |
+        for i in $$(seq 60); do pg_isready -q && break; sleep 1; done
+        for name in identity catalog file scan moderation search community notification analytics revenue; do
+          eval "password=\$$PASSWORD_$$name"
+          psql -qv ON_ERROR_STOP=1 -v name=$$name -v role=$${name}_app -v password="$$password" <<'SQL'
+        SELECT format('CREATE DATABASE %I', :'name') WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'name') \gexec
+        SELECT format('CREATE ROLE %I LOGIN', :'role') WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'role') \gexec
+        ALTER ROLE :"role" PASSWORD :'password';
+        REVOKE CONNECT ON DATABASE :"name" FROM PUBLIC;
+        GRANT CONNECT ON DATABASE :"name" TO :"role";
+        SQL
+        done
+    restart: "no"
+    logging: *logging
+
+  identity-migrate:
+    <<: *migrate
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/identity:${TAG:-latest}
+    environment:
+      DATABASE_URL: postgres://modkitsu:${POSTGRES_PASSWORD}@postgres:5432/identity?sslmode=disable
+      DATABASE_RUNTIME_ROLE: identity_app
+      NATS_URL: nats://nats:4222
+  identity:
+    <<: *service
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/identity:${TAG:-latest}
+    environment:
+      <<: *env
+      DATABASE_URL: postgres://identity_app:${IDENTITY_DB_PASSWORD}@postgres:5432/identity?sslmode=disable
+      DATABASE_RUNTIME_ROLE: identity_app
+      PUBLIC_URL: https://${SITE_HOST}
+      WEB_URL: https://${SITE_HOST}
+      # Losing it disables every enrolled two-factor: keep a copy.
+      IDENTITY_KEY: ${IDENTITY_KEY:?see env.sh}
+      # A provider without a client id is disabled.
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
+    volumes: [{type: volume, source: certs, target: /tls, read_only: true, volume: {subpath: identity}}]
+    depends_on:
+      certs: {condition: service_completed_successfully}
+      identity-migrate: {condition: service_completed_successfully}
+  catalog-migrate:
+    <<: *migrate
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/catalog:${TAG:-latest}
+    environment:
+      DATABASE_URL: postgres://modkitsu:${POSTGRES_PASSWORD}@postgres:5432/catalog?sslmode=disable
+      DATABASE_RUNTIME_ROLE: catalog_app
+      NATS_URL: nats://nats:4222
+  catalog:
+    <<: *service
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/catalog:${TAG:-latest}
+    environment:
+      <<: *env
+      DATABASE_URL: postgres://catalog_app:${CATALOG_DB_PASSWORD}@postgres:5432/catalog?sslmode=disable
+      DATABASE_RUNTIME_ROLE: catalog_app
+      PUBLIC_FILES_URL: ${PUBLIC_FILES_URL:?see env.sh}
+    volumes: [{type: volume, source: certs, target: /tls, read_only: true, volume: {subpath: catalog}}]
+    depends_on:
+      certs: {condition: service_completed_successfully}
+      catalog-migrate: {condition: service_completed_successfully}
+  file-migrate:
+    <<: *migrate
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/file:${TAG:-latest}
+    environment:
+      DATABASE_URL: postgres://modkitsu:${POSTGRES_PASSWORD}@postgres:5432/file?sslmode=disable
+      DATABASE_RUNTIME_ROLE: file_app
+      NATS_URL: nats://nats:4222
+  file:
+    <<: *service
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/file:${TAG:-latest}
+    environment:
+      <<: *env
+      DATABASE_URL: postgres://file_app:${FILE_DB_PASSWORD}@postgres:5432/file?sslmode=disable
+      DATABASE_RUNTIME_ROLE: file_app
+      S3_ENDPOINT: ${S3_ENDPOINT:?see env.sh}
+      # Upload URLs are signed for the address browsers use.
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?see env.sh}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?see env.sh}
+      S3_QUARANTINE_BUCKET: ${S3_QUARANTINE_BUCKET:-modkitsu-quarantine}
+      S3_PUBLIC_BUCKET: ${S3_PUBLIC_BUCKET:-modkitsu-public}
+      S3_CORS_ORIGIN: https://${SITE_HOST}
+    volumes: [{type: volume, source: certs, target: /tls, read_only: true, volume: {subpath: file}}]
+    depends_on:
+      certs: {condition: service_completed_successfully}
+      file-migrate: {condition: service_completed_successfully}
+  scan-migrate:
+    <<: *migrate
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/scan:${TAG:-latest}
+    environment:
+      DATABASE_URL: postgres://modkitsu:${POSTGRES_PASSWORD}@postgres:5432/scan?sslmode=disable
+      DATABASE_RUNTIME_ROLE: scan_app
+      NATS_URL: nats://nats:4222
+  # Reads hostile files: no route to the internet, nothing writable but /tmp.
+  scan:
+    <<: *service
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/scan:${TAG:-latest}
+    networks: [modkitsu-sealed]
+    environment:
+      DATABASE_URL: postgres://scan_app:${SCAN_DB_PASSWORD}@postgres:5432/scan?sslmode=disable
+      DATABASE_RUNTIME_ROLE: scan_app
+      NATS_URL: nats://nats:4222
+      CLAMD_ADDR: clamav:3310
+      HTTPS_PROXY: http://scan-egress:3128
+      S3_ENDPOINT: ${S3_ENDPOINT:?see env.sh}
+      S3_REGION: ${S3_REGION:-auto}
+      # A key that only reads the quarantine bucket.
+      S3_ACCESS_KEY: ${SCAN_S3_ACCESS_KEY:?see env.sh}
+      S3_SECRET_KEY: ${SCAN_S3_SECRET_KEY:?see env.sh}
+      S3_QUARANTINE_BUCKET: ${S3_QUARANTINE_BUCKET:-modkitsu-quarantine}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_ENDPOINT:-}
+    volumes: ["scan-tmp:/tmp"]
+    mem_limit: 1g
+    depends_on:
+      scan-migrate: {condition: service_completed_successfully}
+  # The scanner's only way out: to the host of S3_ENDPOINT, on 443. Storage on this
+  # server is on the sealed network itself, and nothing passes here.
+  scan-egress:
+    image: ubuntu/squid:6.13-25.04_beta
+    user: "13:13"
+    environment:
+      S3_ENDPOINT: ${S3_ENDPOINT}
+    # The same proxy as deploy/cluster/scan-egress.sh.
+    entrypoint: [sh, -c]
+    command:
+      - |
+        set -eu
+        case $$S3_ENDPOINT in
+          https://*)
+            host=$${S3_ENDPOINT#https://}
+            host=$${host%%[:/]*}
+            [ -n "$$host" ] && [ "https://$$host" = "$${S3_ENDPOINT%/}" ] || { echo "S3_ENDPOINT must be https://<host>" >&2; exit 1; }
+            allow="acl bucket dstdomain -n $$host
+        http_access allow CONNECT bucket tls" ;;
+          *) allow= ;;
+        esac
+        cat >/tmp/squid.conf <<CONF
+        http_port 3128
+        acl tls port 443
+        $$allow
+        http_access deny all
+        cache deny all
+        access_log stdio:/proc/self/fd/1
+        cache_log /proc/self/fd/2
+        pid_filename /tmp/squid.pid
+        coredump_dir /tmp
+        CONF
+        exec squid -N -f /tmp/squid.conf
+    networks: [default, modkitsu-sealed]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    restart: unless-stopped
+    logging: *logging
+  moderation-migrate:
+    <<: *migrate
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/moderation:${TAG:-latest}
+    environment:
+      DATABASE_URL: postgres://modkitsu:${POSTGRES_PASSWORD}@postgres:5432/moderation?sslmode=disable
+      DATABASE_RUNTIME_ROLE: moderation_app
+      NATS_URL: nats://nats:4222
+  moderation:
+    <<: *service
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/moderation:${TAG:-latest}
+    environment:
+      <<: *env
+      DATABASE_URL: postgres://moderation_app:${MODERATION_DB_PASSWORD}@postgres:5432/moderation?sslmode=disable
+      DATABASE_RUNTIME_ROLE: moderation_app
+    volumes: [{type: volume, source: certs, target: /tls, read_only: true, volume: {subpath: moderation}}]
+    depends_on:
+      certs: {condition: service_completed_successfully}
+      moderation-migrate: {condition: service_completed_successfully}
+  search-migrate:
+    <<: *migrate
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/search:${TAG:-latest}
+    environment:
+      DATABASE_URL: postgres://modkitsu:${POSTGRES_PASSWORD}@postgres:5432/search?sslmode=disable
+      DATABASE_RUNTIME_ROLE: search_app
+      NATS_URL: nats://nats:4222
+  search:
+    <<: *service
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/search:${TAG:-latest}
+    environment:
+      <<: *env
+      DATABASE_URL: postgres://search_app:${SEARCH_DB_PASSWORD}@postgres:5432/search?sslmode=disable
+      DATABASE_RUNTIME_ROLE: search_app
+      MEILI_URL: http://meilisearch:7700
+      MEILI_KEY: ${MEILI_KEY:?see env.sh}
+      QDRANT_URL: http://qdrant:6333
+      EMBED_URL: http://embedding:8080
+    volumes: [{type: volume, source: certs, target: /tls, read_only: true, volume: {subpath: search}}]
+    depends_on:
+      certs: {condition: service_completed_successfully}
+      search-migrate: {condition: service_completed_successfully}
+  community-migrate:
+    <<: *migrate
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/community:${TAG:-latest}
+    environment:
+      DATABASE_URL: postgres://modkitsu:${POSTGRES_PASSWORD}@postgres:5432/community?sslmode=disable
+      DATABASE_RUNTIME_ROLE: community_app
+      NATS_URL: nats://nats:4222
+  community:
+    <<: *service
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/community:${TAG:-latest}
+    environment:
+      <<: *env
+      DATABASE_URL: postgres://community_app:${COMMUNITY_DB_PASSWORD}@postgres:5432/community?sslmode=disable
+      DATABASE_RUNTIME_ROLE: community_app
+    volumes: [{type: volume, source: certs, target: /tls, read_only: true, volume: {subpath: community}}]
+    depends_on:
+      certs: {condition: service_completed_successfully}
+      community-migrate: {condition: service_completed_successfully}
+  notification-migrate:
+    <<: *migrate
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/notification:${TAG:-latest}
+    environment:
+      DATABASE_URL: postgres://modkitsu:${POSTGRES_PASSWORD}@postgres:5432/notification?sslmode=disable
+      DATABASE_RUNTIME_ROLE: notification_app
+      NATS_URL: nats://nats:4222
+  notification:
+    <<: *service
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/notification:${TAG:-latest}
+    environment:
+      <<: *env
+      DATABASE_URL: postgres://notification_app:${NOTIFICATION_DB_PASSWORD}@postgres:5432/notification?sslmode=disable
+      DATABASE_RUNTIME_ROLE: notification_app
+      COMMUNITY_ADDR: community:9090
+      WEB_URL: https://${SITE_HOST}
+    volumes: [{type: volume, source: certs, target: /tls, read_only: true, volume: {subpath: notification}}]
+    depends_on:
+      certs: {condition: service_completed_successfully}
+      notification-migrate: {condition: service_completed_successfully}
+  analytics-migrate:
+    <<: *migrate
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/analytics:${TAG:-latest}
+    environment:
+      DATABASE_URL: postgres://modkitsu:${POSTGRES_PASSWORD}@postgres:5432/analytics?sslmode=disable
+      DATABASE_RUNTIME_ROLE: analytics_app
+      NATS_URL: nats://nats:4222
+  analytics:
+    <<: *service
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/analytics:${TAG:-latest}
+    environment:
+      <<: *env
+      DATABASE_URL: postgres://analytics_app:${ANALYTICS_DB_PASSWORD}@postgres:5432/analytics?sslmode=disable
+      DATABASE_RUNTIME_ROLE: analytics_app
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_DB: analytics
+      CLICKHOUSE_USER: analytics
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?see env.sh}
+      INGEST_TOKEN: ${INGEST_TOKEN:?see env.sh}
+    volumes: [{type: volume, source: certs, target: /tls, read_only: true, volume: {subpath: analytics}}]
+    depends_on:
+      certs: {condition: service_completed_successfully}
+      analytics-migrate: {condition: service_completed_successfully}
+  revenue-migrate:
+    <<: *migrate
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/revenue:${TAG:-latest}
+    environment:
+      DATABASE_URL: postgres://modkitsu:${POSTGRES_PASSWORD}@postgres:5432/revenue?sslmode=disable
+      DATABASE_RUNTIME_ROLE: revenue_app
+      NATS_URL: nats://nats:4222
+  revenue:
+    <<: *service
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/revenue:${TAG:-latest}
+    environment:
+      <<: *env
+      DATABASE_URL: postgres://revenue_app:${REVENUE_DB_PASSWORD}@postgres:5432/revenue?sslmode=disable
+      DATABASE_RUNTIME_ROLE: revenue_app
+    volumes: [{type: volume, source: certs, target: /tls, read_only: true, volume: {subpath: revenue}}]
+    depends_on:
+      certs: {condition: service_completed_successfully}
+      revenue-migrate: {condition: service_completed_successfully}
+
+  web:
+    <<: *service
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/web:${TAG:-latest}
+    environment:
+      ORIGIN: https://${SITE_HOST}
+      IDENTITY_URL: http://identity:8080
+      CATALOG_URL: http://catalog:8080
+      SEARCH_URL: http://search:8080
+      FILE_URL: http://file:8080
+      MODERATION_URL: http://moderation:8080
+      COMMUNITY_URL: http://community:8080
+      NOTIFICATION_URL: http://notification:8080
+      ANALYTICS_URL: http://analytics:8080
+      REVENUE_URL: http://revenue:8080
+      INGEST_TOKEN: ${INGEST_TOKEN:?see env.sh}
+      IMAGES_URL: https://${IMAGES_HOST}
+      UPLOADS_URL: ${S3_PUBLIC_ENDPOINT:-${S3_ENDPOINT}}
+      IMGPROXY_KEY: ${IMGPROXY_KEY:?see env.sh}
+      IMGPROXY_SALT: ${IMGPROXY_SALT:?see env.sh}
+    mem_limit: 512m
+    healthcheck:
+      test: [CMD, bun, -e, "process.exit((await fetch('http://127.0.0.1:8080/readyz')).ok ? 0 : 1)"]
+      interval: 5s
+      retries: 30
+  # The one door: give this service both domains, SITE_HOST and IMAGES_HOST, on port 80.
+  envoy:
+    image: envoyproxy/envoy:distroless-v1.40.2
+    # Routes as in deploy/dev/envoy.yaml: keep the two alike (deploy/e2e/docker.sh checks).
+    # "web.modkitsu" is the web on the network modkitsu: Dokploy also puts Envoy on the
+    # network of all its apps, where another one may have a service called "web".
+    command:
+      - --log-level
+      - warning
+      - --config-yaml
+      - |
+        static_resources:
+          listeners:
+            - address: {socket_address: {address: 0.0.0.0, port_value: 80}}
+              filter_chains:
+                - filters:
+                    - name: envoy.filters.network.http_connection_manager
+                      typed_config:
+                        "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                        stat_prefix: gateway
+                        # The visitor is whoever the proxy in front names in CLIENT_IP_HEADER. That
+                        # replaces what the visitor sent, and Envoy adds nothing after it.
+                        use_remote_address: false
+                        skip_xff_append: true
+                        early_header_mutation_extensions:
+                          - name: envoy.http.early_header_mutation.header_mutation
+                            typed_config:
+                              "@type": type.googleapis.com/envoy.extensions.http.early_header_mutation.header_mutation.v3.HeaderMutation
+                              mutations:
+                                - remove: x-forwarded-for
+                                - append:
+                                    header: {key: x-forwarded-for, value: "%REQ(${CLIENT_IP_HEADER:-X-Real-IP})%"}
+                                    append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        http_filters:
+                          - name: envoy.filters.http.router
+                            typed_config: {"@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router}
+                        route_config:
+                          virtual_hosts:
+                            # imgproxy answers on its own host only, never on the site's.
+                            - name: images
+                              domains: ["${IMAGES_HOST:?see env.sh}"]
+                              routes:
+                                - match: {prefix: /}
+                                  route: {cluster: imgproxy, timeout: 30s}
+                            - name: modkitsu
+                              domains: ["${SITE_HOST:?see env.sh}"]
+                              routes:
+                                - match: {safe_regex: {regex: "/v1/projects/[^/]+/similar"}}
+                                  route: {cluster: search, timeout: 30s}
+                                - match: {safe_regex: {regex: "/v1/(versions|projects)/[^/]+/uploads"}}
+                                  route: {cluster: file, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/uploads}
+                                  route: {cluster: file, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/search}
+                                  route: {cluster: search, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/moderation}
+                                  route: {cluster: moderation, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/reports}
+                                  route: {cluster: moderation, timeout: 30s}
+                                - match: {safe_regex: {regex: "/v1/projects/[^/]+/(follow|comments)"}}
+                                  route: {cluster: community, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/comments}
+                                  route: {cluster: community, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/me/follows}
+                                  route: {cluster: community, timeout: 30s}
+                                - match: {safe_regex: {regex: "/v1/me/notification(s|-preferences)(/.*)?"}}
+                                  route: {cluster: notification, timeout: 30s}
+                                - match: {safe_regex: {regex: "/v1/projects/[^/]+/stats"}}
+                                  route: {cluster: analytics, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/me/revenue}
+                                  route: {cluster: revenue, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/me/payouts}
+                                  route: {cluster: revenue, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/admin/revenue}
+                                  route: {cluster: revenue, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/me/invitations}
+                                  route: {cluster: catalog, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/me/projects}
+                                  route: {cluster: catalog, timeout: 30s}
+                                - match: {safe_regex: {regex: "/v1/(auth|me|users)(/.*)?"}}
+                                  route: {cluster: identity, timeout: 30s}
+                                - match: {safe_regex: {regex: "/v1/(projects|versions|files)(/.*)?"}}
+                                  route: {cluster: catalog, timeout: 30s}
+                                - match: {path_separated_prefix: /v1}
+                                  direct_response: {status: 404}
+                                - match: {prefix: /}
+                                  route: {cluster: web, timeout: 30s}
+          clusters:
+            - name: identity
+              type: STRICT_DNS
+              connect_timeout: 2s
+              load_assignment:
+                cluster_name: identity
+                endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: identity.modkitsu, port_value: 8080}}}}]}]
+            - name: catalog
+              type: STRICT_DNS
+              connect_timeout: 2s
+              load_assignment:
+                cluster_name: catalog
+                endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: catalog.modkitsu, port_value: 8080}}}}]}]
+            - name: file
+              type: STRICT_DNS
+              connect_timeout: 2s
+              load_assignment:
+                cluster_name: file
+                endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: file.modkitsu, port_value: 8080}}}}]}]
+            - name: moderation
+              type: STRICT_DNS
+              connect_timeout: 2s
+              load_assignment:
+                cluster_name: moderation
+                endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: moderation.modkitsu, port_value: 8080}}}}]}]
+            - name: search
+              type: STRICT_DNS
+              connect_timeout: 2s
+              load_assignment:
+                cluster_name: search
+                endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: search.modkitsu, port_value: 8080}}}}]}]
+            - name: community
+              type: STRICT_DNS
+              connect_timeout: 2s
+              load_assignment:
+                cluster_name: community
+                endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: community.modkitsu, port_value: 8080}}}}]}]
+            - name: notification
+              type: STRICT_DNS
+              connect_timeout: 2s
+              load_assignment:
+                cluster_name: notification
+                endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: notification.modkitsu, port_value: 8080}}}}]}]
+            - name: analytics
+              type: STRICT_DNS
+              connect_timeout: 2s
+              load_assignment:
+                cluster_name: analytics
+                endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: analytics.modkitsu, port_value: 8080}}}}]}]
+            - name: revenue
+              type: STRICT_DNS
+              connect_timeout: 2s
+              load_assignment:
+                cluster_name: revenue
+                endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: revenue.modkitsu, port_value: 8080}}}}]}]
+            - name: web
+              type: STRICT_DNS
+              connect_timeout: 2s
+              load_assignment:
+                cluster_name: web
+                endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: web.modkitsu, port_value: 8080}}}}]}]
+            - name: imgproxy
+              type: STRICT_DNS
+              connect_timeout: 2s
+              load_assignment:
+                cluster_name: imgproxy
+                endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: imgproxy.modkitsu, port_value: 8080}}}}]}]
+    # Only for a proxy on this machine; Dokploy reaches the container itself.
+    ports: ["${ENVOY_BIND:-127.0.0.1:8080}:80"]
+    networks: [modkitsu]
+    read_only: true
+    mem_limit: 512m
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      web: {condition: service_healthy}
+
+networks:
+  modkitsu: {external: true}
+  # No way to the internet: docker network create --internal modkitsu-sealed
+  modkitsu-sealed: {external: true}
+volumes:
+  certs:
+  scan-tmp:

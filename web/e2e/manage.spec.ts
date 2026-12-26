@@ -186,7 +186,7 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 
 	// Somebody reports the project, and a moderator hides it.
 	const reporter = await person(browser, `reporter${id}`, `/projects/${slug}`);
-	await reporter.getByRole('link', { name: 'Report' }).click();
+	await main(reporter).getByRole('link', { name: 'Report' }).click();
 	await expect(reporter.getByRole('heading', { name: 'Report this project' })).toBeVisible();
 	await reporter.waitForFunction(() => document.querySelector('#svelte-announcer'));
 	await shot(reporter, 'report');
@@ -352,8 +352,11 @@ test('strangers are sent to sign in, and the menu fits the role', async ({ page,
 		await expect(page).toHaveURL(`/signin?next=${encodeURIComponent(path)}`);
 	}
 	await signIn(page, `plain${unique()}`);
-	if (viewport!.width < 960) await page.getByRole('button', { name: 'Menu' }).click();
-	const menu = page.getByRole('navigation', { name: 'Main' });
+	// A phone has it in the drawer; a wide screen beside the pages of the account.
+	const narrow = viewport!.width < 960;
+	if (narrow) await page.getByRole('button', { name: 'Menu' }).click();
+	else await page.goto('/dashboard');
+	const menu = page.getByRole('navigation', { name: narrow ? 'Main' : 'Your account' });
 	await expect(menu.getByRole('link', { name: 'Your projects' })).toBeVisible();
 	await expect(menu.getByRole('link', { name: 'Settings' })).toBeVisible();
 	await expect(menu.getByRole('link', { name: 'Moderation' })).toHaveCount(0);

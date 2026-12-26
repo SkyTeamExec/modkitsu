@@ -1,0 +1,20 @@
+# Optional: traces, metrics and Grafana. Set OTEL_ENDPOINT=http://lgtm:4318 for the
+# app stack. Sign in as "admin", over an SSH tunnel to 127.0.0.1:3001 or a domain to
+# container port 3000. It has no alert rules: those are in deploy/observability.
+services:
+  lgtm:
+    image: grafana/otel-lgtm:0.44.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?see env.sh}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    ports: ["${GRAFANA_BIND:-127.0.0.1:3001}:3000"]
+    volumes: ["lgtm:/data"]
+    networks: [modkitsu, modkitsu-sealed]
+    mem_limit: 2g
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+networks:
+  modkitsu: {external: true}
+  modkitsu-sealed: {external: true}
+volumes:
+  lgtm:

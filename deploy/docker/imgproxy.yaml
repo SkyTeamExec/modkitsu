@@ -1,0 +1,27 @@
+# Resizes project images, for signed URLs only and only from img/ in the public
+# bucket. Envoy in the app stack serves it on IMAGES_HOST: it needs no domain here.
+services:
+  imgproxy:
+    image: ghcr.io/imgproxy/imgproxy:v4.0.28
+    environment:
+      IMGPROXY_KEY: ${IMGPROXY_KEY:?see env.sh}
+      IMGPROXY_SALT: ${IMGPROXY_SALT:?see env.sh}
+      IMGPROXY_BASE_URL: ${PUBLIC_FILES_URL:?see env.sh}/img/
+      IMGPROXY_ALLOWED_SOURCES: ${PUBLIC_FILES_URL}/img/
+      # What the file service accepts: 2^24 pixels and 5 MiB.
+      IMGPROXY_MAX_SRC_RESOLUTION: "17"
+      IMGPROXY_MAX_SRC_FILE_SIZE: "5242880"
+    networks: [modkitsu]
+    healthcheck:
+      test: [CMD, imgproxy, health]
+      interval: 5s
+      retries: 30
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+networks:
+  modkitsu: {external: true}

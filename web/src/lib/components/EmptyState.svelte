@@ -15,9 +15,9 @@
 		display: grid;
 		justify-items: start;
 		gap: 0.75rem;
-		padding: 2rem 1.5rem;
+		padding: 2.5rem 2rem;
 		border: 1px solid var(--line);
-		border-radius: var(--radius);
+		border-radius: var(--radius-lg);
 		background: var(--surface);
 	}
 	h2 {

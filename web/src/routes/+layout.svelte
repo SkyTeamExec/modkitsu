@@ -1,20 +1,17 @@
 <script lang="ts">
-	import '@fontsource-variable/rubik';
+	import '@fontsource-variable/host-grotesk';
 	import '../app.css';
-	import { onNavigate } from '$app/navigation';
+	import { afterNavigate, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import Toaster from '#lib/components/Toaster.svelte';
-	import { play } from '#lib/motion.ts';
+	import { glide, play, pressable } from '#lib/motion.ts';
 	import { TYPES } from '#lib/content.ts';
 
 	let { data, children } = $props();
 	type Entry = { href: string; label: string; icon: IconName };
-	const main: Entry[] = [
-		{ href: '/', label: 'Home', icon: 'home' },
-		{ href: '/search', label: 'Explore', icon: 'search' }
-	];
+	const explore: Entry[] = [{ href: '/search', label: 'Explore', icon: 'search' }];
 	const types: Entry[] = Object.entries(TYPES).map(([type, { many }]) => ({
 		href: `/search?type=${type}`,
 		label: many,
@@ -36,21 +33,41 @@
 		const type = page.url.searchParams.get('type');
 		return page.url.pathname + (page.url.pathname === '/search' && type ? `?type=${type}` : '');
 	});
+	// Pages of an account get a side menu; the public ones have the whole width.
+	let working = $derived(
+		!!data.user &&
+			/^\/(dashboard|revenue|settings|moderation|admin|notifications)(\/|$)/.test(page.url.pathname)
+	);
 	// These two have a search box of their own.
 	let headerSearch = $derived(page.url.pathname !== '/' && page.url.pathname !== '/search');
 	let returnTo = $derived(encodeURIComponent(page.url.pathname + page.url.search));
 
+	let over = $state('');
+	const slide = glide();
 	let nav: HTMLElement;
+	let main: HTMLElement;
 	onNavigate(() => {
 		if (nav.matches(':popover-open')) nav.hidePopover();
 	});
+	// Another page rises into place; a filter or a tab of the same one does not.
+	afterNavigate(({ from, to, type }) => {
+		const part = (url?: URL) => url?.pathname.split('/').slice(1, 3).join('/');
+		if (type !== 'enter' && part(from?.url) !== part(to?.url))
+			play(main, { transform: ['translateY(12px)', 'translateY(0px)'] });
+	});
+	$effect(() => pressable(document.body));
 </script>
 
 {#snippet links(entries: Entry[])}
 	<ul>
 		{#each entries as { href, label, icon } (href)}
 			<li>
-				<a {href} aria-current={here === href ? 'page' : here.startsWith(`${href}/`) ? 'true' : undefined}>
+				<a
+					{href}
+					aria-current={here === href ? 'page' : here.startsWith(`${href}/`) ? 'true' : undefined}
+					onpointerenter={() => (over = href)}
+				>
+					{#if over === href}<span class="glide" {@attach slide}></span>{/if}
 					<Icon name={icon} />{label}
 				</a>
 			</li>
@@ -63,32 +80,33 @@
 
 <a class="skip button" href="#main">Skip to content</a>
 <div class="shell">
-	<!-- A popover on narrow screens, which works without JavaScript; always shown on wide ones. -->
-	<nav
-		id="nav"
-		popover="auto"
-		aria-label="Main"
-		bind:this={nav}
-		onbeforetoggle={(e) => {
-			if (e.newState === 'open') play(nav, { transform: ['translateX(-100%)', 'translateX(0%)'] });
-		}}
-	>
-		{@render brand()}
-		{@render links(main)}
-		<h2>Browse by type</h2>
-		{@render links(types)}
-		{#if data.user}
-			<h2>Your account</h2>
-			{@render links(own)}
-		{/if}
-	</nav>
-
-	<div class="page">
-		<header>
+	<header>
+		<div class="bar">
 			<button type="button" class="quiet menu" popovertarget="nav" aria-label="Menu">
 				<Icon name="menu" />
 			</button>
-			<div class="narrow-brand">{@render brand()}</div>
+			{@render brand()}
+			<!-- A popover on narrow screens, which works without JavaScript; a bar on wide ones. -->
+			<nav
+				id="nav"
+				popover="auto"
+				aria-label="Main"
+				bind:this={nav}
+				onpointerleave={() => (over = '')}
+				onbeforetoggle={(e) => {
+					if (e.newState === 'open') play(nav, { transform: ['translateX(-100%)', 'translateX(0%)'] }, 0.25);
+				}}
+			>
+				<div class="in-drawer">{@render brand()}</div>
+				{@render links(explore)}
+				{@render links(types)}
+				{#if data.user}
+					<div class="in-drawer">
+						<h2>Your account</h2>
+						{@render links(own)}
+					</div>
+				{/if}
+			</nav>
 			{#if headerSearch}
 				<form action="/search" role="search">
 					<input
@@ -107,7 +125,7 @@
 								{data.unread > 99 ? '99+' : data.unread}<span class="visually-hidden"> unread</span>
 							</span>{/if}
 					</a>
-					<span class="name">{data.user.username}</span>
+					<a class="name" href="/dashboard">{data.user.username}</a>
 					<form method="POST" action="/signin?/signout"><button>Sign out</button></form>
 				{:else if data.owesCode}
 					<a class="button" href="/signin/2fa?next={returnTo}">Enter your code</a>
@@ -115,15 +133,21 @@
 					<a class="button" href="/signin?next={returnTo}">Sign in</a>
 				{/if}
 			</div>
-		</header>
+		</div>
+	</header>
 
-		<main id="main" tabindex="-1">{@render children()}</main>
+	<div class={['frame', { working }]}>
+		{#if working}
+			<nav class="side" aria-label="Your account" onpointerleave={() => (over = '')}>
+				{@render links(own)}
+			</nav>
+		{/if}
+		<main id="main" tabindex="-1" bind:this={main}>{@render children()}</main>
+	</div>
 
-		<footer>
-			<p>
-				ModKitsu is not an official Minecraft product. It is not approved by or associated with Mojang or
-				Microsoft.
-			</p>
+	<footer>
+		<div>
+			{@render brand()}
 			<ul>
 				<li><a href="/about">About</a></li>
 				<li><a href="/creators">For creators</a></li>
@@ -131,14 +155,23 @@
 				<li><a href="/legal/terms">Terms</a></li>
 				<li><a href="/legal/privacy">Privacy</a></li>
 			</ul>
-		</footer>
-	</div>
+			<p>
+				ModKitsu is not an official Minecraft product. It is not approved by or associated with Mojang or
+				Microsoft.
+			</p>
+		</div>
+	</footer>
 </div>
 <Toaster />
 
 <style>
 	.shell {
-		--sidebar: 14.5rem;
+		--column: 80rem;
+		--gutter: 1rem;
+		container-type: inline-size;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto 1fr auto;
 		min-height: 100dvh;
 	}
 	.skip {
@@ -157,96 +190,61 @@
 	.brand {
 		display: flex;
 		align-items: center;
-		gap: 0.55rem;
+		gap: 0.6rem;
 		color: inherit;
-		font-size: 1.125rem;
+		font-size: 1.25rem;
 		font-weight: 600;
+		letter-spacing: -0.03em;
 		text-decoration: none;
 	}
 
-	nav {
-		width: min(17rem, 85vw);
-		height: 100dvh;
-		max-height: none;
-		margin: 0;
-		padding: 0 0.75rem 1rem;
-		border: 0;
-		border-inline-end: 1px solid var(--line);
-		background: var(--surface);
-		color: inherit;
-	}
-	nav::backdrop {
-		background: rgb(0 0 0 / 0.45);
-	}
-	nav .brand {
-		height: 3.75rem;
-		margin-bottom: 0.5rem;
-		padding-inline-start: 0.5rem;
-	}
-	nav h2 {
-		margin: 1.25rem 0 0.35rem;
-		padding-inline-start: 0.65rem;
-		color: var(--ink-2);
-		font-size: var(--small);
-		font-weight: 500;
-	}
-	nav li a {
-		display: flex;
-		align-items: center;
-		gap: 0.65rem;
-		min-height: 2.25rem;
-		padding: 0 0.65rem;
-		border-radius: var(--radius);
-		color: inherit;
-		text-decoration: none;
-	}
-	nav li a:hover {
-		background: var(--hover);
-	}
-	nav li a[aria-current] {
-		background: var(--hover);
-		box-shadow: inset 3px 0 var(--accent);
-		font-weight: 500;
-	}
-
-	.page {
-		background: var(--ground);
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		grid-template-rows: auto 1fr auto;
-		min-height: 100dvh;
-	}
 	header {
+		z-index: 2;
+		background: var(--guide-x) bottom / 100% 1px no-repeat var(--ground);
+	}
+	.bar {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.5rem 0.75rem;
-		min-height: 3.75rem;
-		padding: 0.6rem 1rem;
-		border-bottom: 1px solid var(--line);
-		background: var(--surface);
+		max-width: calc(var(--column) + 2 * var(--gutter));
+		min-height: 4.25rem;
+		margin-inline: auto;
+		padding: 0.6rem var(--gutter);
+	}
+	.menu {
+		margin-inline-start: -0.7rem;
 	}
 	header [role='search'] {
 		flex: 1 1 100%;
 		order: 1;
 	}
+	header [role='search'] input {
+		padding-inline: 1.15rem;
+		border-color: var(--line);
+		border-radius: 99rem;
+	}
 	.account {
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
+		gap: 0.9rem;
 		min-width: 0;
 		margin-inline-start: auto;
 	}
-	.inbox {
+	.account a:not(.button) {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.35rem;
-		min-height: 2.5rem;
+		min-height: 2.75rem;
 		color: inherit;
+		text-decoration: none;
+	}
+	.account a:not(.button):hover {
+		text-decoration: underline;
 	}
 	.count {
-		padding: 0 0.4rem;
-		border-radius: var(--radius);
+		padding: 0 0.5rem;
+		border-radius: 99rem;
 		background: var(--accent);
 		color: var(--on-accent);
 		font-size: var(--small);
@@ -256,69 +254,200 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	main {
+
+	/* Entries of either menu. */
+	nav li a {
+		position: relative;
+		isolation: isolate;
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		min-height: 2.75rem;
+		padding: 0 0.9rem;
+		border-radius: 99rem;
+		color: var(--ink-2);
+		text-decoration: none;
+		white-space: nowrap;
+	}
+	nav li a:hover {
+		color: var(--ink);
+	}
+	nav li a[aria-current] {
+		color: var(--ink);
+		font-weight: 500;
+	}
+	.glide {
+		position: absolute;
+		z-index: -1;
+		inset: 0;
+		border-radius: 99rem;
+		background: var(--hover);
+		transform-origin: left;
+	}
+	#nav {
+		width: min(19rem, 88vw);
+		height: 100dvh;
+		max-height: none;
+		margin: 0;
+		padding: 0.9rem 0.75rem 1.5rem;
+		border: 0;
+		border-inline-end: 1px solid var(--line);
+		background: var(--surface);
+		color: inherit;
+	}
+	#nav::backdrop {
+		background: rgb(0 0 0 / 0.55);
+	}
+	#nav .brand {
+		min-height: 2.75rem;
+		margin-bottom: 0.75rem;
+		padding-inline-start: 0.75rem;
+	}
+	#nav h2 {
+		margin: 1.5rem 0 0.35rem;
+		padding-inline-start: 0.9rem;
+		color: var(--ink-2);
+		font-size: var(--small);
+		letter-spacing: 0;
+	}
+
+	.frame {
 		width: 100%;
-		max-width: 72rem;
-		padding: 1.5rem 1rem 3rem;
+		max-width: calc(var(--column) + 2 * var(--gutter));
+		margin-inline: auto;
+		padding: 0.5rem var(--gutter) 5rem;
+	}
+	main {
+		min-width: 0;
+		padding-top: 1.5rem;
+	}
+	main:has(> :global(.home)) {
+		padding-top: 0;
 	}
 	main:focus {
 		outline: none;
 	}
+	.side {
+		display: none;
+	}
 	footer {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 0.5rem 2rem;
-		padding: 1rem;
-		border-top: 1px solid var(--line);
+		background: var(--guide-x) top / 100% 1px no-repeat;
 		color: var(--ink-2);
+	}
+	footer div {
+		display: grid;
+		gap: 1.25rem;
+		max-width: calc(var(--column) + 2 * var(--gutter));
+		margin-inline: auto;
+		padding: 2.5rem var(--gutter);
+	}
+	footer .brand {
+		color: var(--ink);
+	}
+	footer p {
+		max-width: 38rem;
 		font-size: var(--small);
 	}
 	footer ul {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0 1.25rem;
+		gap: 0.25rem 1.5rem;
 	}
-	footer a {
+	footer li a {
 		display: inline-block;
-		padding: 0.2rem 0;
+		padding: 0.3rem 0;
 		color: inherit;
+		text-decoration: none;
+	}
+	footer li a:hover {
+		color: var(--ink);
+		text-decoration: underline;
 	}
 
-	@media (max-width: 27rem) {
+	@media (max-width: 30rem) {
+		.bar {
+			gap: 0.5rem;
+		}
+		.account {
+			gap: 0.5rem;
+		}
+		.account button {
+			padding: 0 0.8rem;
+		}
 		.name {
-			display: none;
+			display: none !important;
 		}
 	}
 	@media (min-width: 60rem) {
 		.shell {
-			display: grid;
-			background: var(--surface);
-			grid-template-columns: var(--sidebar) minmax(0, 1fr);
+			--gutter: 2rem;
 		}
-		nav {
-			display: block;
+		header {
 			position: sticky;
-			inset: 0 auto auto 0;
-			width: auto;
-			border: 0;
-		}
-		.page {
-			border-inline-start: 1px solid var(--line);
+			top: 0;
 		}
 		.menu,
-		.narrow-brand {
+		.in-drawer {
 			display: none;
 		}
-		header,
-		main,
-		footer {
-			padding-inline: 2rem;
+		.bar {
+			flex-wrap: nowrap;
+		}
+		#nav {
+			display: flex;
+			position: static;
+			width: auto;
+			height: auto;
+			margin-inline-start: 0.75rem;
+			padding: 0;
+			overflow: visible;
+			border: 0;
+			background: none;
+		}
+		#nav ul {
+			display: flex;
+		}
+		#nav li a :global(svg) {
+			display: none;
 		}
 		header [role='search'] {
-			flex: 0 1 26rem;
+			display: none;
+			flex: 0 1 17rem;
 			order: 0;
+			margin-inline-start: auto;
+		}
+		header [role='search'] + .account {
+			margin-inline-start: 0;
+		}
+		.working {
+			display: grid;
+			grid-template-columns: 14rem minmax(0, 1fr);
+			gap: 3rem;
+		}
+		.side {
+			display: block;
+			position: sticky;
+			top: 4.25rem;
+			align-self: start;
+			margin-inline-start: -0.9rem;
+			padding-top: 1.75rem;
+		}
+		/* The guides run down both sides of the public pages, behind the opening panel. */
+		.frame:not(.working) {
+			background:
+				var(--guide-y) calc(var(--gutter) / 2) 0 / 1px 100% no-repeat,
+				var(--guide-y) calc(100% - var(--gutter) / 2) 0 / 1px 100% no-repeat;
+		}
+	}
+	/* Between the two widths Explore is the way to search. */
+	@media (min-width: 60rem) and (max-width: 77.99rem) {
+		header [role='search'] + .account {
+			margin-inline-start: auto;
+		}
+	}
+	@media (min-width: 78rem) {
+		header [role='search'] {
+			display: block;
 		}
 	}
 </style>

@@ -516,7 +516,7 @@ services:
   # multilingual-e5-small on CPU. The model is downloaded once, into the volume.
   embedding:
     image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.1
-    command: ["--model-id", "intfloat/multilingual-e5-small", "--revision", "614241f622f53c4eeff9890bdc4f31cfecc418b3", "--port", "80"]
+    command: ["--model-id", "intfloat/multilingual-e5-small", "--revision", "614241f622f53c4eeff9890bdc4f31cfecc418b3", "--port", "80", "--tokenization-workers", "4"]
     volumes: ["embedding:/data"]
     mem_limit: 4g # loading peaks at 3.1 GB with 8 cores
   search-db:

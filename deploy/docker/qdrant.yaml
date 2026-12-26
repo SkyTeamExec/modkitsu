@@ -1,0 +1,14 @@
+# Search by meaning. "search reindex" fills it again from the database: no backups.
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.21.0-unprivileged
+    environment: {QDRANT__TELEMETRY_DISABLED: "true"}
+    volumes: ["qdrant:/qdrant/storage"]
+    networks: [modkitsu]
+    mem_limit: 1g
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+networks:
+  modkitsu: {external: true}
+volumes:
+  qdrant:

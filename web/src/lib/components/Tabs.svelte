@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { play } from '#lib/motion.ts';
+	import { glide } from '#lib/motion.ts';
 	let {
 		label,
 		tabs,
@@ -8,18 +8,7 @@
 	}: { label: string; tabs: [href: string, text: string][]; query?: string } = $props();
 
 	// The line under the current tab comes over from the one that had it.
-	let last: DOMRect | undefined;
-	function slide(line: HTMLElement) {
-		const now = line.getBoundingClientRect();
-		if (last && now.width)
-			play(line, {
-				transform: [
-					`translateX(${last.left - now.left}px) scaleX(${last.width / now.width})`,
-					'translateX(0px) scaleX(1)'
-				]
-			});
-		last = now;
-	}
+	const slide = glide();
 </script>
 
 <nav aria-label={label}>

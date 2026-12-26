@@ -1,0 +1,16 @@
+# multilingual-e5-small on the CPU, for search by meaning. The model (0.5 GB) is
+# downloaded once, into the volume.
+services:
+  embedding:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.1
+    # One worker per core by default, each with its own tokenizer: 31 ran out of 7 GB.
+    command: [--model-id, intfloat/multilingual-e5-small, --revision, 614241f622f53c4eeff9890bdc4f31cfecc418b3, --port, "8080", --tokenization-workers, "4"]
+    volumes: ["embedding:/data"]
+    networks: [modkitsu]
+    mem_limit: 4g # loading peaks at 3.1 GB with 8 cores
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+networks:
+  modkitsu: {external: true}
+volumes:
+  embedding:

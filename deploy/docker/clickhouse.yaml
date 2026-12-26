@@ -1,0 +1,23 @@
+# Raw download and view events. The daily numbers are in PostgreSQL, so losing
+# this volume loses only raw events.
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.8.75.5
+    environment:
+      CLICKHOUSE_DB: analytics
+      CLICKHOUSE_USER: analytics
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?see env.sh}
+    volumes: ["clickhouse:/var/lib/clickhouse"]
+    networks: [modkitsu]
+    ulimits: {nofile: {soft: 262144, hard: 262144}}
+    healthcheck:
+      test: [CMD, wget, -q, --spider, "http://127.0.0.1:8123/ping"]
+      interval: 5s
+      retries: 60
+    mem_limit: 2g
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+networks:
+  modkitsu: {external: true}
+volumes:
+  clickhouse:

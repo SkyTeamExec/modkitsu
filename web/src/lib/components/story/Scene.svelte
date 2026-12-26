@@ -6,60 +6,74 @@
 		art: Snippet;
 		children: Snippet;
 		build: (timeline: gsap.core.Timeline) => void;
+		flip?: boolean;
 	};
-	let { title, art, children, build }: Props = $props();
+	let { title, art, children, build, flip = false }: Props = $props();
 </script>
 
-<section {@attach scrub(build)}>
-	<div>
-		<div class="words">
-			<h2>{title}</h2>
-			{@render children()}
-		</div>
-		{@render art()}
+<!-- The picture plays while it is scrolled into view and is finished once it is in the middle. The
+     page is never held: whoever wants the next part just scrolls on. -->
+<section class={{ flip }} {@attach scrub(build)}>
+	<div class="words">
+		<h2>{title}</h2>
+		{@render children()}
 	</div>
+	<div class="art">{@render art()}</div>
 </section>
 
 <style>
-	div {
-		display: grid;
-		align-items: center;
-		gap: 1.5rem 3rem;
-	}
 	section {
-		padding-block: 2rem;
+		display: grid;
+		border: 1px solid var(--line);
+		border-radius: 1.25rem;
+		background: var(--surface);
+		overflow: hidden;
 	}
 	.words {
-		gap: 0.9rem;
-		max-width: 32rem;
+		display: grid;
+		align-content: center;
+		gap: 1rem;
+		padding: clamp(1.5rem, 4vw, 3.5rem);
 	}
 	h2 {
-		font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.25rem);
-		letter-spacing: -0.01em;
+		font-size: clamp(1.75rem, 1.2rem + 2vw, 2.75rem);
+		letter-spacing: -0.035em;
+		line-height: 1.05;
 	}
-	section :global(svg) {
+	.words :global(p) {
+		max-width: 34rem;
+		color: var(--ink-2);
+		font-size: 1.0625rem;
+	}
+	.words :global(p strong) {
+		color: var(--ink);
+	}
+	.art {
+		display: grid;
+		place-items: center;
+		padding: 1.5rem;
+		border-top: 1px solid var(--line);
+		background: conic-gradient(from 270deg at 3px 3px, var(--line) 25%, transparent 0) 5.5px 5.5px / 14px 14px
+			var(--ground);
+	}
+	.art :global(svg) {
 		display: block;
 		width: 100%;
-		max-width: 38rem;
-		margin-inline: auto;
+		max-width: 32rem;
 	}
 	@media (min-width: 60rem) {
-		section > div {
-			grid-template-columns: 5fr 6fr;
-		}
-	}
-	/* The picture holds still while its part is told. The space for that is there from the first
-	   paint, and the page itself scrolls as it always does. */
-	@media (prefers-reduced-motion: no-preference) and (scripting: enabled) and (min-height: 42rem) {
 		section {
-			height: 150svh;
-			padding: 0;
+			grid-template-columns: 1fr 1fr;
+			min-height: 32rem;
 		}
-		section > div {
-			position: sticky;
-			top: 0;
-			height: 100svh;
-			align-content: center;
+		.art {
+			border: 0;
+			border-inline-start: 1px solid var(--line);
+		}
+		.flip .art {
+			order: -1;
+			border: 0;
+			border-inline-end: 1px solid var(--line);
 		}
 	}
 </style>

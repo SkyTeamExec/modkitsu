@@ -1,0 +1,26 @@
+# PostgreSQL for every service. The app stack makes the databases and their roles.
+# The password is read once, when the volume is empty; change it later with ALTER ROLE.
+# Back this one up: README.md, "Backups".
+services:
+  postgres:
+    image: postgres:18-alpine
+    # Ten services with up to 10 connections each, and room for psql and backups.
+    command: [postgres, -c, max_connections=200]
+    environment:
+      POSTGRES_USER: modkitsu
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?see env.sh}
+    volumes: ["postgres:/var/lib/postgresql"]
+    networks: [modkitsu, modkitsu-sealed]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, modkitsu]
+      interval: 5s
+      retries: 30
+    shm_size: 256m
+    mem_limit: 2g
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+networks:
+  modkitsu: {external: true}
+  modkitsu-sealed: {external: true}
+volumes:
+  postgres:

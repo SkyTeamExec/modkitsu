@@ -101,7 +101,11 @@ type document struct {
 }
 
 // condition is one filter, applied the same way by both engines.
-type condition struct{ field, value string }
+// A project meets it with any one of the values.
+type condition struct {
+	field  string
+	values []string
+}
 
 type meili struct{ client }
 
@@ -173,7 +177,7 @@ func (m meili) exists(ctx context.Context, id string) (bool, error) {
 func meiliFilter(conditions []condition) string {
 	var parts []string
 	for _, c := range conditions {
-		parts = append(parts, c.field+` = "`+c.value+`"`)
+		parts = append(parts, c.field+` IN ["`+strings.Join(c.values, `","`)+`"]`)
 	}
 	return strings.Join(parts, " AND ")
 }
@@ -277,7 +281,7 @@ func (q qdrant) delete(ctx context.Context, collection, id string) error {
 func (q qdrant) nearest(ctx context.Context, query any, conditions []condition, limit int) ([]string, error) {
 	must := []any{}
 	for _, c := range conditions {
-		must = append(must, map[string]any{"key": c.field, "match": map[string]string{"value": c.value}})
+		must = append(must, map[string]any{"key": c.field, "match": map[string][]string{"any": c.values}})
 	}
 	var res struct {
 		Result struct {

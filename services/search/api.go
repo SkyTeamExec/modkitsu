@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -30,6 +31,7 @@ const (
 	rrfK      = 60
 	maxOffset = 1000 // Meilisearch's maxTotalHits
 	maxQuery  = 200  // characters
+	maxChosen = 100  // values of one filter; far more than there are to choose from
 
 	keywordCursor = "k" // starts the cursor of pages ranked by keyword only
 	sortedCursor  = "s" // starts the cursor of a list in a chosen order
@@ -98,40 +100,64 @@ func number(value string, def, least, most int) (int, bool) {
 	return n, err == nil && n >= least && n <= most
 }
 
-func filters(get func(string) string) ([]condition, error) {
-	kind, game, loader, side := get("type"), get("game_version"), get("loader"), get("side")
-	switch {
-	case kind != "" && !slices.Contains(types, kind):
-		return nil, httpx.Invalid("invalid_type", "type must be mod, plugin, modpack, resourcepack or datapack")
-	case game != "" && !gamePattern.MatchString(game):
-		return nil, httpx.Invalid("invalid_game_version", "not a game version")
-	case loader != "" && !loaderPattern.MatchString(loader):
-		return nil, httpx.Invalid("invalid_loader", "not a loader")
-	case side != "" && !slices.Contains(sides, side):
-		return nil, httpx.Invalid("invalid_side", "side must be client, server or both")
-	}
+// filters reads the conditions. A parameter given more than once asks for any of its values.
+func filters(params url.Values) ([]condition, error) {
 	var out []condition
-	add := func(field, value string) {
-		if value != "" {
-			out = append(out, condition{field, value})
+	add := func(field string, values ...string) {
+		if len(values) > 0 {
+			out = append(out, condition{field, values})
 		}
 	}
-	add("type", kind)
-	add("sides", side)
-	// Together they must hold for one version.
-	if game != "" && loader != "" {
-		add("compat", game+"|"+loader)
-	} else {
-		add("game_versions", game)
-		add("loaders", loader)
+	chosen := func(name string, valid func(string) bool, detail string) ([]string, error) {
+		values := slices.DeleteFunc(slices.Clone(params[name]), func(v string) bool { return v == "" })
+		slices.Sort(values)
+		values = slices.Compact(values)
+		if len(values) > maxChosen || slices.ContainsFunc(values, func(v string) bool { return !valid(v) }) {
+			return nil, httpx.Invalid("invalid_"+name, detail)
+		}
+		return values, nil
 	}
+	oneOf := func(allowed []string) func(string) bool {
+		return func(v string) bool { return slices.Contains(allowed, v) }
+	}
+	kinds, err := chosen("type", oneOf(types), "type must be mod, plugin, modpack, resourcepack or datapack")
+	if err != nil {
+		return nil, err
+	}
+	games, err := chosen("game_version", gamePattern.MatchString, "not a game version, or more than 100")
+	if err != nil {
+		return nil, err
+	}
+	loaders, err := chosen("loader", loaderPattern.MatchString, "not a loader, or more than 100")
+	if err != nil {
+		return nil, err
+	}
+	among, err := chosen("side", oneOf(sides), "side must be client, server or both")
+	if err != nil {
+		return nil, err
+	}
+	add("type", kinds...)
+	add("sides", among...)
+	if len(games) == 0 || len(loaders) == 0 {
+		add("game_versions", games...)
+		add("loaders", loaders...)
+		return out, nil
+	}
+	// Together they must hold for one version.
+	var pairs []string
+	for _, game := range games {
+		for _, loader := range loaders {
+			pairs = append(pairs, game+"|"+loader)
+		}
+	}
+	add("compat", pairs...)
 	return out, nil
 }
 
 func (a *api) search(w http.ResponseWriter, r *http.Request) error {
 	params := r.URL.Query()
 	q, order := params.Get("q"), cmp.Or(params.Get("sort"), "relevance")
-	conditions, err := filters(params.Get)
+	conditions, err := filters(params)
 	if err != nil {
 		return err
 	}

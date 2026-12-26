@@ -581,22 +581,25 @@ func TestAccessMatrix(t *testing.T) {
 	// allowed lists who passes authorization; everyone else must get 401 or 403.
 	people := []string{"user", "creator", "moderator without MFA", "moderator", "admin without MFA", "admin"}
 	allowed := map[string][]string{
-		"POST /v1/auth/logout":         people,
-		"GET /v1/me":                   append(slices.Clone(people), "admin token"),
-		"GET /v1/me/export":            people,
-		"DELETE /v1/me":                people,
-		"POST /v1/me/mfa/totp":         people,
-		"POST /v1/me/mfa/totp/confirm": people,
-		"POST /v1/auth/mfa":            people,
-		"DELETE /v1/me/mfa/totp":       people,
-		"GET /v1/me/tokens":            people,
-		"POST /v1/me/tokens":           people,
-		"DELETE /v1/me/tokens/{id}":    people,
-		"PUT /v1/users/{id}/role":      {"admin"},
-		"PATCH /v1/me":                 people,
-		"PUT /v1/me/avatar":            people,
-		"DELETE /v1/me/avatar":         people,
-		"GET /v1/users":                {"admin"},
+		"POST /v1/auth/logout":              people,
+		"GET /v1/me":                        append(slices.Clone(people), "admin token"),
+		"GET /v1/me/export":                 people,
+		"DELETE /v1/me":                     people,
+		"POST /v1/me/mfa/totp":              people,
+		"POST /v1/me/mfa/totp/confirm":      people,
+		"POST /v1/auth/mfa":                 people,
+		"DELETE /v1/me/mfa/totp":            people,
+		"GET /v1/me/accounts":               people,
+		"POST /v1/me/accounts/{provider}":   people,
+		"DELETE /v1/me/accounts/{provider}": people,
+		"GET /v1/me/tokens":                 people,
+		"POST /v1/me/tokens":                people,
+		"DELETE /v1/me/tokens/{id}":         people,
+		"PUT /v1/users/{id}/role":           {"admin"},
+		"PATCH /v1/me":                      people,
+		"PUT /v1/me/avatar":                 people,
+		"DELETE /v1/me/avatar":              people,
+		"GET /v1/users":                     {"admin"},
 	}
 	_, victim := a.seed(t, auth.RoleUser, false)
 	protected := 0
@@ -613,6 +616,7 @@ func TestAccessMatrix(t *testing.T) {
 		method, path, _ := strings.Cut(rt.pattern, " ")
 		path = strings.ReplaceAll(path, "{id}", victim.String())
 		path = strings.ReplaceAll(path, "{user}", victim.String())
+		path = strings.ReplaceAll(path, "{provider}", "github")
 		for name, k := range callers {
 			c := a.client()
 			if k.role != "" {

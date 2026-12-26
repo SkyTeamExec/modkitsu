@@ -64,6 +64,8 @@ var providerDefaults = map[string]providerConfig{
 type flow struct {
 	Provider, State, Verifier, Redirect string
 	Expires                             time.Time
+	// Link is who asked to add this provider to their account; nil when signing in.
+	Link uuid.UUID
 }
 
 type profile struct{ id, username, name, avatar string }
@@ -112,21 +114,29 @@ func (a *api) start(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteProblem(w, http.StatusBadRequest, "invalid_redirect", "redirect must be a path such as /projects")
 		return
 	}
-	f := flow{name, newSecret(), oauth2.GenerateVerifier(), redirect, time.Now().Add(flowTTL)}
+	to, err := a.leave(w, name, p, redirect, uuid.Nil)
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	http.Redirect(w, r, to, http.StatusFound)
+}
+
+// leave begins a flow: it sets its cookie and returns the address at the provider.
+func (a *api) leave(w http.ResponseWriter, name string, p providerConfig, redirect string, link uuid.UUID) (string, error) {
+	f := flow{name, newSecret(), oauth2.GenerateVerifier(), redirect, time.Now().Add(flowTTL), link}
 	raw, err := json.Marshal(f)
 	if err == nil {
 		raw, err = a.seal(raw, flowCookie)
 	}
 	if err != nil {
-		internalError(w, r, err)
-		return
+		return "", err
 	}
 	setCookie(w, flowCookie, base64.RawURLEncoding.EncodeToString(raw), flowTTL)
-	to := a.steamURL(p, f.State)
-	if name != steam {
-		to = a.oauthConfig(name, p).AuthCodeURL(f.State, oauth2.S256ChallengeOption(f.Verifier))
+	if name == steam {
+		return a.steamURL(p, f.State), nil
 	}
-	http.Redirect(w, r, to, http.StatusFound)
+	return a.oauthConfig(name, p).AuthCodeURL(f.State, oauth2.S256ChallengeOption(f.Verifier)), nil
 }
 
 func (a *api) readFlow(r *http.Request) (f flow, ok bool) {
@@ -162,7 +172,7 @@ func (a *api) callback(w http.ResponseWriter, r *http.Request) {
 	setCookie(w, flowCookie, "", -1)
 	q := r.URL.Query()
 	if q.Get("error") == "access_denied" || (name == steam && q.Get("openid.mode") == "cancel") {
-		a.loginFailed(w, r, "cancelled", f.Redirect)
+		a.flowFailed(w, r, "cancelled", f)
 		return
 	}
 	var prof profile
@@ -174,7 +184,11 @@ func (a *api) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.WarnContext(r.Context(), "sign-in failed", "provider", name, "error", err)
-		a.loginFailed(w, r, "failed", f.Redirect)
+		a.flowFailed(w, r, "failed", f)
+		return
+	}
+	if f.Link != uuid.Nil {
+		a.finishLink(w, r, f, prof.id)
 		return
 	}
 	userID, created, err := a.findOrCreate(r.Context(), name, prof)
@@ -219,8 +233,12 @@ func (a *api) backToSignIn(w http.ResponseWriter, r *http.Request, problem, next
 	return true
 }
 
-func (a *api) loginFailed(w http.ResponseWriter, r *http.Request, problem, next string) {
-	if a.backToSignIn(w, r, problem, next) {
+func (a *api) flowFailed(w http.ResponseWriter, r *http.Request, problem string, f flow) {
+	if f.Link != uuid.Nil {
+		a.backToAccounts(w, r, f, problem)
+		return
+	}
+	if a.backToSignIn(w, r, problem, f.Redirect) {
 		return
 	}
 	httpx.WriteProblem(w, http.StatusBadRequest, "login_failed", "the provider did not confirm your identity; try again")

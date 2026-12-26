@@ -793,6 +793,139 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/me/accounts': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Providers the caller can sign in with */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description names of the linked providers */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['provider'][];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/accounts/{provider}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				provider: components['parameters']['provider'];
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Begin linking a provider; send the browser that got the cookie to the returned url
+		 * @description The provider sends it back to the callback, which ends at /settings/accounts of the web app with
+		 *     linked, or with problem (cancelled, failed, expired, taken or second) and provider.
+		 */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					provider: components['parameters']['provider'];
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description address at the provider */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							/** Format: uri */
+							url: string;
+						};
+					};
+				};
+				/** @description this provider is not set up here */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		/** Unlink a provider */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					provider: components['parameters']['provider'];
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description unlinked */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not linked */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description it is the last way to sign in */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/me/tokens/{id}': {
 		parameters: {
 			query?: never;
@@ -1828,10 +1961,12 @@ export interface paths {
 					page?: number;
 					q?: string;
 					type?: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack';
-					game_version?: string;
-					/** @description with game_version, one published version has both */
-					loader?: string;
-					side?: 'client' | 'server' | 'both';
+					/** @description repeat it to accept any of several */
+					game_version?: string[];
+					/** @description any of these; with game_version, one published version has both */
+					loader?: string[];
+					/** @description any of these */
+					side?: ('client' | 'server' | 'both')[];
 					sort?: 'relevance' | 'downloads' | 'updated';
 					cursor?: string;
 					limit?: number;

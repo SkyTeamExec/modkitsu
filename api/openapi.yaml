@@ -268,6 +268,50 @@ paths:
         "409": {description: too many tokens}
         "422": {description: invalid input}
         default: {$ref: "#/components/responses/problem"}
+  /v1/me/accounts:
+    get:
+      summary: Providers the caller can sign in with
+      security: [{session: []}]
+      responses:
+        "200":
+          description: names of the linked providers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: "#/components/schemas/provider"}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/accounts/{provider}:
+    parameters:
+      - $ref: "#/components/parameters/provider"
+    post:
+      summary: Begin linking a provider; send the browser that got the cookie to the returned url
+      description: |
+        The provider sends it back to the callback, which ends at /settings/accounts of the web app with
+        linked, or with problem (cancelled, failed, expired, taken or second) and provider.
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      responses:
+        "200":
+          description: address at the provider
+          content:
+            application/json:
+              schema: {type: object, required: [url], properties: {url: {type: string, format: uri}}}
+        "404": {description: this provider is not set up here}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Unlink a provider
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      responses:
+        "204": {description: unlinked}
+        "404": {description: not linked}
+        "409": {description: it is the last way to sign in}
+        default: {$ref: "#/components/responses/problem"}
   /v1/me/tokens/{id}:
     parameters:
       - $ref: "#/components/parameters/id"
@@ -591,9 +635,9 @@ paths:
         - {name: page, in: query, schema: {type: integer, minimum: 1}}
         - {name: q, in: query, schema: {type: string, maxLength: 200}}
         - {name: type, in: query, schema: {type: string, enum: [mod, plugin, modpack, resourcepack, datapack]}}
-        - {name: game_version, in: query, schema: {type: string}}
-        - {name: loader, in: query, schema: {type: string}, description: "with game_version, one published version has both"}
-        - {name: side, in: query, schema: {type: string, enum: [client, server, both]}}
+        - {name: game_version, in: query, schema: {type: array, maxItems: 100, items: {type: string}}, description: "repeat it to accept any of several"}
+        - {name: loader, in: query, schema: {type: array, maxItems: 100, items: {type: string}}, description: "any of these; with game_version, one published version has both"}
+        - {name: side, in: query, schema: {type: array, items: {type: string, enum: [client, server, both]}}, description: "any of these"}
         - {name: sort, in: query, schema: {type: string, enum: [relevance, downloads, updated], default: relevance}}
         - {name: cursor, in: query, schema: {type: string}}
         - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}

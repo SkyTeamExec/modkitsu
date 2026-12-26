@@ -283,8 +283,14 @@ func TestSearch(t *testing.T) {
 			"game_version=1.21.4&loader=forge": {}, // no one version has both
 			"side=server&sort=downloads":       {"Harvest Helper", "Cavern Overhaul"},
 			"side=client&loader=paper":         {},
-			"sort=downloads":                   {"Harvest Helper", "Darkness Falls", "Cavern Overhaul"},
-			"sort=updated":                     {"Cavern Overhaul", "Darkness Falls", "Harvest Helper"},
+			// Any of the values of one filter, and all of the filters.
+			"game_version=1.20.1&game_version=1.21.4&sort=downloads": {"Harvest Helper", "Darkness Falls", "Cavern Overhaul"},
+			"loader=paper&loader=forge&sort=downloads":               {"Harvest Helper", "Cavern Overhaul"},
+			"game_version=1.20.1&game_version=1.21.4&loader=forge":   {"Cavern Overhaul"},
+			"side=client&side=server&loader=paper":                   {"Harvest Helper"},
+			"game_version=1.20.1&game_version=&loader=":              {"Cavern Overhaul"},
+			"sort=downloads": {"Harvest Helper", "Darkness Falls", "Cavern Overhaul"},
+			"sort=updated":   {"Cavern Overhaul", "Darkness Falls", "Harvest Helper"},
 		} {
 			if got := a.search(t, query); !slices.Equal(got, want) {
 				t.Errorf("%s = %v, want %v", query, got, want)
@@ -303,12 +309,13 @@ func TestSearch(t *testing.T) {
 		for query, want := range map[string][]string{
 			"type=plugin": {farm}, "side=client": {cave, horror}, "loader=paper": {farm},
 			"game_version=1.20.1": {cave}, "game_version=1.21.4&loader=forge": {},
+			"loader=paper&loader=forge": {cave, farm}, "game_version=1.20.1&game_version=1.21.4&loader=forge": {cave},
 		} {
 			params, err := url.ParseQuery(query)
 			if err != nil {
 				t.Fatal(err)
 			}
-			conditions, err := filters(params.Get)
+			conditions, err := filters(params)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -343,6 +350,7 @@ func TestSearch(t *testing.T) {
 			"limit=0": "invalid_limit", "cursor=x": "invalid_cursor", "cursor=-1": "invalid_cursor",
 			`loader=` + url.QueryEscape(`x" OR id EXISTS OR loaders = "`): "invalid_loader",
 			`game_version=` + url.QueryEscape(`1|2`):                      "invalid_game_version",
+			"loader=fabric&loader=X":                                      "invalid_loader",
 			"q=" + strings.Repeat("a", 201):                               "invalid_query",
 		} {
 			svctest.Want(t, nil, "GET", a.URL+"/v1/search?"+query, "", 422, code)

@@ -112,7 +112,8 @@ in with it, and then finds **Copy from Modrinth** on the dashboard. ModKitsu com
 confirmed with the owner of each project and offers only what is theirs, also through an organization.
 
 - Copied are the texts, pictures, categories, and the 50 newest versions with their files. The copy is a
-  draft, and every file passes the scan and review like an upload.
+  draft. Submitted versions are published once the scan finds nothing, without a review; a moderator
+  sees them only if it does, or if somebody added a file of their own.
 - Not copied are downloads, followers, the team, links, shaders, and later changes.
 - A version is left out when ModKitsu knows none of its Minecraft versions or loaders. Add them first, as
   an administrator, in Administration, Tags.

@@ -113,7 +113,10 @@
 			<ul>
 				<li>You can copy only what you own at Modrinth, yourself or through an organization.</li>
 				<li>Texts, pictures, versions and files come along. Downloads, followers and team do not.</li>
-				<li>The copy is a draft until you submit its versions, which are scanned and reviewed.</li>
+				<li>
+					The copy is a draft until you submit its versions. They are scanned and then published, without
+					waiting for a review.
+				</li>
 				<li>Each project is copied once. Later changes at Modrinth do not follow.</li>
 			</ul>
 			<p>Read the <a href="/legal/content-rules">content rules</a> first.</p>

@@ -2,7 +2,7 @@
 
 ### Added
 
-- Copy the projects you own at Modrinth, with their versions and files, and sign in with Modrinth.
+- Copy the projects you own at Modrinth, with their versions and files, and sign in with Modrinth. They are published after the scan, without waiting for a review.
 - Submit all drafts of a project at once.
 - Link several sign-in providers to one account.
 - Sign in with Google, GitLab, Microsoft and Steam, next to GitHub and Discord.

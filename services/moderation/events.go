@@ -119,6 +119,13 @@ func onReviewRequested(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 		d.ProjectID, d.VersionID, submitter, d.NewCreator, d.Files); err != nil {
 		return err
 	}
+	// Asked again, because it needs no review after all: the scan alone decides.
+	if !d.NewCreator {
+		if _, err := tx.Exec(ctx, `UPDATE review_items SET new_creator = false, status = 'scanning'
+			WHERE kind = 'version' AND version_id = $1 AND new_creator AND outcome IS NULL`, d.VersionID); err != nil {
+			return err
+		}
+	}
 	items, err := loadItems(ctx, tx, "kind = 'version' AND version_id = $1", d.VersionID)
 	if err != nil {
 		return err

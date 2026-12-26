@@ -12,7 +12,10 @@ same account they use there, once an administrator has set up the ID and secret.
   catalog alone) and Modrinth for the owner of each project or its organization. Being on a team is not
   enough. It is checked again when copying.
 - **Session only**: no API token can copy.
-- **A copy is a draft**, and so is every version. Files go through quarantine, scan and review like uploads.
+- **A copy is a draft**, and so is every version. Files go through quarantine and scan like uploads.
+- **No review** for a submitted version whose files are all the ones Modrinth names (`versions.modrinth_files`),
+  as the owner decided on 2026-12-26. What the scan finds suspicious still waits for a person, and copies do
+  not count towards the three versions that make a creator established.
 - **Files** are fetched by the file service (`catalog.fetch.requested.v1`), only from `cdn.modrinth.com`,
   without following redirects, and compared with the SHA-512 Modrinth names. Pictures are checked like
   uploaded ones.

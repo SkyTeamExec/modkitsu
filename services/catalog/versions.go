@@ -339,11 +339,14 @@ func (a *api) submitVersion(w http.ResponseWriter, r *http.Request) error {
 			return httpx.Conflict("no_files", "upload a file first, then wait until the version lists it")
 		}
 		// The least experienced of the submitter and the uploaders counts, so an
-		// established account cannot wave a newcomer's files past review.
+		// established account cannot wave a newcomer's files past review. What Modrinth
+		// serves needs no review, and does not make anybody established here.
 		var published int
-		if err := tx.QueryRow(ctx, `SELECT min((SELECT count(*) FROM versions p WHERE p.author_id = u AND p.status = 'published'))
+		var copied bool
+		if err := tx.QueryRow(ctx, `SELECT min((SELECT count(*) FROM versions p WHERE p.author_id = u AND p.status = 'published' AND p.modrinth_files IS NULL)),
+			coalesce((SELECT modrinth_files @> (SELECT array_agg(sha512) FROM version_files WHERE version_id = $2) FROM versions WHERE id = $2), false)
 			FROM (SELECT $1::uuid AS u UNION SELECT uploader_id FROM version_files WHERE version_id = $2) t`,
-			me.UserID, id).Scan(&published); err != nil {
+			me.UserID, id).Scan(&published, &copied); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, "UPDATE versions SET status = 'scanning' WHERE id = $1", id); err != nil {
@@ -354,7 +357,7 @@ func (a *api) submitVersion(w http.ResponseWriter, r *http.Request) error {
 		for i := range files {
 			files[i].Verdict = ""
 		}
-		_, err = event.Enqueue(ctx, tx, reviewRequested, reviewData{projectID, id, me.UserID, published < newCreatorBelow, files})
+		_, err = event.Enqueue(ctx, tx, reviewRequested, reviewData{projectID, id, me.UserID, !copied && published < newCreatorBelow, files})
 		return err
 	})
 	if err != nil {

@@ -39,8 +39,8 @@ type fetchData struct {
 	Primary   bool       `json:"primary"`
 }
 
-// fetcher takes files over from Modrinth. They pass the same quarantine, scan and review
-// as an upload.
+// fetcher takes files over from Modrinth. They pass the same quarantine and scan as
+// an upload.
 type fetcher struct {
 	store     *store
 	origin    string // the only place anything is fetched from

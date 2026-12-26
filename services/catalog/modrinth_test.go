@@ -90,6 +90,38 @@ func TestCopyFromModrinth(t *testing.T) {
 	a.want(t, me, "GET", "/v1/projects/pack", "", 200, "")
 }
 
+// Whoever is new here still needs no review for what Modrinth serves, and for nothing else.
+func TestCopiesSkipTheReview(t *testing.T) {
+	a := start(t)
+	me := newUser()
+	id := a.want(t, me, "POST", "/v1/me/modrinth/projects/Caves~"+me.ID.String()+"/copy", `{"slug":"caves"}`, 201, "").Body["project"].(map[string]any)["id"].(string)
+	submit := func(version string, reviewed bool) {
+		t.Helper()
+		a.want(t, me, "POST", "/v1/versions/"+version+"/submit", "", 200, "")
+		if got := a.Str(t, "SELECT payload->'data'->>'new_creator' FROM outbox WHERE subject = $1 AND payload->'data'->>'version_id' = $2",
+			reviewRequested, version); got != strconv.FormatBool(reviewed) {
+			t.Errorf("reviewed = %s, want %v", got, reviewed)
+		}
+	}
+	version := func(number string) (id, sha string) {
+		id = a.Str(t, "SELECT id::text FROM versions WHERE version_number = $1", number)
+		return id, a.Str(t, "SELECT payload->'data'->>'sha512' FROM outbox WHERE subject = $1 AND payload->'data'->>'version_id' = $2", fetchRequested, id)
+	}
+	same, sha := version("2.0.0")
+	a.upload(t, id, same, me, sha, true)
+	submit(same, false)
+	// A file of their own next to the copied one.
+	more, sha := version("2.0.0-quilt")
+	a.upload(t, id, more, me, sha, true)
+	a.upload(t, id, more, me, hashOf("a"), false)
+	submit(more, true)
+	// Copies do not make somebody established either.
+	a.Exec(t, "UPDATE versions SET status = 'published', published_at = now()")
+	own := a.want(t, me, "POST", "/v1/projects/"+id+"/versions", versionBody, 201, "").S("id")
+	a.upload(t, id, own, me, hashOf("b"), true)
+	submit(own, true)
+}
+
 func TestConvertFromModrinth(t *testing.T) {
 	var many []modrinthVersion
 	for i := range maxCopied + 10 {

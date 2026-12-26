@@ -2186,7 +2186,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Copy a project the caller owns at Modrinth (session only)
-		 * @description Makes a draft with the texts, pictures and up to 50 of the newest versions, each a draft too. The files arrive a little later and pass the same scan and review as an upload. Once per project.
+		 * @description Makes a draft with the texts, pictures and up to 50 of the newest versions, each a draft too. The files arrive a little later and are scanned like an upload. A submitted version with no other files than these is published without a review if the scan finds nothing. Once per project.
 		 */
 		post: {
 			parameters: {

@@ -447,6 +447,13 @@ func (a *api) copyVersion(r *http.Request, tx pgx.Tx, project uuid.UUID, c copie
 	if err := insertVersion(ctx, tx, r, id, project, c.in); err != nil {
 		return err
 	}
+	hashes := make([]string, len(c.files))
+	for i, f := range c.files {
+		hashes[i] = f.Hashes.SHA512
+	}
+	if _, err := tx.Exec(ctx, "UPDATE versions SET modrinth_files = $2 WHERE id = $1", id, hashes); err != nil {
+		return err
+	}
 	for _, f := range c.files {
 		if _, err := event.Enqueue(ctx, tx, fetchRequested, fetchData{project, &id, me, "file", f.URL, f.Filename, f.Hashes.SHA512, f.Size, f.Primary}); err != nil {
 			return err

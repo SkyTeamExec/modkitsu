@@ -50,6 +50,13 @@ test('copy a project from Modrinth', async ({ page }, info) => {
 	await agree(page, 'Submit all drafts');
 	await expect(page.getByRole('button', { name: 'Submit all drafts' })).toHaveCount(0);
 	await expect(main(page).getByRole('row').filter({ hasText: 'Draft' })).toHaveCount(0);
+	// The account is new, and yet nobody has to review what Modrinth serves.
+	await expect(async () => {
+		await page.reload();
+		await expect(main(page).getByRole('cell', { name: 'Published', exact: true })).toHaveCount(3, {
+			timeout: 1000
+		});
+	}).toPass({ timeout: 60_000 });
 	await main(page).getByRole('link', { name: 'Images' }).click();
 	await expect(page.getByRole('button', { name: 'Remove icon' })).toBeVisible();
 	await expect(page.getByRole('img', { name: 'Gallery image 1' })).toBeVisible();

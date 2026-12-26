@@ -155,6 +155,27 @@ func TestAutomaticOutcomes(t *testing.T) {
 	a.await(t, odd.VersionID, "in_review")
 }
 
+// catalog asks again for copies from Modrinth that were queued before they needed no review.
+func TestReviewNoLongerNeeded(t *testing.T) {
+	a := start(t)
+	fine := a.submit(t, true, uuid.New(), hashOf("a"))
+	odd := a.submit(t, true, uuid.New(), hashOf("b"))
+	judged := a.submit(t, true, uuid.New(), hashOf("a"))
+	a.scanned(t, hashOf("a"), "clean")
+	a.scanned(t, hashOf("b"), "suspicious")
+	for _, d := range []reviewData{fine, odd, judged} {
+		a.await(t, d.VersionID, "in_review")
+	}
+	a.decide(t, a.mod, a.item(t, judged.VersionID), "reject", 200, "")
+	for _, d := range []reviewData{judged, odd, fine} {
+		d.NewCreator = false
+		a.Publish(t, reviewRequested, d)
+	}
+	a.await(t, fine.VersionID, "in_review,approved")
+	a.await(t, odd.VersionID, "in_review,in_review") // still for a person
+	a.await(t, judged.VersionID, "in_review,rejected")
+}
+
 func TestReviewQueue(t *testing.T) {
 	a := start(t)
 	author := uuid.New()

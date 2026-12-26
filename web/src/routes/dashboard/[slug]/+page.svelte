@@ -55,7 +55,7 @@
 			{#if !data.ready}<Problem {problem} />{/if}
 			<div>
 				<button
-					data-confirm="Submit every draft that has a file? They are scanned and reviewed, then published."
+					data-confirm="Submit every draft that has a file? They are scanned, reviewed if needed, and then published."
 				>
 					Submit all drafts
 				</button>

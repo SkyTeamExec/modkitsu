@@ -55,19 +55,18 @@ test('the sidebar folds, says so and stays that way', async ({ page, viewport })
 	test.skip(viewport!.width < 1024, 'the sidebar is a sheet on phones');
 	await open(page, '/charts');
 	const nav = await menu(page);
-	const fold = page.getByRole('button', { name: 'Sidebar' });
+	const button = (name: string) => nav.getByRole('button', { name: `${name} sidebar` });
 	const width = async () => Math.round((await nav.boundingBox())!.width);
 	const wide = await width();
-	await expect(fold).toHaveAttribute('aria-expanded', 'true');
-	await fold.click();
-	await expect(fold).toHaveAttribute('aria-expanded', 'false');
+	await button('Collapse').click();
+	await expect(button('Expand')).toBeVisible();
 	await expect.poll(width).toBeLessThan(80);
 	// The entries keep their names for those who cannot see the icons.
 	await expect(nav.getByRole('link', { name: 'Explore' })).toBeVisible();
 	await page.reload();
 	expect(await width()).toBeLessThan(80);
 	await open(page, '/charts');
-	await fold.click();
+	await button('Expand').click();
 	await expect.poll(width).toBe(wide);
 });
 

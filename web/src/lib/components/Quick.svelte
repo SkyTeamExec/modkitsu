@@ -193,17 +193,15 @@
 		gap: 0.7rem;
 		width: 100%;
 		min-height: 2.75rem;
-		padding: 0 0.5rem 0 0.9rem;
-		border: 1px solid var(--line);
-		border-radius: 0.7rem;
-		background: var(--ground);
+		padding: 0 0.6rem 0 0.9rem;
+		border-radius: 0.75rem;
 		color: var(--ink-2);
 		text-decoration: none;
 		white-space: nowrap;
 		cursor: pointer;
 	}
 	.find:hover {
-		border-color: var(--line-strong);
+		background: var(--hover);
 	}
 	.find span {
 		overflow: hidden;
@@ -224,8 +222,6 @@
 			width: 2.75rem;
 			margin-inline-start: auto;
 			padding: 0;
-			border-color: transparent;
-			background: none;
 			color: var(--ink);
 		}
 		.find kbd {

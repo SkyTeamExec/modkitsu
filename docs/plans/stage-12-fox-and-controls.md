@@ -5,8 +5,8 @@ Asked for by the user after stage 11. Branch `stage-12-fox-and-controls`.
 ## Decisions
 
 - **Navigation** is a sidebar (a rail on small laptops, a dock and a sheet on phones). From 1024 px
-  on it folds to icons at a button; the choice is a cookie, so the first paint is right.
-- **Header** on every page: quick search, theme, inbox, account menu or sign in. It navigates
+  on it folds to icons at a button at its foot; the choice is a cookie, so the first paint is right.
+- **Header** on every page, a panel that floats like the sidebar: quick search, theme, inbox, account menu or sign in. It navigates
   nothing by itself (the user asked for it back on 2026-12-26).
 - **Quick search** (Ctrl+K, or Command+K): pages by name, projects through `GET /v1/search`.
 - **Links** stay only inside running text and as titles of what they open; everything that acts looks

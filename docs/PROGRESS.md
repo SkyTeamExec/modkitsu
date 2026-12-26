@@ -123,7 +123,7 @@ Lighthouse 12, simulated slow phone and desktop, compose stack in the sandbox:
 - [x] What a project needs and what depends on it
 - [x] Organizations with members, projects and a picture
 - [x] Long lists of choices open in a small box that scrolls
-- [x] Seasons: snow, spring, summer and autumn, turned on and off at `/admin/seasons`
+- [x] Seasons: snow, spring, summer and autumn, turned on and off at `/admin/seasons`, by hand or by a schedule of dates
 - [x] A new animation for lists and menus
 
 ## Decisions

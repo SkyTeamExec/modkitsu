@@ -354,7 +354,7 @@ API publik memakai REST di `/v1` dengan OpenAPI sebagai kontrak. gRPC hanya dipa
 | `PATCH /v1/projects/{id}` | Maintainer | Ubah proyek, kategori, dan disclosure |
 | `GET /v1/tags` | Publik | Daftar loader, versi, kategori, disclosure |
 | `POST /v1/tags`, `PATCH` dan `DELETE /v1/tags/{kind}/{tag_id}` | Admin | Kelola daftar itu |
-| `GET /v1/season`, `PUT /v1/season` | Publik, Admin | Tema musim: none, snow, spring, summer, autumn |
+| `GET /v1/season`, `PATCH /v1/season` | Publik, Admin | Tema musim: none, snow, spring, summer, autumn; dipilih tangan atau menurut tanggal (UTC) |
 | `POST /v1/organizations` | Login | Buat organisasi |
 | `PUT /v1/organizations/{id}/projects/{project_id}` | Owner proyek dan maintainer organisasi | Masukkan proyek |
 | `POST /v1/projects/{id}/versions` | Uploader | Buat versi draft |

@@ -172,10 +172,27 @@ test('an organization gives its members their role in its projects', async () =>
 	expect((await find('', 'cavern-lib')).organization).toBeNull();
 });
 
-test('one season is on at a time, by an administrator', async () => {
-	expect((await as('', 'GET', '/v1/season')).body).toEqual({ season: 'none' });
-	expect((await as('momiji', 'PUT', '/v1/season', { season: 'snow' })).status).toBe(403);
-	expect((await as('tanuki', 'PUT', '/v1/season', { season: 'rain' })).body.code).toBe('invalid_season');
-	await as('tanuki', 'PUT', '/v1/season', { season: 'snow' });
-	expect((await as('', 'GET', '/v1/season')).body).toEqual({ season: 'snow' });
+test('one season is on at a time, by an administrator or by the date', async () => {
+	const patch = (body: object, who = 'tanuki') => as(who, 'PATCH', '/v1/season', body);
+	const now = async () => (await as('', 'GET', '/v1/season')).body.season;
+	expect(await now()).toBe('none');
+	expect((await patch({ chosen: 'snow' }, 'momiji')).status).toBe(403);
+	expect((await patch({ chosen: 'rain' })).body.code).toBe('invalid_season');
+	await patch({ chosen: 'snow' });
+	expect(await now()).toBe('snow');
+	const day = (days: number) => new Date(Date.now() + days * 86_400_000).toJSON().slice(5, 10);
+	await patch({ scheduled: true, periods: [{ season: 'summer', starts: day(-2), ends: day(2) }] });
+	expect(await now()).toBe('summer');
+	await patch({ periods: [{ season: 'summer', starts: day(5), ends: day(9) }] });
+	expect(await now()).toBe('none');
+	await patch({ scheduled: false });
+	expect(await now()).toBe('snow');
+	const bad = [
+		[{ season: 'snow', starts: '02-30', ends: '03-01' }],
+		[
+			{ season: 'snow', starts: '12-01', ends: '03-01' },
+			{ season: 'spring', starts: '03-01', ends: '05-31' }
+		]
+	];
+	for (const periods of bad) expect((await patch({ periods })).body.code).toBe('invalid_period');
 });

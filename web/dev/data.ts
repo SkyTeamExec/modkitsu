@@ -428,7 +428,15 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 
 	return {
 		tags: sampleTags(),
-		season: 'none' as Schemas['season']['season'],
+		season: {
+			...{ chosen: 'none', scheduled: false },
+			periods: [
+				{ season: 'snow', starts: '12-01', ends: '02-29' },
+				{ season: 'spring', starts: '03-01', ends: '05-31' },
+				{ season: 'summer', starts: '06-01', ends: '08-31' },
+				{ season: 'autumn', starts: '09-01', ends: '11-30' }
+			]
+		} as Omit<Schemas['season'], 'season'>,
 		organizations,
 		...{ users, projects, versions, items, reports, decisions, appeals, settlements, ledger },
 		comments: [

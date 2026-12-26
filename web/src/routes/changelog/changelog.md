@@ -14,7 +14,7 @@
 - Content disclosures: what people should know before they download.
 - Organizations, which own projects together.
 - A project shows what it needs and which projects build on it.
-- Four seasons, snow at Christmas among them, that dress the whole site and the fox. Administrators turn them on and off.
+- Four seasons, snow at Christmas among them, that dress the whole site and the fox. Administrators turn them on and off, or let the date do it.
 - Administrators manage the lists of loaders, Minecraft versions, categories and disclosures.
 
 ### Changed

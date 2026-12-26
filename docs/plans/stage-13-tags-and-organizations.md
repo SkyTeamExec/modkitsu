@@ -24,8 +24,10 @@ Asked for by the user on 2026-12-26. Branch `stage-13-tags-and-organizations`, o
   role in every project of the organization, or their own role there if that is higher (view `project_team`).
   Revenue shares stay with the members of each project. Only an owner of the project can bring it in.
 - **Its picture** goes through the file service like a project's, with the purpose `organization_icon`.
-- **Seasons** (asked for on the same day): one row in catalog, `GET`/`PUT /v1/season`. One season is on at a
-  time and an administrator turns it on and off by hand; nothing follows the calendar. It dresses the whole
+- **Seasons** (asked for on the same day): one row in catalog, `GET`/`PATCH /v1/season`. One season is on at a
+  time. An administrator turns it on and off by hand, or turns on a schedule: each season has a first and a
+  last day, periods do not overlap, days in none of them have no season, and the day is that of UTC. The
+  choice by hand is kept and counts again once the schedule is off. It dresses the whole
   site: scenery, panels, dialogs, menus, buttons, the mark, the home page and the fox (`FoxBody.svelte`).
   Brand marks of sign-in providers and the icon of the browser tab stay. The colours are variables in `app.css`, `season.test.ts` holds text on them to 4.5:1. What falls can be stopped by each
   visitor, and does not move for those who ask their device for less motion.

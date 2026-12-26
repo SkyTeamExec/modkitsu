@@ -2239,8 +2239,13 @@ export interface paths {
 				default: components['responses']['problem'];
 			};
 		};
-		/** Turn a season on, or all of them off (administrators, session only) */
-		put: {
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		/** Choose a season, or set and turn on its schedule (administrators, session only) */
+		patch: {
 			parameters: {
 				query?: never;
 				header: {
@@ -2251,7 +2256,12 @@ export interface paths {
 			};
 			requestBody: {
 				content: {
-					'application/json': components['schemas']['season'];
+					'application/json': {
+						/** @enum {unknown} */
+						chosen?: 'none' | 'snow' | 'spring' | 'summer' | 'autumn';
+						scheduled?: boolean;
+						periods?: components['schemas']['seasonPeriod'][];
+					};
 				};
 			};
 			responses: {
@@ -2274,11 +2284,6 @@ export interface paths {
 				default: components['responses']['problem'];
 			};
 		};
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
 		trace?: never;
 	};
 	'/v1/tags/{kind}/{tag_id}': {
@@ -4785,8 +4790,34 @@ export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
 		season: {
-			/** @enum {unknown} */
+			/**
+			 * @description what the pages wear now
+			 * @enum {unknown}
+			 */
 			season: 'none' | 'snow' | 'spring' | 'summer' | 'autumn';
+			/**
+			 * @description what they wear while the schedule is off
+			 * @enum {unknown}
+			 */
+			chosen: 'none' | 'snow' | 'spring' | 'summer' | 'autumn';
+			/** @description whether the date decides */
+			scheduled: boolean;
+			periods: components['schemas']['seasonPeriod'][];
+		};
+		/** @description when a season is on by itself, in UTC; both days are included and periods do not overlap */
+		seasonPeriod: {
+			/** @enum {unknown} */
+			season: 'snow' | 'spring' | 'summer' | 'autumn';
+			/**
+			 * @description MM-DD
+			 * @example 12-01
+			 */
+			starts: string;
+			/**
+			 * @description MM-DD; before `starts` if it passes the new year
+			 * @example 02-29
+			 */
+			ends: string;
 		};
 		tag: {
 			/** @enum {unknown} */

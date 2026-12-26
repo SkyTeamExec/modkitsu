@@ -7,6 +7,11 @@ test('an administrator turns the seasons on and off, and a visitor stops the sno
 }, info) => {
 	test.setTimeout(240_000);
 	const admin = await moderator(browser, `season${unique()}`, 'admin');
+	const change = async (data: object) => {
+		const { csrf_token } = await (await admin.request.get('/v1/me')).json();
+		const headers = { 'x-csrf-token': csrf_token };
+		expect((await admin.request.patch('/v1/season', { headers, data })).status()).toBe(200);
+	};
 	const sky = page.locator('.sky');
 	const flakes = page.locator('.sky i');
 	const button = page.getByRole('banner').getByRole('link', { name: 'Sign in' });
@@ -14,6 +19,7 @@ test('an administrator turns the seasons on and off, and a visitor stops the sno
 	await open(admin, '/admin/seasons');
 	await open(page, '/about');
 	const seen = [await colour()];
+	const coats: (string | null)[] = ['#f2701d'];
 	try {
 		for (const [id, name, drift] of [
 			['snow', 'Snow', 'Snow'],
@@ -41,6 +47,12 @@ test('an administrator turns the seasons on and off, and a visitor stops the sno
 			await open(page, '/signin');
 			await expect(main(page).locator('[data-wears]')).toHaveAttribute('data-wears', id);
 			await inspectBoth(page, info, `season-${id}-panel`);
+			// The one that walks along the bottom of the page, too: its coat, not only its hat.
+			await open(page, '/charts');
+			const walker = page.locator('.fox > button');
+			await expect(walker.locator('[data-wears]')).toHaveAttribute('data-wears', id);
+			coats.push(await walker.locator('[data-joint="tail"] path').first().getAttribute('fill'));
+			expect(new Set(coats).size).toBe(coats.length);
 		}
 		await inspectBoth(admin, info, 'admin-seasons');
 
@@ -65,10 +77,44 @@ test('an administrator turns the seasons on and off, and a visitor stops the sno
 		await expect(sky).toHaveAttribute('data-season', 'none');
 		await expect(flakes).toHaveCount(0);
 		await expect(page.getByRole('button', { name: 'Leaves', exact: true })).toHaveCount(0);
+
+		// By the date. Periods around today, whatever day this runs.
+		const day = (days: number) => new Date(Date.now() + days * 86_400_000).toJSON().slice(5, 10);
+		await change({ periods: [{ season: 'spring', starts: day(-2), ends: day(2) }] });
+		await open(admin, '/admin/seasons');
+		await main(admin).getByRole('button', { name: 'Turn on the schedule' }).click();
+		await expect(main(admin).getByText('Now: Spring.')).toBeVisible();
+		// Nothing to choose by hand meanwhile.
+		await expect(main(admin).getByRole('button', { name: 'Turn on Snow' })).toHaveCount(0);
+		await open(page, '/about');
+		await expect(sky).toHaveAttribute('data-season', 'spring');
+		await main(admin).getByText('Change the dates').click();
+		const first = main(admin).getByRole('group', { name: 'Spring' }).getByLabel('First day', { exact: true });
+		await first.fill('');
+		await main(admin).getByRole('button', { name: 'Save dates' }).click();
+		await expect(main(admin).getByRole('alert')).toContainText('the first and the last day of spring');
+		// What was wrong can be put right where it stands.
+		await first.fill(String(Number(day(-2).slice(3))));
+		await inspectBoth(admin, info, 'admin-seasons-schedule');
+		await main(admin).getByRole('button', { name: 'Save dates' }).click();
+		await expect(admin.getByText('Dates saved')).toBeVisible();
+		await change({ periods: [{ season: 'spring', starts: day(5), ends: day(9) }] });
+		await open(admin, '/admin/seasons');
+		await expect(main(admin).getByText('Now: no season.')).toBeVisible();
+		await open(page, '/about');
+		await expect(sky).toHaveAttribute('data-season', 'none');
+		await main(admin).getByRole('button', { name: 'Turn off the schedule' }).click();
+		await expect(main(admin).getByRole('button', { name: 'Turn on Snow' })).toBeVisible();
 	} finally {
 		// Whatever went wrong, the next run begins without a season.
-		const { csrf_token } = await (await admin.request.get('/v1/me')).json();
-		const headers = { 'x-csrf-token': csrf_token };
-		await admin.request.put('/v1/season', { headers, data: { season: 'none' } });
+		await change({
+			...{ chosen: 'none', scheduled: false },
+			periods: [
+				{ season: 'snow', starts: '12-01', ends: '02-29' },
+				{ season: 'spring', starts: '03-01', ends: '05-31' },
+				{ season: 'summer', starts: '06-01', ends: '08-31' },
+				{ season: 'autumn', starts: '09-01', ends: '11-30' }
+			]
+		});
 	}
 });

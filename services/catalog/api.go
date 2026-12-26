@@ -72,7 +72,7 @@ func (a *api) routes() []route {
 		{pattern: "PATCH /v1/tags/{kind}/{tag_id}", rule: admin, handle: a.patchTag},
 		{pattern: "DELETE /v1/tags/{kind}/{tag_id}", rule: admin, handle: a.deleteTag},
 		{pattern: "GET /v1/season", handle: a.getSeason},
-		{pattern: "PUT /v1/season", rule: admin, handle: a.putSeason},
+		{pattern: "PATCH /v1/season", rule: admin, handle: a.patchSeason},
 		{pattern: "POST /v1/organizations", rule: session, handle: a.createOrganization},
 		{pattern: "GET /v1/organizations/{slug}", optional: auth.ScopeProjectRead, handle: a.getOrganization},
 		{pattern: "PATCH /v1/organizations/{id}", rule: session, handle: a.patchOrganization},

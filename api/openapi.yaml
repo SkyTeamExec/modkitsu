@@ -725,8 +725,8 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/season"}
         default: {$ref: "#/components/responses/problem"}
-    put:
-      summary: Turn a season on, or all of them off (administrators, session only)
+    patch:
+      summary: Choose a season, or set and turn on its schedule (administrators, session only)
       security: [{session: []}]
       parameters:
         - {$ref: "#/components/parameters/csrf"}
@@ -734,7 +734,12 @@ paths:
         required: true
         content:
           application/json:
-            schema: {$ref: "#/components/schemas/season"}
+            schema:
+              type: object
+              properties:
+                chosen: {enum: [none, snow, spring, summer, autumn]}
+                scheduled: {type: boolean}
+                periods: {type: array, items: {$ref: "#/components/schemas/seasonPeriod"}}
       responses:
         "200":
           description: "changed"
@@ -1462,9 +1467,20 @@ components:
   schemas:
     season:
       type: object
-      required: [season]
+      required: [season, chosen, scheduled, periods]
       properties:
-        season: {enum: [none, snow, spring, summer, autumn]}
+        season: {enum: [none, snow, spring, summer, autumn], description: what the pages wear now}
+        chosen: {enum: [none, snow, spring, summer, autumn], description: what they wear while the schedule is off}
+        scheduled: {type: boolean, description: whether the date decides}
+        periods: {type: array, items: {$ref: "#/components/schemas/seasonPeriod"}}
+    seasonPeriod:
+      type: object
+      description: when a season is on by itself, in UTC; both days are included and periods do not overlap
+      required: [season, starts, ends]
+      properties:
+        season: {enum: [snow, spring, summer, autumn]}
+        starts: {type: string, description: MM-DD, example: 12-01}
+        ends: {type: string, description: "MM-DD; before `starts` if it passes the new year", example: 02-29}
     tag:
       type: object
       required: [kind, id, name, description, icon, types, position]

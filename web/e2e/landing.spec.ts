@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
-import { open, test } from './helpers.ts';
+import { choose, menu, open, test } from './helpers.ts';
 
 const { SLUG = '' } = process.env;
 const scenes = [
@@ -45,6 +45,8 @@ test('no other page asks for GSAP', async ({ page }) => {
 		`/projects/${SLUG}/gallery`,
 		`/projects/${SLUG}/download`,
 		`/projects/${SLUG}/comments`,
+		'/charts',
+		'/help',
 		'/signin',
 		'/dashboard',
 		'/moderation',
@@ -170,7 +172,9 @@ test('small interactions are short, and off with reduced motion', async ({ page,
 		Object.assign(window, { moved });
 		const { animate } = Element.prototype;
 		Element.prototype.animate = function (frames, options) {
-			moved.push({ what: this.localName, ms: Number((options as KeyframeAnimationOptions).duration) });
+			// Motion also asks an element outside the page what the browser can do.
+			if (this.isConnected)
+				moved.push({ what: this.localName, ms: Number((options as KeyframeAnimationOptions).duration) });
 			return animate.call(this, frames, options);
 		};
 	});
@@ -179,12 +183,11 @@ test('small interactions are short, and off with reduced motion', async ({ page,
 	const act = async () => {
 		const seen: { what: string; ms: number }[] = [];
 		await open(page, '/search?sort=updated');
-		if (viewport!.width < 960) {
-			await page.getByRole('button', { name: 'Menu' }).click();
-			await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+		if (viewport!.width < 768) {
+			await menu(page);
 			await page.keyboard.press('Escape');
 		}
-		await page.getByLabel('Loader').selectOption('paper');
+		await choose(page, 'Loader', 'Paper');
 		await page.waitForURL(/loader=paper/);
 		await expect(page.getByRole('main').getByRole('listitem').first()).toContainText('Paper');
 		seen.push(...(await moved()));
@@ -200,12 +203,16 @@ test('small interactions are short, and off with reduced motion', async ({ page,
 		return seen;
 	};
 	const seen = await act();
-	const kinds =
-		viewport!.width < 960 ? ['a', 'button', 'li', 'main', 'nav', 'span'] : ['a', 'li', 'main', 'span'];
-	expect([...new Set(seen.map(({ what }) => what))].sort()).toEqual(kinds);
-	for (const { ms } of seen) {
-		expect(ms).toBeGreaterThanOrEqual(150);
-		expect(ms).toBeLessThanOrEqual(250);
+	const kinds = new Set(seen.map(({ what }) => what));
+	// Pressed links and buttons, rows that settle, markers that glide, the list that opens, the sheet.
+	for (const what of ['a', 'button', 'li', 'span', 'ul', ...(viewport!.width < 768 ? ['nav'] : [])])
+		expect(kinds).toContain(what);
+	// Pages change over with a view transition, not as an element.
+	expect(kinds).not.toContain('main');
+	// A spring is given until it rests; what is seen of it is over much sooner.
+	for (const { what, ms } of seen) {
+		expect(ms, what).toBeGreaterThanOrEqual(150);
+		expect(ms, what).toBeLessThanOrEqual(900);
 	}
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	expect(await act()).toEqual([]);

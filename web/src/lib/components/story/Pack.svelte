@@ -52,5 +52,5 @@
 		<path d="M{point(0, 2, 2)}L{point(2, 2, 2)}L{point(2, 0, 2)}M{point(0, 2)}L{point(2, 2)}L{point(2, 0)}" />
 		<path d="M{point(0, 2)}L{point(0, 2, 2)}M{point(2, 2)}L{point(2, 2, 2)}M{point(2, 0)}L{point(2, 0, 2)}" />
 	</g>
-	<Figure x={0.6} y={4.1} z={-0.25} tail />
+	<Figure x={0.6} y={4.1} z={-0.25} />
 </svg>

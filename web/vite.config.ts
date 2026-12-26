@@ -66,7 +66,8 @@ export default defineConfig(async ({ command, mode, isPreview }) => ({
 					'style-src': ['self'],
 					// The one style attribute SvelteKit sets itself, on its page announcer.
 					'style-src-attr': ['unsafe-hashes', 'sha256-S8qMpvofolR8Mpjy4kQvEm7m1q8clzU4dfDH0AmvZjo='],
-					'img-src': ['self'],
+					// blob: is a picture a person chose, shown to them before it is sent.
+					'img-src': ['self', 'blob:'],
 					'font-src': ['self'],
 					'connect-src': ['self'],
 					'manifest-src': ['self'],

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import Badge from '#lib/components/Badge.svelte';
 	import ProjectIcon from '#lib/components/ProjectIcon.svelte';
 	import Tabs from '#lib/components/Tabs.svelte';
@@ -24,12 +25,14 @@
 	<header>
 		<ProjectIcon icon={data.icon} type={p.type} />
 		<div>
-			<p><a href="/dashboard">Your projects</a></p>
 			<h1>{p.title}</h1>
 			<p class="row">
 				<Badge tone={VISIBILITIES[p.visibility]!.tone}>{VISIBILITIES[p.visibility]!.label}</Badge>
-				<a href="/projects/{p.slug}">View page</a>
 			</p>
+		</div>
+		<div class="row">
+			<a class="button" href="/dashboard"><Icon name="left" />All projects</a>
+			<a class="button" href="/projects/{p.slug}"><Icon name="open" />View page</a>
 		</div>
 	</header>
 	<Tabs label="Manage project" {tabs} />
@@ -40,13 +43,18 @@
 	header {
 		--size: 4.5rem;
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-columns: auto minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 1rem;
 		overflow-wrap: anywhere;
 	}
-	header div {
+	header div:not(.row) {
 		display: grid;
 		gap: 0.25rem;
+	}
+	@media (max-width: 40rem) {
+		header .row {
+			grid-column: 1 / -1;
+		}
 	}
 </style>

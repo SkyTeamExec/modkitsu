@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { inspect, open, signIn, test, totp } from './helpers.ts';
+import { account, choose, combo, inspect, menu, open, signIn, test, totp } from './helpers.ts';
 
 const { SLUG = '', DRAFT_SLUG = '', SHA512 = '', ADMIN = '', CREATOR = '', TOTP_SECRET = '' } = process.env;
 const project = `/projects/${SLUG}`;
@@ -10,6 +10,11 @@ const pages = {
 	home: '/',
 	about: '/about',
 	creators: '/creators',
+	charts: '/charts',
+	'charts-all': '/charts?period=all&type=mod',
+	help: '/help',
+	developers: '/developers',
+	person: `/users/${CREATOR}`,
 	search: '/search',
 	'search-filtered': '/search?type=mod&loader=fabric&game_version=1.21.4',
 	'search-empty': '/search?q=zzzz&loader=spigot&game_version=1.8.9',
@@ -34,16 +39,16 @@ test('search with filters, open the project, download the matching file', async 
 	await page.getByRole('main').getByRole('button', { name: 'Search' }).click();
 	await page.waitForURL('**/search?q=deep+dread');
 	// Changing a filter is enough; focus stays on it.
-	await page.getByLabel('Loader').selectOption('fabric');
+	await choose(page, 'Loader', 'Fabric');
 	await page.waitForURL(/loader=fabric/);
-	await page.getByLabel('Minecraft version').fill('1.21.4');
-	await page.getByLabel('Minecraft version').press('Enter');
+	await combo(page, 'Minecraft version').fill('1.21.4');
+	await combo(page, 'Minecraft version').press('Enter');
 	await page.waitForURL(/game_version=1\.21\.4/);
 	await page.locator(`a[href^="${project}?"]`).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deep Dread');
 	await page.getByRole('link', { name: 'Download' }).click();
 
-	await expect(page.getByLabel('Minecraft version')).toHaveValue('1.21.4');
+	await expect(combo(page, 'Minecraft version')).toHaveText('1.21.4');
 	await expect(page.getByRole('heading', { name: '1.0.0' })).toBeVisible();
 	await expect(page.getByText('No known threats found')).toBeVisible();
 	await expect(page.getByText(SHA512)).toBeVisible();
@@ -58,7 +63,7 @@ test('search with filters, open the project, download the matching file', async 
 
 test('another loader offers another file, or says there is none', async ({ page }) => {
 	await open(page, `${project}/download`);
-	await page.getByLabel('Loader').selectOption('forge');
+	await choose(page, 'Loader', 'Forge');
 	await expect(page.getByRole('heading', { name: '0.9.0' })).toBeVisible();
 	await page.goto(pages['download-none']);
 	await expect(
@@ -68,24 +73,25 @@ test('another loader offers another file, or says there is none', async ({ page 
 
 test('a wrong version is announced', async ({ page }) => {
 	await open(page, '/search');
-	await page.getByLabel('Minecraft version').fill('!');
-	await page.getByLabel('Minecraft version').press('Enter');
+	await combo(page, 'Minecraft version').fill('!');
+	await combo(page, 'Minecraft version').press('Enter');
 	await page.waitForURL(/game_version=/);
 	await expect(page.getByRole('main').getByRole('status')).toHaveText('Write a version such as 1.21.4');
 });
 
 test('results continue on the next page', async ({ page }) => {
 	await open(page, '/search?sort=updated');
-	const titles = page.getByRole('main').getByRole('listitem').getByRole('link');
+	const titles = page.locator('main li[data-id] h3 a');
 	const first = await titles.evaluateAll((links) => links.map((a) => a.getAttribute('href')));
 	expect(first).toHaveLength(20);
 	await page.getByRole('link', { name: 'Next page' }).click();
-	await page.waitForURL(/cursor=/);
+	await page.waitForURL(/page=2/);
+	await expect(page.getByRole('link', { name: 'Page 2', exact: true })).toHaveAttribute('aria-current');
 	const second = await titles.evaluateAll((links) => links.map((a) => a.getAttribute('href')));
 	expect(second.length).toBeGreaterThan(0);
 	expect(first.filter((href) => second.includes(href))).toEqual([]);
-	await page.getByRole('link', { name: 'First page' }).click();
-	await page.waitForURL((url) => !url.searchParams.has('cursor'));
+	await page.getByRole('link', { name: 'Page 1', exact: true }).click();
+	await page.waitForURL((url) => !url.searchParams.has('page'));
 	// Others publish meanwhile, so it need not be first any more.
 	await expect(page.getByRole('main').locator(`a[href="${first[0]}"]`)).toBeVisible();
 });
@@ -94,12 +100,12 @@ test.describe('without JavaScript', () => {
 	test.use({ javaScriptEnabled: false });
 	test('search, read and download', async ({ page, viewport }) => {
 		await page.goto('/');
-		if (viewport!.width < 960) await page.getByRole('button', { name: 'Menu' }).click();
+		if (viewport!.width < 768) await page.getByRole('button', { name: 'Menu' }).click();
 		await page
 			.getByRole('navigation', { name: 'Main' })
 			.getByRole('link', { name: 'Mods', exact: true })
 			.click();
-		await page.getByLabel('Loader').selectOption('fabric');
+		await combo(page, 'Loader').selectOption('fabric');
 		await page.getByRole('main').getByLabel('Search projects').fill('deep dread');
 		await page.getByRole('button', { name: 'Search' }).click();
 		await expect(page).toHaveURL(/type=mod.*loader=fabric/);
@@ -158,8 +164,9 @@ test('sign in, see an own draft, sign out', async ({ page }) => {
 	await signIn(page, CREATOR, `/projects/${DRAFT_SLUG}`);
 	await expect(page).toHaveURL(`/projects/${DRAFT_SLUG}`);
 	await expect(page.getByText('This project is a draft')).toBeVisible();
-	await page.getByRole('button', { name: 'Sign out' }).click();
-	await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+	await page.waitForFunction(() => document.querySelector('#svelte-announcer'));
+	await (await account(page)).getByRole('button', { name: 'Sign out' }).click();
+	await expect((await menu(page)).getByRole('link', { name: 'Sign in' })).toBeVisible();
 	expect((await page.goto(`/projects/${DRAFT_SLUG}`))!.status()).toBe(404);
 });
 
@@ -190,7 +197,8 @@ test('two-factor stands between signing in and the account', async ({ page }) =>
 		await page.getByRole('button', { name: 'Continue' }).click();
 		await expect(page).toHaveURL('/search?type=mod', { timeout: 2000 });
 	}).toPass({ intervals: [12_000], timeout: 80_000 });
-	await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+	await page.waitForFunction(() => document.querySelector('#svelte-announcer'));
+	await expect((await account(page)).getByRole('button', { name: 'Sign out' })).toBeVisible();
 	// Once signed in, neither step is shown again, and `next` stays on this site.
 	await page.goto('/signin?next=//example.com');
 	await expect(page).toHaveURL('/');
@@ -208,6 +216,8 @@ test('keyboard only', async ({ page, viewport }) => {
 	await page.keyboard.type('deep dread');
 	await page.keyboard.press('Enter');
 	await page.waitForURL('**/search?q=deep+dread');
+	// The home page lists projects too.
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Explore');
 
 	const link = page.locator(`main a[href^="${project}"]`);
 	for (let i = 0; i < 60 && !(await link.evaluate((a) => a === document.activeElement)); i++)
@@ -217,7 +227,7 @@ test('keyboard only', async ({ page, viewport }) => {
 	await page.keyboard.press('Enter');
 	await page.waitForURL(`**${project}`);
 
-	if (viewport!.width < 960) {
+	if (viewport!.width < 768) {
 		await page.getByRole('button', { name: 'Menu' }).focus();
 		await page.keyboard.press('Enter');
 		const menu = page.getByRole('navigation', { name: 'Main' });
@@ -234,7 +244,7 @@ test('nothing moves when the visitor asks for that', async ({ page, viewport }) 
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await open(page, `${project}/gallery`);
 	const moving = () => page.evaluate(() => document.getAnimations().length);
-	if (viewport!.width < 960) {
+	if (viewport!.width < 768) {
 		await page.getByRole('button', { name: 'Menu' }).click();
 		expect(await moving()).toBe(0);
 		await page.keyboard.press('Escape');

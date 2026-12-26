@@ -24,7 +24,9 @@
 			<dt>{label}</dt>
 			{#each items as item, n (n)}
 				<dd>
-					{#if item.project_slug}<a href="/projects/{item.project_slug}{query}">{item.project_title}</a>
+					{#if item.project_slug}<a class="title" href="/projects/{item.project_slug}{query}">
+							{item.project_title}
+						</a>
 					{:else}A project that is not public{/if}
 				</dd>
 			{/each}

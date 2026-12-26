@@ -253,9 +253,17 @@ Nothing below has been run against a real server, Cloudflare or R2.
 
    API tokens: read and write on the two content buckets (`S3_ACCESS_KEY`), read only on
    quarantine (`SCAN_S3_ACCESS_KEY`), read and write on the backup bucket.
-4. **OAuth apps**: GitHub (Settings, Developer settings, OAuth Apps) and Discord (developer
-   portal, OAuth2), redirect URLs `<PUBLIC_URL>/v1/auth/github/callback` and
-   `.../discord/callback`; client id and secret go to Infisical.
+4. **Sign-in**: any of these, each with the redirect URL `<PUBLIC_URL>/v1/auth/<provider>/callback`.
+   The sign-in page offers those that are set. The values go to Infisical.
+
+   | Provider | Where | Variables |
+   | --- | --- | --- |
+   | `github` | Settings, Developer settings, OAuth Apps | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` |
+   | `discord` | Developer portal, OAuth2 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` |
+   | `google` | Google Cloud console, Credentials, OAuth client ID (web) | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+   | `gitlab` | User settings, Applications, scope `read_user` | `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET` |
+   | `microsoft` | Entra admin center, App registrations | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` |
+   | `steam` | steamcommunity.com/dev/apikey; no redirect URL to register | `STEAM_API_KEY` |
 5. **Infisical**: a project with environment `prod` holding every variable of
    [deploy/.env.example](deploy/.env.example); install the CLI on the server and
    `infisical login` with a read-only machine identity.

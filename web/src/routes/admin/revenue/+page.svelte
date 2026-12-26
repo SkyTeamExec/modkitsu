@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Month from '#lib/components/Month.svelte';
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
 	import Field from '#lib/components/Field.svelte';
@@ -28,14 +29,7 @@
 	<form method="POST" action="?/rate" class="stack panel" {@attach enhance(submit('Rate set'))}>
 		<Field label="From month" hint="A coming month: past revenue keeps its rate.">
 			{#snippet control(attrs)}
-				<input
-					type="month"
-					name="period"
-					required
-					placeholder="2027-08"
-					value={rate?.values.period}
-					{...attrs}
-				/>
+				<Month name="period" label="From month" min={data.coming} value={rate?.values.period} {...attrs} />
 			{/snippet}
 		</Field>
 		<Field label="Creators' share in percent">
@@ -51,14 +45,7 @@
 	<form method="POST" action="?/settle" class="stack panel" {@attach enhance(submit('Month settled'))}>
 		<Field label="Month" hint="It has to be over, with all its days counted.">
 			{#snippet control(attrs)}
-				<input
-					type="month"
-					name="period"
-					required
-					placeholder="2027-06"
-					value={settle?.values.period}
-					{...attrs}
-				/>
+				<Month name="period" label="Month" max={data.over} value={settle?.values.period} {...attrs} />
 			{/snippet}
 		</Field>
 		<Field
@@ -89,14 +76,16 @@
 					{#if s.reversal_id}
 						<Badge tone="warn">Reversed</Badge>
 					{:else}
-						<details>
-							<summary>Reverse<span class="visually-hidden"> {s.period}</span></summary>
-							<form method="POST" action="?/reverse" {@attach enhance(submit('Settlement reversed'))}>
-								<input type="hidden" name="id" value={s.transaction_id} />
-								<p>This takes back every creator's part of {s.period}. It stays in the history.</p>
-								<button class="danger">Reverse {s.period}</button>
-							</form>
-						</details>
+						<form method="POST" action="?/reverse" {@attach enhance(submit('Settlement reversed'))}>
+							<input type="hidden" name="id" value={s.transaction_id} />
+							<button
+								class="danger"
+								data-confirm="Take back every creator's part of {s.period}? It stays in the history."
+								data-action="Reverse {s.period}"
+							>
+								Reverse<span class="visually-hidden"> {s.period}</span>
+							</button>
+						</form>
 					{/if}
 				</td>
 			{/snippet}
@@ -109,12 +98,5 @@
 <style>
 	h2 {
 		margin-top: 0.75rem;
-	}
-	details form {
-		display: grid;
-		justify-items: start;
-		gap: 0.5rem;
-		padding-top: 0.5rem;
-		min-width: 12rem;
 	}
 </style>

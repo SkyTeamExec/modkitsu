@@ -41,7 +41,7 @@
 				</p>
 			{:else if n === 0 && (item.decision === 'rejected' || item.decision === 'hidden')}
 				<details open={!!problem}>
-					<summary>Appeal this decision</summary>
+					<summary class="button">Appeal this decision</summary>
 					<form method="POST" action="?/appeal" class="stack" {@attach enhance(submit('Appeal sent'))}>
 						<ReasonField
 							label="Why is the decision wrong?"
@@ -68,11 +68,6 @@
 	}
 	.reason {
 		white-space: pre-line;
-	}
-	summary {
-		width: fit-content;
-		color: var(--link);
-		cursor: pointer;
 	}
 	form {
 		margin-top: 1rem;

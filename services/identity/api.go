@@ -60,9 +60,9 @@ func (a *api) register(mux *http.ServeMux, m *auth.Middleware) {
 	for _, r := range a.routes() {
 		var h http.Handler
 		if r.rule == nil {
-			// Signing in is limited more strictly than looking at people.
+			// Signing in is limited more strictly than looking at people or at the ways to sign in.
 			limit := a.AuthPerIP
-			if strings.HasPrefix(r.pattern, "GET /v1/users/") {
+			if strings.HasPrefix(r.pattern, "GET /v1/users/") || r.pattern == "GET /v1/auth/providers" {
 				limit = 0
 			}
 			h = m.Public(limit, r.handle)

@@ -35,5 +35,5 @@
 			<p>There is nothing to download until the team publishes one.</p>
 		</EmptyState>
 	{/if}
-	<Pages next={data.next} first="Newest versions" more="Older versions" />
+	<Pages next={data.next} />
 </section>

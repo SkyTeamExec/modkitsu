@@ -17,7 +17,7 @@ mock.module('$app/env/private', () => ({
 	IMGPROXY_SALT: Buffer.from('520f986b998545b4785e0defbc4f3c1203f22de2374a3d53cb7a7fe9fea309c5', 'hex')
 }));
 const { attempt, upstream } = await import('./api.ts');
-const { localPath, me, signedIn, staff } = await import('./session.ts');
+const { destination, localPath, me, signedIn, staff } = await import('./session.ts');
 const { picture } = await import('./images.ts');
 const { bestVersion } = await import('./projects.ts');
 const { actions } = await import('../../routes/signin/+page.server.ts');
@@ -89,6 +89,11 @@ test('only returns to paths of this site', () => {
 	expect(localPath('/projects/x?loader=fabric')).toBe('/projects/x?loader=fabric');
 	for (const bad of [null, '', 'https://evil.test', '//evil.test', '/\\evil.test', '/a\\b', '/a\nb'])
 		expect(localPath(bad)).toBe('/');
+	// The form helper takes a redirect to /signin for an ended session, so the step itself is no goal.
+	expect(destination('/signin/2fa?next=%2Fcharts')).toBe('/charts');
+	expect(destination('/signin/2fa?next=%2F%2Fevil.example')).toBe('/');
+	expect(destination('/projects/x?loader=fabric')).toBe('/projects/x?loader=fabric');
+	expect(destination(null)).toBe('/');
 });
 
 test('signs image addresses', () => {

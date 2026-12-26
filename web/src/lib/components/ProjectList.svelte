@@ -1,7 +1,16 @@
 <script lang="ts">
-	import { formatDate, loaderName, newestFirst, shorten, TYPES, type ProjectType } from '#lib/content.ts';
+	import {
+		formatCount,
+		formatDate,
+		loaderName,
+		newestFirst,
+		shorten,
+		TYPES,
+		type ProjectType
+	} from '#lib/content.ts';
 	import { play } from '#lib/motion.ts';
 	import type { Listed } from '#lib/server/projects.ts';
+	import Icon from './Icon.svelte';
 	import ProjectIcon from './ProjectIcon.svelte';
 	// `query` keeps the chosen version and loader on the way to a download.
 	// `cards` sets them side by side instead of in rows.
@@ -20,7 +29,7 @@
 			const from = before.get(row.dataset.id);
 			if (from === undefined) play(row, { opacity: [0, 1] });
 			else if (from !== row.offsetTop)
-				play(row, { transform: [`translateY(${from - row.offsetTop}px)`, 'translateY(0px)'] });
+				play(row, { transform: [`translateY(${from - row.offsetTop}px)`, 'translateY(0px)'] }, 'soft');
 		}
 		before = undefined;
 	});
@@ -35,6 +44,10 @@
 				<p>{item.summary}</p>
 			</div>
 			<dl>
+				<div class="count">
+					<dt><Icon name="download" /><span class="visually-hidden">Downloads</span></dt>
+					<dd>{formatCount(item.downloads)}</dd>
+				</div>
 				<div>
 					<dt class="visually-hidden">Type</dt>
 					<dd>{TYPES[item.type as ProjectType]?.one ?? item.type}</dd>
@@ -98,7 +111,7 @@
 		inset: 0;
 	}
 	li:hover a {
-		text-decoration: underline;
+		color: var(--link);
 	}
 	a:focus-visible {
 		outline: none;
@@ -126,6 +139,17 @@
 		gap: 0.25rem 1rem;
 		color: var(--ink-2);
 		font-size: var(--small);
+	}
+	dl .count {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		color: var(--ink);
+		font-weight: 500;
+		font-variant-numeric: tabular-nums;
+	}
+	.count dt {
+		display: flex;
 	}
 	.loaders {
 		padding: 0.05rem 0.6rem;

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
 	import Dependencies from '#lib/components/Dependencies.svelte';
@@ -27,13 +28,17 @@
 
 <section class="stack narrow">
 	<div class="stack head">
-		<p><a href="/moderation">Queue</a></p>
+		<div class="row">
+			<a class="button" href="/moderation"><Icon name="left" />Queue</a>
+			{#if data.project}<a class="button" href="/projects/{data.project.slug}">
+					<Icon name="open" />Project page
+				</a>{/if}
+		</div>
 		<h2>{title}{data.version ? ` ${data.version.version_number}` : ''}</h2>
 		<p class="row">
 			<Badge tone={report ? 'warn' : 'neutral'}>{report ? 'Report' : 'Version'}</Badge>
 			<span>{report ? 'Reported' : 'Submitted'} by {data.by}</span>
 			{#if item.new_creator}<Badge>New creator</Badge>{/if}
-			{#if data.project}<a href="/projects/{data.project.slug}">Project page</a>{/if}
 		</p>
 	</div>
 
@@ -159,7 +164,14 @@
 					</button>
 					<button class="danger" name="decision" value="reject">Reject</button>
 				{/if}
-				<button class="danger" name="decision" value="hide">Hide the project</button>
+				<button
+					class="danger"
+					name="decision"
+					value="hide"
+					data-confirm="Hide {data.project?.title ?? 'this project'} from everybody but its team?"
+				>
+					Hide the project
+				</button>
 			</div>
 		</form>
 	{/if}

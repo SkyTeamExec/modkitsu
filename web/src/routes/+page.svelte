@@ -2,6 +2,8 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProjectList from '#lib/components/ProjectList.svelte';
+	import Ranking from '#lib/components/Ranking.svelte';
+	import type { Listed } from '#lib/server/projects.ts';
 	import Hero from '#lib/components/story/Hero.svelte';
 	import Pack, { pack } from '#lib/components/story/Pack.svelte';
 	import Play, { open } from '#lib/components/story/Play.svelte';
@@ -27,6 +29,27 @@
 		content="Find, download and publish mods, plugins, modpacks, resource packs and data packs for Minecraft: Java Edition."
 	/>
 </svelte:head>
+
+{#snippet chart(title: string, about: string, href: string, items: Listed[] | null, week: boolean)}
+	<div class="chart">
+		<div class="row head">
+			<div>
+				<h2>{title}</h2>
+				<p class="muted">{about}</p>
+			</div>
+			<a class="button" {href}>See all<span class="visually-hidden"> of {title}</span></a>
+		</div>
+		{#if items === null}
+			<Notice><p>The list cannot be loaded right now. Try again in a few minutes.</p></Notice>
+		{:else if items.length}
+			<Ranking {items} {week} />
+		{:else}
+			<p class="muted">
+				{week ? 'Nothing was downloaded this week yet.' : 'Nothing has been published yet.'}
+			</p>
+		{/if}
+	</div>
+{/snippet}
 
 <div class="home">
 	<Hero title="Find mods, plugins and packs for Minecraft: Java Edition">
@@ -57,6 +80,11 @@
 		</ul>
 	</section>
 
+	<section class="charts" aria-label="Charts">
+		{@render chart('Top 10', 'Downloads of all time', '/charts?period=all', data.top, false)}
+		{@render chart('Popular this week', 'Downloads of the last seven days', '/charts', data.week, true)}
+	</section>
+
 	<section aria-labelledby="recent">
 		<div class="row head">
 			<h2 id="recent">Recently updated</h2>
@@ -80,7 +108,7 @@
 			A clean file is marked “No known threats found”. That is all a scan can tell, so we do not call any file
 			100% safe.
 		</p>
-		<p><a href="/about">What happens to a file</a></p>
+		<p><a class="button" href="/about">What happens to a file</a></p>
 		{#snippet art()}<Scan />{/snippet}
 	</Scene>
 
@@ -89,7 +117,7 @@
 			A modpack names every mod it needs, down to the exact file, for one Minecraft version and one loader.
 			Everybody who plays the pack plays with the same files.
 		</p>
-		<p><a href="/search?type=modpack">Browse modpacks</a></p>
+		<p><a class="button" href="/search?type=modpack">Browse modpacks</a></p>
 		{#snippet art()}<Pack />{/snippet}
 	</Scene>
 
@@ -99,7 +127,7 @@
 			invite your friends and lift the lid.
 		</p>
 		<p>ModKitsu does not host game servers: you bring your own.</p>
-		<p><a href="/search?type=plugin">Browse plugins for servers</a></p>
+		<p><a class="button" href="/search?type=plugin">Browse plugins for servers</a></p>
 		{#snippet art()}<Play />{/snippet}
 	</Scene>
 
@@ -168,6 +196,19 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 1.75rem;
+	}
+	.charts {
+		gap: 2.5rem 1.5rem;
+	}
+	.chart {
+		display: grid;
+		align-content: start;
+		gap: 1.25rem;
+	}
+	@media (min-width: 68rem) {
+		.charts {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 	}
 	.head {
 		justify-content: space-between;

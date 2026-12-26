@@ -809,6 +809,10 @@ func TestAuthRateLimit(t *testing.T) {
 	if r := c.want(t, "GET", "/v1/auth/github/start", "", 429, "rate_limited"); r.header.Get("Retry-After") == "" {
 		t.Error("no Retry-After")
 	}
+	// Looking at the sign-in page is no attempt to sign in.
+	for range 4 {
+		c.want(t, "GET", "/v1/auth/providers", "", 200, "")
+	}
 }
 
 func TestOpenAPIDocumentsEveryRoute(t *testing.T) {

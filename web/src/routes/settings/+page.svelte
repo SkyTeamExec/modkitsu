@@ -1,34 +1,129 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import Avatar from '#lib/components/Avatar.svelte';
+	import Notice from '#lib/components/Notice.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Problem from '#lib/components/Problem.svelte';
 	import { at, submit } from '#lib/form.ts';
 
 	let { data, form } = $props();
+	let profile = $derived(form && 'values' in form && form.values ? form : undefined);
+	let problem = $derived(form && 'confirm' in form ? form.confirm : undefined);
+	let shown = $derived(data.account.display_name || data.account.username);
+	let pictureForm: HTMLFormElement;
+
+	/** Sends the middle square, made small here: photos are far larger than what is kept. */
+	async function onchange(e: Event & { currentTarget: HTMLInputElement }) {
+		const input = e.currentTarget;
+		const [file] = input.files ?? [];
+		if (!file) return;
+		try {
+			const image = await createImageBitmap(file);
+			const side = Math.min(image.width, image.height);
+			const canvas = document.createElement('canvas');
+			canvas.width = canvas.height = Math.min(256, side);
+			const at = [(image.width - side) / 2, (image.height - side) / 2] as const;
+			canvas.getContext('2d')!.drawImage(image, ...at, side, side, 0, 0, canvas.width, canvas.height);
+			const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/png'));
+			const small = new DataTransfer();
+			small.items.add(new File([blob!], 'picture.png', { type: 'image/png' }));
+			input.files = small.files;
+		} catch {
+			// Not a picture this browser can read: the server says what is wrong with it.
+		}
+		pictureForm.requestSubmit();
+	}
 </script>
 
 <svelte:head><title>Account settings | ModKitsu</title></svelte:head>
 
 <section class="stack narrow">
 	<h2>Profile</h2>
-	<dl class="panel">
-		<div>
-			<dt>User name</dt>
-			<dd>{data.account.username}</dd>
+	{#if data.welcome}
+		<Notice>
+			<p>
+				<strong>Welcome to ModKitsu.</strong> Your provider gave us no public name, so choose how others see you
+				here.
+			</p>
+		</Notice>
+	{/if}
+	<div class="picture">
+		<Avatar name={shown} src={data.account.avatar_url} size="big" />
+		<div class="stack">
+			<form
+				method="POST"
+				action="?/picture"
+				enctype="multipart/form-data"
+				bind:this={pictureForm}
+				{@attach enhance(submit('Picture saved'))}
+			>
+				<div class="button choose">
+					<Icon name="upload" />Choose a picture
+					<input
+						type="file"
+						name="picture"
+						accept="image/png,image/jpeg,image/gif"
+						aria-label="Choose a picture"
+						required
+						{onchange}
+					/>
+				</div>
+				<button class="no-js">Save picture</button>
+			</form>
+			{#if data.account.avatar_url}
+				<form method="POST" action="?/unpicture" {@attach enhance(submit('Picture removed'))}>
+					<button class="quiet" data-confirm="Remove your picture?" data-action="Remove">
+						<Icon name="trash" />Remove picture
+					</button>
+				</form>
+			{/if}
+			<p class="muted">PNG, JPEG or GIF. The middle square is kept.</p>
 		</div>
-		<div>
-			<dt>Display name</dt>
-			<dd>{data.account.display_name || 'None'}</dd>
-		</div>
-		<div>
-			<dt>Role</dt>
-			<dd>{data.account.role}</dd>
-		</div>
-	</dl>
-	<p class="muted">
-		These names were taken from GitHub or Discord when you first signed in. They cannot be changed here yet.
-	</p>
+	</div>
+	<Problem problem={form && 'picture' in form ? form.picture : undefined} />
+	<form method="POST" action="?/profile" class="stack" {@attach enhance(submit('Profile saved'))}>
+		<input type="hidden" name="next" value={data.next} />
+		<Field
+			label="User name"
+			hint="The address of your profile. Others can take your old name once you change it."
+			error={at(profile?.problem, 'invalid_username', 'username_taken')}
+		>
+			{#snippet control(attrs)}
+				<input
+					name="username"
+					required
+					minlength="2"
+					maxlength="32"
+					autocomplete="username"
+					autocapitalize="none"
+					spellcheck="false"
+					value={profile?.values.username ?? data.account.username}
+					{...attrs}
+				/>
+			{/snippet}
+		</Field>
+		<Field
+			label="Display name"
+			hint="Shown instead of the user name. May stay empty."
+			error={at(profile?.problem, 'invalid_display_name')}
+		>
+			{#snippet control(attrs)}
+				<input
+					name="display_name"
+					maxlength="64"
+					autocomplete="nickname"
+					value={profile?.values.display_name ?? data.account.display_name}
+					{...attrs}
+				/>
+			{/snippet}
+		</Field>
+		<Problem
+			problem={profile?.problem}
+			fields={['invalid_username', 'username_taken', 'invalid_display_name']}
+		/>
+		<div><button class="primary">Save profile</button></div>
+	</form>
 </section>
 
 <section class="stack narrow">
@@ -51,13 +146,13 @@
 		<strong>Your projects stay online.</strong> Make somebody else an owner first if they should be looked after.
 	</p>
 	<form method="POST" action="?/delete" class="stack" {@attach enhance(submit('Account deleted'))}>
-		<Field label="Write your user name to confirm" error={at(form?.problem, 'invalid_confirm')}>
+		<Field label="Write your user name to confirm" error={at(problem, 'invalid_confirm')}>
 			{#snippet control(attrs)}
 				<input name="confirm" autocomplete="off" autocapitalize="none" required {...attrs} />
 			{/snippet}
 		</Field>
-		<Problem problem={form?.problem} fields={['invalid_confirm']} />
-		<div><button class="danger">Delete account</button></div>
+		<Problem {problem} fields={['invalid_confirm']} />
+		<div><button class="danger" data-confirm="Delete your account for good?">Delete account</button></div>
 	</form>
 </section>
 
@@ -65,18 +160,29 @@
 	section + section {
 		margin-top: 1.25rem;
 	}
-	dl {
-		padding-block: 0.4rem;
+	.picture {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 1.25rem;
 	}
-	dl div {
-		display: grid;
-		grid-template-columns: 8rem minmax(0, 1fr);
-		padding: 0.5rem 0;
+	.picture .stack {
+		gap: 0.5rem;
+		justify-items: start;
 	}
-	dl div + div {
-		border-top: 1px solid var(--line);
+	.choose {
+		position: relative;
+		overflow: hidden;
 	}
-	dt {
-		color: var(--ink-2);
+	.choose input {
+		position: absolute;
+		inset: 0;
+		height: 100%;
+		opacity: 0;
+		cursor: pointer;
+	}
+	.choose:has(:focus-visible) {
+		outline: var(--focus);
+		outline-offset: 2px;
 	}
 </style>

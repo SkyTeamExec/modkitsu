@@ -1,12 +1,24 @@
 import { animate } from 'motion/mini';
-import { inView } from 'motion';
+import { inView, spring } from 'motion';
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// Small answers to what a person just did. An element moved here has no CSS transition and no GSAP.
-export function play(element: Element, keyframes: Parameters<typeof animate>[1], duration = 0.2, delay = 0) {
+// How a thing moves says what it is: a marker is quick, a panel has weight, the sun takes its time.
+const springs = {
+	quick: { visualDuration: 0.22, bounce: 0.2 },
+	soft: { visualDuration: 0.32, bounce: 0.28 },
+	slow: { visualDuration: 0.9, bounce: 0.25 }
+};
+
+/** A small answer to what a person just did. An element moved here has no CSS transition and no GSAP. */
+export function play(
+	element: Element,
+	keyframes: Parameters<typeof animate>[1],
+	feel: keyof typeof springs = 'quick',
+	delay = 0
+) {
 	if (still()) return;
-	animate(element, keyframes, { duration, delay, ease: 'easeOut' });
+	return animate(element, keyframes, { type: spring, ...springs[feel], delay });
 }
 
 /** A marker that comes over from the entry that had it: attach it to the marker inside each entry. */
@@ -14,11 +26,11 @@ export function glide() {
 	let last: DOMRect | undefined;
 	return (marker: HTMLElement) => {
 		const now = marker.getBoundingClientRect();
-		if (last && now.width)
+		if (last && now.width && last.width)
 			play(marker, {
 				transform: [
-					`translateX(${last.left - now.left}px) scaleX(${last.width / now.width})`,
-					'translateX(0px) scaleX(1)'
+					`translate(${last.left - now.left}px, ${last.top - now.top}px) scale(${last.width / now.width}, ${last.height / now.height})`,
+					'translate(0px, 0px) scale(1, 1)'
 				]
 			});
 		last = now;
@@ -30,8 +42,8 @@ export function pressable(root: HTMLElement) {
 	const down = (e: PointerEvent) => {
 		const button = (e.target as Element).closest<HTMLElement>('button:enabled, .button');
 		if (!button) return;
-		play(button, { transform: ['scale(1)', 'scale(0.96)'] }, 0.15);
-		addEventListener('pointerup', () => play(button, { transform: ['scale(0.96)', 'scale(1)'] }), {
+		play(button, { transform: ['scale(1)', 'scale(0.95)'] });
+		addEventListener('pointerup', () => play(button, { transform: ['scale(0.95)', 'scale(1)'] }, 'soft'), {
 			once: true
 		});
 	};
@@ -46,7 +58,7 @@ export function settle(root: HTMLElement) {
 	if (still() || root.getBoundingClientRect().top < innerHeight) return;
 	return inView(root, () => {
 		[...root.children].forEach((child, i) =>
-			play(child, { transform: ['translateY(28px)', 'translateY(0px)'] }, 0.25, Math.min(i, 7) * 0.04)
+			play(child, { transform: ['translateY(28px)', 'translateY(0px)'] }, 'soft', Math.min(i, 7) * 0.04)
 		);
 	});
 }

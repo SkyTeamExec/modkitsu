@@ -17,7 +17,7 @@ You can search and download without an account. Your IP address is used for abou
 
 # Cookies
 
-One cookie keeps you signed in. Another exists for up to ten minutes while you sign in.
+One cookie keeps you signed in. Another exists for up to ten minutes while you sign in. If you choose the light or dark look yourself, a third remembers which one for a year.
 
 # Your rights
 

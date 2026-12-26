@@ -56,3 +56,9 @@ export async function admin(event: Parameters<typeof signedIn>[0]) {
 export function localPath(path: string | null): string {
 	return path && /^\/(?![/\\])[^\\\p{Cc}]*$/u.test(path) ? path : '/';
 }
+
+/** Where somebody wants to go after signing in; identity names the second step on the way there. */
+export function destination(path: string | null): string {
+	const url = new URL(localPath(path), 'http://localhost');
+	return url.pathname === '/signin/2fa' ? localPath(url.searchParams.get('next')) : localPath(path);
+}

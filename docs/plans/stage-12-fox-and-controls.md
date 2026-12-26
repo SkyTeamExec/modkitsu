@@ -37,10 +37,10 @@ Asked for by the user after stage 11. Branch `stage-12-fox-and-controls`.
 
 ## Tasks
 
-- [ ] A identity: four providers, pictures, profile editing, public profiles, list of people for admins
-- [ ] B catalog: trending, authors, projects of a person; search: pages and total
-- [ ] C web: theme, background, sidebar, page transitions
-- [ ] D web: own controls
-- [ ] E web: the fox
-- [ ] F web: home lists, download counts, pagination, new pages, sign-in, settings
-- [ ] G sample data, tests, compose and chart settings, docs
+- [x] A identity: four providers, pictures, profile editing, public profiles, list of people for admins
+- [x] B catalog: trending, authors, projects of a person; search: pages and total
+- [x] C web: theme, background, sidebar, page transitions
+- [x] D web: own controls
+- [x] E web: the fox
+- [x] F web: home lists, download counts, pagination, new pages, sign-in, settings
+- [x] G sample data, tests, compose and chart settings, docs

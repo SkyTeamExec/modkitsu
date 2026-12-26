@@ -29,7 +29,7 @@
 		{#each row as height, y (y)}
 			{#each { length: height }, z (z)}{@render copy(x, y, z)}{/each}
 			{#if x === 1 && y === 1}<g class="found"><Crate {x} {y} z={2} strap /></g>{/if}
-			{#if x === 2 && y === 2}<g class="finder"><Figure x={2.5} y={2.5} tail /></g>{/if}
+			{#if x === 2 && y === 2}<g class="finder"><Figure x={2.5} y={2.5} /></g>{/if}
 		{/each}
 	{/each}
 	<g class="near">{@render copy(1.2, 4.4)}{@render copy(4.4, 2)}</g>

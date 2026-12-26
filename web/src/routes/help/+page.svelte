@@ -1,0 +1,130 @@
+<script lang="ts">
+	const topics: [string, [string, string][]][] = [
+		[
+			'Finding and installing',
+			[
+				[
+					'How do I install a mod?',
+					'Install the loader the mod was made for, such as Fabric or NeoForge, for your version of Minecraft. Then put the downloaded .jar file into the "mods" folder of your game. The download page asks for your version and loader, so that you get a file that fits.'
+				],
+				[
+					'How do I install a plugin?',
+					'Plugins go into the "plugins" folder of a server that runs Paper or Spigot. Restart the server afterwards. Players do not need to install anything.'
+				],
+				[
+					'How do I install a modpack, resource pack or data pack?',
+					'Open an .mrpack file with a launcher that can import modpacks. A resource pack goes into the "resourcepacks" folder as it is, a data pack into the "datapacks" folder of a world.'
+				],
+				[
+					'It says another project is required. What do I do?',
+					'Download that one too and put it beside the first. The Dependencies tab of a project lists what it needs.'
+				],
+				[
+					'Do I need an account?',
+					'Not for searching and downloading. You need one to follow projects, comment, report or publish.'
+				]
+			]
+		],
+		[
+			'Safety',
+			[
+				[
+					'Are the files safe?',
+					'Every file is scanned before it can be downloaded, and people review the first versions of new creators. No scan can prove that a file is safe, so download only what you need, from creators you trust.'
+				],
+				[
+					'I found something bad. How do I report it?',
+					'Open the project, press the button with three dots and choose Report. A moderator reads it and decides.'
+				],
+				[
+					'How can I check that I got the right file?',
+					'The download page shows the SHA-512 fingerprint of each file. Compare it with the one your computer calculates.'
+				]
+			]
+		],
+		[
+			'Your account',
+			[
+				[
+					'How do I change my name or picture?',
+					'In Settings, under Account. Others see your display name if you have one, and your user name otherwise.'
+				],
+				[
+					'Can I use several ways to sign in for one account?',
+					'Not yet. Signing in with another provider makes another account, so use the one you began with.'
+				],
+				[
+					'How do I turn on two-factor sign-in?',
+					'In Settings, under Security. You need an app that shows six-digit codes. Moderators and administrators must use it.'
+				],
+				[
+					'How do I delete my account?',
+					'In Settings, at the end of the Account page. Your projects stay online, so make somebody else an owner first.'
+				]
+			]
+		],
+		[
+			'Publishing',
+			[
+				[
+					'Why is my project not public?',
+					'A project can be made public once one of its versions has been published, which happens after the scan and, for your first three versions, a review by a person.'
+				],
+				[
+					'My version was rejected. What now?',
+					'The page of the version says why. Upload a corrected one as a new version, or appeal; another moderator decides about the appeal.'
+				],
+				[
+					'Can I replace a published file?',
+					'No. Publish a new version instead, so that everybody can rely on what they downloaded.'
+				]
+			]
+		]
+	];
+</script>
+
+<svelte:head>
+	<title>Help | ModKitsu</title>
+	<meta
+		name="description"
+		content="Installing mods, staying safe, managing your account and publishing on ModKitsu."
+	/>
+</svelte:head>
+
+<div class="stack narrow">
+	<h1>Help</h1>
+	{#each topics as [topic, questions] (topic)}
+		<section class="stack">
+			<h2>{topic}</h2>
+			<div class="panel">
+				{#each questions as [question, answer] (question)}
+					<details name="help">
+						<summary>{question}</summary>
+						<p>{answer}</p>
+					</details>
+				{/each}
+			</div>
+		</section>
+	{/each}
+</div>
+
+<style>
+	section {
+		gap: 0.75rem;
+		margin-top: 0.75rem;
+	}
+	.panel {
+		padding-block: 0.25rem;
+	}
+	details + details {
+		border-top: 1px solid var(--line);
+	}
+	summary {
+		padding-block: 0.9rem;
+		font-weight: 500;
+	}
+	p {
+		padding-bottom: 1.1rem;
+		color: var(--ink-2);
+	}
+</style>

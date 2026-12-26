@@ -1,44 +1,63 @@
 <script lang="ts">
+	import Fox from '#lib/components/Fox.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import ProviderMark from '#lib/components/ProviderMark.svelte';
 
 	let { data } = $props();
-	const providers = [
-		['github', 'GitHub'],
-		['discord', 'Discord']
-	];
+	const names: Record<string, string> = {
+		...{ github: 'GitHub', discord: 'Discord', google: 'Google' },
+		...{ gitlab: 'GitLab', microsoft: 'Microsoft', steam: 'Steam' }
+	};
 	const problems: Record<string, string> = {
 		cancelled: 'You cancelled signing in. Nothing was changed; choose a provider to try again.',
 		expired: 'That sign-in took too long or was started in another window. Start again here.',
-		failed: 'The provider did not confirm who you are. Try again, or use the other provider.'
+		failed: 'The provider did not confirm who you are. Try again, or choose another one.'
 	};
 	let problem = $derived(problems[data.problem ?? '']);
 </script>
 
 <svelte:head><title>Sign in | ModKitsu</title></svelte:head>
 
-<div class="stack">
-	<h1>Sign in</h1>
-	{#if problem}<Notice><p>{problem}</p></Notice>{/if}
-	<p>You need an account to publish or to report a project. Searching and downloading work without one.</p>
-	<ul>
-		{#each providers as [id, name] (id)}
-			<li>
-				<a class="button" href="/v1/auth/{id}/start?redirect={data.returnTo}" data-sveltekit-reload>
-					Continue with {name}
-				</a>
-			</li>
-		{/each}
-	</ul>
-	<p class="muted">
-		We receive your user name, display name and picture from the one you choose, never your password or email
-		address. The first sign-in creates your account. See the <a href="/legal/terms">terms</a> and
-		<a href="/legal/privacy">privacy</a> drafts.
-	</p>
+<div class="page">
+	<div class="stack">
+		<h1>Sign in</h1>
+		<p>You need an account to publish, follow or comment. Searching and downloading work without one.</p>
+		{#if problem}<Notice><p>{problem}</p></Notice>{/if}
+		{#if data.providers.length}
+			<ul>
+				{#each data.providers as id (id)}
+					<li>
+						<a class="button" href="/v1/auth/{id}/start?redirect={data.returnTo}" data-sveltekit-reload>
+							<ProviderMark of={id} />Continue with {names[id] ?? id}
+						</a>
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			<Notice><p>Signing in does not work right now. Try again in a few minutes.</p></Notice>
+		{/if}
+		<p class="muted">
+			The first sign-in creates your account. We never receive your password and do not keep your email
+			address. See the <a href="/legal/terms">terms</a> and <a href="/legal/privacy">privacy</a> drafts.
+		</p>
+	</div>
+	<div class="fox-side"><Fox pose="hello" /></div>
 </div>
 
 <style>
+	.page {
+		display: grid;
+		max-width: 56rem;
+		margin: clamp(0rem, 8vh, 5rem) auto 0;
+		overflow: hidden;
+		border: 1px solid var(--line);
+		border-radius: 1.5rem;
+		background: var(--surface);
+		box-shadow: var(--shadow);
+	}
 	.stack {
-		max-width: 26rem;
+		align-content: center;
+		padding: clamp(1.5rem, 5vw, 3rem);
 	}
 	ul {
 		display: grid;
@@ -47,6 +66,28 @@
 		list-style: none;
 	}
 	.button {
+		justify-content: start;
+		gap: 0.9rem;
 		width: 100%;
+		min-height: 3.1rem;
+		padding-inline: 1.1rem;
+	}
+	.fox-side {
+		display: none;
+	}
+	@media (min-width: 60rem) {
+		.page {
+			grid-template-columns: 1fr 1fr;
+		}
+		.fox-side {
+			display: grid;
+			align-items: end;
+			justify-items: center;
+			padding: 2rem 2rem 0;
+			background: linear-gradient(light-dark(#bfe3f1, #18203a) 60%, var(--hill-2) 60%);
+		}
+		.fox-side > :global(svg) {
+			width: 22rem;
+		}
 	}
 </style>

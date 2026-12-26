@@ -48,7 +48,7 @@
 						<li>
 							<ProjectIcon icon={item.picture} type={item.type as ProjectType} />
 							<div>
-								<a href="/projects/{item.slug}">{item.title}</a>
+								<a class="title" href="/projects/{item.slug}">{item.title}</a>
 								<p class="muted">{TYPES[item.type as ProjectType]?.one ?? item.type}</p>
 							</div>
 						</li>

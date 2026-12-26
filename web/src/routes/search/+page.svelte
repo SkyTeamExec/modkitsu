@@ -3,8 +3,11 @@
 	import Field from '#lib/components/Field.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProjectList from '#lib/components/ProjectList.svelte';
-	import Icon from '#lib/components/Icon.svelte';
-	import { glide } from '#lib/motion.ts';
+	import Pager from '#lib/components/Pager.svelte';
+	import Select from '#lib/components/Select.svelte';
+	import Suggest from '#lib/components/Suggest.svelte';
+	import Types from '#lib/components/Types.svelte';
+	import { fox } from '#lib/fox/home.svelte.ts';
 	import { GAME_VERSIONS, LOADERS, loaderName, SIDES, TYPES, type ProjectType } from '#lib/content.ts';
 
 	let { data } = $props();
@@ -17,10 +20,14 @@
 	let loaders = $derived(f.loader && !LOADERS.includes(f.loader) ? [...LOADERS, f.loader] : LOADERS);
 
 	const link = (path: string, change: Record<string, string>) => {
-		const pairs = Object.entries({ ...data.filters, cursor: '', ...change }).filter(([, value]) => value);
+		const pairs = Object.entries({ ...data.filters, page: '', ...change }).filter(([, value]) => value);
 		return pairs.length ? `${path}?${new URLSearchParams(pairs)}` : path;
 	};
-	const slide = glide();
+	const any = { value: '', label: 'Any' };
+	// The fox noticed too.
+	$effect(() => {
+		if (!data.items.length && !data.problem) fox.tell('nothing');
+	});
 	let onward = $derived(link('', { q: '', type: '', side: '', sort: '' }));
 </script>
 
@@ -35,23 +42,11 @@
 <div class="stack">
 	<h1>{title}</h1>
 
-	<nav class="types" aria-label="Type">
-		{#each [['', 'Everything'], ...Object.entries(TYPES).map( ([type, { many }]) => [type, many] )] as [type, label] (type)}
-			<a
-				href={link('/search', { type: type! })}
-				aria-current={f.type === type ? 'true' : undefined}
-				data-sveltekit-noscroll
-			>
-				{#if f.type === type}<span {@attach slide}></span>{/if}
-				{#if type}<Icon name={type as ProjectType} />{/if}{label}
-			</a>
-		{/each}
-	</nav>
+	<Types type={f.type} href={(type) => link('/search', { type })} />
 
 	<form
 		role="search"
-		data-sveltekit-keepfocus
-		data-sveltekit-noscroll
+		data-sveltekit-reset="false"
 		onchange={(e) => e.currentTarget.requestSubmit()}
 		onformdata={({ formData }) => {
 			// Keeps the address short.
@@ -73,52 +68,65 @@
 		<div class="filters">
 			<Field label="Minecraft version" error={versionError}>
 				{#snippet control(attrs)}
-					<input
+					<Suggest
 						name="game_version"
+						label="Minecraft versions"
+						options={GAME_VERSIONS}
 						value={f.game_version}
-						list="versions"
-						maxlength="32"
+						maxlength={32}
 						placeholder="Any"
-						autocomplete="off"
 						{...attrs}
 					/>
 				{/snippet}
 			</Field>
 			<Field label="Loader">
 				{#snippet control(attrs)}
-					<select name="loader" value={f.loader} {...attrs}>
-						<option value="">Any</option>
-						{#each loaders as value (value)}<option {value}>{loaderName(value)}</option>{/each}
-					</select>
+					<Select
+						name="loader"
+						label="Loader"
+						value={f.loader}
+						options={[any, ...loaders.map((value) => ({ value, label: loaderName(value) }))]}
+						{...attrs}
+					/>
 				{/snippet}
 			</Field>
 			<Field label="Runs on">
 				{#snippet control(attrs)}
-					<select name="side" value={f.side} {...attrs}>
-						<option value="">Any</option>
-						{#each Object.entries(SIDES) as [value, label] (value)}<option {value}>{label}</option>{/each}
-					</select>
+					<Select
+						name="side"
+						label="Runs on"
+						value={f.side}
+						options={[any, ...Object.entries(SIDES).map(([value, label]) => ({ value, label }))]}
+						{...attrs}
+					/>
 				{/snippet}
 			</Field>
 			<Field label="Sort by">
 				{#snippet control(attrs)}
-					<select name="sort" value={f.sort === 'relevance' ? '' : f.sort} {...attrs}>
-						<option value="">Relevance</option>
-						<option value="updated">Recently updated</option>
-					</select>
+					<Select
+						name="sort"
+						label="Sort by"
+						value={f.sort === 'relevance' ? '' : f.sort}
+						options={[
+							{ value: '', label: 'Relevance' },
+							{ value: 'downloads', label: 'Most downloads' },
+							{ value: 'updated', label: 'Recently updated' }
+						]}
+						{...attrs}
+					/>
 				{/snippet}
 			</Field>
 		</div>
-		<datalist id="versions">
-			{#each GAME_VERSIONS as value (value)}<option {value}></option>{/each}
-		</datalist>
 	</form>
 
 	<div class="results stack">
 		<h2 class="visually-hidden">Results</h2>
 		<p role="status" class={data.items.length ? 'muted' : 'visually-hidden'}>
 			{#if data.items.length}
-				{data.items.length} {data.items.length === 1 ? 'project' : 'projects'} on this page
+				{data.total >= 1000 ? 'More than 1000' : data.total}
+				{data.total === 1 ? 'project' : 'projects'}{data.last > 1
+					? `, page ${data.page} of ${data.last}`
+					: ''}
 			{:else}
 				{versionError ?? data.problem?.detail ?? 'No projects'}
 			{/if}
@@ -134,53 +142,17 @@
 			</EmptyState>
 		{/if}
 
-		{#if f.cursor || data.next}
-			<nav class="row" aria-label="Pages">
-				{#if f.cursor}<a class="button" href={link('/search', {})}>First page</a>{/if}
-				{#if data.next}<a class="button" rel="next" href={link('/search', { cursor: data.next })}>
-						Next page
-					</a>{/if}
-			</nav>
+		{#if data.last > 1}
+			<Pager
+				current={data.page}
+				last={data.last}
+				href={(n) => link('/search', { page: n > 1 ? String(n) : '' })}
+			/>
 		{/if}
 	</div>
 </div>
 
 <style>
-	.types {
-		display: flex;
-		gap: 0.25rem;
-		margin-inline: -1rem;
-		padding: 0.25rem 1rem;
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-	.types a {
-		position: relative;
-		isolation: isolate;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-		flex: none;
-		min-height: 2.75rem;
-		padding: 0 1.1rem;
-		border-radius: 99rem;
-		color: var(--ink-2);
-		text-decoration: none;
-	}
-	.types a:hover {
-		color: var(--ink);
-	}
-	.types a[aria-current] {
-		color: var(--ground);
-	}
-	.types span {
-		position: absolute;
-		z-index: -1;
-		inset: 0;
-		border-radius: 99rem;
-		background: var(--ink);
-		transform-origin: left;
-	}
 	form,
 	.filters {
 		display: grid;
@@ -203,7 +175,7 @@
 			column-gap: 2.5rem;
 		}
 		h1,
-		.types,
+		.stack:not(.results) > :global(nav),
 		.query {
 			grid-column: 1 / -1;
 		}
@@ -215,7 +187,7 @@
 		}
 		.filters {
 			position: sticky;
-			top: 5.75rem;
+			top: 1.5rem;
 			grid-template-columns: 1fr;
 			align-self: start;
 		}

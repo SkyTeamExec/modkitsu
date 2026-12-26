@@ -63,7 +63,9 @@
 	{#if v.status === 'published' && data.project.visibility === 'draft' && atLeast(data.role, 'maintainer')}
 		<p><a class="button primary" href="/dashboard/{data.project.slug}">Next: make the project public</a></p>
 	{:else if v.status === 'published' && data.project.visibility !== 'hidden'}
-		<p><a href="/projects/{data.project.slug}/download?version={v.id}">See its download page</a></p>
+		<p>
+			<a class="button" href="/projects/{data.project.slug}/download?version={v.id}">See its download page</a>
+		</p>
 	{/if}
 
 	{#if data.decisions.length}

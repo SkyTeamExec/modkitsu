@@ -27,6 +27,7 @@
 						<Badge tone="bad">{appeal.decision === 'hidden' ? 'Project hidden' : 'Rejected'}</Badge>
 						{#if appeal.project}
 							<a
+								class="button"
 								href="/projects/{appeal.project.slug}{appeal.version_id
 									? `/download?version=${appeal.version_id}`
 									: ''}"

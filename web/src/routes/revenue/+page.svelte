@@ -31,7 +31,7 @@
 				<td>{formatMoney(e.amount_micros)}</td>
 			{/snippet}
 		</Table>
-		<Pages next={data.next} first="Newest" more="Older" />
+		<Pages next={data.next} />
 	{:else}
 		<EmptyState title="Nothing earned yet">
 			<p>When the revenue of a month is divided and your projects were viewed, your part appears here.</p>

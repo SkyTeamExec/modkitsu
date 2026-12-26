@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Select from '#lib/components/Select.svelte';
 	import { enhance } from '$app/forms';
 	import Field from '#lib/components/Field.svelte';
 	import Problem from '#lib/components/Problem.svelte';
@@ -21,9 +22,13 @@
 	<form method="POST" class="stack" {@attach enhance(submit('Project created'))}>
 		<Field label="Type" hint="Cannot be changed later" error={at(form?.problem, 'invalid_type')}>
 			{#snippet control(attrs)}
-				<select name="type" required value={form?.values.type ?? 'mod'} {...attrs}>
-					{#each Object.entries(TYPES) as [type, { one }] (type)}<option value={type}>{one}</option>{/each}
-				</select>
+				<Select
+					name="type"
+					label="Type"
+					value={form?.values.type ?? 'mod'}
+					options={Object.entries(TYPES).map(([value, { one }]) => ({ value, label: one }))}
+					{...attrs}
+				/>
 			{/snippet}
 		</Field>
 		<Field
@@ -37,7 +42,7 @@
 					minlength="3"
 					maxlength="64"
 					pattern="[a-z0-9\-]+"
-					title="Small letters, digits and hyphens"
+					title="small letters, digits and hyphens"
 					required
 					autocomplete="off"
 					autocapitalize="none"

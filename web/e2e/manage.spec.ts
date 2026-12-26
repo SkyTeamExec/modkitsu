@@ -3,11 +3,16 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { eicar, jar, png } from './files.ts';
 import {
+	account,
+	agree,
+	choose,
 	clean,
+	combo,
 	createProject,
 	enrol,
 	inspectBoth,
 	main,
+	menu,
 	moderator,
 	open,
 	person,
@@ -37,7 +42,7 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 	await page.getByLabel('Address').fill(SLUG);
 	await page.getByLabel('Title').fill(title);
 	await page.getByLabel('Summary').fill('Made by a test');
-	await page.getByLabel('License').fill('MIT');
+	await combo(page, 'License').fill('MIT');
 	await page.getByLabel('Description').fill('## Hello\n\nSome *text*.');
 	await page.getByRole('button', { name: 'Create project' }).click();
 	// A taken address is said at the field, which gets the focus; the rest stays.
@@ -65,6 +70,11 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 	await expect(page.getByRole('img', { name: 'Gallery image 1' })).toBeVisible({ timeout: 20_000 });
 	await shot(page, 'project-images');
 	await page.getByRole('button', { name: 'Remove gallery image 1' }).click();
+	// Nothing is removed before the answer.
+	await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+	await expect(page.getByRole('img', { name: 'Gallery image 1' })).toBeVisible();
+	await page.getByRole('button', { name: 'Remove gallery image 1' }).click();
+	await agree(page, 'Remove');
 	await expect(page.getByText('No images yet')).toBeVisible();
 
 	// A version that depends on another project, with the file sent straight to storage.
@@ -186,11 +196,12 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 
 	// Somebody reports the project, and a moderator hides it.
 	const reporter = await person(browser, `reporter${id}`, `/projects/${slug}`);
+	await main(reporter).getByRole('button', { name: 'More' }).click();
 	await main(reporter).getByRole('link', { name: 'Report' }).click();
 	await expect(reporter.getByRole('heading', { name: 'Report this project' })).toBeVisible();
 	await reporter.waitForFunction(() => document.querySelector('#svelte-announcer'));
 	await shot(reporter, 'report');
-	await reporter.getByLabel('Version').selectOption('1.0.0');
+	await choose(reporter, 'Version', '1.0.0');
 	await reporter.getByLabel('What is wrong?').fill('It asks for my password');
 	await reporter.getByRole('button', { name: 'Send report' }).click();
 	await expect(reporter.getByText('Thank you, the report was sent.')).toBeVisible();
@@ -203,6 +214,7 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 	await shot(second, 'moderation-report-item');
 	await second.getByLabel('Reason').fill('It asks for passwords');
 	await second.getByRole('button', { name: 'Hide the project' }).click();
+	await agree(second, 'Hide the project');
 	await expect(second).toHaveURL('/moderation');
 	await expect
 		.poll(async () => (await visitor.goto(`/projects/${slug}`))!.status(), { timeout: 30_000 })
@@ -228,7 +240,7 @@ test('team: roles and shares', async ({ browser, page }, info) => {
 	await expect(name).toHaveAccessibleDescription('Nobody here has that user name.');
 	await name.fill(`Helper${id}`);
 	await page.getByRole('button', { name: 'Send invitation' }).click();
-	const share = (who: string) => page.getByLabel(`Share of ${who}${id} in percent`);
+	const share = (who: string) => page.getByRole('spinbutton', { name: `Share of ${who}${id} in percent` });
 	await expect(share('helper')).toHaveValue('0');
 	// Only invited so far: no drafts until they accept.
 	await expect(page.getByText('Invited', { exact: true })).toBeVisible();
@@ -261,6 +273,7 @@ test('team: roles and shares', async ({ browser, page }, info) => {
 		expect((await helper.goto(`/dashboard/${slug}/${path}`))!.status()).toBe(404);
 
 	await page.getByRole('button', { name: `Remove helper${id}` }).click();
+	await agree(page, 'Remove');
 	await expect(share('helper')).toHaveCount(0);
 	await expect(share('lead')).toHaveValue('100');
 	expect((await helper.goto(`/dashboard/${slug}`))!.status()).toBe(404);
@@ -323,6 +336,7 @@ test('API tokens are shown once', async ({ page, playwright }, info) => {
 	await page.goto('/settings/tokens');
 	expect(await page.content()).not.toContain(token);
 	await page.getByRole('button', { name: 'Revoke build server' }).click();
+	await agree(page, 'Revoke');
 	await expect(page.getByText('You have no tokens.')).toBeVisible();
 	expect(await call()).toBe(401);
 });
@@ -338,28 +352,27 @@ test('export the data, then delete the account', async ({ page }, info) => {
 	const confirm = page.getByLabel('Write your user name to confirm');
 	await confirm.fill('somebody');
 	await page.getByRole('button', { name: 'Delete account' }).click();
+	await agree(page, 'Delete account');
 	await expect(confirm).toHaveAccessibleDescription(`Write ${name} to delete this account.`);
 	await confirm.fill(name);
 	await page.getByRole('button', { name: 'Delete account' }).click();
+	await agree(page, 'Delete account');
 	await expect(page).toHaveURL('/');
-	await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+	await expect((await menu(page)).getByRole('link', { name: 'Sign in' })).toBeVisible();
 	expect((await page.context().cookies()).filter((c) => c.name === '__Host-session')).toEqual([]);
 });
 
-test('strangers are sent to sign in, and the menu fits the role', async ({ page, viewport }) => {
+test('strangers are sent to sign in, and the menu fits the role', async ({ page }) => {
 	for (const path of ['/dashboard', '/settings/tokens', '/moderation', `/projects/${SLUG}/report`]) {
 		await page.goto(path);
 		await expect(page).toHaveURL(`/signin?next=${encodeURIComponent(path)}`);
 	}
 	await signIn(page, `plain${unique()}`);
-	// A phone has it in the drawer; a wide screen beside the pages of the account.
-	const narrow = viewport!.width < 960;
-	if (narrow) await page.getByRole('button', { name: 'Menu' }).click();
-	else await page.goto('/dashboard');
-	const menu = page.getByRole('navigation', { name: narrow ? 'Main' : 'Your account' });
-	await expect(menu.getByRole('link', { name: 'Your projects' })).toBeVisible();
-	await expect(menu.getByRole('link', { name: 'Settings' })).toBeVisible();
-	await expect(menu.getByRole('link', { name: 'Moderation' })).toHaveCount(0);
+	await page.waitForFunction(() => document.querySelector('#svelte-announcer'));
+	const nav = await menu(page);
+	await expect(nav.getByRole('link', { name: 'Your projects' })).toBeVisible();
+	await expect(nav.getByRole('link', { name: 'Moderation' })).toHaveCount(0);
+	await expect((await account(page)).getByRole('link', { name: 'Settings' })).toBeVisible();
 	expect((await page.goto('/moderation'))!.status()).toBe(404);
 });
 
@@ -367,7 +380,7 @@ test('with the keyboard: every control can be reached and seen, and a project cr
 	const id = unique();
 	await signIn(page, `keys${id}`, '/dashboard/new');
 	await page.waitForFunction(() => document.querySelector('#svelte-announcer'));
-	await page.getByLabel('Type').focus();
+	await combo(page, 'Type').focus();
 	await page.keyboard.press('Tab');
 	await page.keyboard.type(`keys-${id}`);
 	await page.keyboard.press('Tab');
@@ -391,7 +404,7 @@ test('with the keyboard: every control can be reached and seen, and a project cr
 				...document.querySelectorAll<HTMLElement>(
 					'main :is(a[href], button, input, select, textarea, summary, [tabindex="0"])'
 				)
-			].filter((e) => e.checkVisibility() && !e.matches(':disabled, [type=hidden]'));
+			].filter((e) => e.checkVisibility() && !e.matches(':disabled, [type=hidden], [tabindex="-1"]'));
 			return all.filter((e) => !e.matches('[type=radio]:not(:checked)')).length;
 		});
 		await page.locator('main').focus();
@@ -403,7 +416,11 @@ test('with the keyboard: every control can be reached and seen, and a project cr
 				const box = e.getBoundingClientRect();
 				return {
 					inside: !!e.closest('main'),
-					seen: getComputedStyle(e).outlineStyle !== 'none' && box.bottom > 0 && box.top < innerHeight,
+					// A number is outlined together with its two buttons.
+					seen:
+						[e, e.parentElement!].some((x) => getComputedStyle(x).outlineStyle !== 'none') &&
+						box.bottom > 0 &&
+						box.top < innerHeight,
 					what: e.outerHTML.slice(0, 120)
 				};
 			});
@@ -424,7 +441,7 @@ test.describe('without JavaScript', () => {
 		await page.getByLabel('Address').fill(SLUG);
 		await page.getByLabel('Title').fill('No scripts');
 		await page.getByLabel('Summary').fill('Made by a test');
-		await page.getByLabel('License').fill('MIT');
+		await combo(page, 'License').fill('MIT');
 		await page.getByRole('button', { name: 'Create project' }).click();
 		await expect(page.getByLabel('Address')).toHaveAttribute('aria-invalid', 'true');
 		await expect(page.getByLabel('Title')).toHaveValue('No scripts');

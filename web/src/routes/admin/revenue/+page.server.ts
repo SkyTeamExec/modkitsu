@@ -10,7 +10,13 @@ export async function load(event) {
 		ok(api(event).GET('/v1/admin/revenue/rates')),
 		ok(api(event).GET('/v1/admin/revenue/settlements'))
 	]);
+	const month = (from: number) => {
+		const now = new Date();
+		return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + from)).toISOString().slice(0, 7);
+	};
 	return {
+		coming: month(1),
+		over: month(-1),
 		rates: rates.items.map((r) => ({ ...r, id: r.period })),
 		settlements: settlements.items.map((s) => ({ ...s, id: s.transaction_id }))
 	};

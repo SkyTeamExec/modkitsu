@@ -15,7 +15,30 @@
 		settings: 'M2 4.5h6M12 4.5h2M2 11.5h2M8 11.5h6M8 2.5h4v4H8ZM4 9.5h4v4H4Z',
 		moderation: 'M8 1.8 13.5 4v4.5L8 14.2 2.5 8.5V4ZM5.5 7.5l2 2 3-3.5',
 		revenue: 'M2 3.5h12v9H2ZM8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM4 8h.5M11.5 8h.5',
-		copy: 'M5.5 5.5h8v8h-8ZM3.5 10.5h-1v-8h8v1'
+		copy: 'M5.5 5.5h8v8h-8ZM3.5 10.5h-1v-8h8v1',
+		charts: 'M2.5 13.5v-5h3v5ZM6.5 13.5v-11h3v11ZM10.5 13.5v-7h3v7Z',
+		library: 'M4 2h8v12l-4-3-4 3Z',
+		inbox: 'M2.5 3h11v10h-11ZM2.5 9H6l1 2h2l1-2h3.5',
+		people:
+			'M6 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM2 13v-2.5L4 9h4l2 1.5V13M10.5 3.3a2 2 0 0 1 0 3.6M12 9.3l2 1.2V13',
+		person: 'M8 2.5a2.75 2.75 0 1 0 0 5.5 2.75 2.75 0 0 0 0-5.5ZM2.5 14v-2L5 10h6l2.5 2v2',
+		more: 'M2.5 7.3h1.4v1.4H2.5ZM7.3 7.3h1.4v1.4H7.3ZM12.1 7.3h1.4v1.4h-1.4Z',
+		flag: 'M3.5 14V2.5h9L10.5 6l2 3.5h-9',
+		link: 'M6.5 9.5l3-3M7 4.5 9 2.5h2l2.5 2.5v2l-2 2M9 11.5l-2 2H5L2.5 11V9l2-2',
+		open: 'M6 3H3v10h10v-3M9 2.5h4.5V7M13.5 2.5 7.5 8.5',
+		check: 'M3 8.5l3.5 3.5L13 4.5',
+		down: 'M3.5 6 8 10.5 12.5 6',
+		left: 'M10 3.5 5.5 8l4.5 4.5',
+		right: 'M6 3.5 10.5 8 6 12.5',
+		plus: 'M8 3v10M3 8h10',
+		minus: 'M3 8h10',
+		upload: 'M8 10V2M4.5 5.5 8 2l3.5 3.5M2.5 13.5h11',
+		trash: 'M2.5 4.5h11M6 4.5v-2h4v2M4 4.5v9h8v-9M6.7 7v4M9.3 7v4',
+		leave: 'M7 2.5H2.5v11H7M6 8h7.5M10.5 5l3 3-3 3',
+		help: 'M8 1.8 14 5v6l-6 3.2L2 11V5ZM6 6.3V5h4v2.2L8 8.3v.9M8 10.6v1',
+		code: 'M5.5 4 1.8 8l3.7 4M10.5 4l3.7 4-3.7 4M9 3 7 13',
+		calendar: 'M2.5 3.5h11v10h-11ZM2.5 6.5h11M5.5 2v3M10.5 2v3',
+		fox: 'M2.5 2.5 6 5.5h4l3.5-3V9L8 13.5 2.5 9ZM5.5 8.5h.5M10 8.5h.5M7.2 11h1.6'
 	};
 	export type IconName = keyof typeof icons;
 </script>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
@@ -10,23 +11,23 @@
 	let { data, form } = $props();
 </script>
 
-<svelte:head><title>Notifications | ModKitsu</title></svelte:head>
+<svelte:head><title>Inbox | ModKitsu</title></svelte:head>
 
 <div class="stack narrow">
 	<div class="row head">
-		<h1>Notifications</h1>
-		<a href="/settings/notifications">Choose what you hear about</a>
+		<h1>Inbox</h1>
+		<a class="button" href="/settings/notifications"><Icon name="settings" />Choose what you hear about</a>
 	</div>
 	<Problem problem={form?.problem} />
 	<form method="POST" action="?/read" {@attach enhance(submit())}>
 		{#if data.waiting}<button>Mark all as read</button>{/if}
 		{#if data.items.length}
-			<ul>
+			<ul class="panel">
 				{#each data.items as n (n.id)}
 					<li>
 						<div>
 							{#if !n.read}<Badge tone="warn">New</Badge>{/if}
-							<a href={n.link}>{n.message}</a>
+							<a class="title" href={n.link}>{n.message}</a>
 							<time class="muted" datetime={n.created_at}>{formatDate(n.created_at)}</time>
 						</div>
 						{#if !n.read}
@@ -45,7 +46,7 @@
 			<a class="button" href="/search">Explore projects</a>
 		</EmptyState>
 	{/if}
-	<Pages next={data.next} first="Newest" more="Older" />
+	<Pages next={data.next} />
 </div>
 
 <style>
@@ -54,7 +55,7 @@
 	}
 	ul {
 		margin-top: 0.75rem;
-		padding: 0;
+		padding-block: 0.25rem;
 		list-style: none;
 	}
 	li {
@@ -64,8 +65,10 @@
 		justify-content: space-between;
 		gap: 0.5rem 1rem;
 		padding: 0.75rem 0;
-		border-top: 1px solid var(--line);
 		overflow-wrap: anywhere;
+	}
+	li + li {
+		border-top: 1px solid var(--line);
 	}
 	li div {
 		display: flex;

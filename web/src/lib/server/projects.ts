@@ -1,12 +1,59 @@
 import { error, type RequestEvent } from '@sveltejs/kit';
 import { api, ok, type SearchItem, type Version } from '#lib/server/api.ts';
+import type { ProjectType } from '#lib/content.ts';
 import { picture } from '#lib/server/images.ts';
 import { signedIn } from '#lib/server/session.ts';
 
 type Event = Pick<RequestEvent, 'cookies' | 'getClientAddress'>;
 
-export const listed = (item: SearchItem) => ({ ...item, picture: picture(item.icon, 'icon') });
+type Row = Pick<SearchItem, 'id' | 'slug' | 'title' | 'summary' | 'icon' | 'downloads' | 'updated_at'> & {
+	type: string;
+	/** Only search knows these. */
+	loaders?: string[];
+	game_versions?: string[];
+};
+/** What a list shows of a project, from search or from catalog. */
+export const listed = (item: Row) => ({
+	...{ id: item.id, slug: item.slug, type: item.type as ProjectType, title: item.title },
+	...{ summary: item.summary, downloads: item.downloads, updated_at: item.updated_at },
+	...{ loaders: item.loaders ?? [], game_versions: item.game_versions ?? [] },
+	picture: picture(item.icon, 'icon')
+});
 export type Listed = ReturnType<typeof listed>;
+
+/** A part of a page that may be missing while the service behind it is down: null then. */
+async function part<T>(name: string, call: Promise<{ data?: T }>): Promise<T | null> {
+	try {
+		return (await call).data ?? null;
+	} catch (cause) {
+		console.error(`${name} unavailable`, cause);
+		return null;
+	}
+}
+type Query = { type?: ProjectType; limit: number; page?: number };
+/** The most downloaded projects of all time. */
+export async function top(event: Event, query: Query) {
+	const data = await part(
+		'search',
+		api(event).GET('/v1/search', { params: { query: { ...query, sort: 'downloads' } } })
+	);
+	return data && { items: data.items.map(listed), total: data.total ?? data.items.length };
+}
+/** The most downloaded projects of the last seven days, with how often. */
+export async function trending(event: Event, query: Omit<Query, 'page'>) {
+	const data = await part(
+		'catalog',
+		api(event).GET('/v1/projects', { params: { query: { ...query, sort: 'trending' } } })
+	);
+	return data?.items.map((p) => ({ ...listed(p), downloads: p.downloads_week ?? 0 })) ?? null;
+}
+export async function recent(event: Event, limit: number) {
+	const data = await part(
+		'search',
+		api(event).GET('/v1/search', { params: { query: { sort: 'updated', limit } } })
+	);
+	return data?.items.map(listed) ?? null;
+}
 
 /**
  * All versions, newest first.

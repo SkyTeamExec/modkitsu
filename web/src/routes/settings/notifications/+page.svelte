@@ -29,6 +29,7 @@
 				<td>
 					<input
 						type="checkbox"
+						role="switch"
 						name="inbox-{p.kind}"
 						checked={p.inbox}
 						aria-label="Inbox: {kinds[p.kind]}"
@@ -37,6 +38,7 @@
 				<td>
 					<input
 						type="checkbox"
+						role="switch"
 						name="email-{p.kind}"
 						checked={p.email}
 						aria-label="Email: {kinds[p.kind]}"

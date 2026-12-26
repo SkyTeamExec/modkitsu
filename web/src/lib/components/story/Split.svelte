@@ -15,5 +15,5 @@
 		{#each { length: 8 }, i (i)}<Crate x={i % 4} y={i < 4 ? 0 : 1} strap />{/each}
 	</g>
 	<g class="house"><Crate x={5.3} y={0} /><Crate x={5.3} y={1} /></g>
-	<Figure x={0.9} y={2.9} tail />
+	<Figure x={0.9} y={2.9} />
 </svg>

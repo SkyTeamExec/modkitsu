@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Stepper from '#lib/components/Stepper.svelte';
+	import Select from '#lib/components/Select.svelte';
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
 	import Field from '#lib/components/Field.svelte';
@@ -8,6 +10,7 @@
 	import { at, submit } from '#lib/form.ts';
 
 	let { data, form } = $props();
+	const roles = Object.entries(ROLES).map(([value, label]) => ({ value, label }));
 	let add = $derived(form && 'add' in form ? form.add : undefined);
 	let problem = $derived(form && 'problem' in form ? form.problem : undefined);
 	// What is typed now; starts over whenever the saved team changes.
@@ -33,29 +36,27 @@
 					{#if !m.accepted}<Badge tone="warn">Invited</Badge>{/if}
 				</td>
 				<td>
-					<select name="role-{m.id}" value={m.role} aria-label="Role of {m.name}">
-						{#each Object.entries(ROLES) as [role, text] (role)}<option value={role}>{text}</option>{/each}
-					</select>
+					<Select name="role-{m.id}" value={m.role} label="Role of {m.name}" options={roles} />
 				</td>
 				<td>
-					<input
-						type="number"
+					<Stepper
 						name="share-{m.id}"
-						min="0"
-						max="100"
-						step="0.01"
-						required
+						max={100}
 						readonly={!m.accepted}
-						inputmode="decimal"
-						aria-label="Share of {m.name} in percent"
+						label="Share of {m.name} in percent"
 						value={m.share_bps / 100}
-						oninput={(e) =>
-							(shares = { ...shares, [m.id]: Math.round((e.currentTarget.valueAsNumber || 0) * 100) })}
+						onnumber={(n) => (shares = { ...shares, [m.id]: Math.round((n || 0) * 100) })}
 					/>
 				</td>
 				<td>
 					{#if data.members.length > 1}
-						<button form="remove" name="user" value={m.id}>
+						<button
+							form="remove"
+							name="user"
+							value={m.id}
+							data-confirm="Remove {m.name} from the team? They lose access to its drafts."
+							data-action="Remove"
+						>
 							Remove<span class="visually-hidden"> {m.name}</span>
 						</button>
 					{/if}
@@ -97,9 +98,7 @@
 		</Field>
 		<Field label="Role">
 			{#snippet control(attrs)}
-				<select name="role" value={add?.values.role ?? 'uploader'} {...attrs}>
-					{#each Object.entries(ROLES) as [role, text] (role)}<option value={role}>{text}</option>{/each}
-				</select>
+				<Select name="role" label="Role" value={add?.values.role ?? 'uploader'} options={roles} {...attrs} />
 			{/snippet}
 		</Field>
 		<Problem problem={add?.problem} fields={['no_user']} />
@@ -114,10 +113,7 @@
 	#remove {
 		display: none;
 	}
-	select {
+	td :global([role='combobox']) {
 		min-width: 15rem;
-	}
-	input[type='number'] {
-		width: 7rem;
 	}
 </style>

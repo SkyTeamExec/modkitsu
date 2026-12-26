@@ -50,7 +50,36 @@ export async function signIn(page: Page, name: string, next = '/') {
 	await page.getByRole('button', { name: 'Continue' }).click();
 }
 
-/** Takes a picture of the page and expects it to be accessible and no wider than the screen. */
+/** A list of ours, or the browser's own where no script runs. Both are a combobox with this name. */
+export const combo = (page: Page, name: string) => page.getByRole('combobox', { name, exact: true });
+
+/** Picks an entry of one of our lists, as a pointer does. */
+export async function choose(page: Page, name: string, option: string) {
+	await combo(page, name).click();
+	await page.getByRole('option', { name: option, exact: true }).click();
+}
+
+/** Presses the button of the question that opened, which is named after what it does. */
+export async function agree(page: Page, action: string) {
+	await page.getByRole('dialog').getByRole('button', { name: action, exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+}
+
+/** The menu: always there on a wide screen, behind a button on a phone. */
+export async function menu(page: Page) {
+	const nav = page.getByRole('navigation', { name: 'Main' });
+	if (page.viewportSize()!.width < 768 && !(await nav.isVisible()))
+		await page.getByRole('button', { name: 'Menu' }).click();
+	await expect(nav).toBeVisible();
+	return nav;
+}
+
+/** The entries about the signed-in person. */
+export async function account(page: Page) {
+	await (await menu(page)).getByRole('button', { name: /Your account$/ }).click();
+	return page.locator('#you');
+}
+
 /** The same in the light and the dark scheme. */
 export async function inspectBoth(page: Page, info: TestInfo, name: string) {
 	await inspect(page, info, name);
@@ -59,6 +88,7 @@ export async function inspectBoth(page: Page, info: TestInfo, name: string) {
 	await page.emulateMedia({ colorScheme: null });
 }
 
+/** Takes a picture of the page and expects it to be accessible and no wider than the screen. */
 export async function inspect(page: Page, info: TestInfo, name: string) {
 	await page.evaluate(() => document.fonts.ready);
 	// Lazy images below the fold would be missing from the picture.
@@ -120,7 +150,7 @@ export async function createProject(page: Page, slug: string, title: string) {
 	await page.getByLabel('Address').fill(slug);
 	await page.getByLabel('Title').fill(title);
 	await page.getByLabel('Summary').fill('Made by a test');
-	await page.getByLabel('License').fill('MIT');
+	await combo(page, 'License').fill('MIT');
 	await page.getByRole('button', { name: 'Create project' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
 }

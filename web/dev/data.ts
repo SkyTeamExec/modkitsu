@@ -32,6 +32,9 @@ export function sampleData() {
 		username,
 		display_name,
 		role,
+		/** SHA-512 of the picture; the drawing for one nobody uploaded is made up. */
+		avatar: role === 'user' ? '' : hash(`face of ${username}`),
+		created_at: ago(400 - username.length * 31),
 		// Staff pages need two-factor.
 		mfa: role === 'moderator' || role === 'admin'
 	});
@@ -44,7 +47,7 @@ export function sampleData() {
 	const users = [kitsune, player, momiji, tanuki, maple, rowan];
 
 	type Member = { user_id: string; role: Role; share_bps: number; accepted: boolean };
-	type Project = Omit<Schemas['project'], 'member_role'> & { members: Member[] };
+	type Project = Omit<Schemas['project'], 'member_role' | 'authors'> & { members: Member[]; week: number };
 	const projects: Project[] = [];
 	const versions: Schemas['version'][] = [];
 
@@ -62,7 +65,9 @@ export function sampleData() {
 			body_md: `${summary}.\n\n## How to use it\n\n1. Download the file for your version of the game.\n2. Put it in the right folder.\n3. Start the game.`,
 			icon: hash(slug),
 			gallery: [],
-			downloads: 0,
+			// Falls off from the first to the last, as downloads do; the week follows another order.
+			downloads: Math.round(184_000 / (age + 1) ** 1.3) + ((age * 7919) % 613),
+			week: (age * 1237) % 4001,
 			created_at: ago(90 + age),
 			updated_at: ago(age),
 			members: [{ user_id: owner.id, role: 'owner', share_bps: 10_000, accepted: true }],
@@ -192,6 +197,35 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 		];
 		version(project(maple, slug, type, title!, summary!), '1.0.0', loader!, games!);
 	}
+	// Enough of them for lists with several pages.
+	const [looks, things] = [
+		'Amber Birch Cobalt Drifting Ember Frosted Gilded Hollow'.split(' '),
+		'Anvils Bridges Cellars Docks Elevators Furnaces'.split(' ')
+	];
+	const kinds = [
+		['mod', 'fabric'],
+		['plugin', 'paper'],
+		['modpack', 'neoforge'],
+		['resourcepack', 'vanilla'],
+		['datapack', 'vanilla']
+	] as const;
+	for (const [n, thing] of things.entries())
+		for (const [m, look] of looks.entries()) {
+			const [type, loader] = kinds[(n + m) % kinds.length]!;
+			const title = `${look} ${thing}`;
+			version(
+				project(
+					[maple, rowan, kitsune][(n * m) % 3]!,
+					title.toLowerCase().replace(' ', '-'),
+					type,
+					title,
+					`${title} for builders who want ${thing.toLowerCase()} that look lived in`
+				),
+				'1.0.0',
+				loader,
+				m % 2 ? '1.21.4' : '1.21.1 1.20.1'
+			);
+		}
 	const of = (slug: string) => projects.find((p) => p.slug === slug)!;
 	of('lantern-trails').members = [
 		{ user_id: maple.id, role: 'owner', share_bps: 10_000, accepted: true },
@@ -199,7 +233,9 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 	];
 	project(kitsune, 'still-secret', 'plugin', 'Still Secret', 'Nobody outside the team sees this yet', {
 		visibility: 'draft',
-		icon: ''
+		icon: '',
+		downloads: 0,
+		week: 0
 	});
 	const hidden = project(kitsune, 'borrowed-name', 'mod', 'Borrowed Name', 'Hidden after a report', {
 		visibility: 'hidden'
@@ -293,7 +329,7 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 
 	const comment = (
 		of: Project,
-		author: typeof kitsune,
+		author: ReturnType<typeof person>,
 		body_md: string,
 		days: number
 	): Schemas['comment'] => ({

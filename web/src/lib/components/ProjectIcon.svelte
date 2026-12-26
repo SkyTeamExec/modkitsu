@@ -6,7 +6,7 @@
 	let { icon, type }: { icon: Source | null; type: ProjectType } = $props();
 </script>
 
-<span>
+<span class="project-icon">
 	{#if icon}<Picture src={icon} alt="" width={96} height={96} />{:else}<Icon name={type} />{/if}
 </span>
 

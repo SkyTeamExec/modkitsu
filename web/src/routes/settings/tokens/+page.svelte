@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Select from '#lib/components/Select.svelte';
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
 	import Copy from '#lib/components/Copy.svelte';
@@ -61,7 +62,12 @@
 				</td>
 				<td>
 					<form method="POST" action="?/revoke" {@attach enhance(submit('Token revoked'))}>
-						<button name="id" value={token.id}>
+						<button
+							name="id"
+							value={token.id}
+							data-confirm="Revoke “{token.name}”? What uses it stops working at once."
+							data-action="Revoke"
+						>
 							Revoke<span class="visually-hidden"> {token.name}</span>
 						</button>
 					</form>
@@ -103,11 +109,17 @@
 		</fieldset>
 		<Field label="Expires after" error={at(form?.problem, 'invalid_expiry')}>
 			{#snippet control(attrs)}
-				<select name="days" value={values?.days ?? '90'} {...attrs}>
-					<option value="30">30 days</option>
-					<option value="90">90 days</option>
-					<option value="365">1 year</option>
-				</select>
+				<Select
+					name="days"
+					label="Expires after"
+					value={values?.days ?? '90'}
+					options={[
+						{ value: '30', label: '30 days' },
+						{ value: '90', label: '90 days' },
+						{ value: '365', label: '1 year' }
+					]}
+					{...attrs}
+				/>
 			{/snippet}
 		</Field>
 		<Problem problem={form?.problem} fields={here} />

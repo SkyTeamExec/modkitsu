@@ -36,7 +36,14 @@
 		onsubmit={() => removing(sha512)}
 		{@attach enhance(submit('Image removed'))}
 	>
-		<button name="sha512" value={sha512}>Remove<span class="visually-hidden"> {label}</span></button>
+		<button
+			name="sha512"
+			value={sha512}
+			data-confirm="Remove this image from the project?"
+			data-action="Remove"
+		>
+			Remove<span class="visually-hidden"> {label}</span>
+		</button>
 	</form>
 {/snippet}
 

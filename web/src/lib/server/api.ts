@@ -91,6 +91,8 @@ const details: Record<string, string> = {
 	invalid_code: 'That code is wrong or was already used. Wait for the next one.',
 	no_published_version: 'A project can be shown once one of its versions is published.',
 	not_uploaded: 'The file did not arrive. Upload it again.',
+	own_role: 'You cannot change your own role.',
+	username_taken: 'Somebody already has this user name.',
 	slug_taken: 'This address is already in use.',
 	too_many_attempts: 'Too many attempts. Wait five minutes, then try again.'
 };

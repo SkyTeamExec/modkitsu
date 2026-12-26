@@ -18,7 +18,7 @@
 				<a
 					href="{href}{query}"
 					aria-current={page.url.pathname === href ? 'page' : undefined}
-					data-sveltekit-noscroll
+					data-sveltekit-reset="false"
 				>
 					{text}{#if page.url.pathname === href}<span {@attach slide}></span>{/if}
 				</a>

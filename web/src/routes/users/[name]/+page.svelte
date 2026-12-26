@@ -1,0 +1,58 @@
+<script lang="ts">
+	import Avatar from '#lib/components/Avatar.svelte';
+	import EmptyState from '#lib/components/EmptyState.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+	import Pages from '#lib/components/Pages.svelte';
+	import ProjectList from '#lib/components/ProjectList.svelte';
+	import { formatDate } from '#lib/content.ts';
+
+	let { data } = $props();
+	let { person } = $derived(data);
+</script>
+
+<svelte:head>
+	<title>{person.name} | ModKitsu</title>
+	<meta name="description" content="Projects of {person.name} on ModKitsu." />
+</svelte:head>
+
+<div class="stack">
+	<header>
+		<Avatar name={person.name} src={person.avatar_url} size="big" />
+		<div>
+			<h1>{person.name}</h1>
+			{#if person.display_name}<p>{person.username}</p>{/if}
+			<p class="muted">
+				Here since <time datetime={person.created_at}>{formatDate(person.created_at)}</time>
+			</p>
+		</div>
+		{#if data.own}<a class="button" href="/settings"><Icon name="settings" />Edit profile</a>{/if}
+	</header>
+	<h2>Projects</h2>
+	{#if data.projects.length}
+		<ProjectList items={data.projects} />
+	{:else}
+		<EmptyState title={data.own ? 'You have no public projects' : 'No public projects'}>
+			{#if data.own}
+				<p>What you publish appears here for everybody.</p>
+				<a class="button primary" href="/dashboard">Your projects</a>
+			{:else}
+				<p>When {person.name} publishes something, it appears here.</p>
+			{/if}
+		</EmptyState>
+	{/if}
+	<Pages next={data.next} />
+</div>
+
+<style>
+	header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 1.25rem 1.75rem;
+		overflow-wrap: anywhere;
+	}
+	header div {
+		flex: 1;
+		min-width: 12rem;
+	}
+</style>

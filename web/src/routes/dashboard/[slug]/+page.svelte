@@ -79,7 +79,7 @@
 			{#if mayAdd}<a class="button primary" href="{base}/versions/new">New version</a>{/if}
 		</EmptyState>
 	{/if}
-	<Pages next={data.next} first="Newest versions" more="Older versions" />
+	<Pages next={data.next} />
 </section>
 
 <section class="stack narrow leave">
@@ -87,7 +87,7 @@
 	<p>You lose access to its drafts. Your share of future earnings goes to an owner.</p>
 	<form method="POST" action="?/leave" class="stack" {@attach enhance(submit('You left the team'))}>
 		<Problem problem={form && 'leave' in form ? form.leave : undefined} />
-		<div><button class="danger">Leave team</button></div>
+		<div><button class="danger" data-confirm="Leave the team of {p.title}?">Leave team</button></div>
 	</form>
 </section>
 

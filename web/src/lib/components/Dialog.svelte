@@ -1,12 +1,19 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { play } from '#lib/motion.ts';
 	import Icon from './Icon.svelte';
 	let { open = $bindable(), title, children }: { open: boolean; title: string; children: Snippet } = $props();
 	const id = $props.id();
 	let dialog: HTMLDialogElement;
 	$effect(() => {
-		if (open) dialog.showModal();
-		else dialog.close();
+		if (open) {
+			dialog.showModal();
+			play(
+				dialog,
+				{ opacity: [0, 1], transform: ['translateY(24px) scale(0.95)', 'translateY(0px) scale(1)'] },
+				'soft'
+			);
+		} else dialog.close();
 	});
 </script>
 
@@ -31,18 +38,9 @@
 		border-radius: var(--radius-lg);
 		background: var(--surface);
 		color: inherit;
-		transition:
-			opacity 0.15s,
-			transform 0.15s;
-	}
-	dialog[open] {
-		@starting-style {
-			opacity: 0;
-			transform: scale(0.98);
-		}
 	}
 	dialog::backdrop {
-		background: rgb(0 0 0 / 0.6);
+		background: rgb(8 12 22 / 0.7);
 	}
 	header {
 		display: flex;

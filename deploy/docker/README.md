@@ -29,9 +29,9 @@ Run this once, on any machine with `openssl`, and keep the result in a password 
 
     deploy/docker/env.sh example.com
 
-It prints one block with new secrets that every stack shares. Fill in `GITHUB_CLIENT_ID` and
-`GITHUB_CLIENT_SECRET` (GitHub, Settings, Developer settings, OAuth Apps), the Discord pair, or
-both. The callback URLs are in the block.
+It prints one block with new secrets that every stack shares. Fill in at least one way to
+sign in: GitHub, Discord, Google, GitLab, Microsoft or Steam. Where to get the values is in the
+[production checklist](../../README.md#production-checklist); the callback URLs are in the block.
 
 Every image comes from the `latest` tag, which CI moves after it tested and scanned a change.
 To stay on one version set `TAG=<commit>`; CI builds only the services a commit changed, so pick

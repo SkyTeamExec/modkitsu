@@ -98,6 +98,10 @@ export function versionSays(v: {
 const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
 export const formatDate = (iso: string) => dates.format(new Date(iso));
 
+const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+/** 1234567 as 1.2M. */
+export const formatCount = (n: number) => compact.format(n);
+
 const dollars = new Intl.NumberFormat('en-US', {
 	style: 'currency',
 	currency: 'USD',

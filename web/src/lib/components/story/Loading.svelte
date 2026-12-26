@@ -16,5 +16,5 @@
 	<Crate x={-1} y={-1} /><Crate x={0} y={-1} /><Crate x={-1} y={0} /><Crate x={0} y={0} />
 	<Crate x={-1} y={-1} z={1} /><Crate x={0} y={-1} z={1} /><Crate x={-1} y={0} z={1} />
 	<g class="mine"><Crate x={0} y={0} z={2.3} strap /></g>
-	<g class="maker"><Figure x={2.2} y={3.2} z={-0.25} tail /></g>
+	<g class="maker"><Figure x={2.2} y={3.2} z={-0.25} /></g>
 </svg>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Select from '#lib/components/Select.svelte';
 	import { enhance } from '$app/forms';
 	import Field from '#lib/components/Field.svelte';
 	import Problem from '#lib/components/Problem.svelte';
@@ -12,6 +13,16 @@
 	let badLoaders = $derived(at(problem, 'invalid_loaders'));
 	let badVersions = $derived(at(problem, 'invalid_game_versions'));
 	let badDependency = $derived(at(problem, 'invalid_dependency'));
+	const options = (names: Record<string, string>) =>
+		Object.entries(names).map(([value, label]) => ({ value, label }));
+	const channels = options({ release: 'Release', beta: 'Beta', alpha: 'Alpha' });
+	const sides = options(SIDES);
+	const relations = options({
+		required: 'Required',
+		optional: 'Optional',
+		embedded: 'Included in the file',
+		incompatible: 'Does not work with'
+	});
 	const fields = ['version_number', 'loaders', 'game_versions', 'dependency', 'changelog'];
 	const codes = [...fields.map((name) => `invalid_${name}`), 'version_exists'];
 </script>
@@ -41,18 +52,18 @@
 		<div class="pair">
 			<Field label="Channel">
 				{#snippet control(attrs)}
-					<select name="channel" value={values?.channel ?? 'release'} {...attrs}>
-						<option value="release">Release</option>
-						<option value="beta">Beta</option>
-						<option value="alpha">Alpha</option>
-					</select>
+					<Select
+						name="channel"
+						label="Channel"
+						value={values?.channel ?? 'release'}
+						options={channels}
+						{...attrs}
+					/>
 				{/snippet}
 			</Field>
 			<Field label="Runs on">
 				{#snippet control(attrs)}
-					<select name="side" value={values?.side ?? 'both'} {...attrs}>
-						{#each Object.entries(SIDES) as [side, text] (side)}<option value={side}>{text}</option>{/each}
-					</select>
+					<Select name="side" label="Runs on" value={values?.side ?? 'both'} options={sides} {...attrs} />
 				{/snippet}
 			</Field>
 		</div>
@@ -118,12 +129,12 @@
 						value={dependency.project}
 						aria-invalid={badDependency ? true : undefined}
 					/>
-					<select name="dependency_kind" aria-label="Relation to project {n + 1}" value={dependency.kind}>
-						<option value="required">Required</option>
-						<option value="optional">Optional</option>
-						<option value="embedded">Included in the file</option>
-						<option value="incompatible">Does not work with</option>
-					</select>
+					<Select
+						name="dependency_kind"
+						label="Relation to project {n + 1}"
+						value={dependency.kind}
+						options={relations}
+					/>
 				</div>
 			{/each}
 			{#if badDependency}<p class="error" id="dependencies-error">{badDependency}</p>{/if}

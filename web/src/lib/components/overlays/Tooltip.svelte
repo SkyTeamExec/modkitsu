@@ -13,7 +13,7 @@
 		if (!on) return;
 		// Where the name is written out already, it needs no second one.
 		const label = on.querySelector<HTMLElement>('.label');
-		if (label && label.offsetWidth > 1) return;
+		if (label && getComputedStyle(label).opacity !== '0') return;
 		timer = setTimeout(() => {
 			if (!on.isConnected) return;
 			// Written at once, as it is measured next.

@@ -316,6 +316,8 @@ enforce NetworkPolicy.
 
 ## License
 
+Copyright (C) 2026 ModKitsu contributors.
+
 - Everything is [AGPL-3.0](LICENSE), except as below.
 - [api/](api/) (the OpenAPI description, the protobuf definitions and the Go code
   generated from them) is [MIT](api/LICENSE), so clients of any license can be built on it.

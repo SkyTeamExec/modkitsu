@@ -106,7 +106,7 @@ Lighthouse 12, simulated slow phone and desktop, compose stack in the sandbox:
 
 - [x] A identity: Google, Microsoft, GitLab and Steam; pictures, profile editing, public profiles, list of people
 - [x] B catalog: downloads of the week, authors, projects of a person; search: page numbers and total
-- [x] C web: light and dark theme, landscape behind the page, sidebar, page transitions
+- [x] C web: light and dark theme, landscape behind the page, header, folding sidebar, Ctrl+K, page transitions
 - [x] D web: lists, months, numbers, files, tooltips, messages and questions of our own
 - [x] E web: the fox (`web/src/lib/fox`)
 - [x] F web: top 10 and popular this week, download counts, `/charts`, `/users/[name]`, `/library`, `/help`, `/developers`, `/admin/users`

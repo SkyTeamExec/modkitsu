@@ -358,7 +358,7 @@ test('export the data, then delete the account', async ({ page }, info) => {
 	await page.getByRole('button', { name: 'Delete account' }).click();
 	await agree(page, 'Delete account');
 	await expect(page).toHaveURL('/');
-	await expect((await menu(page)).getByRole('link', { name: 'Sign in' })).toBeVisible();
+	await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
 	expect((await page.context().cookies()).filter((c) => c.name === '__Host-session')).toEqual([]);
 });
 

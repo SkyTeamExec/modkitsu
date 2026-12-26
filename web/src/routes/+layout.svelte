@@ -1,24 +1,25 @@
 <script lang="ts">
 	import '@fontsource-variable/host-grotesk';
 	import '../app.css';
+	import { onMount } from 'svelte';
 	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import Avatar from '#lib/components/Avatar.svelte';
-	import Icon, { type IconName } from '#lib/components/Icon.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import Overlays from '#lib/components/Overlays.svelte';
+	import Quick, { type Entry } from '#lib/components/Quick.svelte';
 	import Sky from '#lib/components/Sky.svelte';
 	import Toaster from '#lib/components/Toaster.svelte';
 	import Walker from '#lib/fox/Walker.svelte';
 	import { fox } from '#lib/fox/home.svelte.ts';
 	import { glide, play, pressable } from '#lib/motion.ts';
-	import { appear } from '#lib/popup.ts';
+	import { menu } from '#lib/popup.ts';
 	import { switchTheme } from '#lib/theme.ts';
 	import { travel } from '#lib/travel.ts';
 	import { TYPES } from '#lib/content.ts';
 
 	let { data, children } = $props();
-	type Entry = { href: string; label: string; icon: IconName; count?: number };
 	const browse: Entry[] = [
 		{ href: '/', label: 'Home', icon: 'home' },
 		{ href: '/search', label: 'Explore', icon: 'search' },
@@ -27,13 +28,12 @@
 	const types: Entry[] = Object.entries(TYPES).map(([type, { many }]) => ({
 		href: `/search?type=${type}`,
 		label: many,
-		icon: type as IconName
+		icon: type as keyof typeof TYPES
 	}));
 	let own: Entry[] = $derived(
 		data.user
 			? [
 					{ href: '/library', label: 'Library', icon: 'library' },
-					{ href: '/notifications', label: 'Inbox', icon: 'inbox', count: data.unread },
 					{ href: '/dashboard', label: 'Your projects', icon: 'dashboard' },
 					{ href: '/revenue', label: 'Revenue', icon: 'revenue' }
 				]
@@ -51,6 +51,21 @@
 				] as const)
 			: [])
 	]);
+	let personal: Entry[] = $derived(
+		data.user
+			? [
+					{ href: '/notifications', label: 'Inbox', icon: 'inbox' },
+					{ href: `/users/${data.user.username}`, label: 'Your profile', icon: 'person' },
+					{ href: '/settings', label: 'Settings', icon: 'settings' }
+				]
+			: []
+	);
+	const more: Entry[] = [
+		{ href: '/about', label: 'About', icon: 'fox' },
+		{ href: '/creators', label: 'For creators', icon: 'upload' },
+		{ href: '/help', label: 'Help', icon: 'help' },
+		{ href: '/developers', label: 'Developers', icon: 'code' }
+	];
 	let here = $derived.by(() => {
 		const type = page.url.searchParams.get('type');
 		return page.url.pathname + (page.url.pathname === '/search' && type ? `?type=${type}` : '');
@@ -67,58 +82,55 @@
 	onNavigate(() => {
 		for (const open of [you, nav]) if (open?.matches(':popover-open')) open.hidePopover();
 	});
+	// app.css decides from the screen and the choice; what came out of it is asked back.
+	let named = $state(true);
+	const look = () => (named = getComputedStyle(nav).getPropertyValue('--named') === '1');
+	onMount(look);
+	function resize() {
+		const width = named ? 'small' : 'wide';
+		document.documentElement.dataset.nav = width;
+		document.cookie = `nav=${width}; path=/; max-age=31536000; samesite=lax`;
+		look();
+	}
 	travel(() => main);
 	$effect(() => pressable(document.body));
 </script>
 
 {#snippet links(entries: Entry[])}
 	<ul>
-		{#each entries as { href, label, icon, count } (href)}
+		{#each entries as { href, label, icon } (href)}
 			<li>
 				<a {href} aria-current={current(href)} data-tip={label}>
 					{#if current(href)}<span class="marker" {@attach slide}></span>{/if}
 					<Icon name={icon} />
 					<span class="label">{label}</span>
-					{#if count}<span class="count">
-							{count > 99 ? '99+' : count}<span class="visually-hidden"> unread</span>
-						</span>{/if}
 				</a>
 			</li>
 		{/each}
 	</ul>
 {/snippet}
 
+<svelte:window onresize={look} />
 <a class="skip button" href="#main">Skip to content</a>
 <Sky />
 
-<!-- A column beside the page; on phones a sheet that opens from the dock, also without JavaScript. -->
-<nav
-	id="nav"
-	popover="auto"
-	aria-label="Main"
-	bind:this={nav}
-	onbeforetoggle={(e) => {
-		if (e.newState === 'open') play(nav, { transform: ['translateY(100%)', 'translateY(0%)'] }, 'soft');
-	}}
->
-	<a class="brand" href="/" aria-label="ModKitsu, home"><Logo /><span class="label">ModKitsu</span></a>
-	<form action="/search" role="search" aria-label="All projects">
-		<Icon name="search" />
-		<input
-			type="search"
-			name="q"
-			maxlength="200"
-			aria-label="Search projects"
-			placeholder="Search projects"
-		/>
-	</form>
-	<div class="entries">
-		{@render links(browse)}
-		{@render links(types)}
-		{#if own.length}{@render links(own)}{/if}
-		{#if staff.length}{@render links(staff)}{/if}
+<header class="top">
+	<div class="start">
+		<button
+			type="button"
+			class="needs-js quiet fold"
+			aria-label="Sidebar"
+			aria-expanded={named}
+			aria-controls="nav"
+			data-tip={named ? 'Fold the sidebar' : 'Unfold the sidebar'}
+			onclick={resize}
+		>
+			<Icon name="sidebar" />
+		</button>
+		<a class="brand" href="/" aria-label="ModKitsu, home"><Logo /><span>ModKitsu</span></a>
 	</div>
-	<div class="tools">
+	<Quick pages={[...browse, ...types, ...own, ...personal, ...staff, ...more]} />
+	<div class="end">
 		<button
 			type="button"
 			class="needs-js theme"
@@ -131,48 +143,62 @@
 		>
 			<span></span>
 		</button>
-		<button
-			type="button"
-			class="needs-js quiet foxes"
-			aria-label="Fox"
-			aria-pressed={fox.out}
-			data-tip={fox.out ? 'Send the fox home' : 'Call the fox'}
-			onclick={() => fox.toggle()}
-		>
-			<Icon name="fox" />
-		</button>
+		{#if data.user}
+			<a class="button quiet inbox" href="/notifications" data-tip="Inbox">
+				<Icon name="inbox" /><span class="visually-hidden">Inbox</span>
+				{#if data.unread}<span class="count">
+						{data.unread > 99 ? '99+' : data.unread}<span class="visually-hidden"> unread</span>
+					</span>{/if}
+			</a>
+			<button type="button" class="quiet account" popovertarget="you" data-tip="Your account">
+				<Avatar name={data.user.display_name || data.user.username} src={data.user.avatar_url} />
+				<span class="visually-hidden">Your account</span>
+				<Icon name="down" />
+			</button>
+			<div id="you" popover="auto" class="pop menu" bind:this={you} ontoggle={menu}>
+				<p>
+					<strong>{data.user.display_name || data.user.username}</strong>
+					<small>{data.user.username}</small>
+				</p>
+				<a class="button" href="/users/{data.user.username}"><Icon name="person" />Your profile</a>
+				<a class="button" href="/settings"><Icon name="settings" />Settings</a>
+				<form method="POST" action="/signin?/signout">
+					<button><Icon name="leave" />Sign out</button>
+				</form>
+			</div>
+		{:else if data.owesCode}
+			<a class="button primary code" href="/signin/2fa?next={returnTo}">Enter your code</a>
+		{:else if !page.url.pathname.startsWith('/signin')}
+			<a class="button primary" href="/signin?next={returnTo}">Sign in</a>
+		{/if}
 	</div>
-	{#if data.user}
-		<button type="button" class="account" popovertarget="you" data-tip="Your account">
-			<Avatar name={data.user.display_name || data.user.username} src={data.user.avatar_url} />
-			<span class="label">
-				<strong>{data.user.display_name || data.user.username}</strong>
-				<small>{data.user.username}</small>
-			</span>
-			<span class="visually-hidden">Your account</span>
-		</button>
-		<div
-			id="you"
-			popover="auto"
-			class="pop menu"
-			bind:this={you}
-			ontoggle={(e) => {
-				if (e.newState === 'open') appear(you!, nav.querySelector('.account')!);
-			}}
-		>
-			<a class="button" href="/users/{data.user.username}"><Icon name="person" />Your profile</a>
-			<a class="button" href="/settings"><Icon name="settings" />Settings</a>
-			<form method="POST" action="/signin?/signout"><button><Icon name="leave" />Sign out</button></form>
-		</div>
-	{:else if data.owesCode}
-		<a class="button primary account" href="/signin/2fa?next={returnTo}" data-tip="Enter your code">
-			<Icon name="person" /><span class="label">Enter your code</span>
-		</a>
-	{:else if !page.url.pathname.startsWith('/signin')}
-		<a class="button primary account" href="/signin?next={returnTo}" data-tip="Sign in">
-			<Icon name="person" /><span class="label">Sign in</span>
-		</a>
-	{/if}
+</header>
+
+<!-- A column beside the page; on phones a sheet that opens from the dock, also without JavaScript. -->
+<nav
+	id="nav"
+	popover="auto"
+	aria-label="Main"
+	bind:this={nav}
+	onbeforetoggle={(e) => {
+		if (e.newState === 'open') play(nav, { transform: ['translateY(100%)', 'translateY(0%)'] }, 'soft');
+	}}
+>
+	<div class="entries">
+		{@render links(browse)}
+		{@render links(types)}
+		{#if own.length}{@render links(own)}{/if}
+		{#if staff.length}{@render links(staff)}{/if}
+	</div>
+	<button
+		type="button"
+		class="needs-js quiet foxes"
+		aria-pressed={fox.out}
+		data-tip="Fox"
+		onclick={() => fox.toggle()}
+	>
+		<Icon name="fox" /><span class="label">Fox</span>
+	</button>
 </nav>
 
 <div class="shell">
@@ -191,15 +217,18 @@
 			ModKitsu is not an official Minecraft product. It is not approved by or associated with Mojang or
 			Microsoft.
 		</p>
+		<p>© 2026 ModKitsu contributors. Free software under the GNU AGPL 3.0.</p>
 	</footer>
 </div>
 
 <div class="dock" role="navigation" aria-label="Shortcuts">
-	{#each [...browse, ...(data.user ? own.slice(1, 2) : [])] as { href, label, icon, count } (href)}
+	{#each [...browse, ...personal.slice(0, 1)] as { href, label, icon } (href)}
 		<a {href} aria-current={current(href)}>
 			{#if current(href)}<span class="marker" {@attach slideDock}></span>{/if}
 			<Icon name={icon} />{label}
-			{#if count}<span class="dot"><span class="visually-hidden">{count} unread</span></span>{/if}
+			{#if label === 'Inbox' && data.unread}<span class="dot">
+					<span class="visually-hidden">{data.unread} unread</span>
+				</span>{/if}
 		</a>
 	{/each}
 	<button type="button" class="quiet" popovertarget="nav"><Icon name="menu" />Menu</button>
@@ -246,6 +275,34 @@
 	#nav::backdrop {
 		background: rgb(8 12 22 / 0.55);
 	}
+	.top {
+		view-transition-name: top;
+		position: sticky;
+		z-index: 3;
+		top: 0;
+		display: grid;
+		grid-template-columns: auto 1fr auto;
+		align-items: center;
+		gap: 0.25rem;
+		height: 4rem;
+		padding-inline: 0.25rem 0.75rem;
+		border-bottom: 1px solid var(--line);
+		background: var(--surface);
+	}
+	.start,
+	.end {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.end {
+		justify-content: end;
+	}
+	.fold,
+	.inbox {
+		display: none;
+		font-size: 1.25rem;
+	}
 	.brand {
 		display: flex;
 		align-items: center;
@@ -259,24 +316,9 @@
 		letter-spacing: -0.03em;
 		text-decoration: none;
 	}
-	[role='search'] {
-		position: relative;
-	}
-	[role='search'] > :global(svg) {
-		position: absolute;
-		top: 0.95rem;
-		left: 0.9rem;
-		color: var(--ink-2);
-		pointer-events: none;
-	}
-	[role='search'] input {
-		padding-inline-start: 2.4rem;
-		border-color: var(--line);
-		border-radius: 0.7rem;
-		background: var(--ground);
-	}
 	.entries {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		align-content: start;
 		gap: 0.75rem;
 	}
@@ -317,28 +359,25 @@
 		background: light-dark(#ffe1cf, #45302c);
 		transform-origin: 0 0;
 	}
+	.inbox {
+		position: relative;
+	}
 	.count {
-		margin-inline-start: auto;
-		padding: 0 0.5rem;
+		position: absolute;
+		top: 0;
+		left: 55%;
+		padding: 0 0.35rem;
 		border-radius: 0.4rem;
 		background: var(--accent);
 		color: var(--on-accent);
-		font-size: var(--small);
+		font-size: 0.75rem;
 		font-weight: 600;
-	}
-	.tools {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin-top: auto;
-		padding-inline: 0.35rem;
 	}
 	/* A small piece of the sky, with whichever light is up. */
 	.theme {
 		justify-content: start;
 		width: 3.75rem;
 		min-height: 2rem;
-		margin-block: 0.375rem;
 		padding: 0.2rem;
 		border: 0;
 		border-radius: 0.6rem;
@@ -363,35 +402,47 @@
 		}
 	}
 	.foxes {
-		font-size: 1.25rem;
+		justify-content: start;
+		gap: 0.8rem;
+		flex: none;
+		min-height: 2.5rem;
+		margin-top: auto;
+		padding: 0 0.85rem;
+		border-radius: 0.7rem;
 		color: var(--ink-2);
+		font-weight: 400;
+	}
+	.foxes > :global(svg) {
+		width: 1.2rem;
+		height: 1.2rem;
 	}
 	.foxes[aria-pressed='true'] {
 		color: var(--link);
 	}
-	.account:not(.primary) {
-		justify-content: start;
-		gap: 0.7rem;
-		min-height: 3.25rem;
-		padding: 0.4rem 0.6rem;
-		border-color: transparent;
-		border-radius: 0.8rem;
-		text-align: start;
+	.account {
+		gap: 0.35rem;
+		padding: 0 0.4rem;
 	}
-	.account .label {
+	.account > :global(svg) {
+		width: 0.9rem;
+		color: var(--ink-2);
+		transition: rotate 0.3s var(--spring);
+	}
+	.account:has(+ :popover-open) > :global(svg) {
+		rotate: 180deg;
+	}
+	#you p {
 		display: grid;
-		min-width: 0;
-		line-height: 1.25;
+		max-width: 16rem;
+		padding: 0.6rem 0.8rem;
+		line-height: 1.3;
+		overflow-wrap: anywhere;
 	}
-	.account :is(strong, small) {
-		overflow: hidden;
-		text-overflow: ellipsis;
+	#you strong {
 		font-weight: 500;
 	}
-	.account small {
+	#you small {
 		color: var(--ink-2);
-		font-size: 0.8125rem;
-		font-weight: 400;
 	}
 
 	.shell {
@@ -401,7 +452,7 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: 1fr auto;
-		min-height: 100dvh;
+		min-height: calc(100dvh - 4rem);
 		padding-bottom: 5rem;
 	}
 	main {
@@ -489,15 +540,35 @@
 		background: var(--accent);
 	}
 
+	/* The fox alone stands for the name where both do not fit. */
+	@media (max-width: 22.49rem) {
+		.brand span {
+			display: none;
+		}
+	}
+	@media (max-width: 26rem) {
+		.top:has(.code) .brand span {
+			display: none;
+		}
+	}
 	@media (min-width: 48rem) {
 		.dock {
 			display: none;
 		}
+		.inbox {
+			display: inline-flex;
+		}
+		.top {
+			grid-template-columns: 1fr minmax(16rem, 30rem) 1fr;
+			gap: 1rem;
+			padding-inline: 1rem 1.25rem;
+		}
+		/* Opening and folding moves this edge only: the icons stay where they are. */
 		#nav {
 			display: flex;
 			z-index: 2;
-			inset: 0.75rem auto 0.75rem 0.75rem;
-			width: 4.5rem;
+			inset: 4.75rem auto 0.75rem 0.75rem;
+			width: var(--nav);
 			height: auto;
 			max-height: none;
 			padding: 0.75rem;
@@ -505,68 +576,27 @@
 			scrollbar-width: none;
 			border-width: 1px;
 			border-radius: 1.25rem;
+			transition: width 0.4s cubic-bezier(0.3, 0.8, 0.2, 1);
+		}
+		.label {
+			opacity: var(--named);
+			transition: opacity 0.2s;
 		}
 		.shell {
 			--gutter: 1.5rem;
-			margin-inline-start: 5.25rem;
+			margin-inline-start: calc(var(--nav) + 0.75rem);
 			padding-bottom: 3rem;
+			transition: margin-inline-start 0.4s cubic-bezier(0.3, 0.8, 0.2, 1);
 		}
 	}
-	/* Icons only; their names come as tooltips. */
-	@media (min-width: 48rem) and (max-width: 79.99rem) {
-		.label {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			overflow: hidden;
-			clip-path: inset(50%);
-		}
-		[role='search'] {
-			display: none;
-		}
-		.brand {
-			justify-content: center;
-			padding: 0;
-		}
-		li a:not(.button) {
-			justify-content: center;
-			padding: 0;
-		}
-		.count {
-			position: absolute;
-			top: 0;
-			right: 0;
-			padding: 0 0.3rem;
-			font-size: 0.6875rem;
-		}
-		.tools {
-			flex-direction: column;
-			padding: 0;
-		}
-		.theme {
-			width: 2.9rem;
-		}
-		:global(:root[data-theme='dark']) .theme span {
-			transform: translateX(1.1rem);
-		}
-		.account,
-		.account:not(.primary) {
-			justify-content: center;
-			padding: 0;
-		}
-	}
-	@media (min-width: 48rem) and (max-width: 79.99rem) and (prefers-color-scheme: dark) {
-		:global(:root[data-theme='']) .theme span {
-			transform: translateX(1.1rem);
+	@media (min-width: 64rem) {
+		.fold {
+			display: inline-flex;
 		}
 	}
 	@media (min-width: 80rem) {
-		#nav {
-			width: 16rem;
-		}
 		.shell {
 			--gutter: 2rem;
-			margin-inline-start: 16.75rem;
 		}
 	}
 </style>

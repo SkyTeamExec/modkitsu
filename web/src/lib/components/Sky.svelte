@@ -82,7 +82,7 @@
 	.sun,
 	.moon {
 		position: absolute;
-		top: 5vh;
+		top: calc(4rem + 3vh);
 		right: 5vw;
 		width: clamp(3rem, 6vw, 5rem);
 	}

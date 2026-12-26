@@ -4,9 +4,13 @@ Asked for by the user after stage 11. Branch `stage-12-fox-and-controls`.
 
 ## Decisions
 
-- **Navigation** is a sidebar (a rail on small laptops, a dock and a sheet on phones). There is no
-  header. Inbox and account are buttons with an icon or picture. Links stay only inside running text
-  and as titles of what they open; everything that acts looks like a button.
+- **Navigation** is a sidebar (a rail on small laptops, a dock and a sheet on phones). From 1024 px
+  on it folds to icons at a button; the choice is a cookie, so the first paint is right.
+- **Header** on every page: quick search, theme, inbox, account menu or sign in. It navigates
+  nothing by itself (the user asked for it back on 2026-12-26).
+- **Quick search** (Ctrl+K, or Command+K): pages by name, projects through `GET /v1/search`.
+- **Links** stay only inside running text and as titles of what they open; everything that acts looks
+  like a button. Inbox and account are buttons with an icon or picture.
 - **Theme**: light, dark or like the device, in the cookie `theme`, so the first paint is right. The
   change is a circle that opens from the switch (View Transitions).
 - **Background**: blocky hills under a sky. By day a sun, by night a moon and stars; the theme switch

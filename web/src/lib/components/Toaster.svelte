@@ -12,7 +12,7 @@
 		position: fixed;
 		z-index: 4;
 		inset-inline: 1rem;
-		top: 1rem;
+		top: 4.75rem;
 		width: fit-content;
 		margin-inline: auto;
 		pointer-events: none;

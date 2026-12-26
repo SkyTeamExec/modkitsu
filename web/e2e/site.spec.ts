@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { account, choose, combo, inspect, menu, open, signIn, test, totp } from './helpers.ts';
+import { account, choose, combo, inspect, open, signIn, test, totp } from './helpers.ts';
 
 const { SLUG = '', DRAFT_SLUG = '', SHA512 = '', ADMIN = '', CREATOR = '', TOTP_SECRET = '' } = process.env;
 const project = `/projects/${SLUG}`;
@@ -166,7 +166,7 @@ test('sign in, see an own draft, sign out', async ({ page }) => {
 	await expect(page.getByText('This project is a draft')).toBeVisible();
 	await page.waitForFunction(() => document.querySelector('#svelte-announcer'));
 	await (await account(page)).getByRole('button', { name: 'Sign out' }).click();
-	await expect((await menu(page)).getByRole('link', { name: 'Sign in' })).toBeVisible();
+	await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
 	expect((await page.goto(`/projects/${DRAFT_SLUG}`))!.status()).toBe(404);
 });
 
@@ -233,7 +233,7 @@ test('keyboard only', async ({ page, viewport }) => {
 		const menu = page.getByRole('navigation', { name: 'Main' });
 		await expect(menu).toBeVisible();
 		await page.keyboard.press('Tab');
-		expect(await focused()).toBe('ModKitsu');
+		expect(await focused()).toBe('Home');
 		await page.keyboard.press('Escape');
 		await expect(menu).toBeHidden();
 		await expect(page.getByRole('button', { name: 'Menu' })).toBeFocused();

@@ -49,6 +49,30 @@
 	color-scheme: dark;
 }
 
+/* The sidebar: no column on a phone, icons only, or with names. Which one is remembered (hooks.server.ts). */
+:root {
+	--nav: 0rem;
+	--named: 1;
+}
+@media (min-width: 48rem) {
+	:root {
+		--nav: 4.5rem;
+		--named: 0;
+	}
+}
+@media (min-width: 64rem) {
+	:root[data-nav='wide'] {
+		--nav: 16rem;
+		--named: 1;
+	}
+}
+@media (min-width: 80rem) {
+	:root:not([data-nav='small']) {
+		--nav: 16rem;
+		--named: 1;
+	}
+}
+
 *,
 *::before,
 *::after {
@@ -63,7 +87,7 @@ html {
 		system-ui,
 		sans-serif;
 	-webkit-text-size-adjust: 100%;
-	scroll-padding-top: 1.5rem;
+	scroll-padding-top: 5.5rem;
 	scrollbar-color: var(--line-strong) transparent;
 	accent-color: var(--accent);
 	caret-color: var(--accent);
@@ -616,7 +640,7 @@ form[aria-busy='true'] button {
 	text-align: start;
 }
 
-/* From page to page. The sidebar and the fox stay; the page itself changes over. */
+/* From page to page. The header, the sidebar and the fox stay; the page itself changes over. */
 ::view-transition-group(*) {
 	animation-duration: 0.45s;
 	animation-timing-function: var(--spring);
@@ -653,7 +677,7 @@ form[aria-busy='true'] button {
 	}
 }
 /* The other theme opens like a door from the switch (lib/theme.ts moves the circle). */
-:root[data-move='theme'] :is(main, #nav, .dock, .fox) {
+:root[data-move='theme'] :is(main, #nav, .top, .dock, .fox) {
 	view-transition-name: none !important;
 }
 :root[data-move='theme']::view-transition-old(root),

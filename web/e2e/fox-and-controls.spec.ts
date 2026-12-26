@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { png } from './files.ts';
-import { agree, combo, inspectBoth, main, menu, open, signIn, test, unique } from './helpers.ts';
+import { account, agree, combo, inspectBoth, main, menu, open, signIn, test, unique } from './helpers.ts';
 
 const { ADMIN = '', ADMIN_SESSION = '' } = process.env;
 
@@ -9,7 +9,7 @@ test('the theme changes at a click and stays', async ({ page }) => {
 	await open(page, '/charts');
 	const paper = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
 	const light = await paper();
-	await (await menu(page)).getByRole('button', { name: 'Switch between light and dark' }).click();
+	await page.getByRole('banner').getByRole('button', { name: 'Switch between light and dark' }).click();
 	await expect.poll(paper).not.toBe(light);
 	const dark = await paper();
 	await page.reload();
@@ -49,6 +49,54 @@ test.describe('the fox', () => {
 		await page.waitForLoadState('networkidle');
 		expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
 	});
+});
+
+test('the sidebar folds, says so and stays that way', async ({ page, viewport }) => {
+	test.skip(viewport!.width < 1024, 'the sidebar is a sheet on phones');
+	await open(page, '/charts');
+	const nav = await menu(page);
+	const fold = page.getByRole('button', { name: 'Sidebar' });
+	const width = async () => Math.round((await nav.boundingBox())!.width);
+	const wide = await width();
+	await expect(fold).toHaveAttribute('aria-expanded', 'true');
+	await fold.click();
+	await expect(fold).toHaveAttribute('aria-expanded', 'false');
+	await expect.poll(width).toBeLessThan(80);
+	// The entries keep their names for those who cannot see the icons.
+	await expect(nav.getByRole('link', { name: 'Explore' })).toBeVisible();
+	await page.reload();
+	expect(await width()).toBeLessThan(80);
+	await open(page, '/charts');
+	await fold.click();
+	await expect.poll(width).toBe(wide);
+});
+
+test('Ctrl+K finds pages and projects', async ({ page }) => {
+	await open(page, '/charts');
+	await page.keyboard.press('Control+k');
+	const quick = page.getByRole('dialog', { name: 'Quick search' });
+	const field = quick.getByRole('combobox');
+	await expect(field).toBeFocused();
+	await page.keyboard.press('Control+k');
+	await expect(quick).toBeHidden();
+
+	await page.getByRole('banner').getByRole('link', { name: 'Search projects and pages' }).click();
+	await field.fill('deep dread');
+	await expect(quick.getByRole('group', { name: 'Projects' }).getByRole('option').first()).toBeVisible();
+	await page.keyboard.press('Enter');
+	await page.waitForURL(/\/projects\//);
+	await expect(quick).toBeHidden();
+
+	await page.keyboard.press('Control+k');
+	await field.fill('devel');
+	await page.keyboard.press('Enter');
+	await page.waitForURL('/developers');
+
+	// The last entry asks the search page, also before the projects are in.
+	await page.keyboard.press('Control+k');
+	await field.fill('zzz nothing');
+	await page.keyboard.press('Enter');
+	await page.waitForURL('/search?q=zzz%20nothing');
 });
 
 test('a list of ours works from the keyboard', async ({ page }) => {
@@ -98,7 +146,7 @@ for (const [provider, named] of [
 			await page.getByRole('button', { name: 'Save profile' }).click();
 		}
 		await expect(page).toHaveURL('/charts');
-		await expect((await menu(page)).getByText(name, { exact: true }).last()).toBeVisible();
+		await expect((await account(page)).getByText(name, { exact: true }).last()).toBeVisible();
 	});
 
 test('a picture of oneself', async ({ page }, info) => {

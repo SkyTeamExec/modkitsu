@@ -8,6 +8,7 @@
 		modpack: 'M8 1.8 14 5v6L8 14.2 2 11V5ZM2 5l6 3.2L14 5M8 8.2v6',
 		resourcepack: 'M2.5 2.5h11v11h-11ZM2.5 11l3.5-4 3 3 2-2 2.5 2.5M10 5.5h1',
 		datapack: 'M2.5 2.5h11v3.7h-11ZM2.5 6.2h11v3.6h-11ZM2.5 9.8h11v3.7h-11ZM4.7 4.4h1M4.7 8h1M4.7 11.6h1',
+		sidebar: 'M2 2.5h12v11H2ZM6.5 2.5v11M4 5.2h.6M4 8h.6',
 		menu: 'M2 4h12M2 8h12M2 12h12',
 		close: 'M3.5 3.5l9 9M12.5 3.5l-9 9',
 		download: 'M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11',

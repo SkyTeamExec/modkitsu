@@ -187,7 +187,7 @@
 		}
 		.filters {
 			position: sticky;
-			top: 1.5rem;
+			top: 5.5rem;
 			grid-template-columns: 1fr;
 			align-self: start;
 		}

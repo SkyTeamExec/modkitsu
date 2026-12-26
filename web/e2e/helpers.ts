@@ -76,7 +76,10 @@ export async function menu(page: Page) {
 
 /** The entries about the signed-in person. */
 export async function account(page: Page) {
-	await (await menu(page)).getByRole('button', { name: /Your account$/ }).click();
+	await page
+		.getByRole('banner')
+		.getByRole('button', { name: /Your account$/ })
+		.click();
 	return page.locator('#you');
 }
 

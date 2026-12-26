@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -11,7 +12,7 @@
 	const roleName = (role: keyof typeof ROLES) => ROLES[role].split(':')[0]!;
 </script>
 
-<svelte:head><title>Your organizations | ModKitsu</title></svelte:head>
+<Head title="Your organizations" />
 
 <div class="stack">
 	<div class="row head">

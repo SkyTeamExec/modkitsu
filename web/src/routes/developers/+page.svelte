@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { page } from '$app/state';
 	import Copy from '#lib/components/Copy.svelte';
 
@@ -26,10 +27,7 @@
 	];
 </script>
 
-<svelte:head>
-	<title>Developers | ModKitsu</title>
-	<meta name="description" content="Search, download and publish on ModKitsu with its API." />
-</svelte:head>
+<Head title="Developers" about="Search, download and publish on ModKitsu with its API." />
 
 {#snippet calls(list: [string, string, string][])}
 	<ul class="panel">

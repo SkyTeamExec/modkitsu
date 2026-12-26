@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Side from '#lib/components/Side.svelte';
 	import Loaders from '#lib/components/Loaders.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -19,7 +20,7 @@
 	let same = $derived(item.diff && !item.diff.added.length && !item.diff.removed.length);
 </script>
 
-<svelte:head><title>Review {title} | ModKitsu</title></svelte:head>
+<Head title="Review {title}" />
 
 {#snippet files(list: { sha512: string; filename: string; size_bytes: number }[])}
 	<ul>

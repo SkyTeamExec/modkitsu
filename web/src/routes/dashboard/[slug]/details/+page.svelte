@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
 	import Problem from '#lib/components/Problem.svelte';
 	import ProjectFields from '#lib/components/ProjectFields.svelte';
@@ -14,7 +15,7 @@
 	let saved = $derived(form && 'values' in form ? form : undefined);
 </script>
 
-<svelte:head><title>Details of {data.project.title} | ModKitsu</title></svelte:head>
+<Head title="Details of {data.project.title}" />
 
 <div class="split">
 	<section class="stack panel">

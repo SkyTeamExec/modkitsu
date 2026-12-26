@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Stepper from '#lib/components/Stepper.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import { enhance } from '$app/forms';
@@ -18,7 +19,7 @@
 	let total = $derived(Object.values(shares).reduce((sum, share) => sum + share, 0) / 100);
 </script>
 
-<svelte:head><title>Team of {data.project.title} | ModKitsu</title></svelte:head>
+<Head title="Team of {data.project.title}" />
 
 <section class="stack panel">
 	<h2>Team</h2>

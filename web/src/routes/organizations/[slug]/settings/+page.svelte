@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
 	import Field from '#lib/components/Field.svelte';
@@ -27,7 +28,7 @@
 	});
 </script>
 
-<svelte:head><title>Manage {o.name} | ModKitsu</title></svelte:head>
+<Head title="Manage {o.name}" />
 
 <div class="stack">
 	<header>

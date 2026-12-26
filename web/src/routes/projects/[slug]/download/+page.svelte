@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import Badge from '#lib/components/Badge.svelte';
 	import Loaders from '#lib/components/Loaders.svelte';
@@ -31,7 +32,7 @@
 	);
 </script>
 
-<svelte:head><title>Download {data.project.title} {v?.version_number ?? ''} | ModKitsu</title></svelte:head>
+<Head title="Download {data.project.title} {v?.version_number ?? ''}" image={data.card} />
 
 <section class="stack">
 	<div class="panel choose">

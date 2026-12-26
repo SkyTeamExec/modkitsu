@@ -1,14 +1,32 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
+	import { page } from '$app/state';
+	import { TYPES } from '#lib/content.ts';
+	import { canonical } from '#lib/seo.ts';
 	import ProjectList from '#lib/components/ProjectList.svelte';
 
 	let { data } = $props();
 	let p = $derived(data.project);
+	let kind = $derived(TYPES[p.type].one.toLowerCase());
+	let facts = $derived({
+		...{ '@type': 'SoftwareApplication', name: p.title, description: p.summary },
+		...{ applicationCategory: 'GameApplication', applicationSubCategory: `Minecraft ${kind}` },
+		...{ operatingSystem: 'Windows, macOS, Linux', url: canonical(page.url), image: data.card?.url },
+		dateModified: p.updated_at,
+		author: data.organization
+			? { '@type': 'Organization', name: data.organization.name }
+			: data.authors.map(({ name }) => ({ '@type': 'Person', name })),
+		offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }
+	});
 </script>
 
-<svelte:head>
-	<title>{p.title} | ModKitsu</title>
-	<meta name="description" content={p.summary} />
-</svelte:head>
+<Head
+	title="{p.title}: Minecraft {kind}"
+	about={p.summary}
+	index={p.visibility === 'public'}
+	image={data.card}
+	data={facts}
+/>
 
 <div class="stack">
 	<section class="panel">

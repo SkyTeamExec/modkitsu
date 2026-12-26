@@ -1,6 +1,8 @@
 # What we store
 
-When you sign in we store the number of your account at the provider you chose. From GitHub, Discord, GitLab and Steam we also take your user name, display name and a copy of your picture as they are at that time. From Google and Microsoft we take nothing else, because they know your real name. If you link more providers to your account, we store the number of your account at each of them and nothing else. You can unlink them, and change your name and picture, in the settings at any time. Your name, your picture, the day you joined and the public projects you work on are visible to everybody. We do not ask for your email address, and we never see your password.
+When you sign in we store the number of your account at the provider you chose. From GitHub, Discord, GitLab and Steam we also take your user name, display name and a copy of your picture as they are at that time. From Google and Microsoft we take no name or picture, because they know your real name. If you link more providers to your account, we store the number of your account at each of them. You can unlink them, and change your name and picture, in the settings at any time. Your name, your picture, the day you joined and the public projects you work on are visible to everybody. We never see your password.
+
+From every provider except Steam we also store your email address if it is confirmed there; from Microsoft only for personal accounts. We use it to send you notifications and for nothing else, and show it to nobody. You choose which ones you get in the [settings](/settings/notifications). At first that is only the warning that a file you downloaded turned out to be malicious.
 
 We also store:
 
@@ -21,11 +23,11 @@ One cookie keeps you signed in. Another exists for up to ten minutes while you s
 
 # Who gets to see it
 
-We do not sell your data and do not give it to advertisers. When you sign in, the provider you chose learns that you use ModKitsu. Pictures and files are kept at a storage provider.
+We do not sell your data and do not give it to advertisers. When you sign in, the provider you chose learns that you use ModKitsu. Pictures and files are kept at a storage provider. Email passes through the mail service of whoever runs this site.
 
 # When you delete your account
 
-Your names, picture, linked providers, two-factor key, API tokens, comments and memberships are removed. Your projects stay online without your name. The record of security and moderation actions keeps a number instead of a name.
+Your names, picture, email address, linked providers, two-factor key, API tokens, comments and memberships are removed. Your projects stay online without your name. The record of security and moderation actions keeps a number instead of a name.
 
 # Your rights
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Dependencies from '#lib/components/Dependencies.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import Pages from '#lib/components/Pages.svelte';
@@ -7,7 +8,7 @@
 	let { data } = $props();
 </script>
 
-<svelte:head><title>Dependencies of {data.project.title} | ModKitsu</title></svelte:head>
+<Head title="Dependencies of {data.project.title}" />
 
 <section class="stack">
 	<h2>What it needs or works with</h2>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
 	import Fox from '#lib/components/Fox.svelte';
@@ -18,7 +19,7 @@
 	const of = (list: typeof data.plan.periods, id: string) => list.find(({ season }) => season === id);
 </script>
 
-<svelte:head><title>Seasons | ModKitsu</title></svelte:head>
+<Head title="Seasons" />
 
 <div class="stack">
 	<header>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -10,10 +11,12 @@
 	let { person } = $derived(data);
 </script>
 
-<svelte:head>
-	<title>{person.name} | ModKitsu</title>
-	<meta name="description" content="Projects of {person.name} on ModKitsu." />
-</svelte:head>
+<Head
+	title={person.name}
+	about="Projects of {person.name} on ModKitsu."
+	type="profile"
+	index={!!data.projects.length}
+/>
 
 <div class="stack">
 	<header>

@@ -1,9 +1,10 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { LEGAL } from '#lib/legal.ts';
 	import Draft from './Draft.svelte';
 </script>
 
-<svelte:head><title>Legal | ModKitsu</title></svelte:head>
+<Head title="Legal" />
 
 <div class="stack">
 	<h1>Legal</h1>

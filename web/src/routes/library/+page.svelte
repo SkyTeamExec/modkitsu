@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Pages from '#lib/components/Pages.svelte';
 	import ProjectList from '#lib/components/ProjectList.svelte';
@@ -6,7 +7,7 @@
 	let { data } = $props();
 </script>
 
-<svelte:head><title>Library | ModKitsu</title></svelte:head>
+<Head title="Library" />
 
 <div class="stack">
 	<div>

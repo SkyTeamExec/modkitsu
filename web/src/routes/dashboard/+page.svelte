@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
 	import Band from '#lib/components/Band.svelte';
@@ -15,7 +16,7 @@
 	let { data, form } = $props();
 </script>
 
-<svelte:head><title>Your projects | ModKitsu</title></svelte:head>
+<Head title="Your projects" />
 
 <div class="stack">
 	<div class="row head">

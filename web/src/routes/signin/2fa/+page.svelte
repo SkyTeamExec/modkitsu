@@ -1,10 +1,11 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Field from '#lib/components/Field.svelte';
 
 	let { form } = $props();
 </script>
 
-<svelte:head><title>Enter your code | ModKitsu</title></svelte:head>
+<Head title="Enter your code" />
 
 <div class="stack">
 	<h1>Enter your code</h1>

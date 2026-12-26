@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
 	import Picture from '#lib/components/Picture.svelte';
 	import Problem from '#lib/components/Problem.svelte';
@@ -27,7 +28,7 @@
 	}
 </script>
 
-<svelte:head><title>Images of {data.project.title} | ModKitsu</title></svelte:head>
+<Head title="Images of {data.project.title}" />
 
 {#snippet remove(sha512: string, label: string)}
 	<form

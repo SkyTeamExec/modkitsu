@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Badge from '#lib/components/Badge.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Pages from '#lib/components/Pages.svelte';
@@ -7,7 +8,7 @@
 	let { data } = $props();
 </script>
 
-<svelte:head><title>Review queue | ModKitsu</title></svelte:head>
+<Head title="Review queue" />
 
 <section class="stack">
 	<h2>Waiting for a decision</h2>

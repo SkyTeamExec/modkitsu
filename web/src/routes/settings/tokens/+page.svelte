@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
@@ -23,7 +24,7 @@
 	let noScope = $derived(at(form?.problem, 'invalid_scopes'));
 </script>
 
-<svelte:head><title>API tokens | ModKitsu</title></svelte:head>
+<Head title="API tokens" />
 
 <section class="stack panel">
 	<h2>API tokens</h2>

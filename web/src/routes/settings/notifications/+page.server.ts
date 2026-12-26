@@ -3,9 +3,9 @@ import { api, attempt, ok } from '#lib/server/api.ts';
 import { signedIn } from '#lib/server/session.ts';
 
 export async function load(event) {
-	await signedIn(event);
+	const { email } = await signedIn(event);
 	const { items } = await ok(api(event).GET('/v1/me/notification-preferences'));
-	return { preferences: items.map((p) => ({ ...p, id: p.kind })) };
+	return { email, preferences: items.map((p) => ({ ...p, id: p.kind })) };
 }
 
 export const actions = {

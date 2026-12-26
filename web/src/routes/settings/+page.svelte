@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Notice from '#lib/components/Notice.svelte';
@@ -36,7 +37,7 @@
 	}
 </script>
 
-<svelte:head><title>Account settings | ModKitsu</title></svelte:head>
+<Head title="Account settings" />
 
 <section class="stack panel">
 	<h2>Profile</h2>

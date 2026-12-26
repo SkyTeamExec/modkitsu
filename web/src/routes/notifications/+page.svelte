@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
@@ -12,7 +13,7 @@
 	let { data, form } = $props();
 </script>
 
-<svelte:head><title>Inbox | ModKitsu</title></svelte:head>
+<Head title="Inbox" />
 
 <div class="page stack">
 	<div class="row head">

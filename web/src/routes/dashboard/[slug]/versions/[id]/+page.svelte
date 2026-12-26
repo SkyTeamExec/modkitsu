@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
 	import Side from '#lib/components/Side.svelte';
@@ -39,7 +40,7 @@
 	};
 </script>
 
-<svelte:head><title>{v.version_number} of {data.project.title} | ModKitsu</title></svelte:head>
+<Head title="{v.version_number} of {data.project.title}" />
 
 <section class="stack">
 	<div class="panel status">

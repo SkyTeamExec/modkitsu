@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
@@ -18,7 +19,7 @@
 	];
 </script>
 
-<svelte:head><title>People | ModKitsu</title></svelte:head>
+<Head title="People" />
 
 <div class="stack">
 	<div>

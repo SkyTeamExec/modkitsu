@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
 	import Copy from '#lib/components/Copy.svelte';
@@ -13,7 +14,7 @@
 	let setup = $derived(form && 'setup' in form ? form.setup : undefined);
 </script>
 
-<svelte:head><title>Security settings | ModKitsu</title></svelte:head>
+<Head title="Security settings" />
 
 {#snippet code()}
 	<Field label="Six-digit code" error={at(form?.problem, 'invalid_code')}>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Intro from '#lib/components/story/Intro.svelte';
 	import Loading, { load } from '#lib/components/story/Loading.svelte';
 	import Rail from '#lib/components/story/Rail.svelte';
@@ -25,13 +26,10 @@
 	];
 </script>
 
-<svelte:head>
-	<title>For creators | ModKitsu</title>
-	<meta
-		name="description"
-		content="Publish mods, plugins and packs on ModKitsu: how a project goes public, how teams work and how ad revenue would be shared."
-	/>
-</svelte:head>
+<Head
+	title="For creators"
+	about="Publish mods, plugins and packs on ModKitsu: how a project goes public, how teams work and how ad revenue would be shared."
+/>
 
 <div class="page">
 	<Intro title="Publish your mods and keep your rights" build={load}>

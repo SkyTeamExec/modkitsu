@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Picture from '#lib/components/Picture.svelte';
@@ -9,7 +10,7 @@
 	let name = $derived((n: number) => `Image ${n + 1} of ${data.images.length} for ${data.project.title}`);
 </script>
 
-<svelte:head><title>Gallery of {data.project.title} | ModKitsu</title></svelte:head>
+<Head title="Gallery of {data.project.title}" image={data.card} />
 
 <section>
 	<h2 class="visually-hidden">Gallery</h2>

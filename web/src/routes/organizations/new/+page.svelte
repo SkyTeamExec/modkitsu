@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
 	import Field from '#lib/components/Field.svelte';
 	import OrganizationFields from '#lib/components/OrganizationFields.svelte';
@@ -9,7 +10,7 @@
 	const fields = ['invalid_slug', 'slug_taken', 'invalid_name', 'invalid_summary'];
 </script>
 
-<svelte:head><title>New organization | ModKitsu</title></svelte:head>
+<Head title="New organization" />
 
 <div class="stack">
 	<h1>New organization</h1>

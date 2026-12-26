@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import Pager from '#lib/components/Pager.svelte';
@@ -17,13 +18,10 @@
 	};
 </script>
 
-<svelte:head>
-	<title>Charts | ModKitsu</title>
-	<meta
-		name="description"
-		content="The most downloaded mods, plugins and packs on ModKitsu, this week and of all time."
-	/>
-</svelte:head>
+<Head
+	title="Charts"
+	about="The most downloaded mods, plugins and packs on ModKitsu, this week and of all time."
+/>
 
 <div class="stack">
 	<div class="row head">

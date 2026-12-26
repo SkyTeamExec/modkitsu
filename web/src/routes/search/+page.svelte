@@ -1,5 +1,8 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { tick } from 'svelte';
+	import { page } from '$app/state';
+	import { browsing } from '#lib/seo.ts';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -16,6 +19,7 @@
 	let { data } = $props();
 	let f = $derived(data.filters);
 	let title = $derived(TYPES[f.type as ProjectType]?.many ?? 'Explore');
+	let kinds = $derived(TYPES[f.type as ProjectType]?.many.toLowerCase() ?? 'mods, plugins and packs');
 
 	let versionName = $derived((id: string) => data.versions.find((v) => v.id === id)?.name ?? id);
 	const sides = (['client', 'server', 'both'] as const).map((id) => ({ id, name: SIDES[id], icon: id }));
@@ -121,13 +125,11 @@
 	};
 </script>
 
-<svelte:head>
-	<title>{f.q ? `${f.q}: search` : title} | ModKitsu</title>
-	<meta
-		name="description"
-		content="Search mods, plugins and packs by name, by what they do, by Minecraft version and by loader."
-	/>
-</svelte:head>
+<Head
+	title={f.q ? `${f.q}: search` : `Minecraft ${kinds}`}
+	about="Search Minecraft {kinds} by name, by what they do, by game version and by loader. Every file is scanned before it can be downloaded."
+	index={browsing(page.url) && (!f.type || f.type in TYPES)}
+/>
 
 <div class="page">
 	<h1>{title}</h1>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Few from '#lib/components/Few.svelte';
@@ -12,10 +13,7 @@
 	let o = $derived(data.organization);
 </script>
 
-<svelte:head>
-	<title>{o.name} | ModKitsu</title>
-	<meta name="description" content={o.summary || `Projects of ${o.name} on ModKitsu.`} />
-</svelte:head>
+<Head title={o.name} about={o.summary || `Projects of ${o.name} on ModKitsu.`} />
 
 <div class="stack">
 	<header>

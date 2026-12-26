@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
 	import Loaders from '#lib/components/Loaders.svelte';
@@ -18,7 +19,7 @@
 	let problem = $derived(form && 'problem' in form ? form.problem : undefined);
 </script>
 
-<svelte:head><title>Manage {p.title} | ModKitsu</title></svelte:head>
+<Head title="Manage {p.title}" />
 
 {#if p.visibility === 'hidden'}
 	<section class="stack narrow">

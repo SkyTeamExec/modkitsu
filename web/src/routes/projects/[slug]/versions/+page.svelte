@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Badge from '#lib/components/Badge.svelte';
 	import Loaders from '#lib/components/Loaders.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
@@ -10,7 +11,12 @@
 	let base = $derived(`/projects/${data.project.slug}`);
 </script>
 
-<svelte:head><title>Versions of {data.project.title} | ModKitsu</title></svelte:head>
+<Head
+	title="Versions of {data.project.title}"
+	about="Every version of {data.project.title}, with its files, changelog, Minecraft versions and loaders."
+	index={data.project.visibility === 'public'}
+	image={data.card}
+/>
 
 <section class="stack">
 	<h2 class="visually-hidden">Versions</h2>

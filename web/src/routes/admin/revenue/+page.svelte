@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Month from '#lib/components/Month.svelte';
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
@@ -15,7 +16,7 @@
 	let problem = $derived(form && 'problem' in form ? form.problem : undefined);
 </script>
 
-<svelte:head><title>Share rates and settlements | ModKitsu</title></svelte:head>
+<Head title="Share rates and settlements" />
 
 <div class="stack narrow">
 	<h1>Share rates and settlements</h1>

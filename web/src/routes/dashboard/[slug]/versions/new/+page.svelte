@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import { enhance } from '$app/forms';
 	import Field from '#lib/components/Field.svelte';
@@ -32,7 +33,7 @@
 	const codes = [...fields.map((name) => `invalid_${name}`), 'version_exists'];
 </script>
 
-<svelte:head><title>New version of {data.project.title} | ModKitsu</title></svelte:head>
+<Head title="New version of {data.project.title}" />
 
 <section class="stack">
 	<div>

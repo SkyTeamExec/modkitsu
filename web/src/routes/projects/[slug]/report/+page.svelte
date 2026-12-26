@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import { enhance } from '$app/forms';
 	import Field from '#lib/components/Field.svelte';
@@ -11,7 +12,7 @@
 	let sent = $derived(form && 'sent' in form);
 </script>
 
-<svelte:head><title>Report {data.project.title} | ModKitsu</title></svelte:head>
+<Head title="Report {data.project.title}" />
 
 <section class="stack narrow">
 	<h2>Report this project</h2>

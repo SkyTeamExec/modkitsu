@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Parts from '#lib/components/Parts.svelte';
 	import { formatDate } from '#lib/content.ts';
@@ -6,10 +7,7 @@
 	let { data } = $props();
 </script>
 
-<svelte:head>
-	<title>Changelog | ModKitsu</title>
-	<meta name="description" content="Everything that was added, changed and fixed on ModKitsu, day by day." />
-</svelte:head>
+<Head title="Changelog" about="Everything that was added, changed and fixed on ModKitsu, day by day." />
 
 <div class="stack">
 	<div class="row head">

@@ -350,3 +350,32 @@ for (const [name, path] of Object.entries(pages)) {
 		});
 	}
 }
+
+test('search engines and shared links are told what a page is', async ({ page, request }) => {
+	const says = (name: string) => page.locator(`head > meta[property="${name}"], head > meta[name="${name}"]`);
+	await open(page, `${project}?loader=fabric`);
+	const { origin } = new URL(page.url());
+	await expect(page.locator('head > link[rel=canonical]')).toHaveAttribute('href', origin + project);
+	await expect(says('og:title')).toHaveAttribute('content', 'Deep Dread: Minecraft mod');
+	await expect(says('robots')).toHaveCount(0);
+	const facts = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!);
+	expect(facts).toMatchObject({ '@type': 'SoftwareApplication', name: 'Deep Dread', url: origin + project });
+
+	// Somebody's own pages, forms and mixes of filters are not for finding.
+	for (const path of ['/signin', '/search?q=deep', `${project}/report`, '/legal/terms']) {
+		await open(page, path);
+		await expect(says('robots')).toHaveAttribute('content', 'noindex');
+	}
+	const map = await (await request.get('/sitemap.xml')).text();
+	expect(map).toContain(`<loc>${origin}${project}</loc>`);
+	expect(map).not.toContain(DRAFT_SLUG);
+	expect(await (await request.get('/robots.txt')).text()).toContain(`Sitemap: ${origin}/sitemap.xml`);
+	for (const path of [
+		'/og.png',
+		'/favicon.ico',
+		'/icon-512.png',
+		'/apple-touch-icon.png',
+		'/manifest.webmanifest'
+	])
+		expect((await request.get(path)).status(), path).toBe(200);
+});

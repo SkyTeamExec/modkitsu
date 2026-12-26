@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
+	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProjectList from '#lib/components/ProjectList.svelte';
@@ -22,13 +24,26 @@
 	};
 </script>
 
-<svelte:head>
-	<title>ModKitsu: mods, plugins and packs for Minecraft: Java Edition</title>
-	<meta
-		name="description"
-		content="Find, download and publish mods, plugins, modpacks, resource packs and data packs for Minecraft: Java Edition."
-	/>
-</svelte:head>
+<Head
+	title="ModKitsu: mods, plugins and packs for Minecraft: Java Edition"
+	about="Find, download and publish mods, plugins, modpacks, resource packs and data packs for Minecraft: Java Edition."
+	data={{
+		'@graph': [
+			{
+				...{ '@type': 'WebSite', name: 'ModKitsu', url: `${page.url.origin}/` },
+				potentialAction: {
+					'@type': 'SearchAction',
+					target: `${page.url.origin}/search?q={search_term_string}`,
+					'query-input': 'required name=search_term_string'
+				}
+			},
+			{
+				...{ '@type': 'Organization', name: 'ModKitsu', url: `${page.url.origin}/` },
+				...{ logo: `${page.url.origin}/icon-512.png`, sameAs: ['https://github.com/SkyTeamExec/modkitsu'] }
+			}
+		]
+	}}
+/>
 
 {#snippet chart(title: string, about: string, href: string, items: Listed[] | null, week: boolean)}
 	<div class="chart">

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -27,7 +28,7 @@
 	});
 </script>
 
-<svelte:head><title>Linked accounts | ModKitsu</title></svelte:head>
+<Head title="Linked accounts" />
 
 <section class="stack panel">
 	<h2>Linked accounts</h2>
@@ -83,7 +84,8 @@
 		{/each}
 	</ul>
 	<p class="muted">
-		We keep only the number of your account at each site. Linking one does not change your name or picture
+		We keep the number of your account at each site and its confirmed email address, for
+		<a href="/settings/notifications">notifications</a>. Linking one does not change your name or picture
 		here.
 	</p>
 </section>

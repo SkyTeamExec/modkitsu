@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Fox from '#lib/components/Fox.svelte';
 	import Land from '#lib/components/Land.svelte';
 	import Notice from '#lib/components/Notice.svelte';
@@ -14,7 +15,7 @@
 	let problem = $derived(problems[data.problem ?? '']);
 </script>
 
-<svelte:head><title>Sign in | ModKitsu</title></svelte:head>
+<Head title="Sign in" />
 
 <div class="page">
 	<div class="stack">
@@ -35,8 +36,9 @@
 			<Notice><p>Signing in does not work right now. Try again in a few minutes.</p></Notice>
 		{/if}
 		<p class="muted">
-			The first sign-in creates your account. We never receive your password and do not keep your email
-			address. See the <a href="/legal/terms">terms</a> and <a href="/legal/privacy">privacy</a> drafts.
+			The first sign-in creates your account. We never receive your password. Your email address is only for
+			notifications and shown to nobody. See the <a href="/legal/terms">terms</a> and
+			<a href="/legal/privacy">privacy</a> drafts.
 		</p>
 	</div>
 	<div class="fox-side" aria-hidden="true">

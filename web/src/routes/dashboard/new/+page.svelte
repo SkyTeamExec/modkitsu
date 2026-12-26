@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import { enhance } from '$app/forms';
 	import Field from '#lib/components/Field.svelte';
@@ -11,7 +12,7 @@
 	const fields = ['type', 'slug', 'title', 'summary', 'license', 'body'].map((name) => `invalid_${name}`);
 </script>
 
-<svelte:head><title>New project | ModKitsu</title></svelte:head>
+<Head title="New project" />
 
 <div class="stack">
 	<h1>New project</h1>

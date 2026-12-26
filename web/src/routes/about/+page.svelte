@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Crew, { gather } from '#lib/components/story/Crew.svelte';
 	import Intro from '#lib/components/story/Intro.svelte';
 	import Rail from '#lib/components/story/Rail.svelte';
@@ -27,13 +28,10 @@
 	];
 </script>
 
-<svelte:head>
-	<title>About | ModKitsu</title>
-	<meta
-		name="description"
-		content="What ModKitsu is, what happens to a file before you can download it, and what we do not do."
-	/>
-</svelte:head>
+<Head
+	title="About"
+	about="What ModKitsu is, what happens to a file before you can download it, and what we do not do."
+/>
 
 <div class="page">
 	<Intro title="A place for mods that shows its work" build={gather}>

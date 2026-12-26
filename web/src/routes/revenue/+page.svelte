@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { page } from '$app/state';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -21,7 +22,7 @@
 	let most = $derived(Math.max(1, ...months.map(([, sum]) => sum)));
 </script>
 
-<svelte:head><title>Revenue | ModKitsu</title></svelte:head>
+<Head title="Revenue" />
 
 <div class="stack">
 	<h1>Revenue</h1>

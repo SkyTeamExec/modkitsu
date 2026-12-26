@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
@@ -11,7 +12,7 @@
 	let { data, form } = $props();
 </script>
 
-<svelte:head><title>Comments on {data.project.title} | ModKitsu</title></svelte:head>
+<Head title="Comments on {data.project.title}" />
 
 <section class="stack panel">
 	<h2>Comments</h2>

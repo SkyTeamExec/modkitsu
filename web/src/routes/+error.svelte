@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { page } from '$app/state';
 	import Fox from '#lib/components/Fox.svelte';
 	import { poll } from '#lib/poll.ts';
@@ -24,7 +25,7 @@
 	});
 </script>
 
-<svelte:head><title>{title} | ModKitsu</title></svelte:head>
+<Head {title} />
 
 <div class="stack">
 	<Fox pose="lost" />

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Parts from '#lib/components/Parts.svelte';
 	import Table from '#lib/components/Table.svelte';
@@ -13,7 +14,7 @@
 	const number = new Intl.NumberFormat('en-US');
 </script>
 
-<svelte:head><title>Statistics of {data.project.title} | ModKitsu</title></svelte:head>
+<Head title="Statistics of {data.project.title}" />
 
 {#snippet chart(what: 'downloads' | 'views', title: string, tone: string)}
 	<section class="panel {tone}">

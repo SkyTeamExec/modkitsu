@@ -134,7 +134,8 @@ const totalShare = (members: { share_bps: number }[]) => members.reduce((sum, m)
 on('GET', '/v1/me', (call) => {
 	if (call.owesCode) return { mfa_required: true as const, csrf_token: 'sample' };
 	const { mfa, role } = call.user();
-	return { ...profile(call.user()), role, csrf_token: 'sample', mfa_enabled: mfa, mfa_passed: mfa };
+	const email = `${call.user().username}@example.com`;
+	return { ...profile(call.user()), email, role, csrf_token: 'sample', mfa_enabled: mfa, mfa_passed: mfa };
 });
 on('GET', '/v1/auth/providers', () => ({
 	items: [...(['github', 'discord', 'google', 'gitlab', 'microsoft', 'steam'] as const)]

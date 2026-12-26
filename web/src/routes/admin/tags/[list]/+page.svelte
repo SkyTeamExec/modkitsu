@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import EmptyState from '#lib/components/EmptyState.svelte';
@@ -54,7 +55,7 @@
 	const typeNames = (types: ProjectType[]) => types.map((type) => TYPES[type].many).join(', ') || 'All';
 </script>
 
-<svelte:head><title>{tabs.find(([href]) => href === page.url.pathname)?.[1]} | ModKitsu</title></svelte:head>
+<Head title={tabs.find(([href]) => href === page.url.pathname)?.[1] ?? 'Lists'} />
 
 <div class="stack">
 	<header>

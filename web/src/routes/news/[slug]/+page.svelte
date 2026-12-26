@@ -1,14 +1,20 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { formatDate } from '#lib/content.ts';
 
 	let { data } = $props();
 </script>
 
-<svelte:head>
-	<title>{data.title} | ModKitsu</title>
-	<meta name="description" content={data.summary} />
-</svelte:head>
+<Head
+	title={data.title}
+	about={data.summary}
+	type="article"
+	data={{
+		...{ '@type': 'BlogPosting', headline: data.title, description: data.summary },
+		...{ datePublished: data.date, author: { '@type': 'Organization', name: 'ModKitsu' } }
+	}}
+/>
 
 <article class="stack">
 	<div><a class="button" href="/news"><Icon name="left" />All news</a></div>

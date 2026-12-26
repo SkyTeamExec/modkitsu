@@ -6,8 +6,6 @@
 	const texts = Object.entries(LEGAL);
 </script>
 
-<svelte:head><meta name="robots" content="noindex" /></svelte:head>
-
 {#if page.params.doc}
 	<div class="page">
 		<div class="stack">{@render children()}</div>

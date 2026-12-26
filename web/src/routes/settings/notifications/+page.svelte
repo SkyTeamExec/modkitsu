@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
 	import Icon from '#lib/components/Icon.svelte';
 	import Problem from '#lib/components/Problem.svelte';
@@ -12,13 +13,18 @@
 	] as const;
 </script>
 
-<svelte:head><title>Notification settings | ModKitsu</title></svelte:head>
+<Head title="Notification settings" />
 
 <form method="POST" class="stack panel" {@attach enhance(submit('Preferences saved'))}>
 	<h2>What you hear about</h2>
 	<p>
-		The <a href="/notifications">inbox</a> is on this site. Email needs your address, which ModKitsu does not collect
-		yet, so no email is sent for now.
+		The <a href="/notifications">inbox</a> is on this site.
+		{#if data.email}
+			Email goes to <strong>{data.email}</strong>, which you confirmed at a site you sign in with.
+		{:else}
+			There is no email address for you yet. Sign out and in again, or
+			<a href="/settings/accounts">link an account</a> that has a confirmed one.
+		{/if}
 	</p>
 	<ul>
 		{#each data.preferences as p (p.id)}

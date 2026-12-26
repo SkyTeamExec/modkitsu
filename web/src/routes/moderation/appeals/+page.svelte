@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
@@ -11,7 +12,7 @@
 	let { data, form } = $props();
 </script>
 
-<svelte:head><title>Appeals | ModKitsu</title></svelte:head>
+<Head title="Appeals" />
 
 <section class="stack narrow">
 	<h2>Open appeals</h2>

@@ -16,6 +16,8 @@
 - A project shows what it needs and which projects build on it.
 - Four seasons, snow at Christmas among them, that dress the whole site and the fox. Administrators turn them on and off, or let the date do it.
 - Administrators manage the lists of loaders, Minecraft versions, categories and disclosures.
+- Notifications by email, to the address that is confirmed where you sign in. Sign in once more to turn them on.
+- A logo of our own, and links to ModKitsu that show a picture and a summary where they are shared.
 
 ### Changed
 

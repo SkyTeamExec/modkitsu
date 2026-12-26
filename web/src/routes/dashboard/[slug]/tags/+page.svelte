@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
 	import Mark from '#lib/components/Mark.svelte';
 	import Problem from '#lib/components/Problem.svelte';
@@ -20,7 +21,7 @@
 	const note = (id: string) => p.disclosures.find((d) => d.id === id)?.note;
 </script>
 
-<svelte:head><title>Tags of {p.title} | ModKitsu</title></svelte:head>
+<Head title="Tags of {p.title}" />
 
 <form method="POST" action="?/categories" class="stack panel" {@attach enhance(submit('Categories saved'))}>
 	<fieldset aria-describedby="categories-hint">

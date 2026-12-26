@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Head from '#lib/components/Head.svelte';
 	const topics: [string, [string, string][]][] = [
 		[
 			'Finding and installing',
@@ -83,13 +84,7 @@
 	];
 </script>
 
-<svelte:head>
-	<title>Help | ModKitsu</title>
-	<meta
-		name="description"
-		content="Installing mods, staying safe, managing your account and publishing on ModKitsu."
-	/>
-</svelte:head>
+<Head title="Help" about="Installing mods, staying safe, managing your account and publishing on ModKitsu." />
 
 <div class="stack narrow">
 	<h1>Help</h1>

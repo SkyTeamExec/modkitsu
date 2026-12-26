@@ -1,5 +1,5 @@
 import { api } from '#lib/server/api.ts';
-import { picture } from '#lib/server/images.ts';
+import { picture, shared } from '#lib/server/images.ts';
 import { people } from '#lib/server/names.ts';
 import { published, project } from '#lib/server/projects.ts';
 import { me } from '#lib/server/session.ts';
@@ -37,6 +37,7 @@ export async function load(event) {
 		),
 		icon: picture(found.icon, 'logo'),
 		scene: picture(found.gallery[0] ?? '', 'full'),
+		card: shared(found.title, found.icon, found.gallery[0]),
 		fits: await versions,
 		open,
 		signedIn: !!viewer,

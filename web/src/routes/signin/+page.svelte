@@ -2,12 +2,9 @@
 	import Fox from '#lib/components/Fox.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProviderMark from '#lib/components/ProviderMark.svelte';
+	import { providerName } from '#lib/providers.ts';
 
 	let { data } = $props();
-	const names: Record<string, string> = {
-		...{ github: 'GitHub', discord: 'Discord', google: 'Google' },
-		...{ gitlab: 'GitLab', microsoft: 'Microsoft', steam: 'Steam' }
-	};
 	const problems: Record<string, string> = {
 		cancelled: 'You cancelled signing in. Nothing was changed; choose a provider to try again.',
 		expired: 'That sign-in took too long or was started in another window. Start again here.',
@@ -28,7 +25,7 @@
 				{#each data.providers as id (id)}
 					<li>
 						<a class="button" href="/v1/auth/{id}/start?redirect={data.returnTo}" data-sveltekit-reload>
-							<ProviderMark of={id} />Continue with {names[id] ?? id}
+							<ProviderMark of={id} />Continue with {providerName(id)}
 						</a>
 					</li>
 				{/each}

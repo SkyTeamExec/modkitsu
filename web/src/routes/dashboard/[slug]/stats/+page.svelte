@@ -1,5 +1,6 @@
 <script lang="ts">
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import Parts from '#lib/components/Parts.svelte';
 	import Table from '#lib/components/Table.svelte';
 	import { formatDate } from '#lib/content.ts';
 
@@ -47,17 +48,21 @@
 			{@render chart('downloads', 'Downloads', 'accent')}
 			{@render chart('views', 'Page views', 'calm')}
 		</div>
-		<Table
-			caption="Downloads and page views by day"
-			columns={['Day', 'Downloads', 'Page views']}
-			items={data.days}
-		>
-			{#snippet row(d)}
-				<td><time datetime={d.day}>{formatDate(d.day)}</time></td>
-				<td>{number.format(d.downloads)}</td>
-				<td>{number.format(d.views)}</td>
+		<Parts items={data.days} name="days" size={10} label="Pages of days">
+			{#snippet children(shown)}
+				<Table
+					caption="Downloads and page views by day"
+					columns={['Day', 'Downloads', 'Page views']}
+					items={shown}
+				>
+					{#snippet row(d)}
+						<td><time datetime={d.day}>{formatDate(d.day)}</time></td>
+						<td>{number.format(d.downloads)}</td>
+						<td>{number.format(d.views)}</td>
+					{/snippet}
+				</Table>
 			{/snippet}
-		</Table>
+		</Parts>
 	{:else}
 		<EmptyState title="Nothing counted yet">
 			<p>Downloads and page views show here once their first day has ended.</p>

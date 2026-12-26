@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { play } from '#lib/motion.ts';
-	import { appear, place } from '#lib/popup.ts';
+	import { place } from '#lib/popup.ts';
 	import { advice } from '#lib/validity.ts';
 	// The browser still decides what is valid; only its bubble is replaced.
 	let bubble: HTMLElement;
@@ -27,7 +27,7 @@
 		text = say;
 		await tick();
 		bubble.showPopover();
-		appear(bubble, shown);
+		place(bubble, shown);
 		play(shown, { transform: ['translateX(-6px)', 'translateX(0px)'] }, 'soft');
 	}
 	/** Going to the field scrolls the page, so the bubble moves with it instead of closing. */

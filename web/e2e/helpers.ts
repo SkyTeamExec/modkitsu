@@ -59,6 +59,16 @@ export async function choose(page: Page, name: string, option: string) {
 	await page.getByRole('option', { name: option, exact: true }).click();
 }
 
+/** Turns one of the filters of the search page on or off. On a phone they open on demand. */
+export async function filter(page: Page, name: string) {
+	const box = page.getByRole('checkbox', { name, exact: true });
+	const toggle = page.getByRole('button', { name: /^Filters/ });
+	// The address changes before the page does.
+	await expect(box.or(toggle).first()).toBeVisible();
+	if (!(await box.isVisible())) await toggle.click();
+	await box.click();
+}
+
 /** Presses the button of the question that opened, which is named after what it does. */
 export async function agree(page: Page, action: string) {
 	await page.getByRole('dialog').getByRole('button', { name: action, exact: true }).click();

@@ -2,11 +2,16 @@
 	import { numbers } from '#lib/pages.ts';
 	import { glide } from '#lib/motion.ts';
 	import Icon from './Icon.svelte';
-	let { current, last, href }: { current: number; last: number; href: (n: number) => string } = $props();
+	let {
+		current,
+		last,
+		href,
+		label = 'Pages'
+	}: { current: number; last: number; href: (n: number) => string; label?: string } = $props();
 	const slide = glide();
 </script>
 
-<nav aria-label="Pages">
+<nav aria-label={label}>
 	{#if current > 1}
 		<a class="button step" rel="prev" href={href(current - 1)} aria-label="Previous page">
 			<Icon name="left" /><span>Previous</span>

@@ -5,8 +5,8 @@
 	import Copy from '#lib/components/Copy.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import Parts from '#lib/components/Parts.svelte';
 	import Problem from '#lib/components/Problem.svelte';
-	import Table from '#lib/components/Table.svelte';
 	import { formatDate } from '#lib/content.ts';
 	import { at, submit } from '#lib/form.ts';
 
@@ -25,7 +25,7 @@
 
 <svelte:head><title>API tokens | ModKitsu</title></svelte:head>
 
-<section class="stack">
+<section class="stack panel">
 	<h2>API tokens</h2>
 	<p class="narrow">
 		A token lets a script or build server use the API as you. Tokens cannot change your account, teams or
@@ -44,42 +44,46 @@
 		{/if}
 	</div>
 	{#if data.tokens.length}
-		<Table
-			caption="Your API tokens"
-			columns={['Name', 'May', 'Expires', 'Last used', 'Revoke']}
-			items={data.tokens}
-		>
-			{#snippet row(token)}
-				<td>{token.name}</td>
-				<td>{token.scopes.join(', ')}</td>
-				<td>
-					{#if Date.parse(token.expires_at) < Date.now()}<Badge tone="bad">Expired</Badge>
-					{:else}<time datetime={token.expires_at}>{formatDate(token.expires_at)}</time>{/if}
-				</td>
-				<td>
-					{#if token.last_used_at}<time datetime={token.last_used_at}>{formatDate(token.last_used_at)}</time>
-					{:else}Never{/if}
-				</td>
-				<td>
-					<form method="POST" action="?/revoke" {@attach enhance(submit('Token revoked'))}>
-						<button
-							name="id"
-							value={token.id}
-							data-confirm="Revoke “{token.name}”? What uses it stops working at once."
-							data-action="Revoke"
-						>
-							Revoke<span class="visually-hidden"> {token.name}</span>
-						</button>
-					</form>
-				</td>
+		<Parts items={data.tokens} name="tokens" label="Pages of tokens">
+			{#snippet children(shown)}
+				<ul aria-label="Your API tokens">
+					{#each shown as token (token.id)}
+						<li>
+							<div>
+								<h3>{token.name}</h3>
+								<p class="scopes">
+									{#each token.scopes as scope (scope)}<code>{scope}</code>
+									{/each}
+								</p>
+								<p class="muted">
+									{#if Date.parse(token.expires_at) < Date.now()}<Badge tone="bad">Expired</Badge>
+									{:else}Expires <time datetime={token.expires_at}>{formatDate(token.expires_at)}</time>,{/if}
+									{#if token.last_used_at}last used
+										<time datetime={token.last_used_at}>{formatDate(token.last_used_at)}</time>
+									{:else}never used{/if}
+								</p>
+							</div>
+							<form method="POST" action="?/revoke" {@attach enhance(submit('Token revoked'))}>
+								<button
+									name="id"
+									value={token.id}
+									data-confirm="Revoke “{token.name}”? What uses it stops working at once."
+									data-action="Revoke"
+								>
+									Revoke<span class="visually-hidden"> {token.name}</span>
+								</button>
+							</form>
+						</li>
+					{/each}
+				</ul>
 			{/snippet}
-		</Table>
+		</Parts>
 	{:else}
 		<p class="muted">You have no tokens.</p>
 	{/if}
 </section>
 
-<section class="stack narrow">
+<section class="stack panel">
 	<h2>New token</h2>
 	<form method="POST" action="?/create" class="stack" {@attach enhance(submit('', { reset: true }))}>
 		<Field
@@ -128,11 +132,44 @@
 </section>
 
 <style>
-	section + section {
-		margin-top: 1.25rem;
-	}
 	[role='status']:empty {
 		position: absolute;
+	}
+	ul {
+		padding: 0;
+		border-bottom: 1px solid var(--line);
+		list-style: none;
+	}
+	li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 0.9rem 0;
+		border-top: 1px solid var(--line);
+	}
+	li > div {
+		display: grid;
+		gap: 0.3rem;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	h3 {
+		font-size: 1rem;
+		font-weight: 500;
+	}
+	li p {
+		font-size: var(--small);
+	}
+	.scopes {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+	}
+	.scopes code {
+		padding: 0.1rem 0.5rem;
+		border: 1px solid var(--line);
+		border-radius: 99rem;
 	}
 	.row code {
 		overflow-wrap: anywhere;

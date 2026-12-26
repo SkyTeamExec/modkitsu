@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { flushSync } from 'svelte';
-	import { appear } from '#lib/popup.ts';
+	import { place } from '#lib/popup.ts';
 	// Shows `data-tip` of what is pointed at or focused. It repeats what the element is called, for
 	// people who see only its icon; so it is hidden from screen readers.
 	let tip: HTMLElement;
@@ -21,8 +21,8 @@
 			tip.showPopover();
 			const box = on.getBoundingClientRect();
 			const beside = on.closest('#nav') && box.right < innerWidth / 2;
-			if (beside) appear(tip, { x: box.right + 6, y: box.top + box.height / 2 - 26 });
-			else appear(tip, on, { middle: true });
+			if (beside) place(tip, { x: box.right + 6, y: box.top + box.height / 2 - 26 });
+			else place(tip, on, { middle: true });
 		}, delay);
 	}
 	function hide() {

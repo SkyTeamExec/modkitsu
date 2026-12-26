@@ -95,7 +95,7 @@ test('follow, comment, warn and forget', async ({ browser, page }, info) => {
 	await expect(maker.getByText('Invited', { exact: true })).toBeVisible();
 	await open(fan, '/dashboard');
 	await fan.getByRole('button', { name: `Accept ${title}` }).click();
-	await expect(main(fan).getByRole('link', { name: title })).toBeVisible();
+	await expect(main(fan).getByRole('heading', { name: title }).getByRole('link')).toBeVisible();
 
 	// A published file turns out to be malicious: who downloaded it signed in is told.
 	await open(fan, `/projects/${slug}/download`);
@@ -137,5 +137,5 @@ test('follow, comment, warn and forget', async ({ browser, page }, info) => {
 	await quiet.getByRole('button', { name: 'Leave team' }).click();
 	await agree(quiet, 'Leave team');
 	await expect(quiet).toHaveURL('/dashboard');
-	await expect(main(quiet).getByRole('link', { name: title })).toHaveCount(0);
+	await expect(main(quiet).getByRole('heading', { name: title })).toHaveCount(0);
 });

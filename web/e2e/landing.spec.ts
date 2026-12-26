@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
-import { choose, menu, open, test } from './helpers.ts';
+import { filter, menu, open, test } from './helpers.ts';
 
 const { SLUG = '' } = process.env;
 const scenes = [
@@ -187,7 +187,8 @@ test('small interactions are short, and off with reduced motion', async ({ page,
 			await menu(page);
 			await page.keyboard.press('Escape');
 		}
-		await choose(page, 'Loader', 'Paper');
+		await page.getByRole('main').getByRole('button', { name: 'Search', exact: true }).click();
+		await filter(page, 'Paper');
 		await page.waitForURL(/loader=paper/);
 		await expect(page.getByRole('main').getByRole('listitem').first()).toContainText('Paper');
 		seen.push(...(await moved()));
@@ -204,8 +205,8 @@ test('small interactions are short, and off with reduced motion', async ({ page,
 	};
 	const seen = await act();
 	const kinds = new Set(seen.map(({ what }) => what));
-	// Pressed links and buttons, rows that settle, markers that glide, the list that opens, the sheet.
-	for (const what of ['a', 'button', 'li', 'span', 'ul', ...(viewport!.width < 768 ? ['nav'] : [])])
+	// Pressed links and buttons, rows that settle, markers that glide, the sheet.
+	for (const what of ['a', 'button', 'li', 'span', ...(viewport!.width < 768 ? ['nav'] : [])])
 		expect(kinds).toContain(what);
 	// Pages change over with a view transition, not as an element.
 	expect(kinds).not.toContain('main');

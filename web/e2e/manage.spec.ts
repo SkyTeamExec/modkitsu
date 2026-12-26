@@ -249,7 +249,11 @@ test('team: roles and shares', async ({ browser, page }, info) => {
 	await open(helper, '/dashboard');
 	await inspectBoth(helper, info, `invitation-${info.project.name}`);
 	await helper.getByRole('button', { name: `Accept Team ${id}` }).click();
-	await expect(main(helper).getByRole('link', { name: `Team ${id}` })).toBeVisible();
+	await expect(
+		main(helper)
+			.getByRole('heading', { name: `Team ${id}` })
+			.getByRole('link')
+	).toBeVisible();
 	await page.reload();
 	await expect(page.getByText('Invited', { exact: true })).toHaveCount(0);
 
@@ -327,6 +331,39 @@ test('two-factor on and off', async ({ page }, info) => {
 	await page.getByLabel('Six-digit code').fill(totp(secret, Date.now() + 30_000));
 	await page.getByRole('button', { name: 'Turn off' }).click();
 	await expect(page.getByRole('button', { name: 'Set up two-factor' })).toBeVisible();
+});
+
+test('one account, several providers', async ({ page }, info) => {
+	const [name, other] = [`many${unique()}`, `other${unique()}`];
+	const linked = (provider: string) =>
+		main(page).getByRole('listitem').filter({ hasText: provider }).getByText('Linked', { exact: true });
+	await signIn(page, name, '/settings/accounts');
+	await page.waitForFunction(() => document.querySelector('#svelte-announcer'));
+	await expect(linked('GitHub')).toBeVisible();
+	// The only way in stays.
+	await expect(page.getByRole('button', { name: 'Unlink GitHub' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Link Discord' }).click();
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await expect(page.getByText('You cancelled at Discord. Nothing was linked.')).toBeVisible();
+	await page.waitForFunction(() => document.querySelector('#svelte-announcer'));
+	await page.getByRole('button', { name: 'Link Discord' }).click();
+	await page.getByLabel('Sign in as').fill(other);
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page.getByText('Discord is linked.')).toBeVisible();
+	await expect(linked('Discord')).toBeVisible();
+	await page.waitForFunction(() => document.querySelector('#svelte-announcer'));
+	await inspectBoth(page, info, `accounts-${info.project.name}`);
+	await page.getByRole('button', { name: 'Unlink GitHub' }).click();
+	await agree(page, 'Unlink');
+	await expect(linked('GitHub')).toHaveCount(0);
+
+	// Discord alone now leads to the same account.
+	await page.context().clearCookies();
+	await page.goto('/signin?next=%2Fsettings');
+	await page.getByRole('link', { name: 'Continue with Discord' }).click();
+	await page.getByLabel('Sign in as').fill(other);
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page.getByLabel('User name', { exact: true })).toHaveValue(name);
 });
 
 test('API tokens are shown once', async ({ page, playwright }, info) => {
@@ -409,7 +446,15 @@ test('with the keyboard: every control can be reached and seen, and a project cr
 	const base = `/dashboard/keys-${id}`;
 	for (const path of [
 		...['/dashboard', base, `${base}/details`, `${base}/images`, `${base}/team`, `${base}/versions/new`],
-		...['/settings', '/settings/security', '/settings/tokens', `/projects/${SLUG}/report`]
+		...[
+			'/settings',
+			'/settings/accounts',
+			'/settings/security',
+			'/settings/tokens',
+			'/revenue',
+			'/notifications'
+		],
+		...[`/projects/${SLUG}/report`]
 	]) {
 		await open(page, path);
 		// One stop per control; a group of radio buttons is one.

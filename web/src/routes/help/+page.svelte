@@ -51,7 +51,7 @@
 				],
 				[
 					'Can I use several ways to sign in for one account?',
-					'Not yet. Signing in with another provider makes another account, so use the one you began with.'
+					'Yes. In Settings, under Linked accounts, you can add one account of each provider. Do that before you sign in with another one, or it gets an account of its own.'
 				],
 				[
 					'How do I turn on two-factor sign-in?',

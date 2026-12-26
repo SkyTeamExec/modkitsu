@@ -21,6 +21,7 @@ export type Member = components['schemas']['member'];
 export type SearchItem = components['schemas']['searchResults']['items'][number];
 
 export const SESSION_COOKIE = '__Host-session';
+const FLOW_COOKIE = '__Host-oauth';
 
 /** The service behind a path, as the gateway routes it (deploy/values, deploy/dev/envoy.yaml). */
 export function upstream(path: string): string {
@@ -83,6 +84,7 @@ export type Problem = { status: number; code: string; detail: string };
 // Where the API speaks in field names, or a person needs to know what to do.
 const details: Record<string, string> = {
 	forbidden: 'Your role does not allow this.',
+	last_account: 'This is your only way to sign in. Link another account first.',
 	invalid_version_number: 'Use up to 64 letters, digits and . _ + - and begin with a letter or digit.',
 	invalid_body: 'The description is too long: at most 64 KiB.',
 	invalid_changelog: 'The changelog is too long: at most 64 KiB.',
@@ -121,11 +123,11 @@ export async function attempt<T>(
 	};
 }
 
-/** Hands the session cookie that identity set or cleared on to the browser. */
+/** Hands the cookies that identity set or cleared on to the browser: the session, and the one of a sign-in on its way. */
 export function forwardSession(response: Response, cookies: Cookies) {
 	for (const line of response.headers.getSetCookie()) {
 		const [, name, value] = /^([^=]+)=([^;]*)/.exec(line) ?? [];
-		if (name !== SESSION_COOKIE) continue;
+		if (name !== SESSION_COOKIE && name !== FLOW_COOKIE) continue;
 		const maxAge = Number(/;\s*max-age=(-?\d+)/i.exec(line)?.[1] ?? 0);
 		cookies.set(name, value, {
 			path: '/',

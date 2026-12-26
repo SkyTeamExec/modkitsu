@@ -22,7 +22,7 @@ export const listed = (item: Row) => ({
 export type Listed = ReturnType<typeof listed>;
 
 /** A part of a page that may be missing while the service behind it is down: null then. */
-async function part<T>(name: string, call: Promise<{ data?: T }>): Promise<T | null> {
+export async function part<T>(name: string, call: Promise<{ data?: T }>): Promise<T | null> {
 	try {
 		return (await call).data ?? null;
 	} catch (cause) {

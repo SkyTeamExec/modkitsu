@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { unfold } from '#lib/popup.ts';
+	import { place } from '#lib/popup.ts';
 	import Icon from './Icon.svelte';
 	// A month of a year, as "2026-12". The browser's own field carries the value.
 	type Props = {
@@ -68,7 +68,7 @@
 		bind:this={panel}
 		ontoggle={(e) => {
 			if (e.newState !== 'open') return;
-			unfold(panel!, button!);
+			place(panel!, button!);
 			(
 				panel!.querySelector<HTMLElement>('[aria-pressed="true"]') ??
 				panel!.querySelector<HTMLElement>('.months button:enabled')

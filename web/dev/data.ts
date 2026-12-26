@@ -155,6 +155,8 @@ echoes = true
 			kind: 'required' as const
 		}
 	];
+	// Enough of everything for its list to have pages.
+	for (let n = 0; n < 45; n++) version(library, `1.${Math.floor(n / 5)}.${n % 5}`, 'fabric', '1.20.1');
 	version(library, '2.1.0', 'fabric quilt', '1.21.4 1.21.1');
 	version(dread, '0.9.0', 'forge', '1.20.1');
 	version(dread, '1.1.0-beta.1', 'fabric', '1.21.11', { channel: 'beta' });
@@ -348,7 +350,11 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 		...{ period: month(back), net_micros, creator_bps: 8000, transaction_id: newId(), reversal_id: null },
 		created_at: ago(30 * back - 25)
 	});
-	const settlements = [settlement(1, 184_250_000), settlement(2, 96_500_000)];
+	const settlements = [
+		settlement(1, 184_250_000),
+		settlement(2, 96_500_000),
+		...Array.from({ length: 28 }, (_, n) => settlement(n + 3, 90_000_000 - n * 2_500_000))
+	];
 	const ledger: (Items<'/v1/me/revenue'> & { user_id: string })[] = settlements.map((s) => ({
 		...{
 			user_id: kitsune.id,
@@ -360,11 +366,16 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 		...{ amount_micros: s.net_micros / 5, currency: 'USD', created_at: s.created_at }
 	}));
 
+	const linked = new Map<string, Set<Schemas['provider']>>();
+
 	return {
 		...{ users, projects, versions, items, reports, decisions, appeals, settlements, ledger },
 		comments: [
 			comment(dread, rowan, 'The echoes got me. I sealed the tunnel and moved house.', 1),
-			comment(dread, maple, 'Runs fine next to **Lantern Trails**.', 5)
+			comment(dread, maple, 'Runs fine next to **Lantern Trails**.', 5),
+			...Array.from({ length: 48 }, (_, n) =>
+				comment(dread, n % 3 ? rowan : maple, `Sample comment ${n + 1}.`, 6 + n)
+			)
 		],
 		/** "user project" */
 		follows: new Set([`${kitsune.id} ${of('lantern-trails').id}`, `${player.id} ${dread.id}`]),
@@ -378,9 +389,17 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 				`/dashboard/deep-dread/versions/${rejected.id}`,
 				4
 			),
+			...Array.from({ length: 48 }, (_, n) =>
+				notice(kitsune, 'comment', `Sample notification ${n + 1}`, '/projects/deep-dread/comments', 5 + n)
+			),
 			notice(tanuki, 'security', 'Two-factor authentication was turned on', '/settings/security', 2)
 		],
 		preferences: new Map<string, Schemas['preference'][]>(),
+		/** The providers an account can be signed in to with; everybody begins with one. */
+		accounts: (user: string) => {
+			if (!linked.has(user)) linked.set(user, new Set(['github']));
+			return linked.get(user)!;
+		},
 		tokens: [
 			{
 				...{

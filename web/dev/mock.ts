@@ -10,6 +10,7 @@ import { hash, newId, sampleData, type Data } from './data.ts';
 
 type Schemas = components['schemas'];
 type Role = Schemas['member']['role'];
+type Provider = Schemas['provider'];
 
 let db: Data = sampleData();
 /** Back to how it began. */
@@ -195,6 +196,18 @@ on('DELETE', '/v1/me/mfa/totp', (call) => {
 	check(call.body.code !== '000000', 'invalid_code');
 	call.user().mfa = false;
 	return undefined as never;
+});
+on('GET', '/v1/me/accounts', (call) => ({ items: [...db.accounts(call.user().id)].sort() }));
+on('POST', '/v1/me/accounts/{provider}', (call) => {
+	// No provider to ask here: it is as if it had said yes.
+	const provider = call.ids[0] as Provider;
+	db.accounts(call.user().id).add(provider);
+	return { url: `/settings/accounts?linked=${provider}` };
+});
+on('DELETE', '/v1/me/accounts/{provider}', (call) => {
+	const mine = db.accounts(call.user().id);
+	check(mine.size > 1, 'last_account', undefined, 409);
+	mine.delete(call.ids[0] as Provider);
 });
 on('GET', '/v1/me/tokens', (call) => {
 	const { id } = call.user();
@@ -384,7 +397,14 @@ function found(p: Data['projects'][number]): Schemas['searchResults']['items'][n
 const listed = () => db.projects.filter((p) => p.visibility === 'public').map(found);
 on('GET', '/v1/search', ({ query }) => {
 	const is = (name: string) => query.get(name) ?? '';
-	check(!is('game_version') || /^[\w.-]{1,32}$/.test(is('game_version')), 'invalid_game_version');
+	const any = (name: string, has: string[]) => {
+		const asked = query.getAll(name).filter(Boolean);
+		return !asked.length || asked.some((value) => has.includes(value));
+	};
+	check(
+		query.getAll('game_version').every((v) => /^[\w.-]{0,32}$/.test(v)),
+		'invalid_game_version'
+	);
 	const words = is('q').toLowerCase().split(/\W+/).filter(Boolean);
 	const score = (i: ReturnType<typeof found>) =>
 		words.filter((word) => `${i.title} ${i.summary}`.toLowerCase().includes(word)).length;
@@ -392,9 +412,9 @@ on('GET', '/v1/search', ({ query }) => {
 		(i) =>
 			(!words.length || score(i)) &&
 			(!is('type') || i.type === is('type')) &&
-			(!is('game_version') || i.game_versions.includes(is('game_version'))) &&
-			(!is('loader') || i.loaders.includes(is('loader'))) &&
-			(!is('side') || i.sides.includes(is('side')))
+			any('game_version', i.game_versions) &&
+			any('loader', i.loaders) &&
+			any('side', i.sides)
 	);
 	if (is('sort') === 'downloads') items.sort((a, b) => b.downloads - a.downloads);
 	else if (is('sort') === 'updated' || !words.length)

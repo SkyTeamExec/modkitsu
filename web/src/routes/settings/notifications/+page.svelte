@@ -1,52 +1,85 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import Icon from '#lib/components/Icon.svelte';
 	import Problem from '#lib/components/Problem.svelte';
-	import Table from '#lib/components/Table.svelte';
 	import { submit } from '#lib/form.ts';
+	import { NOTICES } from '#lib/notices.ts';
 
 	let { data, form } = $props();
-	const kinds = {
-		new_version: 'New versions of projects you follow',
-		comment: 'Comments on your projects',
-		decision: 'Moderation decisions about your projects',
-		security: 'Something you downloaded turns out to be malicious',
-		revenue: 'Settled revenue'
-	};
+	const ways = [
+		['inbox', 'Inbox'],
+		['email', 'Email']
+	] as const;
 </script>
 
 <svelte:head><title>Notification settings | ModKitsu</title></svelte:head>
 
-<section class="stack">
+<form method="POST" class="stack panel" {@attach enhance(submit('Preferences saved'))}>
 	<h2>What you hear about</h2>
-	<p class="narrow">
-		The inbox is on this site. Email needs your address, which ModKitsu does not collect yet, so no email is
-		sent for now.
+	<p>
+		The <a href="/notifications">inbox</a> is on this site. Email needs your address, which ModKitsu does not collect
+		yet, so no email is sent for now.
 	</p>
-	<form method="POST" class="stack" {@attach enhance(submit('Preferences saved'))}>
-		<Table caption="Notifications" columns={['About', 'Inbox', 'Email']} items={data.preferences}>
-			{#snippet row(p)}
-				<td>{kinds[p.kind]}</td>
-				<td>
-					<input
-						type="checkbox"
-						role="switch"
-						name="inbox-{p.kind}"
-						checked={p.inbox}
-						aria-label="Inbox: {kinds[p.kind]}"
-					/>
-				</td>
-				<td>
-					<input
-						type="checkbox"
-						role="switch"
-						name="email-{p.kind}"
-						checked={p.email}
-						aria-label="Email: {kinds[p.kind]}"
-					/>
-				</td>
-			{/snippet}
-		</Table>
-		<Problem problem={form?.problem} />
-		<div><button class="primary">Save preferences</button></div>
-	</form>
-</section>
+	<ul>
+		{#each data.preferences as p (p.id)}
+			{let { label, icon } = $derived(NOTICES[p.kind])}
+			<li>
+				<Icon name={icon} />
+				<p>{label}</p>
+				{#each ways as [way, name] (way)}
+					<label>
+						<input
+							type="checkbox"
+							role="switch"
+							name="{way}-{p.kind}"
+							checked={p[way]}
+							aria-label="{name}: {label}"
+						/>
+						<span aria-hidden="true">{name}</span>
+					</label>
+				{/each}
+			</li>
+		{/each}
+	</ul>
+	<Problem problem={form?.problem} />
+	<div><button class="primary">Save preferences</button></div>
+</form>
+
+<style>
+	ul {
+		padding: 0;
+		list-style: none;
+	}
+	li {
+		display: grid;
+		grid-template-columns: auto auto 1fr;
+		align-items: center;
+		gap: 0.6rem 1rem;
+		padding: 1rem 0;
+		border-top: 1px solid var(--line);
+	}
+	li p {
+		grid-column: 2 / -1;
+	}
+	li > :global(svg) {
+		color: var(--ink-2);
+	}
+	label {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	label:first-of-type {
+		grid-column: 2;
+	}
+	@container (min-width: 36rem) {
+		li {
+			grid-template-columns: auto minmax(0, 1fr) auto auto;
+			gap: 0.6rem 1.25rem;
+		}
+		li p,
+		label:first-of-type {
+			grid-column: auto;
+		}
+	}
+</style>

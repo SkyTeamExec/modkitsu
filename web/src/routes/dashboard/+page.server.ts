@@ -2,22 +2,28 @@ import { fail } from '@sveltejs/kit';
 import { api, attempt, ok } from '#lib/server/api.ts';
 import { read } from '#lib/server/form.ts';
 import { picture } from '#lib/server/images.ts';
+import { part } from '#lib/server/projects.ts';
 import { signedIn } from '#lib/server/session.ts';
 
 export async function load(event) {
 	await signedIn(event);
 	const cursor = event.url.searchParams.get('cursor') ?? undefined;
-	const { items, next_cursor } = await ok(
-		api(event).GET('/v1/me/projects', { params: { query: { cursor } } })
-	);
-	const invitations = await ok(api(event).GET('/v1/me/invitations'));
+	const [{ items, next_cursor }, invitations, inbox, revenue] = await Promise.all([
+		ok(api(event).GET('/v1/me/projects', { params: { query: { cursor } } })),
+		ok(api(event).GET('/v1/me/invitations')),
+		// Beside the projects, so the page does without them while their service is down.
+		part('notification', api(event).GET('/v1/me/notifications', { params: { query: { limit: 4 } } })),
+		part('revenue', api(event).GET('/v1/me/revenue'))
+	]);
 	return {
 		invitations: invitations.items,
 		projects: items.map(({ id, slug, title, type, visibility, icon, downloads, updated_at }) => ({
 			...{ id, slug, title, type, visibility, downloads, updated_at },
 			icon: picture(icon, 'icon')
 		})),
-		next: next_cursor
+		next: next_cursor,
+		inbox: inbox && { items: inbox.items, unread: inbox.unread },
+		balance: revenue && revenue.balance_micros
 	};
 }
 

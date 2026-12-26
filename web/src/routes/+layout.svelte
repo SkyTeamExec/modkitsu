@@ -62,9 +62,41 @@
 	);
 	const more: Entry[] = [
 		{ href: '/about', label: 'About', icon: 'fox' },
+		{ href: '/news', label: 'News', icon: 'flag' },
+		{ href: '/changelog', label: 'Changelog', icon: 'calendar' },
 		{ href: '/creators', label: 'For creators', icon: 'upload' },
 		{ href: '/help', label: 'Help', icon: 'help' },
-		{ href: '/developers', label: 'Developers', icon: 'code' }
+		{ href: '/developers', label: 'Developers', icon: 'code' },
+		{ href: '/legal', label: 'Legal', icon: 'moderation' }
+	];
+	const foot: [title: string, entries: [href: string, label: string][]][] = [
+		[
+			'ModKitsu',
+			[
+				['/about', 'About'],
+				['/news', 'News'],
+				['/changelog', 'Changelog'],
+				['/help', 'Help']
+			]
+		],
+		[
+			'Create',
+			[
+				['/creators', 'For creators'],
+				['/legal/rewards-info', 'Rewards'],
+				['/developers', 'Developers']
+			]
+		],
+		[
+			'Legal',
+			[
+				['/legal/terms', 'Terms'],
+				['/legal/content-rules', 'Content rules'],
+				['/legal/copyright', 'Copyright'],
+				['/legal/privacy', 'Privacy'],
+				['/legal/security', 'Security']
+			]
+		]
 	];
 	let here = $derived.by(() => {
 		const type = page.url.searchParams.get('type');
@@ -206,15 +238,16 @@
 <div class="shell">
 	<main id="main" tabindex="-1" bind:this={main}>{@render children()}</main>
 	<footer>
-		<ul>
-			<li><a class="button quiet" href="/about">About</a></li>
-			<li><a class="button quiet" href="/creators">For creators</a></li>
-			<li><a class="button quiet" href="/help">Help</a></li>
-			<li><a class="button quiet" href="/developers">Developers</a></li>
-			<li><a class="button quiet" href="/legal/content-rules">Content rules</a></li>
-			<li><a class="button quiet" href="/legal/terms">Terms</a></li>
-			<li><a class="button quiet" href="/legal/privacy">Privacy</a></li>
-		</ul>
+		<div class="columns">
+			{#each foot as [title, entries] (title)}
+				<div>
+					<h2>{title}</h2>
+					<ul>
+						{#each entries as [href, label] (href)}<li><a {href}>{label}</a></li>{/each}
+					</ul>
+				</div>
+			{/each}
+		</div>
 		<p>
 			ModKitsu is not an official Minecraft product. It is not approved by or associated with Mojang or
 			Microsoft.
@@ -339,7 +372,7 @@
 		padding-top: 0.75rem;
 		border-top: 1px solid var(--line);
 	}
-	li a:not(.button) {
+	nav li a:not(.button) {
 		position: relative;
 		isolation: isolate;
 		display: flex;
@@ -352,15 +385,15 @@
 		text-decoration: none;
 		white-space: nowrap;
 	}
-	li a:not(.button) > :global(svg) {
+	nav li a:not(.button) > :global(svg) {
 		width: 1.2rem;
 		height: 1.2rem;
 	}
-	li a:not(.button):hover {
+	nav li a:not(.button):hover {
 		background: var(--hover);
 		color: var(--ink);
 	}
-	li a[aria-current] {
+	nav li a[aria-current] {
 		color: var(--ink);
 		font-weight: 500;
 	}
@@ -469,21 +502,42 @@
 	}
 	footer {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.75rem;
 		width: 100%;
 		max-width: calc(var(--column) + 2 * var(--gutter));
 		margin-inline: auto;
 		padding: 1.5rem var(--gutter) 2.5rem;
 	}
-	footer ul {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.25rem;
-		margin-inline-start: -0.7rem;
+	.columns {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+		gap: 1.5rem;
+		max-width: 38rem;
+		margin-bottom: 0.75rem;
 	}
-	footer .button {
-		min-height: 2.25rem;
-		font-weight: 400;
+	footer h2 {
+		margin-bottom: 0.25rem;
+		font-size: var(--small);
+		font-weight: 600;
+		letter-spacing: 0;
+	}
+	footer ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	footer ul a {
+		display: inline-flex;
+		padding: 0;
+		align-items: center;
+		min-height: 2rem;
+		color: var(--ink);
+		font-size: var(--small);
+		text-decoration: none;
+	}
+	footer ul a:hover {
+		text-decoration: underline;
 	}
 	footer p {
 		max-width: 38rem;

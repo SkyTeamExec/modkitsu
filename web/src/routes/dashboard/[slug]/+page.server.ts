@@ -13,7 +13,9 @@ export async function load(event) {
 	);
 	let decisions = undefined;
 	if (project.visibility === 'hidden' && atLeast(role, 'maintainer')) {
-		const all = await ok(api(event).GET('/v1/moderation/projects/{id}/decisions', { params: { path } }));
+		const all = await ok(
+			api(event).GET('/v1/moderation/projects/{id}/decisions', { params: { path, query: { limit: 100 } } })
+		);
 		// The others are about single versions, which show them.
 		decisions = all.items.filter(({ decision }) => decision === 'hidden' || decision === 'restored');
 	}

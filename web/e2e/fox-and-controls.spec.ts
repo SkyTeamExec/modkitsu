@@ -2,7 +2,8 @@ import { expect } from '@playwright/test';
 import { png } from './files.ts';
 import { account, agree, combo, inspectBoth, main, menu, open, signIn, test, unique } from './helpers.ts';
 
-const { ADMIN = '', ADMIN_SESSION = '' } = process.env;
+const { ADMIN = '', ADMIN_SESSION = '', SLUG = '' } = process.env;
+const SLUG_DOWNLOAD = `/projects/${SLUG}/download`;
 
 test('the theme changes at a click and stays', async ({ page }) => {
 	await page.emulateMedia({ colorScheme: 'light' });
@@ -99,7 +100,7 @@ test('Ctrl+K finds pages and projects', async ({ page }) => {
 });
 
 test('a list of ours works from the keyboard', async ({ page }) => {
-	await open(page, '/search');
+	await open(page, SLUG_DOWNLOAD);
 	const loader = combo(page, 'Loader');
 	await loader.focus();
 	await page.keyboard.press('ArrowDown');
@@ -107,33 +108,46 @@ test('a list of ours works from the keyboard', async ({ page }) => {
 	await page.keyboard.press('Escape');
 	await expect(loader).toHaveAttribute('aria-expanded', 'false');
 	await expect(loader).toBeFocused();
-	await page.keyboard.type('neo');
+	await page.keyboard.type('for');
 	await page.keyboard.press('Enter');
-	await page.waitForURL(/loader=neoforge/);
-	await expect(loader).toHaveText('NeoForge');
+	await page.waitForURL(/loader=forge/);
+	await expect(loader).toHaveText('Forge');
 	await expect(loader).toBeFocused();
 });
 
-test('a list unrolls from its button, and closes even while it does', async ({ page }) => {
-	await open(page, '/search');
-	const list = page.getByRole('listbox', { name: 'Loader' });
-	const unrolling = () =>
-		list.evaluate((el) =>
-			el
-				.getAnimations()
-				.some((a) => (a.effect as KeyframeEffect).getKeyframes().some((frame) => 'clipPath' in frame))
-		);
-	await combo(page, 'Loader').click();
-	await expect.poll(unrolling).toBe(true);
-	await page.keyboard.press('Escape');
+test('a list opens the same way every time, without a flash', async ({ page }) => {
+	await open(page, SLUG_DOWNLOAD);
+	const list = page.getByRole('listbox', { name: 'Loader', includeHidden: true });
+	const loader = combo(page, 'Loader');
+	/** What is seen of the list in every frame from the click until it rests. */
+	const opening = async () => {
+		await list.evaluate((el) => {
+			const frames: number[] = [];
+			Object.assign(window, { frames });
+			const look = () => {
+				const { display, opacity } = getComputedStyle(el);
+				if (display !== 'none') frames.push(Number(opacity));
+				if (frames.at(-1) !== 1) requestAnimationFrame(look);
+			};
+			requestAnimationFrame(look);
+		});
+		await loader.click();
+		await expect(list).toHaveCSS('opacity', '1');
+		await expect(list).toHaveCSS('transform', 'none');
+		return page.evaluate(() => (window as unknown as { frames: number[] }).frames);
+	};
+	for (let time = 0; time < 3; time++) {
+		const frames = await opening();
+		// Were it painted before it is in place, it would be there, gone, and there again.
+		expect(frames[0], `time ${time + 1}`).toBeLessThan(0.5);
+		expect(frames).toEqual(frames.toSorted((a, b) => a - b));
+		await page.keyboard.press('Escape');
+		await expect(list).toBeHidden();
+	}
+	await loader.click();
+	await page.getByRole('option', { name: 'Forge', exact: true }).click();
 	await expect(list).toBeHidden();
-	await combo(page, 'Loader').click();
-	// At rest nothing is cut off, the shadow neither.
-	await expect.poll(unrolling).toBe(false);
-	await expect(list).toHaveCSS('clip-path', /^inset\(-48px round/);
-	await page.getByRole('option', { name: 'Paper', exact: true }).click();
-	await expect(list).toBeHidden();
-	await page.waitForURL(/loader=paper/);
+	await page.waitForURL(/loader=forge/);
 });
 
 test('a field says itself what is missing', async ({ page }) => {
@@ -203,4 +217,28 @@ test('an administrator finds people', async ({ page, baseURL }, info) => {
 	await main(page).getByRole('button', { name: 'Search' }).click();
 	await expect(main(page).getByText('Administrator (you)')).toBeVisible();
 	await inspectBoth(page, info, `people-${info.project.name}`);
+});
+
+test('a long list has pages', async ({ page }) => {
+	await signIn(page, `many${unique()}`, '/settings/tokens');
+	await page.waitForURL('/settings/tokens');
+	const origin = new URL(page.url()).origin;
+	for (let n = 1; n <= 21; n++) {
+		const made = await page.request.post('/settings/tokens?/create', {
+			headers: { origin },
+			form: { name: `token ${n}`, scope: 'profile:read', days: '30' }
+		});
+		expect(made.ok()).toBe(true);
+	}
+	await open(page, '/settings/tokens');
+	const rows = page.getByRole('list', { name: 'Your API tokens' }).getByRole('button', { name: /^Revoke/ });
+	await expect(rows).toHaveCount(20);
+	await page.getByRole('link', { name: 'Next page' }).click();
+	await page.waitForURL(/tokens=2/);
+	await expect(rows).toHaveCount(1);
+	// The last one of a page takes the page along.
+	await rows.click();
+	await agree(page, 'Revoke');
+	await expect(rows).toHaveCount(20);
+	await expect(page.getByRole('navigation', { name: 'Pages of tokens' })).toHaveCount(0);
 });

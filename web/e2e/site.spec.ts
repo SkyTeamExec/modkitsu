@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { account, choose, combo, inspect, open, signIn, test, totp } from './helpers.ts';
+import { account, choose, combo, filter, inspect, open, signIn, test, totp } from './helpers.ts';
 
 const { SLUG = '', DRAFT_SLUG = '', SHA512 = '', ADMIN = '', CREATOR = '', TOTP_SECRET = '' } = process.env;
 const project = `/projects/${SLUG}`;
@@ -30,7 +30,15 @@ const pages = {
 	'signin-cancelled': '/signin?problem=cancelled',
 	terms: '/legal/terms',
 	privacy: '/legal/privacy',
-	'content-rules': '/legal/content-rules'
+	'content-rules': '/legal/content-rules',
+	legal: '/legal',
+	copyright: '/legal/copyright',
+	security: '/legal/security',
+	rewards: '/legal/rewards',
+	'rewards-info': '/legal/rewards-info',
+	news: '/news',
+	'news-post': '/news/one-account',
+	changelog: '/changelog'
 };
 
 test('search with filters, open the project, download the matching file', async ({ page }) => {
@@ -39,11 +47,14 @@ test('search with filters, open the project, download the matching file', async 
 	await page.getByRole('main').getByRole('button', { name: 'Search' }).click();
 	await page.waitForURL('**/search?q=deep+dread');
 	// Changing a filter is enough; focus stays on it.
-	await choose(page, 'Loader', 'Fabric');
+	await filter(page, 'Fabric');
 	await page.waitForURL(/loader=fabric/);
-	await combo(page, 'Minecraft version').fill('1.21.4');
-	await combo(page, 'Minecraft version').press('Enter');
+	await expect(page.getByRole('checkbox', { name: 'Fabric' })).toBeFocused();
+	await page.getByLabel('Another version').fill('1.21.4');
+	await page.getByLabel('Another version').press('Enter');
 	await page.waitForURL(/game_version=1\.21\.4/);
+	await expect(page.getByRole('checkbox', { name: '1.21.4', exact: true })).toBeChecked();
+	await expect(page.getByLabel('Another version')).toHaveValue('');
 	await page.locator(`a[href^="${project}?"]`).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deep Dread');
 	await page.getByRole('link', { name: 'Download' }).click();
@@ -85,27 +96,67 @@ test('a filter can be taken off, and a project says what it runs on', async ({ p
 
 test('a wrong version is announced', async ({ page }) => {
 	await open(page, '/search');
-	await combo(page, 'Minecraft version').fill('!');
-	await combo(page, 'Minecraft version').press('Enter');
+	const toggle = page.getByRole('button', { name: /^Filters/ });
+	if (await toggle.isVisible()) await toggle.click();
+	await page.getByLabel('Another version').fill('!');
+	await page.getByLabel('Another version').press('Enter');
 	await page.waitForURL(/game_version=/);
 	await expect(page.getByRole('main').getByRole('status')).toHaveText('Write a version such as 1.21.4');
 });
 
-test('results continue on the next page', async ({ page }) => {
+test('any number of versions and loaders at once', async ({ page }) => {
+	await open(page, '/search');
+	const total = async () => parseInt(await page.getByRole('main').getByRole('status').innerText());
+	const chip = (name: string) => page.getByRole('link', { name: `Remove ${name}`, exact: true });
+	await filter(page, '1.21.4');
+	await expect(chip('1.21.4')).toBeVisible();
+	const one = await total();
+	await filter(page, '1.20.1');
+	await expect(chip('1.20.1')).toBeVisible();
+	await expect(chip('1.21.4')).toBeVisible();
+	expect(new URL(page.url()).searchParams.getAll('game_version').sort()).toEqual(['1.20.1', '1.21.4']);
+	expect(await total()).toBeGreaterThanOrEqual(one);
+	await filter(page, 'Fabric');
+	await filter(page, 'Forge');
+	await expect(chip('Forge')).toBeVisible();
+	await expect(chip('Fabric')).toBeVisible();
+	await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(4);
+	await chip('1.21.4').click();
+	await expect(chip('1.21.4')).toHaveCount(0);
+	await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(3);
+});
+
+test('the filters stand to the right of the results', async ({ page, viewport }) => {
+	test.skip(viewport!.width < 1200, 'above the results on a small screen');
+	await open(page, '/search');
+	const filters = (await page.getByRole('group', { name: 'Loader' }).boundingBox())!;
+	const result = (await page.locator('main li[data-id]').nth(1).boundingBox())!;
+	expect(filters.x).toBeGreaterThan(result.x + result.width);
+});
+
+test('results go on while scrolling', async ({ page }) => {
 	await open(page, '/search?sort=updated');
-	const titles = page.locator('main li[data-id] h3 a');
-	const first = await titles.evaluateAll((links) => links.map((a) => a.getAttribute('href')));
-	expect(first).toHaveLength(20);
-	await page.getByRole('link', { name: 'Next page' }).click();
-	await page.waitForURL(/page=2/);
-	await expect(page.getByRole('link', { name: 'Page 2', exact: true })).toHaveAttribute('aria-current');
-	const second = await titles.evaluateAll((links) => links.map((a) => a.getAttribute('href')));
-	expect(second.length).toBeGreaterThan(0);
-	expect(first.filter((href) => second.includes(href))).toEqual([]);
-	await page.getByRole('link', { name: 'Page 1', exact: true }).click();
-	await page.waitForURL((url) => !url.searchParams.has('page'));
-	// Others publish meanwhile, so it need not be first any more.
-	await expect(page.getByRole('main').locator(`a[href="${first[0]}"]`)).toBeVisible();
+	const rows = page.locator('main li[data-id]');
+	await page.getByRole('contentinfo').scrollIntoViewIfNeeded();
+	await expect.poll(() => rows.count()).toBeGreaterThan(20);
+	const ids = await rows.evaluateAll((all) => all.map((row) => (row as HTMLElement).dataset.id));
+	expect(new Set(ids).size).toBe(ids.length);
+	// Back from a project, what was loaded is still there, also when that is at once.
+	await rows.nth(20).getByRole('link').click();
+	await page.waitForURL(/\/projects\//);
+	await page.goBack();
+	await expect.poll(() => rows.count()).toBeGreaterThan(20);
+});
+
+test('more results that do not come can be asked for again', async ({ page }) => {
+	await page.route('**/search/more?*', (route) => route.fulfill({ status: 503, body: '{}' }));
+	await open(page, '/search?sort=updated');
+	await page.getByRole('contentinfo').scrollIntoViewIfNeeded();
+	await expect(page.getByText('More projects could not be loaded.')).toBeVisible();
+	await page.unroute('**/search/more?*');
+	await page.getByRole('link', { name: 'Try again' }).click();
+	await expect.poll(() => page.locator('main li[data-id]').count()).toBeGreaterThan(20);
+	await expect(page.getByText('More projects could not be loaded.')).toHaveCount(0);
 });
 
 test.describe('without JavaScript', () => {
@@ -117,7 +168,11 @@ test.describe('without JavaScript', () => {
 			.getByRole('navigation', { name: 'Main' })
 			.getByRole('link', { name: 'Mods', exact: true })
 			.click();
-		await combo(page, 'Loader').selectOption('fabric');
+		await page.getByRole('link', { name: 'Load more' }).click();
+		await expect(page).toHaveURL(/cursor=/);
+		await expect(page.locator('main li[data-id]').first()).toBeVisible();
+		await page.goBack();
+		await page.getByRole('checkbox', { name: 'Fabric' }).check();
 		await page.getByRole('main').getByLabel('Search projects').fill('deep dread');
 		await page.getByRole('button', { name: 'Search' }).click();
 		await expect(page).toHaveURL(/type=mod.*loader=fabric/);
@@ -165,7 +220,9 @@ test('drafts and unknown pages look the same to strangers', async ({ page }) => 
 		`/projects/${DRAFT_SLUG}`,
 		pages['not-found'],
 		'/projects/Not_A_Slug',
-		'/legal/other'
+		'/legal/other',
+		'/legal/toString',
+		'/news/other'
 	]) {
 		expect((await page.goto(path))!.status()).toBe(404);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('This page is not here');

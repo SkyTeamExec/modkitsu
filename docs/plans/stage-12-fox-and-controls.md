@@ -42,8 +42,21 @@ Asked for by the user after stage 11. Branch `stage-12-fox-and-controls`.
   actions and tabs; the content in panels below. Cards carry the colours of the project's icon; the cover of a
   project is its first gallery picture. What a project runs on is summed up from its newest 100 versions.
   Statistics are two charts, one scale each, with the table below them.
-- **Lists and menus unroll** from their button and roll up again (`unfold` in `web/src/lib/popup.ts`);
-  bubbles keep the smaller movement.
+- **Lists and menus** swing open from the edge at their button, as CSS transitions that can turn round
+  half way. The first version (`unfold`) flashed on the second opening: the browser painted the panel
+  before the script began. `veil` in `web/src/lib/popup.ts` now hides it before that first frame.
+- **Search filters** take any number of values: within one filter any of them, between filters all.
+  `compat` holds every pair of version and loader. The limit is 100 values. They stand on the right.
+- **Pages of lists**: search loads on while scrolling, everything else has numbered pages. A list the API
+  sends whole is cut in the web app (`Parts.svelte`). The team is one form and at most 50 people, so it is not.
+- **Linked accounts**: one account of each provider (`/v1/me/accounts`). Linking begins with a POST and the
+  CSRF token, and the sealed flow names who began it; the callback needs the same person signed in, with
+  two-factor passed. An account of somebody else is never moved, and the last way in cannot be removed.
+- **Dashboard, revenue, inbox, settings** were rebuilt. The inbox and balance beside the projects may be
+  missing while their service is down.
+- **News and changelog** are Markdown files in the web app (`routes/news/posts`, `routes/changelog`).
+- **Legal**: seven texts in our own words, all drafts for a lawyer. No page for California: privacy
+  gives the same rights to everybody, and nothing is sold. A lawyer has to confirm that.
 
 ## Tasks
 
@@ -55,3 +68,6 @@ Asked for by the user after stage 11. Branch `stage-12-fox-and-controls`.
 - [x] F web: home lists, download counts, pagination, new pages, sign-in, settings
 - [x] G sample data, tests, compose and chart settings, docs
 - [x] H web: new search, project and management pages; lists that unroll
+- [x] I search: several values for each filter; pages for every list; lists that swing open
+- [x] J identity: link and unlink providers
+- [x] K web: new dashboard, revenue, inbox and settings; news, changelog, legal pages

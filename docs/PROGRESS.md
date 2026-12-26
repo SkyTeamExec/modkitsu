@@ -111,9 +111,14 @@ Lighthouse 12, simulated slow phone and desktop, compose stack in the sandbox:
 - [x] E web: the fox (`web/src/lib/fox`)
 - [x] F web: top 10 and popular this week, download counts, `/charts`, `/users/[name]`, `/library`, `/help`, `/developers`, `/admin/users`
 - [x] G sample data, tests, settings, docs
+- [x] I search: several values for each filter, on the right; pages for every list
+- [x] J identity: several providers for one account
+- [x] K web: new dashboard, revenue, inbox and settings; `/news`, `/changelog`, `/legal` with seven drafts
 
 ## Decisions
 
+- Stage 12: SvelteKit 3.7 puts a page on the screen even when a newer navigation overtook it during `onNavigate`. `web/src/lib/travel.ts` never resolves an overtaken one. Found by going back at once in a test.
+- Stage 12: before the legal pages apply, somebody has to fill what they mark as open: operator, law, minimum age, contact addresses for notices, privacy and security.
 - Stage 12: the reasons are in `docs/plans/stage-12-fox-and-controls.md`. GSAP is no longer limited to three pages: the fox uses it once the page is idle.
 - Stage 12: SvelteKit 3 replaced `data-sveltekit-keepfocus` and `-noscroll` by `data-sveltekit-reset="false"` and ignored the old names, so changing a filter lost the keyboard's place. Found by the new keyboard test.
 - Stage 11: the scenes no longer hold still while scrolling; they play as they pass, so scrolling is never held up.

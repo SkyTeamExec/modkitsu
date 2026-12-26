@@ -38,7 +38,7 @@
 
 <svelte:head><title>Account settings | ModKitsu</title></svelte:head>
 
-<section class="stack narrow">
+<section class="stack panel">
 	<h2>Profile</h2>
 	{#if data.welcome}
 		<Notice>
@@ -84,49 +84,54 @@
 	<Problem problem={form && 'picture' in form ? form.picture : undefined} />
 	<form method="POST" action="?/profile" class="stack" {@attach enhance(submit('Profile saved'))}>
 		<input type="hidden" name="next" value={data.next} />
-		<Field
-			label="User name"
-			hint="The address of your profile. Others can take your old name once you change it."
-			error={at(profile?.problem, 'invalid_username', 'username_taken')}
-		>
-			{#snippet control(attrs)}
-				<input
-					name="username"
-					required
-					minlength="2"
-					maxlength="32"
-					autocomplete="username"
-					autocapitalize="none"
-					spellcheck="false"
-					value={profile?.values.username ?? data.account.username}
-					{...attrs}
-				/>
-			{/snippet}
-		</Field>
-		<Field
-			label="Display name"
-			hint="Shown instead of the user name. May stay empty."
-			error={at(profile?.problem, 'invalid_display_name')}
-		>
-			{#snippet control(attrs)}
-				<input
-					name="display_name"
-					maxlength="64"
-					autocomplete="nickname"
-					value={profile?.values.display_name ?? data.account.display_name}
-					{...attrs}
-				/>
-			{/snippet}
-		</Field>
+		<div class="names">
+			<Field
+				label="User name"
+				hint="The address of your profile. Others can take your old name once you change it."
+				error={at(profile?.problem, 'invalid_username', 'username_taken')}
+			>
+				{#snippet control(attrs)}
+					<input
+						name="username"
+						required
+						minlength="2"
+						maxlength="32"
+						autocomplete="username"
+						autocapitalize="none"
+						spellcheck="false"
+						value={profile?.values.username ?? data.account.username}
+						{...attrs}
+					/>
+				{/snippet}
+			</Field>
+			<Field
+				label="Display name"
+				hint="Shown instead of the user name. May stay empty."
+				error={at(profile?.problem, 'invalid_display_name')}
+			>
+				{#snippet control(attrs)}
+					<input
+						name="display_name"
+						maxlength="64"
+						autocomplete="nickname"
+						value={profile?.values.display_name ?? data.account.display_name}
+						{...attrs}
+					/>
+				{/snippet}
+			</Field>
+		</div>
 		<Problem
 			problem={profile?.problem}
 			fields={['invalid_username', 'username_taken', 'invalid_display_name']}
 		/>
-		<div><button class="primary">Save profile</button></div>
+		<div class="row">
+			<button class="primary">Save profile</button>
+			<a class="button" href="/users/{data.account.username}"><Icon name="open" />See your profile</a>
+		</div>
 	</form>
 </section>
 
-<section class="stack narrow">
+<section class="stack panel">
 	<h2>Your data</h2>
 	<p>A JSON file with what your account holds: profile, sign-in providers, sessions and API tokens.</p>
 	<p>
@@ -136,7 +141,7 @@
 	</p>
 </section>
 
-<section class="stack narrow">
+<section class="stack panel">
 	<h2>Delete account</h2>
 	<p>
 		This signs you out everywhere and removes your names, sign-in providers, two-factor key and API tokens. It
@@ -157,9 +162,6 @@
 </section>
 
 <style>
-	section + section {
-		margin-top: 1.25rem;
-	}
 	.picture {
 		display: flex;
 		flex-wrap: wrap;
@@ -169,6 +171,11 @@
 	.picture .stack {
 		gap: 0.5rem;
 		justify-items: start;
+	}
+	.names {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+		gap: 1.25rem;
 	}
 	.choose {
 		position: relative;

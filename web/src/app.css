@@ -498,19 +498,25 @@ form[aria-busy='true'] button {
 	background: var(--surface);
 	box-shadow: var(--shadow);
 	color: var(--ink);
+	/* A flap that hangs from its button. Plain transitions, so that it turns around in the middle of
+	   the way as well. */
 	opacity: 0;
-	clip-path: var(--shut, inset(-48px round 0.85rem));
-	/* On the way out only; Motion brings it in. */
+	transform: perspective(45rem) translateY(calc(var(--side, 1) * -8px)) rotateX(calc(var(--side, 1) * -28deg));
 	transition:
-		opacity 0.18s ease-in,
-		clip-path 0.18s ease-in,
-		display 0.18s allow-discrete,
-		overlay 0.18s allow-discrete;
+		opacity 0.14s ease-in,
+		transform 0.14s ease-in,
+		display 0.14s allow-discrete,
+		overlay 0.14s allow-discrete;
 }
-.pop:popover-open {
-	clip-path: inset(-48px round 0.85rem);
-	opacity: 1;
+.pop[data-veiled] {
 	transition: none;
+}
+.pop:popover-open:not([data-veiled]) {
+	opacity: 1;
+	transform: none;
+	transition:
+		opacity 0.12s ease-out,
+		transform 0.45s var(--spring);
 }
 /* Entries of a menu. */
 .menu {
@@ -551,6 +557,52 @@ form[aria-busy='true'] button {
 /* The panel ends the line then. */
 .prose.panel {
 	max-width: none;
+}
+/* Choices of which any number can be on: checkboxes that look like the entries they are. */
+.picks {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+.picks label {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	min-height: 2.25rem;
+	padding: 0 0.75rem;
+	border: 1px solid var(--line-strong);
+	border-radius: 0.6rem;
+	cursor: pointer;
+	transition:
+		background 0.15s,
+		color 0.15s;
+}
+.picks label:hover {
+	background: var(--hover);
+}
+.picks label:has(:checked) {
+	border-color: var(--ink);
+	background: var(--ink);
+	color: var(--ground);
+}
+.picks label:has(:focus-visible) {
+	outline: var(--focus);
+	outline-offset: 2px;
+}
+.picks input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	opacity: 0;
+	cursor: pointer;
+}
+@media (forced-colors: active) {
+	.picks label:has(:checked) {
+		background: Highlight;
+		color: HighlightText;
+		forced-color-adjust: none;
+	}
 }
 /* The work on the left, what goes with it on the right. */
 .split {

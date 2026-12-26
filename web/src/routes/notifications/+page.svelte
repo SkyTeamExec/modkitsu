@@ -7,27 +7,32 @@
 	import Problem from '#lib/components/Problem.svelte';
 	import { formatDate } from '#lib/content.ts';
 	import { submit } from '#lib/form.ts';
+	import { NOTICES } from '#lib/notices.ts';
 
 	let { data, form } = $props();
 </script>
 
 <svelte:head><title>Inbox | ModKitsu</title></svelte:head>
 
-<div class="stack narrow">
+<div class="page stack">
 	<div class="row head">
 		<h1>Inbox</h1>
 		<a class="button" href="/settings/notifications"><Icon name="settings" />Choose what you hear about</a>
 	</div>
 	<Problem problem={form?.problem} />
-	<form method="POST" action="?/read" {@attach enhance(submit())}>
-		{#if data.waiting}<button>Mark all as read</button>{/if}
-		{#if data.items.length}
-			<ul class="panel">
+	{#if data.items.length}
+		<form method="POST" action="?/read" class="panel" {@attach enhance(submit())}>
+			<div class="row head">
+				<p>{data.waiting ? `${data.waiting} unread` : 'You have read everything'}</p>
+				{#if data.waiting}<button><Icon name="check" />Mark all as read</button>{/if}
+			</div>
+			<ul>
 				{#each data.items as n (n.id)}
-					<li>
+					<li class={{ unread: !n.read }}>
+						<span class="mark"><Icon name={NOTICES[n.kind].icon} /></span>
 						<div>
+							<a href={n.link}>{n.message}</a>
 							{#if !n.read}<Badge tone="warn">New</Badge>{/if}
-							<a class="title" href={n.link}>{n.message}</a>
 							<time class="muted" datetime={n.created_at}>{formatDate(n.created_at)}</time>
 						</div>
 						{#if !n.read}
@@ -38,9 +43,8 @@
 					</li>
 				{/each}
 			</ul>
-		{/if}
-	</form>
-	{#if !data.items.length}
+		</form>
+	{:else}
 		<EmptyState title="Nothing yet">
 			<p>Follow a project, and you hear here about its new versions.</p>
 			<a class="button" href="/search">Explore projects</a>
@@ -50,34 +54,95 @@
 </div>
 
 <style>
+	.page {
+		max-width: 56rem;
+	}
 	.head {
 		justify-content: space-between;
 	}
+	form {
+		padding: 1rem;
+	}
+	form .head {
+		min-height: 2.75rem;
+		padding-inline-start: 0.6rem;
+		font-weight: 500;
+	}
+	time {
+		flex-basis: 100%;
+		font-size: var(--small);
+	}
 	ul {
-		margin-top: 0.75rem;
-		padding-block: 0.25rem;
+		padding: 0;
 		list-style: none;
 	}
 	li {
-		display: flex;
-		flex-wrap: wrap;
+		position: relative;
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
 		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem 1rem;
-		padding: 0.75rem 0;
+		gap: 0.25rem 0.9rem;
+		padding: 0.6rem;
+		border-radius: 0.8rem;
 		overflow-wrap: anywhere;
 	}
-	li + li {
-		border-top: 1px solid var(--line);
+	li:hover {
+		background: var(--hover);
 	}
 	li div {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
+		align-items: center;
 		gap: 0.25rem 0.75rem;
-		min-width: 0;
 	}
-	time {
-		font-size: var(--small);
+	.mark {
+		display: grid;
+		place-items: center;
+		width: 2.5rem;
+		height: 2.5rem;
+		border-radius: 0.7rem;
+		background: var(--ground);
+		color: var(--ink-2);
+	}
+	.unread .mark {
+		background: var(--ink);
+		color: var(--ground);
+	}
+	a:not(.button) {
+		color: var(--ink-2);
+		text-decoration: none;
+	}
+	.unread a {
+		color: var(--ink);
+		font-weight: 500;
+	}
+	/* The whole row leads there; its button stays above. */
+	li a::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+	}
+	li a:focus-visible {
+		outline: none;
+	}
+	li:has(a:focus-visible) {
+		outline: var(--focus);
+		outline-offset: -3px;
+	}
+	li button {
+		position: relative;
+		grid-column: 2;
+		justify-self: start;
+		margin-inline-start: -0.9rem;
+	}
+	@container (min-width: 40rem) {
+		li {
+			grid-template-columns: auto minmax(0, 1fr) auto;
+		}
+		li button {
+			grid-column: auto;
+			margin: 0;
+		}
 	}
 </style>

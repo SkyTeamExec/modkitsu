@@ -38,19 +38,20 @@
 						<Badge tone={states[e.status!].tone}>{states[e.status!].label}</Badge>
 					{/if}
 				</p>
-				<p class="muted">
-					<time datetime={e.created_at}>
-						{formatDate(e.created_at)}
-					</time>{#if e.kind === 'payout'}{#if e.destination_hint}, to {e.destination_hint}{/if}{#if e.fee_micros},
-							{formatMoney(e.fee_micros)} of it the fee{/if}{/if}
-				</p>
+				{#if e.kind === 'payout' && (e.destination_hint || e.fee_micros)}
+					<p class="muted">
+						{[
+							e.destination_hint && `To ${e.destination_hint}`,
+							e.fee_micros && `${formatMoney(e.fee_micros)} of it the fee`
+						]
+							.filter(Boolean)
+							.join(', ')}
+					</p>
+				{/if}
 				{#if e.kind === 'payout' && e.note}
 					<p class="note">{e.status === 'paid' ? 'Reference' : 'Reason'}: {e.note}</p>
 				{/if}
 			</div>
-			<span class={['sum', e.amount_micros > 0 && 'in']}>
-				{e.amount_micros > 0 ? '+' : ''}{formatMoney(e.amount_micros)}
-			</span>
 			{#if e.kind === 'payout' && e.status === 'requested'}
 				<form method="POST" action="?/cancel" {@attach enhance(submit('Withdrawal cancelled'))}>
 					<input type="hidden" name="id" value={e.payout_id} />
@@ -64,6 +65,12 @@
 					</button>
 				</form>
 			{/if}
+			<p class="end">
+				<time class="muted" datetime={e.created_at}>{formatDate(e.created_at)}</time>
+				<span class={['sum', e.amount_micros > 0 && 'in']}>
+					{e.amount_micros > 0 ? '+' : ''}{formatMoney(e.amount_micros)}
+				</span>
+			</p>
 		</li>
 	{/each}
 </ul>
@@ -110,12 +117,32 @@
 		border-radius: 50%;
 		color: var(--ink-2);
 	}
-	.sum {
+	.end {
+		display: flex;
+		flex-direction: column-reverse;
+		align-items: end;
 		margin-inline-start: auto;
+	}
+	.sum {
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 	}
 	.in {
 		color: var(--ok);
+	}
+	@container (min-width: 44rem) {
+		.end {
+			flex-direction: row;
+			align-items: center;
+		}
+		.end time {
+			min-width: 7rem;
+			text-align: end;
+		}
+		.sum {
+			min-width: 8rem;
+			font-size: 1.0625rem;
+			text-align: end;
+		}
 	}
 </style>

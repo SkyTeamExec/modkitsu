@@ -110,7 +110,23 @@ test('the ID of a project can be copied', async ({ page, context }) => {
 	await page.getByRole('main').getByRole('button', { name: 'More' }).click();
 	await page.getByRole('button', { name: 'Copy ID', exact: true }).click();
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(id);
-	await expect(page.getByRole('complementary').getByText(id)).toBeVisible();
+});
+
+test('back leads to where the visitor was, with its filters', async ({ page }) => {
+	const back = page.getByRole('main').getByRole('link', { name: 'Back', exact: true });
+	// Straight here: to the projects of this type.
+	await open(page, project);
+	await expect(back).toHaveAttribute('href', '/search?type=mod');
+
+	await open(page, '/search?type=mod&q=deep+dread&loader=fabric');
+	const from = new URL(page.url());
+	await page.locator(`a[href^="${project}?"]`).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deep Dread');
+	// The other parts of the project do not count as a place to go back to.
+	await page.getByRole('main').getByRole('link', { name: 'Versions', exact: true }).click();
+	await page.waitForURL(/\/versions/);
+	await back.click();
+	await page.waitForURL(`**${from.pathname}${from.search}`);
 });
 
 test('another loader offers another file, or says there is none', async ({ page }) => {

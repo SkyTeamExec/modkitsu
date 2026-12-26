@@ -2,7 +2,9 @@
 	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
 	import Copy from '#lib/components/Copy.svelte';
+	import Danger from '#lib/components/Danger.svelte';
 	import Field from '#lib/components/Field.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import Problem from '#lib/components/Problem.svelte';
 	import ProjectFields from '#lib/components/ProjectFields.svelte';
 	import { at, submit } from '#lib/form.ts';
@@ -58,42 +60,50 @@
 			<p><code>{data.project.id}</code></p>
 			<div><Copy text={data.project.id} what="ID" label="Copy ID" /></div>
 		</section>
-
-		{#if data.role === 'owner'}
-			<section class="stack panel">
-				<h2>Delete project</h2>
-				{#if data.project.visibility === 'hidden'}
-					<p>Moderators have blocked this project, so it cannot be deleted. You can appeal the decision.</p>
-				{:else}
-					<p>
-						Its page, versions, files and pictures are gone for everybody, also for projects that need it.
-						This cannot be undone. The address becomes free for others.
-					</p>
-					<form method="POST" action="?/remove" class="stack" {@attach enhance(submit('Project deleted'))}>
-						<Field label="Write {data.project.slug} to confirm" error={at(removal, 'unconfirmed')}>
-							{#snippet control(attrs)}
-								<input
-									name="slug"
-									required
-									autocomplete="off"
-									autocapitalize="none"
-									spellcheck="false"
-									{...attrs}
-								/>
-							{/snippet}
-						</Field>
-						<Problem problem={removal} fields={['unconfirmed']} />
-						<div>
-							<button class="danger" data-confirm="Delete {data.project.title} for good?">
-								Delete project
-							</button>
-						</div>
-					</form>
-				{/if}
-			</section>
-		{/if}
 	</div>
 </div>
+
+{#if data.role === 'owner' && data.project.visibility === 'hidden'}
+	<section class="stack panel">
+		<h2>Delete project</h2>
+		<p>Moderators have blocked this project, so it cannot be deleted. You can appeal the decision.</p>
+	</section>
+{:else if data.role === 'owner'}
+	<Danger
+		title="Delete project"
+		lead="This cannot be undone."
+		points={[
+			'Its page, versions, files and pictures are gone for everybody.',
+			'Projects that need it lose it too.',
+			'The address becomes free for others.'
+		]}
+	>
+		<form method="POST" action="?/remove" class="stack" {@attach enhance(submit('Project deleted'))}>
+			<Field label="Write {data.project.slug} to confirm" error={at(removal, 'unconfirmed')}>
+				{#snippet control(attrs)}
+					<input
+						name="slug"
+						required
+						autocomplete="off"
+						autocapitalize="none"
+						spellcheck="false"
+						{...attrs}
+					/>
+				{/snippet}
+			</Field>
+			<Problem problem={removal} fields={['unconfirmed']} />
+			<div>
+				<button
+					class="destroy"
+					data-confirm="Delete {data.project.title} for good?"
+					data-action="Delete project"
+				>
+					<Icon name="trash" />Delete project
+				</button>
+			</div>
+		</form>
+	</Danger>
+{/if}
 
 <style>
 	fieldset {

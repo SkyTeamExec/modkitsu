@@ -45,6 +45,7 @@
 		plus: 'M8 3v10M3 8h10',
 		minus: 'M3 8h10',
 		upload: 'M8 10V2M4.5 5.5 8 2l3.5 3.5M2.5 13.5h11',
+		warning: 'M8 2 14.5 13.5h-13ZM8 6.3v3.5M8 11.2v.8',
 		trash: 'M2.5 4.5h11M6 4.5v-2h4v2M4 4.5v9h8v-9M6.7 7v4M9.3 7v4',
 		leave: 'M7 2.5H2.5v11H7M6 8h7.5M10.5 5l3 3-3 3',
 		help: 'M8 1.8 14 5v6l-6 3.2L2 11V5ZM6 6.3V5h4v2.2L8 8.3v.9M8 10.6v1',

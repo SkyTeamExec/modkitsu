@@ -15,40 +15,44 @@
 
 <Head title="Notification settings" />
 
-<form method="POST" class="stack panel" {@attach enhance(submit('Preferences saved'))}>
-	<h2>What you hear about</h2>
-	<p>
-		The <a href="/notifications">inbox</a> is on this site.
-		{#if data.email}
-			Email goes to <strong>{data.email}</strong>, which you confirmed at a site you sign in with.
-		{:else}
-			There is no email address for you yet. Sign out and in again, or
-			<a href="/settings/accounts">link an account</a> that has a confirmed one.
-		{/if}
-	</p>
-	<ul>
-		{#each data.preferences as p (p.id)}
-			{let { label, icon } = $derived(NOTICES[p.kind])}
-			<li>
-				<Icon name={icon} />
-				<p>{label}</p>
-				{#each ways as [way, name] (way)}
-					<label>
-						<input
-							type="checkbox"
-							role="switch"
-							name="{way}-{p.kind}"
-							checked={p[way]}
-							aria-label="{name}: {label}"
-						/>
-						<span aria-hidden="true">{name}</span>
-					</label>
-				{/each}
-			</li>
-		{/each}
-	</ul>
-	<Problem problem={form?.problem} />
-	<div><button class="primary">Save preferences</button></div>
+<form method="POST" class="panel setting" {@attach enhance(submit('Preferences saved'))}>
+	<div class="about">
+		<h2>What you hear about</h2>
+		<p>
+			The <a href="/notifications">inbox</a> is on this site.
+			{#if data.email}
+				Email goes to <strong>{data.email}</strong>, which you confirmed at a site you sign in with.
+			{:else}
+				There is no email address for you yet. Sign out and in again, or
+				<a href="/settings/accounts">link an account</a> that has a confirmed one.
+			{/if}
+		</p>
+	</div>
+	<div class="stack">
+		<ul>
+			{#each data.preferences as p (p.id)}
+				{let { label, icon } = $derived(NOTICES[p.kind])}
+				<li>
+					<Icon name={icon} />
+					<p>{label}</p>
+					{#each ways as [way, name] (way)}
+						<label>
+							<input
+								type="checkbox"
+								role="switch"
+								name="{way}-{p.kind}"
+								checked={p[way]}
+								aria-label="{name}: {label}"
+							/>
+							<span aria-hidden="true">{name}</span>
+						</label>
+					{/each}
+				</li>
+			{/each}
+		</ul>
+		<Problem problem={form?.problem} />
+		<div><button class="primary">Save preferences</button></div>
+	</div>
 </form>
 
 <style>
@@ -62,7 +66,12 @@
 		align-items: center;
 		gap: 0.6rem 1rem;
 		padding: 1rem 0;
+	}
+	li + li {
 		border-top: 1px solid var(--line);
+	}
+	li:first-child {
+		padding-top: 0;
 	}
 	li p {
 		grid-column: 2 / -1;

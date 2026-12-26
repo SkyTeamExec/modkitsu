@@ -1,112 +1,64 @@
 <script lang="ts">
-	import { page } from '$app/state';
-	import Icon, { type IconName } from '#lib/components/Icon.svelte';
-	import { glide } from '#lib/motion.ts';
+	import Avatar from '#lib/components/Avatar.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+	import SideNav from '#lib/components/SideNav.svelte';
 
-	let { children } = $props();
-	const parts: [href: string, label: string, icon: IconName][] = [
-		['/settings', 'Account', 'person'],
-		['/settings/accounts', 'Linked accounts', 'link'],
-		['/settings/security', 'Security', 'moderation'],
-		['/settings/notifications', 'Notifications', 'inbox'],
-		['/settings/tokens', 'API tokens', 'code']
-	];
-	const slide = glide();
-	/** On a phone the entries scroll sideways, and the current one may be out of sight. */
-	const seen = (nav: HTMLElement) => {
-		const at = nav.querySelector<HTMLElement>(`a[href="${page.url.pathname}"]`);
-		if (at) nav.scrollTo({ left: at.offsetLeft - (nav.clientWidth - at.offsetWidth) / 2 });
-	};
+	let { data, children } = $props();
+	let name = $derived(data.account.display_name || data.account.username);
 </script>
 
-<div class="page">
-	<h1>Settings</h1>
-	<nav class="panel" aria-label="Settings" {@attach seen}>
-		<ul>
-			{#each parts as [href, label, icon] (href)}
-				<li>
-					<a
-						{href}
-						aria-current={page.url.pathname === href ? 'page' : undefined}
-						data-sveltekit-reset="false"
-					>
-						{#if page.url.pathname === href}<span {@attach slide}></span>{/if}
-						<Icon name={icon} />{label}
-					</a>
-				</li>
-			{/each}
-		</ul>
-	</nav>
-	<div class="stack">{@render children()}</div>
+<div class="stack">
+	<header>
+		<Avatar {name} src={data.account.avatar_url} />
+		<div>
+			<h1>Settings</h1>
+			<p class="muted">{name}</p>
+		</div>
+		<a class="button" href="/users/{data.account.username}"><Icon name="open" />See your profile</a>
+	</header>
+	<SideNav
+		label="Settings"
+		parts={[
+			{ href: '/settings', label: 'Account', icon: 'person' },
+			{ href: '/settings/accounts', label: 'Linked accounts', icon: 'link' },
+			{ href: '/settings/security', label: 'Security', icon: 'moderation' },
+			{ href: '/settings/notifications', label: 'Notifications', icon: 'inbox' },
+			{ href: '/settings/tokens', label: 'API tokens', icon: 'code' }
+		]}
+	/>
+	{@render children()}
 </div>
 
 <style>
-	.page {
+	header {
+		--face: 4rem;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.75rem 1.25rem;
+		overflow-wrap: anywhere;
+	}
+	header div {
+		flex: 1;
+		min-width: 10rem;
+	}
+	/* What it is about on the left, the controls on the right. */
+	:global(.setting) {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		align-items: start;
-		gap: 1.5rem;
+		gap: 1.25rem 3rem;
 	}
-	nav {
-		position: relative;
-		overflow-x: auto;
-		padding: 0.4rem;
-		border-radius: 1.1rem;
-	}
-	ul {
-		display: flex;
-		gap: 0.25rem;
-		padding: 0;
-		list-style: none;
-	}
-	a {
-		position: relative;
-		display: flex;
-		align-items: center;
+	:global(.setting > .about) {
+		display: grid;
 		gap: 0.6rem;
-		isolation: isolate;
-		min-height: 2.75rem;
-		padding: 0 0.85rem;
-		border-radius: 0.8rem;
+	}
+	:global(.setting > .about p) {
 		color: var(--ink-2);
-		text-decoration: none;
-		white-space: nowrap;
 	}
-	a:hover {
-		color: var(--ink);
-	}
-	a[aria-current] {
-		color: var(--ink);
-		font-weight: 500;
-	}
-	span {
-		position: absolute;
-		z-index: -1;
-		inset: 0;
-		border-radius: inherit;
-		background: var(--hover);
-	}
-	a:focus-visible {
-		outline-offset: -3px;
-	}
-	@media (forced-colors: active) {
-		a[aria-current] {
-			text-decoration: underline;
-		}
-	}
-	@container (min-width: 56rem) {
-		.page {
-			grid-template-columns: 14rem minmax(0, 46rem);
-		}
-		h1 {
-			grid-column: 1 / -1;
-		}
-		nav {
-			position: sticky;
-			top: 5.5rem;
-		}
-		ul {
-			display: grid;
+	@container (min-width: 50rem) {
+		:global(.setting) {
+			grid-template-columns: 17rem minmax(0, 1fr);
 		}
 	}
 </style>

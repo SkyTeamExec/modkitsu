@@ -37,6 +37,8 @@
 	--ok: light-dark(#17612f, #7fd198);
 	--warn: light-dark(#734900, #f0bf57);
 	--bad: light-dark(#b3261e, #ff9a92);
+	/* Behind white, for what cannot be undone. */
+	--alarm: light-dark(#b3261e, #cf352d);
 	/* The scene behind every page. Text may stand on any of these. */
 	--hill-1: light-dark(#d9ebe6, #151d2e);
 	--hill-2: light-dark(#cfe5d6, #172333);
@@ -719,6 +721,16 @@ form[aria-busy='true'] button {
 .danger {
 	border-color: var(--bad);
 	color: var(--bad);
+}
+/* What cannot be undone. */
+.destroy,
+.destroy:hover {
+	border-color: var(--alarm);
+	background: var(--alarm);
+	color: #fff;
+}
+.destroy:hover {
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--alarm) 45%, transparent);
 }
 .primary {
 	border-color: var(--accent);

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Band from '#lib/components/Band.svelte';
@@ -26,6 +27,13 @@
 			.map((name) => [name, page.url.searchParams.get(name) ?? ''])
 			.filter(([, value]) => value);
 		return pairs.length ? `?${new URLSearchParams(pairs)}` : '';
+	});
+	// Where the visitor was before they looked at projects, with its filters. Whoever came straight
+	// here, or has no scripts, gets the search for this type.
+	let before = $state('');
+	afterNavigate(({ from }) => {
+		if (from?.route.id && !/^\/(projects|signin)\b/.test(from.route.id))
+			before = from.url.pathname + from.url.search;
 	});
 	// The dialog, for whoever has scripts; the links lead to a page that does the same.
 	let asking = $state(false);
@@ -56,6 +64,7 @@
 
 	<header>
 		<Band picture={data.icon} scene={data.scene} />
+		<a class="button back" href={before || `/search?type=${p.type}`}><Icon name="left" />Back</a>
 		<div class="head">
 			<ProjectIcon icon={data.icon} type={p.type} />
 			<div class="what">
@@ -252,10 +261,6 @@
 						<dt>Created</dt>
 						<dd><time datetime={p.created_at}>{formatDate(p.created_at)}</time></dd>
 					</div>
-					<div class="id">
-						<dt>ID</dt>
-						<dd><code>{p.id}</code><Copy text={p.id} what="ID" of="of this project" /></dd>
-					</div>
 				</dl>
 			</section>
 		</aside>
@@ -275,6 +280,14 @@
 		border-radius: 1.25rem;
 		background: var(--panel);
 		overflow-wrap: anywhere;
+	}
+	/* On the picture, where the page begins. */
+	.back {
+		position: absolute;
+		z-index: 1;
+		top: 0.75rem;
+		left: 0.75rem;
+		box-shadow: var(--shadow);
 	}
 	.head {
 		--size: 6rem;
@@ -402,20 +415,6 @@
 	}
 	aside dd {
 		text-align: end;
-	}
-	aside .id {
-		display: grid;
-		gap: 0.25rem;
-	}
-	.id dd {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		text-align: start;
-	}
-	.id code {
-		min-width: 0;
-		font-size: 0.75rem;
 	}
 	@media (min-width: 48rem) {
 		.head {

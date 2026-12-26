@@ -51,3 +51,15 @@ export const COUNTRIES = codes
 	.split(' ')
 	.map((value) => ({ value, label: country(value) }))
 	.toSorted((a, b) => a.label.localeCompare(b.label));
+
+/** What each month brought, oldest first. One that may go on over the edge of a page is left out. */
+export function monthly(
+	entries: { period: string; amount_micros: number }[],
+	{ older = false, newer = false } = {}
+): [month: string, micros: number][] {
+	const sums: Record<string, number> = {};
+	for (const { period, amount_micros } of entries)
+		if (period) sums[period] = (sums[period] ?? 0) + amount_micros;
+	const all = Object.entries(sums).sort(([a], [b]) => a.localeCompare(b));
+	return all.slice(older ? 1 : 0, newer ? -1 : undefined);
+}

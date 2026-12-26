@@ -87,6 +87,7 @@ type fakeNovu struct {
 	calls     []call
 	failures  int // of the next triggers
 	workflows map[string]bool
+	smtp      map[string]any
 }
 
 type call struct {
@@ -102,6 +103,10 @@ func (n *fakeNovu) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(raw, &c.body)
 	n.calls = append(n.calls, c)
 	switch {
+	case c.path == "/v1/auth/login" && c.body["email"] == "novu@example.test" && c.body["password"] == "right":
+		_, _ = io.WriteString(w, `{"data":{"token":"a-session"}}`)
+	case c.path == "/v1/environments" && c.auth == "Bearer a-session":
+		_, _ = io.WriteString(w, `{"data":[{"name":"Development","apiKeys":[{"key":"wrong"}]},{"name":"Production","apiKeys":[{"key":"test-key"}]}]}`)
 	case c.auth != "ApiKey test-key":
 		w.WriteHeader(http.StatusUnauthorized)
 	case r.Method == "POST" && c.path == "/v1/events/trigger":
@@ -112,6 +117,14 @@ func (n *fakeNovu) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(http.StatusCreated)
 		_, _ = io.WriteString(w, `{"data":{"acknowledged":true,"status":"processed"}}`)
+	case r.Method == "GET" && c.path == "/v1/integrations":
+		list := []map[string]any{{"_id": "inbox", "identifier": "novu-inbox"}}
+		if n.smtp != nil {
+			list = append(list, map[string]any{"_id": "mail", "identifier": n.smtp["identifier"]})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": list})
+	case r.Method == "POST" && c.path == "/v1/integrations", r.Method == "PUT" && c.path == "/v1/integrations/mail":
+		n.smtp = c.body
 	case r.Method == "DELETE" && strings.HasPrefix(c.path, "/v2/subscribers/"):
 		w.WriteHeader(http.StatusNotFound) // never seen: that is fine too
 	case r.Method == "GET" && strings.HasPrefix(c.path, "/v2/workflows/"):
@@ -139,15 +152,16 @@ func (n *fakeNovu) made(method, prefix string) (out []call) {
 
 type app struct {
 	svctest.Running
-	world *world
-	novu  *fakeNovu
+	world   *world
+	novu    *fakeNovu
+	novuURL string
 }
 
 type who = *svctest.Caller
 
 func newUser() who { c := svctest.NewCaller(auth.RoleUser); return &c }
 
-func start(t *testing.T) app {
+func start(t *testing.T, change ...func(*settings)) app {
 	t.Helper()
 	redisURL, _ := testkit.Redis(t)
 	w := &world{public: uuid.New(), draft: uuid.New(), version: uuid.New()}
@@ -158,15 +172,19 @@ func start(t *testing.T) app {
 	novu := &fakeNovu{workflows: map[string]bool{}}
 	server := httptest.NewServer(novu)
 	t.Cleanup(server.Close)
-	def, err := newService(settings{
+	set := settings{
 		Env:         auth.Env{IdentityAddr: svctest.Identity(t), RedisURL: redisURL, PerIP: 100000, PerCaller: 100000},
 		CatalogAddr: grpcAddr, CommunityAddr: grpcAddr, WebURL: "https://mods.example.test",
 		NovuURL: server.URL, NovuKey: "test-key", RetryDelay: 100 * time.Millisecond,
-	})
+	}
+	for _, f := range change {
+		f(&set)
+	}
+	def, err := newService(set)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return app{svctest.Service(t, def), w, novu}
+	return app{svctest.Service(t, def), w, novu, server.URL}
 }
 
 func (a app) want(t *testing.T, c who, method, path, body string, status int, code string) svctest.Response {
@@ -241,7 +259,7 @@ func TestNewVersion(t *testing.T) {
 	c := calls[2]
 	to, _ := c.body["to"].(map[string]any)
 	payload, _ := c.body["payload"].(map[string]any)
-	if c.body["name"] != "modkitsu-new-version" || to["subscriberId"] != mailed.ID.String() || c.idempotency == "" ||
+	if c.body["name"] != "modkitsu-new-version" || to["subscriberId"] != mailed.ID.String() || to["email"] != mailed.ID.String()+"@example.test" || c.idempotency == "" ||
 		c.body["transactionId"] != c.idempotency || calls[0].idempotency != c.idempotency ||
 		payload["message"] != "Deep Dread 2.0.0 is out" || !strings.HasPrefix(payload["url"].(string), "https://mods.example.test/projects/deep-dread/") {
 		t.Fatalf("trigger: %+v", c)
@@ -301,8 +319,11 @@ func TestOtherKinds(t *testing.T) {
 
 	a.Publish(t, periodSettled, map[string]any{"period": "2027-01", "user_ids": []uuid.UUID{payee.ID}})
 	a.gets(t, payee, kindRevenue, 1)
-	if len(a.novu.made("POST", "/v1/events/trigger")) != 0 {
-		t.Fatal("email is off unless somebody turns it on")
+	// Only the warning about a malicious file is mailed without being asked for.
+	const mails = "SELECT coalesce(string_agg(user_id || kind || status, ','), '') FROM deliveries WHERE channel = 'email'"
+	svctest.Eventually(t, "the warning by email", func() bool { return a.Str(t, mails) == downloader.ID.String()+kindSecurity+"sent" })
+	if n := len(a.novu.made("POST", "/v1/events/trigger")); n != 1 {
+		t.Fatalf("%d emails, want only the warning", n)
 	}
 }
 
@@ -335,7 +356,7 @@ func TestInboxAndPreferences(t *testing.T) {
 	}
 
 	got := a.want(t, one, "GET", "/v1/me/notification-preferences", "", 200, "")
-	if len(got.Body["items"].([]any)) != 5 || !strings.Contains(got.Raw, `{"kind":"security","email":false,"inbox":true}`) {
+	if len(got.Body["items"].([]any)) != 5 || !strings.Contains(got.Raw, `{"kind":"security","email":true,"inbox":true}`) {
 		t.Fatalf("defaults: %s", got.Raw)
 	}
 	a.want(t, one, "PUT", "/v1/me/notification-preferences", allOff("gossip"), 422, "invalid_kind")
@@ -368,6 +389,38 @@ func TestDeletedAccountIsErased(t *testing.T) {
 	a.settled(t, 3)
 	if got := left(); got != "0" {
 		t.Fatalf("a later event brought the account back: %s", got)
+	}
+}
+
+// With an account and a mail server, nobody has to set Novu up by hand.
+func TestNovuSetsItselfUp(t *testing.T) {
+	a := start(t, func(s *settings) {
+		s.NovuKey, s.NovuAccount, s.NovuPassword = "", "novu@example.test", "right"
+		s.Mail = mailServer{Host: "smtp.example.test", Port: "587", User: "u", Password: "p", From: "no-reply@example.test"}
+	})
+	warned := newUser()
+	a.world.downloaders = []string{warned.ID.String(), svctest.NoEmail.String()}
+	a.Publish(t, versionBlocked, map[string]any{"project_id": a.world.public, "version_id": a.world.version})
+	// A warning about a malicious file is mailed without being asked for, to whoever has an address.
+	svctest.Eventually(t, "the email", func() bool {
+		return a.Str(t, "SELECT coalesce(string_agg(user_id || status, ','), '') FROM deliveries WHERE channel = 'email'") == warned.ID.String()+"sent"
+	})
+	if n := len(a.novu.made("POST", "/v1/events/trigger")); n != 1 {
+		t.Fatalf("%d emails, want 1", n)
+	}
+	if n := len(a.novu.made("POST", "/v2/workflows")); n != len(kinds) {
+		t.Fatalf("%d workflows, want %d", n, len(kinds))
+	}
+	client := &novuClient{url: a.novuURL, key: "test-key"}
+	if err := client.useMailServer(t.Context(), mailServer{Host: "other.example.test", Port: "465", From: "x@example.test"}); err != nil {
+		t.Fatal(err)
+	}
+	to, _ := a.novu.smtp["credentials"].(map[string]any)
+	if len(a.novu.made("POST", "/v1/integrations")) != 1 || to["host"] != "other.example.test" || to["secure"] != true {
+		t.Fatalf("mail server: %v", a.novu.smtp)
+	}
+	if err := client.signIn(t.Context(), "novu@example.test", "wrong"); err == nil {
+		t.Fatal("a wrong password went unnoticed")
 	}
 }
 

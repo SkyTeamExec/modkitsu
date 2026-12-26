@@ -733,7 +733,7 @@ func TestExportAndDelete(t *testing.T) {
 	token := c.want(t, "POST", "/v1/me/tokens", `{"name":"ci","scopes":["profile:read"]}`, 201, "").s("token")
 	id := c.want(t, "GET", "/v1/me", "", 200, "").s("id")
 	r := c.want(t, "GET", "/v1/me/export", "", 200, "")
-	for _, want := range []string{id, "carol", "discord", `"ci"`} {
+	for _, want := range []string{id, "carol", "discord", `"ci"`, "carol@example.test"} {
 		if !strings.Contains(r.raw, want) {
 			t.Errorf("export lacks %s: %s", want, r.raw)
 		}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"time"
@@ -11,6 +12,7 @@ import (
 
 	catalogv1 "github.com/UnknowUser0/modkitsu/api/proto/catalog/v1"
 	communityv1 "github.com/UnknowUser0/modkitsu/api/proto/community/v1"
+	identityv1 "github.com/UnknowUser0/modkitsu/api/proto/identity/v1"
 )
 
 const (
@@ -23,8 +25,10 @@ type notifier struct {
 	pool       *pgxpool.Pool // for work committed apart from an event's transaction
 	catalog    catalogv1.CatalogServiceClient
 	community  communityv1.CommunityServiceClient
+	identity   identityv1.IdentityServiceClient
 	webURL     string
-	novu       *novuClient // nil without Novu
+	novu       *novuClient                 // nil without Novu
+	prepare    func(context.Context) error // sets Novu up; nil if somebody did by hand
 	retryDelay time.Duration
 }
 
@@ -35,6 +39,21 @@ func (n *notifier) send(ctx context.Context, pool *pgxpool.Pool) {
 	}
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()
+	for n.prepare != nil {
+		err := n.prepare(ctx)
+		if err == nil {
+			slog.InfoContext(ctx, "novu is ready")
+			break
+		}
+		if ctx.Err() == nil {
+			slog.WarnContext(ctx, "novu is not ready; email waits", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(cmp.Or(n.retryDelay, 20*time.Second)):
+		}
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -70,7 +89,18 @@ func (n *notifier) sendMail(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	for _, m := range due {
 		state, wait := "sent", time.Duration(0)
-		if err := n.novu.trigger(ctx, m.Kind, m.UserID.String(), m.ID.String(), m.Message, n.webURL+m.Link); err != nil {
+		to, err := n.identity.GetEmail(ctx, &identityv1.GetEmailRequest{UserId: m.UserID.String()})
+		if err == nil && to.Email == "" {
+			// Nowhere to write to; the inbox has it.
+			if _, err := pool.Exec(ctx, "DELETE FROM deliveries WHERE id = $1", m.ID); err != nil {
+				return err
+			}
+			continue
+		}
+		if err == nil {
+			err = n.novu.trigger(ctx, m.Kind, m.UserID.String(), to.Email, m.ID.String(), m.Message, n.webURL+m.Link)
+		}
+		if err != nil {
 			slog.WarnContext(ctx, "email not sent", "delivery", m.ID, "attempt", m.Attempts, "error", err)
 			state, wait = "pending", delay<<(m.Attempts-1)
 			if m.Attempts >= maxAttempts {

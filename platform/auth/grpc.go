@@ -70,8 +70,11 @@ func (c *Client) Introspect(ctx context.Context, cred Credential) (Principal, er
 
 // RegisterServer serves in over gRPC.
 func RegisterServer(s *grpc.Server, in Introspector) {
-	identityv1.RegisterIdentityServiceServer(s, server{in: in})
+	identityv1.RegisterIdentityServiceServer(s, NewServer(in))
 }
+
+// NewServer answers Introspect alone; identity adds the rest.
+func NewServer(in Introspector) identityv1.IdentityServiceServer { return server{in: in} }
 
 type server struct {
 	identityv1.UnimplementedIdentityServiceServer

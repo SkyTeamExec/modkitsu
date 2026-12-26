@@ -441,6 +441,14 @@ services:
       # Empty without the "novu" profile: the inbox works, no email is sent.
       NOVU_URL: ${NOVU_URL:-}
       NOVU_API_KEY: ${NOVU_API_KEY:-}
+      # In place of the key, with deploy/docker/novu.yaml; deploy/e2e/email.sh does it.
+      NOVU_ACCOUNT: ${NOVU_ACCOUNT:-}
+      NOVU_PASSWORD: ${NOVU_PASSWORD:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
     ports: ["127.0.0.1:8088:8080"]
     volumes: ["certs:/certs:ro"]
     depends_on:
@@ -451,7 +459,7 @@ services:
       identity: {condition: service_started}
       catalog: {condition: service_started}
       community: {condition: service_started}
-  # Novu, self-hosted, for email: docker compose --profile novu up. See README.
+  # Novu, self-hosted, for email: docker compose --profile novu up. See docs/development.md.
   novu-mongo:
     profiles: [novu]
     image: mongo:8.0.17

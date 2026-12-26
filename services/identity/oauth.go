@@ -41,20 +41,20 @@ type providerConfig struct {
 // providerOrder is how the sign-in page shows them.
 var providerOrder = []string{"github", "discord", "google", "gitlab", "microsoft", steam}
 
-// Only the identity is requested: no e-mail address is stored. From providers that
-// know real names we ask for nothing but the account id.
+// Requested are the identity and the address for notifications. From providers that
+// know real names we take nothing but those two.
 var providerDefaults = map[string]providerConfig{
 	"github": {AuthURL: "https://github.com/login/oauth/authorize", TokenURL: "https://github.com/login/oauth/access_token",
-		UserURL: "https://api.github.com/user"},
+		UserURL: "https://api.github.com/user", scopes: []string{"user:email"}},
 	"discord": {AuthURL: "https://discord.com/oauth2/authorize", TokenURL: "https://discord.com/api/oauth2/token",
-		UserURL: "https://discord.com/api/users/@me", scopes: []string{"identify"}},
+		UserURL: "https://discord.com/api/users/@me", scopes: []string{"identify", "email"}},
 	"google": {AuthURL: "https://accounts.google.com/o/oauth2/v2/auth", TokenURL: "https://oauth2.googleapis.com/token",
-		UserURL: "https://openidconnect.googleapis.com/v1/userinfo", scopes: []string{"openid"}, realNames: true},
+		UserURL: "https://openidconnect.googleapis.com/v1/userinfo", scopes: []string{"openid", "email"}, realNames: true},
 	"gitlab": {AuthURL: "https://gitlab.com/oauth/authorize", TokenURL: "https://gitlab.com/oauth/token",
 		UserURL: "https://gitlab.com/api/v4/user", scopes: []string{"read_user"}},
 	"microsoft": {AuthURL: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
 		TokenURL: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
-		UserURL:  "https://graph.microsoft.com/oidc/userinfo", scopes: []string{"openid"}, realNames: true},
+		UserURL:  "https://graph.microsoft.com/oidc/userinfo", scopes: []string{"openid", "email"}, realNames: true},
 	steam: {AuthURL: "https://steamcommunity.com/openid/login", TokenURL: "https://steamcommunity.com/openid/login",
 		UserURL: "https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/"},
 }
@@ -68,7 +68,7 @@ type flow struct {
 	Link uuid.UUID
 }
 
-type profile struct{ id, username, name, avatar string }
+type profile struct{ id, username, name, avatar, email string }
 
 func (a *api) oauthConfig(name string, p providerConfig) *oauth2.Config {
 	scopes := p.scopes
@@ -188,7 +188,7 @@ func (a *api) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if f.Link != uuid.Nil {
-		a.finishLink(w, r, f, prof.id)
+		a.finishLink(w, r, f, prof)
 		return
 	}
 	userID, created, err := a.findOrCreate(r.Context(), name, prof)
@@ -284,6 +284,11 @@ func (a *api) fetchProfile(ctx context.Context, name string, p providerConfig, c
 		GlobalName string          `json:"global_name"`
 		AvatarURL  string          `json:"avatar_url"`
 		Avatar     string          `json:"avatar"`
+		Email      string          `json:"email"`
+		// How each of them says that the address is confirmed: Discord, Google, GitLab.
+		Verified      bool   `json:"verified"`
+		EmailVerified bool   `json:"email_verified"`
+		ConfirmedAt   string `json:"confirmed_at"`
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&u); err != nil {
 		return profile{}, fmt.Errorf("decode user: %w", err)
@@ -301,6 +306,17 @@ func (a *api) fetchProfile(ctx context.Context, name string, p providerConfig, c
 	if prof.id == "" || prof.id == "null" || prof.id == "0" {
 		return profile{}, errors.New("provider returned no user id")
 	}
+	switch {
+	case name == "github":
+		if prof.email, err = githubEmail(ctx, p.UserURL, token.AccessToken); err != nil {
+			slog.WarnContext(ctx, "no email address", "provider", name, "error", err) // signing in works without
+		}
+	case name == "microsoft":
+		prof.email = microsoftEmail(token.Extra("id_token"))
+	case name == "discord" && u.Verified, name == "google" && u.EmailVerified, name == "gitlab" && u.ConfirmedAt != "":
+		prof.email = u.Email
+	}
+	prof.email = cleanEmail(prof.email)
 	return prof, nil
 }
 
@@ -338,8 +354,9 @@ func (a *api) findOrCreate(ctx context.Context, provider string, p profile) (id 
 	errRace := errors.New("account created concurrently")
 	for range 2 {
 		err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
-			err := tx.QueryRow(ctx, "SELECT user_id FROM oauth_accounts WHERE provider = $1 AND provider_user_id = $2",
-				provider, p.id).Scan(&id)
+			// An address that could not be asked for this time stays as it was.
+			err := tx.QueryRow(ctx, `UPDATE oauth_accounts SET email = coalesce(nullif($3, ''), email)
+				WHERE provider = $1 AND provider_user_id = $2 RETURNING user_id`, provider, p.id, p.email).Scan(&id)
 			created = errors.Is(err, pgx.ErrNoRows)
 			if !errors.Is(err, pgx.ErrNoRows) {
 				return err
@@ -368,8 +385,8 @@ func (a *api) findOrCreate(ctx context.Context, provider string, p profile) (id 
 				}
 				username = base[:min(len(base), 25)] + "-" + strings.ToLower(uuid.NewString()[:6])
 			}
-			tag, err := tx.Exec(ctx, `INSERT INTO oauth_accounts (provider, provider_user_id, user_id)
-				VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, provider, p.id, id)
+			tag, err := tx.Exec(ctx, `INSERT INTO oauth_accounts (provider, provider_user_id, user_id, email)
+				VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, provider, p.id, id, p.email)
 			if err == nil && tag.RowsAffected() == 0 {
 				return errRace
 			}

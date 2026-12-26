@@ -1580,6 +1580,7 @@ components:
             username: {type: string}
             display_name: {type: string}
             avatar_url: {type: string, description: "a path on this host, or empty"}
+            email: {type: string, description: "sessions only: where notifications are sent, or empty; confirmed by a provider"}
             role: {enum: [user, creator, moderator, admin]}
             csrf_token: {type: string, description: sessions only}
             mfa_enabled: {type: boolean, description: sessions only}

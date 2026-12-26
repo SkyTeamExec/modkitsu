@@ -22,6 +22,7 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	IdentityService_Introspect_FullMethodName = "/identity.v1.IdentityService/Introspect"
+	IdentityService_GetEmail_FullMethodName   = "/identity.v1.IdentityService/GetEmail"
 )
 
 // IdentityServiceClient is the client API for IdentityService service.
@@ -32,6 +33,8 @@ type IdentityServiceClient interface {
 	// UNAUTHENTICATED: unknown, expired or revoked credential.
 	// FAILED_PRECONDITION: the account has two-factor authentication and this session has not passed it.
 	Introspect(ctx context.Context, in *IntrospectRequest, opts ...grpc.CallOption) (*IntrospectResponse, error)
+	// GetEmail tells where to write to a person, for notification alone. Empty: nowhere.
+	GetEmail(ctx context.Context, in *GetEmailRequest, opts ...grpc.CallOption) (*GetEmailResponse, error)
 }
 
 type identityServiceClient struct {
@@ -52,6 +55,16 @@ func (c *identityServiceClient) Introspect(ctx context.Context, in *IntrospectRe
 	return out, nil
 }
 
+func (c *identityServiceClient) GetEmail(ctx context.Context, in *GetEmailRequest, opts ...grpc.CallOption) (*GetEmailResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetEmailResponse)
+	err := c.cc.Invoke(ctx, IdentityService_GetEmail_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // IdentityServiceServer is the server API for IdentityService service.
 // All implementations must embed UnimplementedIdentityServiceServer
 // for forward compatibility.
@@ -60,6 +73,8 @@ type IdentityServiceServer interface {
 	// UNAUTHENTICATED: unknown, expired or revoked credential.
 	// FAILED_PRECONDITION: the account has two-factor authentication and this session has not passed it.
 	Introspect(context.Context, *IntrospectRequest) (*IntrospectResponse, error)
+	// GetEmail tells where to write to a person, for notification alone. Empty: nowhere.
+	GetEmail(context.Context, *GetEmailRequest) (*GetEmailResponse, error)
 	mustEmbedUnimplementedIdentityServiceServer()
 }
 
@@ -72,6 +87,9 @@ type UnimplementedIdentityServiceServer struct{}
 
 func (UnimplementedIdentityServiceServer) Introspect(context.Context, *IntrospectRequest) (*IntrospectResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Introspect not implemented")
+}
+func (UnimplementedIdentityServiceServer) GetEmail(context.Context, *GetEmailRequest) (*GetEmailResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetEmail not implemented")
 }
 func (UnimplementedIdentityServiceServer) mustEmbedUnimplementedIdentityServiceServer() {}
 func (UnimplementedIdentityServiceServer) testEmbeddedByValue()                         {}
@@ -112,6 +130,24 @@ func _IdentityService_Introspect_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IdentityService_GetEmail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetEmailRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).GetEmail(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_GetEmail_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).GetEmail(ctx, req.(*GetEmailRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // IdentityService_ServiceDesc is the grpc.ServiceDesc for IdentityService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -122,6 +158,10 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Introspect",
 			Handler:    _IdentityService_Introspect_Handler,
+		},
+		{
+			MethodName: "GetEmail",
+			Handler:    _IdentityService_GetEmail_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

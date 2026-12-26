@@ -14,7 +14,10 @@ import (
 
 // novuClient speaks the few calls of the Novu REST API that are needed; a
 // self-hosted Novu serves the same ones as the cloud.
-type novuClient struct{ url, key string }
+type novuClient struct {
+	url, key string
+	session  string // in place of the key, while asking for the key
+}
 
 var novuHTTP = &http.Client{
 	Timeout: 10 * time.Second,
@@ -37,6 +40,9 @@ func (c *novuClient) do(ctx context.Context, method, path, idempotency string, i
 		return 0, err
 	}
 	req.Header.Set("Authorization", "ApiKey "+c.key)
+	if c.session != "" {
+		req.Header.Set("Authorization", "Bearer "+c.session)
+	}
 	req.Header.Set("Content-Type", "application/json")
 	if idempotency != "" {
 		req.Header.Set("Idempotency-Key", idempotency)
@@ -66,11 +72,67 @@ func (c *novuClient) do(ctx context.Context, method, path, idempotency string, i
 	return res.StatusCode, nil
 }
 
+// mailServer is where Novu sends email through, always over TLS.
+type mailServer struct{ Host, Port, User, Password, From string }
+
+// signIn gets the API key with the password of the account that deploy/docker/novu.yaml makes.
+func (c *novuClient) signIn(ctx context.Context, account, password string) error {
+	var login struct{ Data struct{ Token string } }
+	if _, err := c.do(ctx, http.MethodPost, "/v1/auth/login", "", map[string]string{"email": account, "password": password}, &login); err != nil {
+		return err
+	}
+	var environments struct {
+		Data []struct {
+			Name    string
+			APIKeys []struct{ Key string }
+		}
+	}
+	asker := &novuClient{url: c.url, session: login.Data.Token}
+	if _, err := asker.do(ctx, http.MethodGet, "/v1/environments", "", nil, &environments); err != nil {
+		return err
+	}
+	for _, e := range environments.Data {
+		if e.Name == "Production" && len(e.APIKeys) > 0 {
+			c.key = e.APIKeys[0].Key
+			return nil
+		}
+	}
+	return errors.New("novu: no key for the Production environment")
+}
+
+// useMailServer creates or updates the way out for email, so that changed settings take effect.
+func (c *novuClient) useMailServer(ctx context.Context, m mailServer) error {
+	const name = "modkitsu-smtp"
+	implicit := m.Port == "465" // others start in the clear and must then switch
+	in := map[string]any{
+		"providerId": "nodemailer", "channel": "email", "name": name, "identifier": name, "active": true, "check": false,
+		"credentials": map[string]any{"host": m.Host, "port": m.Port, "user": m.User, "password": m.Password,
+			"from": m.From, "senderName": "ModKitsu", "secure": implicit, "requireTls": !implicit},
+	}
+	var have struct {
+		Data []struct {
+			ID         string `json:"_id"`
+			Identifier string
+		}
+	}
+	if _, err := c.do(ctx, http.MethodGet, "/v1/integrations", "", nil, &have); err != nil {
+		return err
+	}
+	for _, i := range have.Data {
+		if i.Identifier == name {
+			_, err := c.do(ctx, http.MethodPut, "/v1/integrations/"+i.ID, "", in, nil)
+			return err
+		}
+	}
+	_, err := c.do(ctx, http.MethodPost, "/v1/integrations", "", in, nil)
+	return err
+}
+
 func workflowID(kind string) string { return "modkitsu-" + strings.ReplaceAll(kind, "_", "-") }
 
 // trigger starts the workflow of a kind for one person. id makes a retry safe
 // where Novu has idempotency on.
-func (c *novuClient) trigger(ctx context.Context, kind, subscriber, id, message, url string) error {
+func (c *novuClient) trigger(ctx context.Context, kind, subscriber, email, id, message, url string) error {
 	var out struct {
 		Data struct {
 			Status string `json:"status"`
@@ -78,7 +140,7 @@ func (c *novuClient) trigger(ctx context.Context, kind, subscriber, id, message,
 	}
 	_, err := c.do(ctx, http.MethodPost, "/v1/events/trigger", id, map[string]any{
 		"name":          workflowID(kind),
-		"to":            map[string]string{"subscriberId": subscriber},
+		"to":            map[string]string{"subscriberId": subscriber, "email": email},
 		"payload":       map[string]string{"message": message, "url": url},
 		"transactionId": id,
 	}, &out)

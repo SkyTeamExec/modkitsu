@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"google.golang.org/grpc"
 
 	"github.com/UnknowUser0/modkitsu/platform/auth"
 	"github.com/UnknowUser0/modkitsu/platform/event"
@@ -129,7 +128,7 @@ func newService(s settings) (service.Service, error) {
 			})
 		},
 		GRPCCallers: []string{"analytics", "catalog", "community", "file", "moderation", "notification", "revenue"},
-		GRPC:        func(g *grpc.Server, pool *pgxpool.Pool) { auth.RegisterServer(g, store{pool}) },
+		GRPC:        registerGRPC,
 		Commands:    map[string]command{"grant-admin": grantAdmin, "reset-mfa": resetMFA},
 	}, nil
 }

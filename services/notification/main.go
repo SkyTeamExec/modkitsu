@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"errors"
@@ -20,6 +21,7 @@ import (
 
 	catalogv1 "github.com/UnknowUser0/modkitsu/api/proto/catalog/v1"
 	communityv1 "github.com/UnknowUser0/modkitsu/api/proto/community/v1"
+	identityv1 "github.com/UnknowUser0/modkitsu/api/proto/identity/v1"
 	"github.com/UnknowUser0/modkitsu/platform/auth"
 	"github.com/UnknowUser0/modkitsu/platform/event"
 	"github.com/UnknowUser0/modkitsu/platform/mtls"
@@ -45,7 +47,10 @@ type settings struct {
 	WebURL                     string // base of the links in messages
 	// Novu is optional: without it there is the inbox and no email.
 	NovuURL, NovuKey string
-	RetryDelay       time.Duration // before the second attempt; 0 for the default
+	// Without a key: the account to get it with, and Novu is then set up from here.
+	NovuAccount, NovuPassword string
+	Mail                      mailServer
+	RetryDelay                time.Duration // before the second attempt; 0 for the default
 }
 
 func main() {
@@ -72,6 +77,9 @@ func loadSettings() (settings, error) {
 		CatalogAddr: os.Getenv("CATALOG_ADDR"), CommunityAddr: os.Getenv("COMMUNITY_ADDR"),
 		WebURL:  strings.TrimSuffix(os.Getenv("WEB_URL"), "/"),
 		NovuURL: strings.TrimSuffix(os.Getenv("NOVU_URL"), "/"), NovuKey: os.Getenv("NOVU_API_KEY"),
+		NovuAccount: os.Getenv("NOVU_ACCOUNT"), NovuPassword: os.Getenv("NOVU_PASSWORD"),
+		Mail: mailServer{Host: os.Getenv("SMTP_HOST"), Port: cmp.Or(os.Getenv("SMTP_PORT"), "587"),
+			User: os.Getenv("SMTP_USER"), Password: os.Getenv("SMTP_PASSWORD"), From: os.Getenv("SMTP_FROM")},
 	}
 	errs := []error{err}
 	for name, v := range map[string]string{"CATALOG_ADDR": s.CatalogAddr, "COMMUNITY_ADDR": s.CommunityAddr} {
@@ -83,6 +91,9 @@ func loadSettings() (settings, error) {
 		if u, err := url.Parse(v); (v != "" || name == "WEB_URL") && (err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https")) {
 			errs = append(errs, fmt.Errorf("%s must be an http(s) URL", name))
 		}
+	}
+	if s.Mail.Host != "" && !strings.Contains(s.Mail.From, "@") {
+		errs = append(errs, errors.New("SMTP_FROM must be an email address when SMTP_HOST is set"))
 	}
 	return s, errors.Join(errs...)
 }
@@ -106,11 +117,27 @@ func newService(s settings) (service.Service, error) {
 		return service.Service{}, err
 	}
 	var novu *novuClient
-	// Both or neither: a key is useless without an address, and the reverse.
-	if s.NovuURL != "" && s.NovuKey != "" {
+	switch {
+	case s.NovuURL == "":
+	case s.NovuKey != "", s.NovuPassword != "" && s.Mail.Host != "":
 		novu = &novuClient{url: s.NovuURL, key: s.NovuKey}
+	default:
+		slog.Warn("no email is sent: NOVU_URL needs NOVU_API_KEY, or NOVU_PASSWORD and SMTP_HOST")
 	}
 	n := &notifier{webURL: s.WebURL, novu: novu, retryDelay: s.RetryDelay}
+	if novu != nil && s.Mail.Host != "" {
+		n.prepare = func(ctx context.Context) error {
+			if s.NovuKey == "" {
+				if err := novu.signIn(ctx, s.NovuAccount, s.NovuPassword); err != nil {
+					return err
+				}
+			}
+			if err := novu.useMailServer(ctx, s.Mail); err != nil {
+				return err
+			}
+			return novu.setup(ctx, []string{"email"})
+		}
+	}
 	if s.CatalogAddr != "" {
 		catalog, err := dial(s.CatalogAddr)
 		if err != nil {
@@ -120,6 +147,11 @@ func newService(s settings) (service.Service, error) {
 		if err != nil {
 			return service.Service{}, err
 		}
+		identity, err := dial(s.IdentityAddr)
+		if err != nil {
+			return service.Service{}, err
+		}
+		n.identity = identityv1.NewIdentityServiceClient(identity)
 		n.catalog, n.community = catalogv1.NewCatalogServiceClient(catalog), communityv1.NewCommunityServiceClient(community)
 	}
 	return service.Service{
@@ -139,8 +171,8 @@ func newService(s settings) (service.Service, error) {
 		Commands: map[string]func(context.Context, *pgxpool.Pool, []string) error{
 			// "notification setup-novu email [in_app]" creates the workflows in Novu.
 			"setup-novu": func(ctx context.Context, _ *pgxpool.Pool, args []string) error {
-				if novu == nil {
-					return errors.New("NOVU_URL and NOVU_API_KEY are required")
+				if novu == nil || s.NovuKey == "" {
+					return errors.New("NOVU_URL and NOVU_API_KEY are required; with NOVU_PASSWORD it happens by itself")
 				}
 				return novu.setup(ctx, args)
 			},

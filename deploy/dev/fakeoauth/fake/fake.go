@@ -98,13 +98,13 @@ func Handler() http.Handler {
 		}
 	}
 	real := user(func(id, login string) any {
-		return map[string]any{"sub": id, "name": login, "email": "private@example.test", "picture": "https://example.test/a.png"}
+		return map[string]any{"sub": id, "name": login, "email": login + "@example.test", "email_verified": true, "picture": "https://example.test/a.png"}
 	})
 	mux.HandleFunc("GET /google/user", real)
 	mux.HandleFunc("GET /microsoft/user", real)
 	mux.HandleFunc("GET /gitlab/user", user(func(id, login string) any {
 		n, _ := strconv.Atoi(id)
-		return map[string]any{"id": n, "username": login, "name": login, "avatar_url": nil}
+		return map[string]any{"id": n, "username": login, "name": login, "avatar_url": nil, "email": login + "@example.test", "confirmed_at": "2026-01-01"}
 	}))
 	mux.HandleFunc("GET /picture.png", func(w http.ResponseWriter, _ *http.Request) {
 		img := image.NewGray(image.Rect(0, 0, 300, 300))
@@ -121,8 +121,12 @@ func Handler() http.Handler {
 			return map[string]any{"id": n, "login": login, "name": login, "avatar_url": "http://" + r.Host + "/picture.png"}
 		})(w, r)
 	})
+	mux.HandleFunc("GET /github/user/emails", user(func(_, login string) any {
+		return []map[string]any{{"email": "old@example.test", "primary": false, "verified": true},
+			{"email": login + "@example.test", "primary": true, "verified": true}}
+	}))
 	mux.HandleFunc("GET /discord/user", user(func(id, login string) any {
-		return map[string]any{"id": id, "username": login, "global_name": login, "avatar": nil}
+		return map[string]any{"id": id, "username": login, "global_name": login, "avatar": nil, "email": login + "@example.test", "verified": login != "unconfirmed"}
 	}))
 	return mux
 }

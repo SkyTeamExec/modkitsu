@@ -4931,6 +4931,8 @@ export interface components {
 					display_name: string;
 					/** @description a path on this host, or empty */
 					avatar_url: string;
+					/** @description sessions only: where notifications are sent, or empty; confirmed by a provider */
+					email?: string;
 					/** @enum {unknown} */
 					role: 'user' | 'creator' | 'moderator' | 'admin';
 					/** @description sessions only */

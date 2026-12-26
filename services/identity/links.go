@@ -60,7 +60,7 @@ func (a *api) startLink(w http.ResponseWriter, r *http.Request) {
 
 // finishLink adds what the provider confirmed. Whoever comes back must still be
 // signed in as the one who left, two-factor included.
-func (a *api) finishLink(w http.ResponseWriter, r *http.Request, f flow, providerID string) {
+func (a *api) finishLink(w http.ResponseWriter, r *http.Request, f flow, prof profile) {
 	ctx := r.Context()
 	c, err := r.Cookie(auth.SessionCookie)
 	if err != nil {
@@ -78,8 +78,8 @@ func (a *api) finishLink(w http.ResponseWriter, r *http.Request, f flow, provide
 	}
 	problem := ""
 	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `INSERT INTO oauth_accounts (provider, provider_user_id, user_id) VALUES ($1, $2, $3)
-			ON CONFLICT (provider, provider_user_id) DO NOTHING`, f.Provider, providerID, f.Link)
+		tag, err := tx.Exec(ctx, `INSERT INTO oauth_accounts (provider, provider_user_id, user_id, email) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (provider, provider_user_id) DO NOTHING`, f.Provider, prof.id, f.Link, prof.email)
 		if err != nil {
 			return err
 		}
@@ -89,7 +89,7 @@ func (a *api) finishLink(w http.ResponseWriter, r *http.Request, f flow, provide
 		// Nobody's account is taken from them: it stays where it was.
 		var mine bool
 		if err := tx.QueryRow(ctx, "SELECT user_id = $3 FROM oauth_accounts WHERE provider = $1 AND provider_user_id = $2",
-			f.Provider, providerID, f.Link).Scan(&mine); err != nil {
+			f.Provider, prof.id, f.Link).Scan(&mine); err != nil {
 			return err
 		}
 		if !mine {

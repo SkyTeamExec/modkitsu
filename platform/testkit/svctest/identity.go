@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/grpc"
 
+	identityv1 "github.com/UnknowUser0/modkitsu/api/proto/identity/v1"
 	"github.com/UnknowUser0/modkitsu/platform/auth"
 )
 
@@ -51,7 +52,23 @@ func (fakeIdentity) Introspect(_ context.Context, c auth.Credential) (auth.Princ
 // Identity serves a fake identity gRPC service and returns its address.
 func Identity(t *testing.T) string {
 	t.Helper()
-	return GRPC(t, func(s *grpc.Server) { auth.RegisterServer(s, fakeIdentity{}) })
+	return GRPC(t, func(s *grpc.Server) {
+		identityv1.RegisterIdentityServiceServer(s, addresses{auth.NewServer(fakeIdentity{})})
+	})
+}
+
+// NoEmail is a person without an address; everybody else has <id>@example.test.
+var NoEmail = uuid.MustParse("00000000-0000-4000-8000-000000000001")
+
+type addresses struct {
+	identityv1.IdentityServiceServer
+}
+
+func (addresses) GetEmail(_ context.Context, r *identityv1.GetEmailRequest) (*identityv1.GetEmailResponse, error) {
+	if r.UserId == NoEmail.String() {
+		return &identityv1.GetEmailResponse{}, nil
+	}
+	return &identityv1.GetEmailResponse{Email: r.UserId + "@example.test"}, nil
 }
 
 // GRPC serves the registered services on a local port and returns its address.

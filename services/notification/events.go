@@ -201,7 +201,7 @@ func (n *notifier) tell(ctx context.Context, tx pgx.Tx, news notice, users []str
 		SELECT u, c.channel, $3, $2, $4, $5, CASE c.channel WHEN 'inbox' THEN 'sent' ELSE 'pending' END
 		FROM unnest($1::uuid[]) u CROSS JOIN (VALUES ('inbox'), ('email')) c(channel)
 		LEFT JOIN preferences p ON p.user_id = u AND p.kind = $2
-		WHERE (CASE c.channel WHEN 'inbox' THEN coalesce(p.inbox, true) ELSE $6 AND coalesce(p.email, false) END)
+		WHERE (CASE c.channel WHEN 'inbox' THEN coalesce(p.inbox, true) ELSE $6 AND coalesce(p.email, $2 = 'security') END)
 			AND NOT EXISTS (SELECT 1 FROM deleted_users d WHERE d.user_id = u)
 		ON CONFLICT (user_id, channel, dedup_key) DO NOTHING`,
 		users, news.kind, news.key, news.message, news.link, n.novu != nil)

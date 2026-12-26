@@ -65,6 +65,12 @@ func (a *api) me(w http.ResponseWriter, r *http.Request) {
 	if p.Token {
 		out["role"] = p.Role
 	} else {
+		email, err := contact(r.Context(), a.pool, p.UserID)
+		if err != nil {
+			internalError(w, r, err)
+			return
+		}
+		out["email"] = email
 		out["csrf_token"], out["mfa_enabled"], out["mfa_passed"] = p.CSRF, enabled, p.MFA
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
@@ -75,7 +81,7 @@ func (a *api) export(w http.ResponseWriter, r *http.Request) {
 	var out json.RawMessage
 	err := a.pool.QueryRow(r.Context(), `SELECT jsonb_build_object(
 		'user', (SELECT to_jsonb(u) - 'deleted_at' FROM users u WHERE u.id = $1),
-		'oauth_accounts', (SELECT coalesce(jsonb_agg(jsonb_build_object('provider', provider, 'provider_user_id', provider_user_id)), '[]')
+		'oauth_accounts', (SELECT coalesce(jsonb_agg(jsonb_build_object('provider', provider, 'provider_user_id', provider_user_id, 'email', email)), '[]')
 			FROM oauth_accounts WHERE user_id = $1),
 		'picture_jpeg_base64', (SELECT translate(encode(jpeg, 'base64'), E'\\n', '') FROM user_avatars WHERE user_id = $1),
 		'sessions', (SELECT coalesce(jsonb_agg(jsonb_build_object('created_at', created_at, 'expires_at', expires_at)), '[]')

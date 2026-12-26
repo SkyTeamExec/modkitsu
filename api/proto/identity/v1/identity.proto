@@ -10,6 +10,17 @@ service IdentityService {
   // UNAUTHENTICATED: unknown, expired or revoked credential.
   // FAILED_PRECONDITION: the account has two-factor authentication and this session has not passed it.
   rpc Introspect(IntrospectRequest) returns (IntrospectResponse);
+  // GetEmail tells where to write to a person, for notification alone. Empty: nowhere.
+  rpc GetEmail(GetEmailRequest) returns (GetEmailResponse);
+}
+
+message GetEmailRequest {
+  string user_id = 1;
+}
+
+message GetEmailResponse {
+  // Confirmed by a provider they sign in with.
+  string email = 1;
 }
 
 message IntrospectRequest {

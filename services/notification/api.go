@@ -120,7 +120,7 @@ type preference struct {
 }
 
 func (a *api) preferences(w http.ResponseWriter, r *http.Request) error {
-	rows, _ := a.pool.Query(r.Context(), `SELECT k.kind, coalesce(p.email, false), coalesce(p.inbox, true)
+	rows, _ := a.pool.Query(r.Context(), `SELECT k.kind, coalesce(p.email, k.kind = 'security'), coalesce(p.inbox, true)
 		FROM unnest($2::text[]) WITH ORDINALITY k(kind, n) LEFT JOIN preferences p ON p.user_id = $1 AND p.kind = k.kind
 		ORDER BY k.n`, userID(r), kinds)
 	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[preference])

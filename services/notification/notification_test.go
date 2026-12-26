@@ -211,7 +211,8 @@ func (a app) gets(t *testing.T, c who, kind string, n int) {
 func (a app) settled(t *testing.T, n int) {
 	t.Helper()
 	svctest.Eventually(t, "events to be handled", func() bool {
-		return a.Str(t, "SELECT (count(*) >= $1)::text FROM processed_events", n) == "true"
+		// A redelivered event leaves a mark there while it is still being handled.
+		return a.Str(t, "SELECT (count(*) >= $1)::text FROM processed_events WHERE consumer NOT LIKE '%!running'", n) == "true"
 	})
 }
 

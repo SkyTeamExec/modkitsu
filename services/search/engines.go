@@ -97,6 +97,7 @@ type document struct {
 	GameVersions []string `json:"game_versions"`
 	Loaders      []string `json:"loaders"`
 	Sides        []string `json:"sides"`
+	Categories   []string `json:"categories"`
 	Compat       []string `json:"compat,omitempty"`
 }
 
@@ -150,7 +151,7 @@ func (m meili) create(ctx context.Context, index string) error {
 	}
 	return m.task(ctx, http.MethodPatch, "/indexes/"+index+"/settings", map[string]any{
 		"searchableAttributes": []string{"title", "slug", "summary", "body"},
-		"filterableAttributes": []string{"id", "type", "game_versions", "loaders", "sides", "compat", "downloads", "updated_at"},
+		"filterableAttributes": []string{"id", "type", "game_versions", "loaders", "sides", "categories", "compat", "downloads", "updated_at"},
 		"sortableAttributes":   []string{"downloads", "updated_at"},
 		// "sort" first, so that an asked for order is exact; without one it does nothing.
 		"rankingRules": []string{"sort", "words", "typo", "proximity", "attribute", "exactness"},
@@ -191,7 +192,7 @@ func (m meili) search(ctx context.Context, q, filter string, sort []string, offs
 	err = m.do(ctx, http.MethodPost, "/indexes/"+liveIndex+"/search", map[string]any{
 		"q": q, "filter": filter, "sort": sort, "offset": offset, "limit": limit,
 		"attributesToRetrieve": []string{"id", "slug", "type", "title", "summary", "icon", "downloads", "updated_at",
-			"game_versions", "loaders", "sides"},
+			"game_versions", "loaders", "sides", "categories"},
 	}, &res)
 	if hasCode(err, "index_not_found") {
 		return nil, 0, nil
@@ -221,7 +222,7 @@ func (q qdrant) create(ctx context.Context, collection string) error {
 	if err != nil && !hasStatus(err, http.StatusConflict) {
 		return err
 	}
-	for _, field := range []string{"type", "game_versions", "loaders", "sides", "compat"} {
+	for _, field := range []string{"type", "game_versions", "loaders", "sides", "categories", "compat"} {
 		if err := q.do(ctx, http.MethodPut, "/collections/"+collection+"/index?wait=true",
 			map[string]string{"field_name": field, "field_schema": "keyword"}, nil); err != nil {
 			return err
@@ -268,7 +269,7 @@ func (q qdrant) drop(ctx context.Context, collection string) error {
 func (q qdrant) put(ctx context.Context, collection string, d document, vector []float32) error {
 	return q.do(ctx, http.MethodPut, "/collections/"+collection+"/points?wait=true", map[string]any{"points": []any{map[string]any{
 		"id": d.ID, "vector": vector,
-		"payload": map[string]any{"type": d.Type, "game_versions": d.GameVersions, "loaders": d.Loaders, "sides": d.Sides, "compat": d.Compat},
+		"payload": map[string]any{"type": d.Type, "game_versions": d.GameVersions, "loaders": d.Loaders, "sides": d.Sides, "categories": d.Categories, "compat": d.Compat},
 	}}}, nil)
 }
 

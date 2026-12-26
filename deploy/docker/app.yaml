@@ -451,7 +451,7 @@ services:
                               routes:
                                 - match: {safe_regex: {regex: "/v1/projects/[^/]+/similar"}}
                                   route: {cluster: search, timeout: 30s}
-                                - match: {safe_regex: {regex: "/v1/(versions|projects)/[^/]+/uploads"}}
+                                - match: {safe_regex: {regex: "/v1/(versions|projects|organizations)/[^/]+/uploads"}}
                                   route: {cluster: file, timeout: 30s}
                                 - match: {path_separated_prefix: /v1/uploads}
                                   route: {cluster: file, timeout: 30s}
@@ -479,11 +479,13 @@ services:
                                   route: {cluster: revenue, timeout: 30s}
                                 - match: {path_separated_prefix: /v1/me/invitations}
                                   route: {cluster: catalog, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/me/organizations}
+                                  route: {cluster: catalog, timeout: 30s}
                                 - match: {path_separated_prefix: /v1/me/projects}
                                   route: {cluster: catalog, timeout: 30s}
                                 - match: {safe_regex: {regex: "/v1/(auth|me|users)(/.*)?"}}
                                   route: {cluster: identity, timeout: 30s}
-                                - match: {safe_regex: {regex: "/v1/(projects|versions|files)(/.*)?"}}
+                                - match: {safe_regex: {regex: "/v1/(projects|versions|files|tags|organizations)(/.*)?"}}
                                   route: {cluster: catalog, timeout: 30s}
                                 - match: {path_separated_prefix: /v1}
                                   direct_response: {status: 404}

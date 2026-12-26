@@ -243,9 +243,9 @@ func corpus(t *testing.T, a app) (cave, farm, horror string) {
 	t.Helper()
 	cave = a.put(t, &catalogv1.SearchDocument{Title: "Cavern Overhaul", Summary: "Bigger underground biomes", Downloads: 10, UpdatedAtUnix: 300,
 		GameVersions: []string{"1.20.1", "1.21.4"}, Loaders: []string{"fabric", "forge"}, Sides: []string{"both", "client", "server"},
-		Compat: []string{"1.20.1|forge", "1.21.4|fabric"}})
+		Compat: []string{"1.20.1|forge", "1.21.4|fabric"}, Categories: []string{"adventure", "mobs"}})
 	farm = a.put(t, &catalogv1.SearchDocument{Title: "Harvest Helper", Summary: "Replant crops", Downloads: 30, UpdatedAtUnix: 100,
-		Type: "plugin", GameVersions: []string{"1.21.4"}, Loaders: []string{"paper"}, Sides: []string{"server"}, Compat: []string{"1.21.4|paper"}})
+		Type: "plugin", GameVersions: []string{"1.21.4"}, Loaders: []string{"paper"}, Sides: []string{"server"}, Compat: []string{"1.21.4|paper"}, Categories: []string{"food"}})
 	horror = a.put(t, &catalogv1.SearchDocument{Title: "Darkness Falls", Summary: "Creepy horror ambience", Downloads: 20, UpdatedAtUnix: 200,
 		GameVersions: []string{"1.21.4"}, Loaders: []string{"fabric"}, Sides: []string{"client"}, Compat: []string{"1.21.4|fabric"}})
 	a.settled(t)
@@ -277,12 +277,15 @@ func TestSearch(t *testing.T) {
 	})
 	t.Run("filters in both engines", func(t *testing.T) {
 		for query, want := range map[string][]string{
-			"type=plugin":                      {"Harvest Helper"},
-			"loader=fabric&sort=downloads":     {"Darkness Falls", "Cavern Overhaul"},
-			"game_version=1.20.1":              {"Cavern Overhaul"},
-			"game_version=1.21.4&loader=forge": {}, // no one version has both
-			"side=server&sort=downloads":       {"Harvest Helper", "Cavern Overhaul"},
-			"side=client&loader=paper":         {},
+			"type=plugin":                                {"Harvest Helper"},
+			"loader=fabric&sort=downloads":               {"Darkness Falls", "Cavern Overhaul"},
+			"game_version=1.20.1":                        {"Cavern Overhaul"},
+			"game_version=1.21.4&loader=forge":           {}, // no one version has both
+			"side=server&sort=downloads":                 {"Harvest Helper", "Cavern Overhaul"},
+			"side=client&loader=paper":                   {},
+			"category=mobs":                              {"Cavern Overhaul"},
+			"category=mobs&category=food&sort=downloads": {"Harvest Helper", "Cavern Overhaul"},
+			"category=food&loader=fabric":                {},
 			// Any of the values of one filter, and all of the filters.
 			"game_version=1.20.1&game_version=1.21.4&sort=downloads": {"Harvest Helper", "Darkness Falls", "Cavern Overhaul"},
 			"loader=paper&loader=forge&sort=downloads":               {"Harvest Helper", "Cavern Overhaul"},
@@ -307,7 +310,7 @@ func TestSearch(t *testing.T) {
 		// Above, Meilisearch would hide a filter Qdrant ignored.
 		q := qdrant{client{base: a.qdrantURL}}
 		for query, want := range map[string][]string{
-			"type=plugin": {farm}, "side=client": {cave, horror}, "loader=paper": {farm},
+			"category=food": {farm}, "type=plugin": {farm}, "side=client": {cave, horror}, "loader=paper": {farm},
 			"game_version=1.20.1": {cave}, "game_version=1.21.4&loader=forge": {},
 			"loader=paper&loader=forge": {cave, farm}, "game_version=1.20.1&game_version=1.21.4&loader=forge": {cave},
 		} {
@@ -349,9 +352,10 @@ func TestSearch(t *testing.T) {
 			"type=virus": "invalid_type", "side=top": "invalid_side", "sort=random": "invalid_sort",
 			"limit=0": "invalid_limit", "cursor=x": "invalid_cursor", "cursor=-1": "invalid_cursor",
 			`loader=` + url.QueryEscape(`x" OR id EXISTS OR loaders = "`): "invalid_loader",
-			`game_version=` + url.QueryEscape(`1|2`):                      "invalid_game_version",
-			"loader=fabric&loader=X":                                      "invalid_loader",
-			"q=" + strings.Repeat("a", 201):                               "invalid_query",
+			"category=a%22b":                         "invalid_category",
+			`game_version=` + url.QueryEscape(`1|2`): "invalid_game_version",
+			"loader=fabric&loader=X":                 "invalid_loader",
+			"q=" + strings.Repeat("a", 201):          "invalid_query",
 		} {
 			svctest.Want(t, nil, "GET", a.URL+"/v1/search?"+query, "", 422, code)
 		}
@@ -411,7 +415,7 @@ func TestProjectWithoutPublishedVersionsHasEmptyLists(t *testing.T) {
 	if len(items) != 1 {
 		t.Fatalf("items = %v", items)
 	}
-	for _, field := range []string{"game_versions", "loaders", "sides"} {
+	for _, field := range []string{"game_versions", "loaders", "sides", "categories"} {
 		if list, ok := items[0].(map[string]any)[field].([]any); !ok || len(list) != 0 {
 			t.Errorf("%s = %v, want []", field, items[0].(map[string]any)[field])
 		}

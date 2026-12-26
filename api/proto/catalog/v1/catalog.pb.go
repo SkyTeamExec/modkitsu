@@ -223,6 +223,7 @@ type AuthorizeUploadRequest struct {
 	//
 	//	*AuthorizeUploadRequest_VersionId
 	//	*AuthorizeUploadRequest_ProjectId
+	//	*AuthorizeUploadRequest_OrganizationId
 	Target        isAuthorizeUploadRequest_Target `protobuf_oneof:"target"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -290,6 +291,15 @@ func (x *AuthorizeUploadRequest) GetProjectId() string {
 	return ""
 }
 
+func (x *AuthorizeUploadRequest) GetOrganizationId() string {
+	if x != nil {
+		if x, ok := x.Target.(*AuthorizeUploadRequest_OrganizationId); ok {
+			return x.OrganizationId
+		}
+	}
+	return ""
+}
+
 type isAuthorizeUploadRequest_Target interface {
 	isAuthorizeUploadRequest_Target()
 }
@@ -302,13 +312,19 @@ type AuthorizeUploadRequest_ProjectId struct {
 	ProjectId string `protobuf:"bytes,3,opt,name=project_id,json=projectId,proto3,oneof"`
 }
 
+type AuthorizeUploadRequest_OrganizationId struct {
+	OrganizationId string `protobuf:"bytes,4,opt,name=organization_id,json=organizationId,proto3,oneof"` // for its picture: maintainer or higher
+}
+
 func (*AuthorizeUploadRequest_VersionId) isAuthorizeUploadRequest_Target() {}
 
 func (*AuthorizeUploadRequest_ProjectId) isAuthorizeUploadRequest_Target() {}
 
+func (*AuthorizeUploadRequest_OrganizationId) isAuthorizeUploadRequest_Target() {}
+
 type AuthorizeUploadResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	ProjectId     string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId     string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"` // or that of the organization
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -499,6 +515,7 @@ type SearchDocument struct {
 	Sides        []string `protobuf:"bytes,12,rep,name=sides,proto3" json:"sides,omitempty"` // a "both" version counts as client and server too
 	// "<game_version>|<loader>" pairs that one version has together.
 	Compat        []string `protobuf:"bytes,13,rep,name=compat,proto3" json:"compat,omitempty"`
+	Categories    []string `protobuf:"bytes,14,rep,name=categories,proto3" json:"categories,omitempty"` // featured ones first
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -620,6 +637,13 @@ func (x *SearchDocument) GetSides() []string {
 func (x *SearchDocument) GetCompat() []string {
 	if x != nil {
 		return x.Compat
+	}
+	return nil
+}
+
+func (x *SearchDocument) GetCategories() []string {
+	if x != nil {
+		return x.Categories
 	}
 	return nil
 }
@@ -985,13 +1009,14 @@ const file_catalog_v1_catalog_proto_rawDesc = "" +
 	"\x06shares\x18\x02 \x03(\v2\x11.catalog.v1.ShareR\x06shares\"=\n" +
 	"\x05Share\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1b\n" +
-	"\tshare_bps\x18\x02 \x01(\x05R\bshareBps\"}\n" +
+	"\tshare_bps\x18\x02 \x01(\x05R\bshareBps\"\xa8\x01\n" +
 	"\x16AuthorizeUploadRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1f\n" +
 	"\n" +
 	"version_id\x18\x02 \x01(\tH\x00R\tversionId\x12\x1f\n" +
 	"\n" +
-	"project_id\x18\x03 \x01(\tH\x00R\tprojectIdB\b\n" +
+	"project_id\x18\x03 \x01(\tH\x00R\tprojectId\x12)\n" +
+	"\x0forganization_id\x18\x04 \x01(\tH\x00R\x0eorganizationIdB\b\n" +
 	"\x06target\"8\n" +
 	"\x17AuthorizeUploadResponse\x12\x1d\n" +
 	"\n" +
@@ -1004,7 +1029,7 @@ const file_catalog_v1_catalog_proto_rawDesc = "" +
 	"\x19CheckReportTargetResponse\"9\n" +
 	"\x18GetSearchDocumentRequest\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\tR\tprojectId\"\xd8\x02\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\"\xf8\x02\n" +
 	"\x0eSearchDocument\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04slug\x18\x02 \x01(\tR\x04slug\x12\x12\n" +
@@ -1019,7 +1044,10 @@ const file_catalog_v1_catalog_proto_rawDesc = "" +
 	" \x03(\tR\fgameVersions\x12\x18\n" +
 	"\aloaders\x18\v \x03(\tR\aloaders\x12\x14\n" +
 	"\x05sides\x18\f \x03(\tR\x05sides\x12\x16\n" +
-	"\x06compat\x18\r \x03(\tR\x06compat\"G\n" +
+	"\x06compat\x18\r \x03(\tR\x06compat\x12\x1e\n" +
+	"\n" +
+	"categories\x18\x0e \x03(\tR\n" +
+	"categories\"G\n" +
 	"\x19ListPublicProjectsRequest\x12\x14\n" +
 	"\x05after\x18\x01 \x01(\tR\x05after\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x05R\x05limit\".\n" +
@@ -1121,6 +1149,7 @@ func file_catalog_v1_catalog_proto_init() {
 	file_catalog_v1_catalog_proto_msgTypes[4].OneofWrappers = []any{
 		(*AuthorizeUploadRequest_VersionId)(nil),
 		(*AuthorizeUploadRequest_ProjectId)(nil),
+		(*AuthorizeUploadRequest_OrganizationId)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

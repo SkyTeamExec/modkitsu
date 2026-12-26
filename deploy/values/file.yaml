@@ -3,7 +3,7 @@ image:
   tag: dev
 paths: [/v1/uploads]
 # These sit under catalog's prefixes; Envoy tries regular expressions first.
-regexPaths: ["/v1/versions/[^/]+/uploads", "/v1/projects/[^/]+/uploads"]
+regexPaths: ["/v1/versions/[^/]+/uploads", "/v1/projects/[^/]+/uploads", "/v1/organizations/[^/]+/uploads"]
 externalHTTPS: true # object storage
 tls: true
 env:

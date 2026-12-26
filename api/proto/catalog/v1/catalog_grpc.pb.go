@@ -35,7 +35,8 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type CatalogServiceClient interface {
 	// AuthorizeUpload answers whether a user may upload a file to a draft version
-	// (uploader or higher) or an image to a project (maintainer or higher).
+	// (uploader or higher) or an image to a project or organization (maintainer or
+	// higher).
 	// NOT_FOUND: no such target, or the user is not a member.
 	// PERMISSION_DENIED: the member's role is too low.
 	// FAILED_PRECONDITION: the version is no longer a draft, or the project is hidden.
@@ -141,7 +142,8 @@ func (c *catalogServiceClient) ListShares(ctx context.Context, in *ListSharesReq
 // for forward compatibility.
 type CatalogServiceServer interface {
 	// AuthorizeUpload answers whether a user may upload a file to a draft version
-	// (uploader or higher) or an image to a project (maintainer or higher).
+	// (uploader or higher) or an image to a project or organization (maintainer or
+	// higher).
 	// NOT_FOUND: no such target, or the user is not a member.
 	// PERMISSION_DENIED: the member's role is too low.
 	// FAILED_PRECONDITION: the version is no longer a draft, or the project is hidden.

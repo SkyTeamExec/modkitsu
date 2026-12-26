@@ -284,15 +284,19 @@ func setHidden(ctx context.Context, tx pgx.Tx, d decisionData, from string, at t
 }
 
 type imageData struct {
-	ProjectID uuid.UUID `json:"project_id"`
+	ProjectID uuid.UUID `json:"project_id"` // of the organization for organization_icon
 	SHA512    string    `json:"sha512"`
-	Purpose   string    `json:"purpose"` // icon or gallery
+	Purpose   string    `json:"purpose"` // icon, gallery or organization_icon
 }
 
 func attachImage(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	var d imageData
 	if err := json.Unmarshal(e.Data, &d); err != nil {
 		return fmt.Errorf("decode %s: %w", e.Type, err)
+	}
+	if d.Purpose == "organization_icon" {
+		_, err := tx.Exec(ctx, "UPDATE organizations SET icon_blob = $2 WHERE id = $1", d.ProjectID, d.SHA512)
+		return err
 	}
 	var id uuid.UUID
 	err := tx.QueryRow(ctx, "SELECT id FROM projects WHERE id = $1 FOR UPDATE", d.ProjectID).Scan(&id)

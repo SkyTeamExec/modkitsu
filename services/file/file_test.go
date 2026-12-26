@@ -37,7 +37,7 @@ const limit = 1 << 10
 // fakeCatalog answers for one version and one project.
 type fakeCatalog struct {
 	catalogv1.UnimplementedCatalogServiceServer
-	project, version uuid.UUID
+	project, version, organization uuid.UUID
 
 	mu    sync.Mutex
 	roles map[string]string // by user id
@@ -48,7 +48,11 @@ func (f *fakeCatalog) AuthorizeUpload(_ context.Context, r *catalogv1.AuthorizeU
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	version := r.GetVersionId() != ""
-	if (version && r.GetVersionId() != f.version.String()) || (!version && r.GetProjectId() != f.project.String()) || f.roles[r.UserId] == "" {
+	target, organization := f.project, r.GetOrganizationId() != ""
+	if organization {
+		target = f.organization
+	}
+	if (version && r.GetVersionId() != f.version.String()) || (!version && r.GetProjectId()+r.GetOrganizationId() != target.String()) || f.roles[r.UserId] == "" {
 		return nil, status.Error(codes.NotFound, "no")
 	}
 	if role := f.roles[r.UserId]; role == "viewer" || (!version && role == "uploader") {
@@ -57,7 +61,7 @@ func (f *fakeCatalog) AuthorizeUpload(_ context.Context, r *catalogv1.AuthorizeU
 	if !f.open {
 		return nil, status.Error(codes.FailedPrecondition, "no")
 	}
-	return &catalogv1.AuthorizeUploadResponse{ProjectId: f.project.String()}, nil
+	return &catalogv1.AuthorizeUploadResponse{ProjectId: target.String()}, nil
 }
 
 func (f *fakeCatalog) setOpen(open bool) { f.mu.Lock(); f.open = open; f.mu.Unlock() }
@@ -73,7 +77,7 @@ type app struct {
 func start(t *testing.T) app {
 	t.Helper()
 	redisURL, _ := testkit.Redis(t)
-	cat := &fakeCatalog{project: uuid.New(), version: uuid.New(), roles: map[string]string{}, open: true}
+	cat := &fakeCatalog{project: uuid.New(), version: uuid.New(), organization: uuid.New(), roles: map[string]string{}, open: true}
 	a := app{catalog: cat}
 	for role, dst := range map[string]**svctest.Caller{"viewer": &a.viewer, "uploader": &a.uploader, "maintainer": &a.maintainer} {
 		c := svctest.NewCaller(auth.RoleUser)
@@ -197,7 +201,10 @@ func TestUploadRulesAndRoles(t *testing.T) {
 		status int
 	}{{nil, 401}, {&stranger, 404}, {a.viewer, 403}, {a.uploader, 403}, {a.maintainer, 201}} {
 		a.want(t, c.who, "POST", images, image, c.status, "")
+		a.want(t, c.who, "POST", "/v1/organizations/"+a.catalog.organization.String()+"/uploads", sizeBody("i.png", 10), c.status, "")
 	}
+	// The id of a project is not that of an organization.
+	a.want(t, a.maintainer, "POST", "/v1/organizations/"+a.catalog.project.String()+"/uploads", sizeBody("i.png", 10), 404, "")
 	a.want(t, a.uploader, "POST", "/v1/versions/"+uuid.NewString()+"/uploads", sizeBody("a.jar", 1), 404, "")
 
 	token := *a.uploader

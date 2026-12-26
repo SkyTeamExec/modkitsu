@@ -173,6 +173,16 @@ func (a *api) createVersion(w http.ResponseWriter, r *http.Request) error {
 }
 
 func insertVersion(ctx context.Context, tx pgx.Tx, r *http.Request, id, projectID uuid.UUID, in versionInput) error {
+	if ok, err := known(ctx, tx, "game_version", in.GameVersions); err != nil {
+		return err
+	} else if !ok {
+		return httpx.Invalid("invalid_game_versions", "one of these is not a game version ModKitsu knows")
+	}
+	if ok, err := known(ctx, tx, "loader", in.Loaders); err != nil {
+		return err
+	} else if !ok {
+		return httpx.Invalid("invalid_loaders", "one of these is not a loader ModKitsu knows")
+	}
 	if _, err := tx.Exec(ctx, `INSERT INTO versions (id, project_id, author_id, version_number, channel, side, changelog_md)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)`, id, projectID, caller(r).UserID, in.Number, in.Channel, in.Side, in.Changelog); err != nil {
 		return err
@@ -189,9 +199,9 @@ func insertVersion(ctx context.Context, tx pgx.Tx, r *http.Request, id, projectI
 		// Only what the caller can see may be named, or this would reveal drafts.
 		var ok bool
 		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects p WHERE p.id = $1 AND p.id <> $3
-			AND (p.visibility IN ('public', 'unlisted') OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $4 AND m.accepted))
+			AND (p.visibility IN ('public', 'unlisted') OR EXISTS (SELECT 1 FROM project_team m WHERE m.project_id = p.id AND m.user_id = $4))
 			AND ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM versions v WHERE v.id = $2 AND v.project_id = p.id
-				AND (v.status = 'published' OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $4 AND m.accepted)))))`,
+				AND (v.status = 'published' OR EXISTS (SELECT 1 FROM project_team m WHERE m.project_id = p.id AND m.user_id = $4)))))`,
 			d.ProjectID, d.VersionID, projectID, caller(r).UserID).Scan(&ok)
 		if err != nil {
 			return err

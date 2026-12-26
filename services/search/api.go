@@ -60,6 +60,7 @@ type item struct {
 	GameVersions []string  `json:"game_versions"`
 	Loaders      []string  `json:"loaders"`
 	Sides        []string  `json:"sides"`
+	Categories   []string  `json:"categories"`
 }
 
 func (a *api) register(mux *http.ServeMux, m *auth.Middleware) {
@@ -74,7 +75,7 @@ func write(w http.ResponseWriter, documents []document, next string, total int) 
 	list := func(values []string) []string { return append([]string{}, values...) }
 	for i, d := range documents {
 		items[i] = item{d.ID, d.Slug, d.Type, d.Title, d.Summary, d.Icon, d.Downloads, time.Unix(d.UpdatedAt, 0).UTC(),
-			list(d.GameVersions), list(d.Loaders), list(d.Sides)}
+			list(d.GameVersions), list(d.Loaders), list(d.Sides), list(d.Categories)}
 	}
 	var cursor *string
 	if next != "" {
@@ -136,7 +137,12 @@ func filters(params url.Values) ([]condition, error) {
 	if err != nil {
 		return nil, err
 	}
+	categories, err := chosen("category", loaderPattern.MatchString, "not a category, or more than 100")
+	if err != nil {
+		return nil, err
+	}
 	add("type", kinds...)
+	add("categories", categories...)
 	add("sides", among...)
 	if len(games) == 0 || len(loaders) == 0 {
 		add("game_versions", games...)

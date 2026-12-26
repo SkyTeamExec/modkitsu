@@ -29,19 +29,23 @@ var (
 const maxMarkdown = 64 << 10 // bytes; stored raw, sanitized where it is rendered
 
 type project struct {
-	ID         uuid.UUID `json:"id"`
-	Slug       string    `json:"slug"`
-	Type       string    `json:"type"`
-	Title      string    `json:"title"`
-	Summary    string    `json:"summary"`
-	Body       string    `json:"body_md"`
-	License    string    `json:"license"`
-	Visibility string    `json:"visibility"`
-	Icon       string    `json:"icon"`
-	Gallery    []string  `json:"gallery"`
-	Downloads  int64     `json:"downloads"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	ID           uuid.UUID        `json:"id"`
+	Slug         string           `json:"slug"`
+	Type         string           `json:"type"`
+	Title        string           `json:"title"`
+	Summary      string           `json:"summary"`
+	Body         string           `json:"body_md"`
+	License      string           `json:"license"`
+	Visibility   string           `json:"visibility"`
+	Icon         string           `json:"icon"`
+	Gallery      []string         `json:"gallery"`
+	Categories   []string         `json:"categories"`
+	Featured     []string         `json:"featured_categories"`
+	Disclosures  []disclosure     `json:"disclosures"`
+	Organization *organizationRef `json:"organization"`
+	Downloads    int64            `json:"downloads"`
+	CreatedAt    time.Time        `json:"created_at"`
+	UpdatedAt    time.Time        `json:"updated_at"`
 }
 
 // listed is what appears in public listings and search: a public project with
@@ -50,6 +54,12 @@ const listed = `visibility = 'public' AND EXISTS (SELECT 1 FROM versions v WHERE
 
 const projectColumns = `id, slug, type, title, summary, body_md, license, visibility, coalesce(icon_blob, ''),
 	ARRAY(SELECT sha512 FROM project_gallery g WHERE g.project_id = projects.id ORDER BY created_at, sha512),
+	ARRAY(SELECT tag_id FROM project_tags t WHERE t.project_id = projects.id AND kind = 'category' ORDER BY NOT featured, tag_id),
+	ARRAY(SELECT tag_id FROM project_tags t WHERE t.project_id = projects.id AND kind = 'category' AND featured ORDER BY tag_id),
+	(SELECT coalesce(json_agg(json_build_object('id', tag_id, 'note', note) ORDER BY g.position, tag_id), '[]') FROM project_tags t
+		JOIN tags g ON g.kind = t.kind AND g.id = tag_id WHERE t.project_id = projects.id AND t.kind = 'disclosure'),
+	(SELECT json_build_object('id', o.id, 'slug', o.slug, 'name', o.name, 'icon', coalesce(o.icon_blob, ''))
+		FROM organizations o WHERE o.id = projects.organization_id),
 	downloads, created_at, updated_at`
 
 func loadProject(ctx context.Context, q querier, where string, args ...any) (project, error) {
@@ -209,19 +219,21 @@ func (a *api) listProjects(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	kind, order := r.URL.Query().Get("type"), r.URL.Query().Get("sort")
-	var member *uuid.UUID
-	if m := r.URL.Query().Get("member"); m != "" {
-		id, err := uuid.Parse(m)
-		if err != nil {
-			return httpx.Invalid("invalid_member", "member must be the id of a person")
+	only := filter{kind: kind}
+	for name, field := range map[string]**uuid.UUID{"member": &only.member, "organization": &only.organization, "depends_on": &only.dependsOn} {
+		if raw := r.URL.Query().Get(name); raw != "" {
+			id, err := uuid.Parse(raw)
+			if err != nil {
+				return httpx.Invalid("invalid_"+name, name+" must be an id")
+			}
+			*field = &id
 		}
-		member = &id
 	}
 	switch {
 	case kind != "" && !slices.Contains(projectTypes, kind):
 		return httpx.Invalid("invalid_type", "type must be one of "+strings.Join(projectTypes, ", "))
 	case order == "trending":
-		return a.trending(w, r, kind, member, limit)
+		return a.trending(w, r, only, limit)
 	case order != "" && order != "updated":
 		return httpx.Invalid("invalid_sort", "sort must be updated or trending")
 	}
@@ -233,7 +245,7 @@ func (a *api) listProjects(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	rows, _ := a.pool.Query(r.Context(), "SELECT "+projectColumns+` FROM projects
-		WHERE `+listed+` AND `+chosen+` AND (updated_at, id) < ($3, $4) ORDER BY updated_at DESC, id DESC LIMIT $5`, kind, member, at, id, limit+1)
+		WHERE `+listed+` AND `+chosen+` AND (updated_at, id) < ($5, $6) ORDER BY updated_at DESC, id DESC LIMIT $7`, append(only.args(), at, id, limit+1)...)
 	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[project])
 	if err != nil {
 		return err
@@ -244,14 +256,25 @@ func (a *api) listProjects(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// chosen narrows a public list to a type ($1) and to what a person ($2) works on.
-// Who only looks at drafts (viewer) does not.
+type filter struct {
+	kind                            string
+	member, organization, dependsOn *uuid.UUID
+}
+
+func (f filter) args() []any { return []any{f.kind, f.member, f.organization, f.dependsOn} }
+
+// chosen narrows a public list to a type ($1), to what a person ($2) works on, to
+// an organization ($3), and to what a published version connects to a project ($4).
+// Who only looks at drafts (viewer) does not work on it, and what cannot run
+// together with a project is not built on it.
 const chosen = `($1 = '' OR type = $1) AND ($2::uuid IS NULL OR
-	id IN (SELECT project_id FROM project_members WHERE user_id = $2 AND accepted AND role <> 'viewer'))`
+	id IN (SELECT project_id FROM project_members WHERE user_id = $2 AND accepted AND role <> 'viewer'))
+	AND ($3::uuid IS NULL OR organization_id = $3) AND ($4::uuid IS NULL OR id IN (SELECT v.project_id FROM version_dependencies d
+		JOIN versions v ON v.id = d.version_id WHERE d.target_project_id = $4 AND d.kind <> 'incompatible' AND v.status = 'published'))`
 
 // trending lists what was downloaded most in the last seven closed days (UTC).
 // It ends after one page: past the first hundred nothing is a trend.
-func (a *api) trending(w http.ResponseWriter, r *http.Request, kind string, member *uuid.UUID, limit int) error {
+func (a *api) trending(w http.ResponseWriter, r *http.Request, only filter, limit int) error {
 	type popular struct {
 		project
 		Week int64 `json:"downloads_week"`
@@ -259,7 +282,7 @@ func (a *api) trending(w http.ResponseWriter, r *http.Request, kind string, memb
 	rows, _ := a.pool.Query(r.Context(), "SELECT "+projectColumns+`, week FROM projects
 		JOIN (SELECT project_id, sum(downloads)::bigint AS week FROM recent_downloads
 			WHERE day >= (now() AT TIME ZONE 'UTC')::date - 7 GROUP BY project_id) recent ON project_id = projects.id
-		WHERE `+listed+` AND `+chosen+` ORDER BY week DESC, projects.downloads DESC, id DESC LIMIT $3`, kind, member, limit)
+		WHERE `+listed+` AND `+chosen+` ORDER BY week DESC, projects.downloads DESC, id DESC LIMIT $5`, append(only.args(), limit)...)
 	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[popular])
 	if err != nil {
 		return err
@@ -293,7 +316,7 @@ func (a *api) myProjects(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	rows, _ := a.pool.Query(r.Context(), "SELECT "+projectColumns+` FROM projects
-		WHERE id IN (SELECT project_id FROM project_members WHERE user_id = $1 AND accepted AND project_id < $2 ORDER BY project_id DESC LIMIT $3)
+		WHERE id IN (SELECT project_id FROM project_team WHERE user_id = $1 AND project_id < $2 ORDER BY project_id DESC LIMIT $3)
 		ORDER BY id DESC`, caller(r).UserID, after, limit+1)
 	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[project])
 	if err != nil {
@@ -316,6 +339,7 @@ func (a *api) patchProject(w http.ResponseWriter, r *http.Request) error {
 		Body       *string `json:"body_md"`
 		License    *string `json:"license"`
 		Visibility *string `json:"visibility"`
+		projectTags
 	}](w, r)
 	if !ok {
 		return nil
@@ -323,7 +347,7 @@ func (a *api) patchProject(w http.ResponseWriter, r *http.Request) error {
 	if in.Visibility != nil && !slices.Contains([]string{"draft", "unlisted", "public", "hidden"}, *in.Visibility) {
 		return httpx.Invalid("invalid_visibility", "visibility must be draft, unlisted or public")
 	}
-	content := in.Title != nil || in.Summary != nil || in.Body != nil || in.License != nil
+	content := in.Title != nil || in.Summary != nil || in.Body != nil || in.License != nil || in.given()
 	me := caller(r)
 	var p project
 	err = pgx.BeginFunc(r.Context(), a.pool, func(tx pgx.Tx) error {
@@ -352,6 +376,9 @@ func (a *api) patchProject(w http.ResponseWriter, r *http.Request) error {
 		}
 		if _, err := tx.Exec(r.Context(), `UPDATE projects SET title = $2, summary = $3, body_md = $4, license = $5, visibility = $6
 			WHERE id = $1`, id, f.Title, f.Summary, f.Body, f.License, visibility); err != nil {
+			return err
+		}
+		if err := in.save(r.Context(), tx, p); err != nil {
 			return err
 		}
 		if err := changed(r.Context(), tx, id); err != nil {

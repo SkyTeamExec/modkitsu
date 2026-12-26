@@ -49,6 +49,7 @@ func (a *api) routes() []route {
 	read := &auth.Rule{Role: auth.RoleUser, Scope: auth.ScopeProjectRead}
 	// No token may change who owns a project.
 	session := &auth.Rule{Role: auth.RoleUser}
+	admin := &auth.Rule{Role: auth.RoleAdmin}
 	return []route{
 		{pattern: "POST /v1/projects", rule: project, handle: a.createProject},
 		{pattern: "GET /v1/projects", handle: a.listProjects},
@@ -66,6 +67,20 @@ func (a *api) routes() []route {
 		{pattern: "GET /v1/versions/{id}/download", optional: auth.ScopeProjectRead, handle: a.download},
 		{pattern: "POST /v1/files/lookup", handle: a.lookup},
 		{pattern: "GET /v1/me/projects", rule: read, handle: a.myProjects},
+		{pattern: "GET /v1/tags", handle: a.listTags},
+		{pattern: "POST /v1/tags", rule: admin, handle: a.createTag},
+		{pattern: "PATCH /v1/tags/{kind}/{tag_id}", rule: admin, handle: a.patchTag},
+		{pattern: "DELETE /v1/tags/{kind}/{tag_id}", rule: admin, handle: a.deleteTag},
+		{pattern: "POST /v1/organizations", rule: session, handle: a.createOrganization},
+		{pattern: "GET /v1/organizations/{slug}", optional: auth.ScopeProjectRead, handle: a.getOrganization},
+		{pattern: "PATCH /v1/organizations/{id}", rule: session, handle: a.patchOrganization},
+		{pattern: "DELETE /v1/organizations/{id}", rule: session, handle: a.deleteOrganization},
+		{pattern: "PUT /v1/organizations/{id}/members", rule: session, handle: a.putOrganizationMembers},
+		{pattern: "POST /v1/organizations/{id}/members/accept", rule: session, handle: a.joinOrganization},
+		{pattern: "DELETE /v1/organizations/{id}/members/{user_id}", rule: session, handle: a.leaveOrganization},
+		{pattern: "PUT /v1/organizations/{id}/projects/{project_id}", rule: session, handle: a.addOrganizationProject},
+		{pattern: "DELETE /v1/organizations/{id}/projects/{project_id}", rule: session, handle: a.removeOrganizationProject},
+		{pattern: "GET /v1/me/organizations", rule: session, handle: a.myOrganizations},
 	}
 }
 
@@ -101,10 +116,11 @@ type querier interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
 }
 
-// memberRole is 0 for non-members, which includes the invited.
+// memberRole is 0 for non-members, which includes the invited. Members of the
+// project's organization have their role there.
 func memberRole(ctx context.Context, q querier, project, user uuid.UUID) (int, error) {
 	var role string
-	err := q.QueryRow(ctx, "SELECT role FROM project_members WHERE project_id = $1 AND user_id = $2 AND accepted", project, user).Scan(&role)
+	err := q.QueryRow(ctx, "SELECT role FROM project_team WHERE project_id = $1 AND user_id = $2", project, user).Scan(&role)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	}

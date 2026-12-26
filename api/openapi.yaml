@@ -409,6 +409,8 @@ paths:
         - {name: sort, in: query, schema: {type: string, enum: [updated, trending], default: updated}}
         - {name: type, in: query, schema: {type: string, enum: [mod, plugin, modpack, resourcepack, datapack]}}
         - {name: member, in: query, schema: {type: string, format: uuid}, description: only what this person works on}
+        - {name: organization, in: query, schema: {type: string, format: uuid}, description: only projects of this organization}
+        - {name: depends_on, in: query, schema: {type: string, format: uuid}, description: "only projects with a published version that requires, embeds or can use this project"}
         - {$ref: "#/components/parameters/limit"}
         - {$ref: "#/components/parameters/cursor"}
       responses:
@@ -466,7 +468,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: {type: object, properties: {title: {type: string, maxLength: 100}, summary: {type: string, maxLength: 300}, body_md: {type: string}, license: {type: string, description: SPDX identifier}, visibility: {enum: [draft, unlisted, public, hidden]}}}
+            schema: {type: object, properties: {title: {type: string, maxLength: 100}, summary: {type: string, maxLength: 300}, body_md: {type: string}, license: {type: string, description: SPDX identifier}, visibility: {enum: [draft, unlisted, public, hidden]}, categories: {type: array, items: {type: string}}, featured_categories: {type: array, maxItems: 3, items: {type: string}, description: "some of the categories, shown first"}, disclosures: {type: array, items: {type: object, required: [id, note], properties: {id: {type: string}, note: {type: string, maxLength: 500}}}}}}
       responses:
         "200":
           description: "updated"
@@ -637,6 +639,7 @@ paths:
         - {name: type, in: query, schema: {type: string, enum: [mod, plugin, modpack, resourcepack, datapack]}}
         - {name: game_version, in: query, schema: {type: array, maxItems: 100, items: {type: string}}, description: "repeat it to accept any of several"}
         - {name: loader, in: query, schema: {type: array, maxItems: 100, items: {type: string}}, description: "any of these; with game_version, one published version has both"}
+        - {name: category, in: query, schema: {type: array, maxItems: 100, items: {type: string}}, description: "any of these"}
         - {name: side, in: query, schema: {type: array, items: {type: string, enum: [client, server, both]}}, description: "any of these"}
         - {name: sort, in: query, schema: {type: string, enum: [relevance, downloads, updated], default: relevance}}
         - {name: cursor, in: query, schema: {type: string}}
@@ -680,6 +683,249 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/projects"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/tags:
+    get:
+      summary: "The loaders, Minecraft versions, categories and disclosures there are to choose from"
+      security: []
+      responses:
+        "200":
+          description: "all four lists, by position and name"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/tags"}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: Add to a list (administrators, session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [kind, id, name], properties: {kind: {enum: [loader, game_version, category, disclosure]}, id: {type: string, maxLength: 32}, name: {type: string, maxLength: 50}, description: {type: string, maxLength: 300}, icon: {type: string, description: "an SVG, or empty"}, types: {type: array, items: {enum: [mod, plugin, modpack, resourcepack, datapack]}}, position: {type: integer, minimum: 0, maximum: 10000}}}
+      responses:
+        "201":
+          description: "added"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/tag"}
+        "409": {description: "the list has this id"}
+        "422": {description: "invalid input"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/tags/{kind}/{tag_id}:
+    parameters:
+      - {name: kind, in: path, required: true, schema: {type: string}}
+      - {name: tag_id, in: path, required: true, schema: {type: string}}
+    patch:
+      summary: Change an entry; a new id is carried to where the old one is used (administrators, session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, properties: {id: {type: string, maxLength: 32}, name: {type: string, maxLength: 50}, description: {type: string, maxLength: 300}, icon: {type: string, description: "an SVG, or empty"}, types: {type: array, items: {enum: [mod, plugin, modpack, resourcepack, datapack]}}, position: {type: integer, minimum: 0, maximum: 10000}}}
+      responses:
+        "200":
+          description: "changed"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/tag"}
+        "404": {description: "not found"}
+        "409": {description: "the list has this id"}
+        "422": {description: "invalid input"}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Take an entry off its list (administrators, session only)
+      description: Projects lose the category or disclosure. Versions that name the loader or Minecraft version keep it.
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "removed"}
+        "404": {description: "not found"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/organizations:
+    post:
+      summary: Create an organization; the caller becomes its owner (session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [slug, name], properties: {slug: {type: string, pattern: "^[a-z0-9-]{3,64}$"}, name: {type: string, maxLength: 64}, summary: {type: string, maxLength: 300}}}
+      responses:
+        "201":
+          description: "created"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/organization"}
+        "409": {description: "slug taken"}
+        "422": {description: "invalid input"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/organizations/{slug}:
+    parameters:
+      - {name: slug, in: path, required: true, schema: {type: string}}
+    get:
+      summary: An organization and its members; owners also see who is invited
+      security: [{}, {session: []}, {apiToken: []}]
+      responses:
+        "200":
+          description: "organization"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/organizationPage"}
+        "404": {description: "not found"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/organizations/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    patch:
+      summary: Change the name or summary (maintainer, session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, properties: {name: {type: string, maxLength: 64}, summary: {type: string, maxLength: 300}}}
+      responses:
+        "200":
+          description: "changed"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/organization"}
+        "403": {description: "role too low"}
+        "404": {description: "not found"}
+        "422": {description: "invalid input"}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Dissolve it; its projects stay with their own members (owner or moderator, session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "dissolved"}
+        "403": {description: "role too low"}
+        "404": {description: "not found"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/organizations/{id}/uploads:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Presigned upload of a PNG, JPEG or WebP picture of the organization (maintainer)
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {$ref: "#/components/parameters/idempotencyKey"}
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [filename, size_bytes], properties: {filename: {type: string, maxLength: 255}, size_bytes: {type: integer, minimum: 1, maximum: 5242880}}}
+      responses:
+        "201":
+          description: "where to PUT the image"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/upload"}
+        "200": {description: "replay"}
+        "403": {description: "role too low"}
+        "404": {description: "not found"}
+        "422": {description: "bad name or size"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/organizations/{id}/members:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    put:
+      summary: Replace the members; newcomers are invited (owner, session only)
+      description: A member has the same role in every project of the organization, or their own role there if it is higher.
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [members], properties: {members: {type: array, minItems: 1, maxItems: 50, items: {type: object, required: [user_id, role], properties: {user_id: {type: string, format: uuid}, role: {enum: [owner, maintainer, uploader, viewer]}}}}}}
+      responses:
+        "200":
+          description: "the members"
+          content:
+            application/json:
+              schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {$ref: "#/components/schemas/organizationMember"}}}}
+        "403": {description: "role too low"}
+        "409": {description: "last owner"}
+        "422": {description: "invalid members"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/organizations/{id}/members/accept:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Accept an invitation into an organization (session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "now a member"}
+        "404": {description: "not invited"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/organizations/{id}/members/{user_id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+      - {name: user_id, in: path, required: true, schema: {type: string}}
+    delete:
+      summary: Remove a member, leave or decline (session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "removed"}
+        "403": {description: "role too low"}
+        "404": {description: "not found"}
+        "409": {description: "last owner"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/organizations/{id}/projects/{project_id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+      - {name: project_id, in: path, required: true, schema: {type: string}}
+    put:
+      summary: Bring a project in (owner of the project and maintainer of the organization, session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "now a project of the organization"}
+        "403": {description: "role too low"}
+        "404": {description: "not found"}
+        "409": {description: "it belongs to another organization"}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Take a project out (owner of the project, session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "stands alone"}
+        "403": {description: "role too low"}
+        "404": {description: "not found"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/organizations:
+    get:
+      summary: Organizations the caller belongs to or is invited to (session only)
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "at most 100"
+          content:
+            application/json:
+              schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {$ref: "#/components/schemas/myOrganization"}}}}
         default: {$ref: "#/components/responses/problem"}
   /v1/versions/{id}/uploads:
     parameters:
@@ -1185,6 +1431,64 @@ paths:
         default: {$ref: "#/components/responses/problem"}
 components:
   schemas:
+    tag:
+      type: object
+      required: [kind, id, name, description, icon, types, position]
+      properties:
+        kind: {enum: [loader, game_version, category, disclosure]}
+        id: {type: string}
+        name: {type: string}
+        description: {type: string}
+        icon: {type: string, description: "an SVG of plain shapes that is safe to put into a page, or empty"}
+        types: {type: array, items: {enum: [mod, plugin, modpack, resourcepack, datapack]}, description: "project types it is offered for; empty for all"}
+        position: {type: integer}
+    tags:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        next_cursor: {type: [string, "null"]}
+        items: {type: array, items: {$ref: "#/components/schemas/tag"}}
+    organization:
+      type: object
+      required: [id, slug, name, summary, icon, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        slug: {type: string}
+        name: {type: string}
+        summary: {type: string}
+        icon: {type: string, description: "SHA-512 of the image, or empty"}
+        created_at: {type: string, format: date-time}
+    organizationPage:
+      type: object
+      required: [id, slug, name, summary, icon, created_at, members]
+      properties:
+        id: {type: string, format: uuid}
+        slug: {type: string}
+        name: {type: string}
+        summary: {type: string}
+        icon: {type: string, description: "SHA-512 of the image, or empty"}
+        created_at: {type: string, format: date-time}
+        members: {type: array, items: {$ref: "#/components/schemas/organizationMember"}}
+        member_role: {enum: [owner, maintainer, uploader, viewer], description: "the caller's role, if they have one"}
+    myOrganization:
+      type: object
+      required: [id, slug, name, summary, icon, created_at, role, accepted]
+      properties:
+        id: {type: string, format: uuid}
+        slug: {type: string}
+        name: {type: string}
+        summary: {type: string}
+        icon: {type: string, description: "SHA-512 of the image, or empty"}
+        created_at: {type: string, format: date-time}
+        role: {enum: [owner, maintainer, uploader, viewer]}
+        accepted: {type: boolean, description: false while only invited}
+    organizationMember:
+      type: object
+      required: [user_id, role, accepted]
+      properties:
+        user_id: {type: string, format: uuid}
+        role: {enum: [owner, maintainer, uploader, viewer]}
+        accepted: {type: boolean, description: false while only invited}
     settlement:
       type: object
       required: [period, net_micros, creator_bps, transaction_id, reversal_id, created_at]
@@ -1232,7 +1536,7 @@ components:
             mfa_passed: {type: boolean, description: sessions only}
     project:
       type: object
-      required: [id, slug, type, title, summary, body_md, license, visibility, icon, gallery, downloads, created_at, updated_at]
+      required: [id, slug, type, title, summary, body_md, license, visibility, icon, gallery, categories, featured_categories, disclosures, organization, downloads, created_at, updated_at]
       properties:
         id: {type: string, format: uuid}
         slug: {type: string}
@@ -1245,6 +1549,10 @@ components:
         member_role: {enum: [owner, maintainer, uploader, viewer], description: "the caller's role, only in GET /v1/projects/{slug} and only for the team"}
         icon: {type: string, description: SHA-512 of the image, or empty}
         gallery: {type: array, items: {type: string, description: SHA-512 of an image}}
+        categories: {type: array, items: {type: string}, description: featured ones first}
+        featured_categories: {type: array, items: {type: string}}
+        disclosures: {type: array, items: {type: object, required: [id, note], properties: {id: {type: string}, note: {type: string, maxLength: 500}}}}
+        organization: {type: [object, "null"], required: [id, slug, name, icon], properties: {id: {type: string, format: uuid}, slug: {type: string}, name: {type: string}, icon: {type: string}}}
         downloads: {type: integer}
         downloads_week: {type: integer, description: "in the last seven closed days, only with sort=trending"}
         authors: {type: array, items: {type: string, format: uuid}, description: "who works on it, owners first; only in GET /v1/projects/{slug}"}
@@ -1308,7 +1616,7 @@ components:
           type: array
           items:
             type: object
-            required: [id, slug, type, title, summary, icon, downloads, updated_at, game_versions, loaders, sides]
+            required: [id, slug, type, title, summary, icon, downloads, updated_at, game_versions, loaders, sides, categories]
             properties:
               id: {type: string, format: uuid}
               slug: {type: string}
@@ -1321,6 +1629,7 @@ components:
               game_versions: {type: array, items: {type: string}}
               loaders: {type: array, items: {type: string}}
               sides: {type: array, items: {type: string}}
+              categories: {type: array, items: {type: string}, description: featured ones first}
     created:
       type: object
       required: [id]

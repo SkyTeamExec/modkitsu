@@ -55,6 +55,7 @@ func (a *api) routes() []route {
 	return []route{
 		{"POST /v1/versions/{id}/uploads", version, a.uploadFile},
 		{"POST /v1/projects/{id}/uploads", auth.Rule{Role: auth.RoleUser, Scope: auth.ScopeProjectWrite}, a.uploadImage},
+		{"POST /v1/organizations/{id}/uploads", auth.Rule{Role: auth.RoleUser, Scope: auth.ScopeProjectWrite}, a.uploadOrganizationIcon},
 		// Only the user who began an upload can complete it.
 		{"POST /v1/uploads/{id}/complete", version, a.complete},
 	}
@@ -75,12 +76,17 @@ func userID(r *http.Request) uuid.UUID {
 	return p.UserID
 }
 
-// authorize asks catalog, which owns projects and roles, and returns the project.
-func (a *api) authorize(ctx context.Context, user uuid.UUID, version *uuid.UUID, project uuid.UUID) (uuid.UUID, error) {
-	req := &catalogv1.AuthorizeUploadRequest{UserId: user.String(),
-		Target: &catalogv1.AuthorizeUploadRequest_ProjectId{ProjectId: project.String()}}
-	if version != nil {
-		req.Target = &catalogv1.AuthorizeUploadRequest_VersionId{VersionId: version.String()}
+// authorize asks catalog, which owns projects, organizations and roles, and
+// returns the project or organization.
+func (a *api) authorize(ctx context.Context, u upload) (uuid.UUID, error) {
+	req := &catalogv1.AuthorizeUploadRequest{UserId: u.UserID.String()}
+	switch {
+	case u.VersionID != nil:
+		req.Target = &catalogv1.AuthorizeUploadRequest_VersionId{VersionId: u.VersionID.String()}
+	case u.Purpose == organizationIcon:
+		req.Target = &catalogv1.AuthorizeUploadRequest_OrganizationId{OrganizationId: u.ProjectID.String()}
+	default:
+		req.Target = &catalogv1.AuthorizeUploadRequest_ProjectId{ProjectId: u.ProjectID.String()}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
@@ -112,7 +118,7 @@ type upload struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
 	VersionID *uuid.UUID
-	ProjectID uuid.UUID
+	ProjectID uuid.UUID // the organization for its icon
 	Purpose   string
 	Filename  string
 	Size      int64
@@ -165,6 +171,27 @@ func (a *api) uploadImage(w http.ResponseWriter, r *http.Request) error {
 	return a.create(w, r, upload{ProjectID: project, Purpose: in.Purpose, Filename: in.Filename, Size: in.Size}, min(maxImage, a.maxUpload))
 }
 
+// organizationIcon is the purpose of an upload that belongs to no project.
+const organizationIcon = "organization_icon"
+
+func (a *api) uploadOrganizationIcon(w http.ResponseWriter, r *http.Request) error {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		return httpx.ErrNotFound
+	}
+	in, ok := httpx.DecodeJSON[struct {
+		Filename string `json:"filename"`
+		Size     int64  `json:"size_bytes"`
+	}](w, r)
+	if !ok {
+		return nil
+	}
+	if err := filename(in.Filename, imageTypes); err != nil {
+		return err
+	}
+	return a.create(w, r, upload{ProjectID: id, Purpose: organizationIcon, Filename: in.Filename, Size: in.Size}, min(maxImage, a.maxUpload))
+}
+
 func (a *api) create(w http.ResponseWriter, r *http.Request, u upload, limit int64) error {
 	key, err := httpx.IdempotencyKey(r)
 	if err != nil {
@@ -175,7 +202,7 @@ func (a *api) create(w http.ResponseWriter, r *http.Request, u upload, limit int
 	}
 	ctx := r.Context()
 	u.UserID = userID(r)
-	if u.ProjectID, err = a.authorize(ctx, u.UserID, u.VersionID, u.ProjectID); err != nil {
+	if u.ProjectID, err = a.authorize(ctx, u); err != nil {
 		return err
 	}
 	id, err := uuid.NewV7()
@@ -247,7 +274,7 @@ func (a *api) complete(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	// The role or the version may have changed since the upload began.
-	if _, err := a.authorize(ctx, u.UserID, u.VersionID, u.ProjectID); err != nil {
+	if _, err := a.authorize(ctx, u); err != nil {
 		return err
 	}
 	switch {

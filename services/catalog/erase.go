@@ -13,6 +13,10 @@ import (
 // eraseUser removes a deleted account from teams and download records, and
 // cuts the link between it and what it published.
 func eraseUser(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
+	// Organizations before projects, the lock order of every transaction here.
+	if err := eraseFromOrganizations(ctx, tx, user); err != nil {
+		return err
+	}
 	rows, _ := tx.Query(ctx, "SELECT project_id FROM project_members WHERE user_id = $1 ORDER BY project_id", user)
 	projects, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 	if err != nil {

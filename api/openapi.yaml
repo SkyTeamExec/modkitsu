@@ -24,11 +24,22 @@ paths:
         "200": {description: ready}
         "503": {description: not ready}
         default: {$ref: "#/components/responses/problem"}
+  /v1/auth/providers:
+    get:
+      summary: The ways to sign in that are set up here, in the order to show them
+      security: []
+      responses:
+        "200":
+          description: names for {provider}
+          content:
+            application/json:
+              schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/provider"}}}}
+        default: {$ref: "#/components/responses/problem"}
   /v1/auth/{provider}/start:
     parameters:
       - $ref: "#/components/parameters/provider"
     get:
-      summary: Begin OAuth sign-in (PKCE)
+      summary: Begin sign-in (OAuth with PKCE; OpenID 2.0 at Steam)
       security: []
       parameters:
         - {name: redirect, in: query, schema: {type: string}, description: "path on the web app to return to, default /"}
@@ -41,7 +52,7 @@ paths:
     parameters:
       - $ref: "#/components/parameters/provider"
     get:
-      summary: Finish OAuth sign-in and set the session cookie
+      summary: Finish sign-in and set the session cookie; Steam sends openid.* parameters instead of code
       security: []
       parameters:
         - {name: code, in: query, schema: {type: string}}
@@ -96,6 +107,29 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/me"}
         default: {$ref: "#/components/responses/problem"}
+    patch:
+      summary: Change how the caller is called
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username: {type: string, pattern: "^[a-z0-9_-]{3,32}$"}
+                display_name: {type: string, maxLength: 64}
+      responses:
+        "200":
+          description: as others see them now
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/person"}
+        "409": {description: username_taken}
+        "422": {description: invalid name}
+        default: {$ref: "#/components/responses/problem"}
     delete:
       summary: Delete the account and its personal data
       security: [{session: []}]
@@ -103,6 +137,34 @@ paths:
         - $ref: "#/components/parameters/csrf"
       responses:
         "204": {description: deleted}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/avatar:
+    put:
+      summary: Set the caller's picture; the middle square is kept, at most 256 pixels wide
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      requestBody:
+        required: true
+        content:
+          image/*:
+            schema: {type: string, format: binary, description: "PNG, JPEG or GIF, at most 1 MiB and 4 megapixels"}
+      responses:
+        "200":
+          description: saved
+          content:
+            application/json:
+              schema: {type: object, required: [avatar_url], properties: {avatar_url: {type: string}}}
+        "413": {description: too large}
+        "422": {description: not such an image}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Remove the caller's picture
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      responses:
+        "204": {description: removed}
         default: {$ref: "#/components/responses/problem"}
   /v1/me/export:
     get:
@@ -218,10 +280,47 @@ paths:
         "204": {description: revoked}
         "404": {description: not found}
         default: {$ref: "#/components/responses/problem"}
+  /v1/users:
+    get:
+      summary: Accounts by user name (admin with two-factor)
+      security: [{session: []}]
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 64}, description: the start of the user name}
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/cursor"
+      responses:
+        "200":
+          description: a page of accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  next_cursor: {type: [string, "null"]}
+                  items:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: "#/components/schemas/person"
+                        - {type: object, required: [role], properties: {role: {enum: [user, creator, moderator, admin]}}}
+        "422": {description: invalid parameter}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/users/{user}/avatar:
+    get:
+      summary: A person's picture, by id
+      security: []
+      parameters:
+        - {name: user, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: v, in: query, schema: {type: string}, description: "as in avatar_url; with it the answer may be cached for good"}
+      responses:
+        "200": {description: a JPEG, content: {image/jpeg: {schema: {type: string, format: binary}}}}
+        "404": {description: no picture}
+        default: {$ref: "#/components/responses/problem"}
   /v1/users/{user}:
     get:
       summary: Find a person by user name or id
-      security: [{session: []}]
+      security: []
       parameters:
         - {name: user, in: path, required: true, schema: {type: string}}
       responses:
@@ -258,8 +357,14 @@ paths:
   /v1/projects:
     get:
       summary: "Public projects, most recently updated first: items and next_cursor"
+      description: |
+        sort=trending lists what was downloaded most in the last seven closed days (UTC),
+        with downloads_week, and has one page.
       security: []
       parameters:
+        - {name: sort, in: query, schema: {type: string, enum: [updated, trending], default: updated}}
+        - {name: type, in: query, schema: {type: string, enum: [mod, plugin, modpack, resourcepack, datapack]}}
+        - {name: member, in: query, schema: {type: string, format: uuid}, description: only what this person works on}
         - {$ref: "#/components/parameters/limit"}
         - {$ref: "#/components/parameters/cursor"}
       responses:
@@ -268,7 +373,7 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/projects"}
-        "422": {description: "bad limit or cursor"}
+        "422": {description: "bad parameter"}
         default: {$ref: "#/components/responses/problem"}
     post:
       summary: Create a draft project; the caller becomes its owner
@@ -480,8 +585,10 @@ paths:
         if it takes longer than 150 ms, and at most about 200 results can be paged through.
         sort=downloads or updated orders the keyword matches; its pages go on where the
         last one ended, so new results do not repeat earlier ones, and have no depth limit.
+        page asks for a numbered page instead of cursor, within the first 1000 results.
       security: []
       parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1}}
         - {name: q, in: query, schema: {type: string, maxLength: 200}}
         - {name: type, in: query, schema: {type: string, enum: [mod, plugin, modpack, resourcepack, datapack]}}
         - {name: game_version, in: query, schema: {type: string}}
@@ -1074,7 +1181,7 @@ components:
             id: {type: string, format: uuid}
             username: {type: string}
             display_name: {type: string}
-            avatar_url: {type: string}
+            avatar_url: {type: string, description: "a path on this host, or empty"}
             role: {enum: [user, creator, moderator, admin]}
             csrf_token: {type: string, description: sessions only}
             mfa_enabled: {type: boolean, description: sessions only}
@@ -1095,6 +1202,8 @@ components:
         icon: {type: string, description: SHA-512 of the image, or empty}
         gallery: {type: array, items: {type: string, description: SHA-512 of an image}}
         downloads: {type: integer}
+        downloads_week: {type: integer, description: "in the last seven closed days, only with sort=trending"}
+        authors: {type: array, items: {type: string, format: uuid}, description: "who works on it, owners first; only in GET /v1/projects/{slug}"}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
     projects:
@@ -1149,6 +1258,7 @@ components:
       type: object
       required: [items, next_cursor]
       properties:
+        total: {type: integer, description: "about how many match, at most 1000; not given with the cursor of a sorted list"}
         next_cursor: {type: [string, "null"]}
         items:
           type: array
@@ -1172,10 +1282,13 @@ components:
       required: [id]
       properties:
         id: {type: string, format: uuid}
+    provider: {enum: [github, discord, google, gitlab, microsoft, steam]}
     person:
       type: object
-      required: [id, username, display_name]
+      required: [id, username, display_name, avatar_url, created_at]
       properties:
+        avatar_url: {type: string, description: "a path on this host, or empty"}
+        created_at: {type: string, format: date-time}
         id: {type: string, format: uuid}
         username: {type: string}
         display_name: {type: string}
@@ -1344,7 +1457,7 @@ components:
     apiToken: {type: http, scheme: bearer}
   parameters:
     csrf: {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
-    provider: {name: provider, in: path, required: true, schema: {enum: [github, discord]}}
+    provider: {name: provider, in: path, required: true, schema: {$ref: "#/components/schemas/provider"}}
     id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
     limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
     cursor: {name: cursor, in: query, schema: {type: string}, description: next_cursor of the previous page}

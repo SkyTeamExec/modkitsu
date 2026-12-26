@@ -179,19 +179,20 @@ func meiliFilter(conditions []condition) string {
 }
 
 // search queries the live index, which is empty until something was indexed.
-func (m meili) search(ctx context.Context, q, filter string, sort []string, offset, limit int) ([]document, error) {
+func (m meili) search(ctx context.Context, q, filter string, sort []string, offset, limit int) (found []document, total int, err error) {
 	var res struct {
-		Hits []document `json:"hits"`
+		Hits  []document `json:"hits"`
+		Total int        `json:"estimatedTotalHits"`
 	}
-	err := m.do(ctx, http.MethodPost, "/indexes/"+liveIndex+"/search", map[string]any{
+	err = m.do(ctx, http.MethodPost, "/indexes/"+liveIndex+"/search", map[string]any{
 		"q": q, "filter": filter, "sort": sort, "offset": offset, "limit": limit,
 		"attributesToRetrieve": []string{"id", "slug", "type", "title", "summary", "icon", "downloads", "updated_at",
 			"game_versions", "loaders", "sides"},
 	}, &res)
 	if hasCode(err, "index_not_found") {
-		return nil, nil
+		return nil, 0, nil
 	}
-	return res.Hits, err
+	return res.Hits, res.Total, err
 }
 
 // byID returns the listed documents that exist and match, in the order of ids.
@@ -203,7 +204,7 @@ func (m meili) byID(ctx context.Context, ids []string, conditions []condition) (
 	if f := meiliFilter(conditions); f != "" {
 		filter += " AND " + f
 	}
-	found, err := m.search(ctx, "", filter, nil, 0, len(ids))
+	found, _, err := m.search(ctx, "", filter, nil, 0, len(ids))
 	slices.SortFunc(found, func(a, b document) int { return slices.Index(ids, a.ID) - slices.Index(ids, b.ID) })
 	return found, err
 }

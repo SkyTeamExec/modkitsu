@@ -1,4 +1,4 @@
-// Package fake is a throwaway OAuth provider shaped like GitHub and Discord.
+// Package fake is a throwaway sign-in provider shaped like the real ones.
 // It signs anyone in as whoever they claim to be: tests and local compose only.
 package fake
 
@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"hash/fnv"
 	"html/template"
+	"image"
+	"image/png"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -28,7 +30,8 @@ var form = template.Must(template.New("").Parse(`<!doctype html><html lang="en">
 <label>Sign in as <input name="login" required></label> <button>Continue</button>
 <button name="cancel" value="1" formnovalidate>Cancel</button></form>`))
 
-// Handler serves /authorize, /token, /github/user and /discord/user.
+// Handler serves /authorize, /token, /<provider>/user, a picture, and Steam's OpenID
+// under /steam/openid/login with its Web API at /steam/user.
 func Handler() http.Handler {
 	var mu sync.Mutex
 	codes, tokens := map[string]grant{}, map[string]string{}
@@ -94,10 +97,30 @@ func Handler() http.Handler {
 			writeJSON(w, build(strconv.FormatUint(uint64(h.Sum32()), 10), login))
 		}
 	}
-	mux.HandleFunc("GET /github/user", user(func(id, login string) any {
+	real := user(func(id, login string) any {
+		return map[string]any{"sub": id, "name": login, "email": "private@example.test", "picture": "https://example.test/a.png"}
+	})
+	mux.HandleFunc("GET /google/user", real)
+	mux.HandleFunc("GET /microsoft/user", real)
+	mux.HandleFunc("GET /gitlab/user", user(func(id, login string) any {
 		n, _ := strconv.Atoi(id)
-		return map[string]any{"id": n, "login": login, "name": login, "avatar_url": "https://example.test/a.png"}
+		return map[string]any{"id": n, "username": login, "name": login, "avatar_url": nil}
 	}))
+	mux.HandleFunc("GET /picture.png", func(w http.ResponseWriter, _ *http.Request) {
+		img := image.NewGray(image.Rect(0, 0, 300, 300))
+		for i := range img.Pix {
+			img.Pix[i] = uint8(i / 300)
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_ = png.Encode(w, img)
+	})
+	steamRoutes(mux)
+	mux.HandleFunc("GET /github/user", func(w http.ResponseWriter, r *http.Request) {
+		user(func(id, login string) any {
+			n, _ := strconv.Atoi(id)
+			return map[string]any{"id": n, "login": login, "name": login, "avatar_url": "http://" + r.Host + "/picture.png"}
+		})(w, r)
+	})
 	mux.HandleFunc("GET /discord/user", user(func(id, login string) any {
 		return map[string]any{"id": id, "username": login, "global_name": login, "avatar": nil}
 	}))

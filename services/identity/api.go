@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -31,11 +32,15 @@ func (a *api) routes() []route {
 	user := &auth.Rule{Role: auth.RoleUser}
 	sensitive := &auth.Rule{Role: auth.RoleUser, PerIP: a.AuthPerIP}
 	return []route{
+		{"GET /v1/auth/providers", nil, a.listProviders},
 		{"GET /v1/auth/{provider}/start", nil, a.start},
 		{"GET /v1/auth/{provider}/callback", nil, a.callback},
 		{"POST /v1/auth/logout", &auth.Rule{Role: auth.RoleUser, AllowMFAPending: true}, a.logout},
 		{"POST /v1/auth/mfa", &auth.Rule{Role: auth.RoleUser, AllowMFAPending: true, PerIP: a.AuthPerIP}, a.verifyMFA},
 		{"GET /v1/me", &auth.Rule{Role: auth.RoleUser, AllowMFAPending: true, Scope: auth.ScopeProfileRead}, a.me},
+		{"PATCH /v1/me", user, a.patchMe},
+		{"PUT /v1/me/avatar", user, a.putAvatar},
+		{"DELETE /v1/me/avatar", user, a.deleteAvatar},
 		{"DELETE /v1/me", user, a.deleteMe},
 		{"GET /v1/me/export", user, a.export},
 		{"POST /v1/me/mfa/totp", sensitive, a.enrollTOTP},
@@ -44,7 +49,9 @@ func (a *api) routes() []route {
 		{"GET /v1/me/tokens", user, a.listTokens},
 		{"POST /v1/me/tokens", user, a.createToken},
 		{"DELETE /v1/me/tokens/{id}", user, a.deleteToken},
-		{"GET /v1/users/{user}", user, a.getUser},
+		{"GET /v1/users", &auth.Rule{Role: auth.RoleAdmin}, a.listUsers},
+		{"GET /v1/users/{user}", nil, a.getUser},
+		{"GET /v1/users/{user}/avatar", nil, a.getAvatar},
 		{"PUT /v1/users/{id}/role", &auth.Rule{Role: auth.RoleAdmin}, a.setRole},
 	}
 }
@@ -53,12 +60,17 @@ func (a *api) register(mux *http.ServeMux, m *auth.Middleware) {
 	for _, r := range a.routes() {
 		var h http.Handler
 		if r.rule == nil {
-			h = m.Public(a.AuthPerIP, r.handle)
+			// Signing in is limited more strictly than looking at people.
+			limit := a.AuthPerIP
+			if strings.HasPrefix(r.pattern, "GET /v1/users/") {
+				limit = 0
+			}
+			h = m.Public(limit, r.handle)
 		} else {
 			h = m.Protect(*r.rule, r.handle)
 		}
 		mux.Handle(r.pattern, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			// Everything here is private to one caller.
+			// Nearly everything here is private to one caller; pictures say otherwise.
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Referrer-Policy", "no-referrer")
 			h.ServeHTTP(w, req)

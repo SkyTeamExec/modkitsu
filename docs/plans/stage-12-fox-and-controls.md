@@ -1,0 +1,46 @@
+# Stage 12: side navigation, themes, own controls and the fox
+
+Asked for by the user after stage 11. Branch `stage-12-fox-and-controls`.
+
+## Decisions
+
+- **Navigation** is a sidebar (a rail on small laptops, a dock and a sheet on phones). There is no
+  header. Inbox and account are buttons with an icon or picture. Links stay only inside running text
+  and as titles of what they open; everything that acts looks like a button.
+- **Theme**: light, dark or like the device, in the cookie `theme`, so the first paint is right. The
+  change is a circle that opens from the switch (View Transitions).
+- **Background**: blocky hills under a sky. By day a sun, by night a moon and stars; the theme switch
+  moves them. Tints stay near the page colour, so text keeps its contrast.
+- **Page changes** use View Transitions: the sidebar stays, the page crosses over, a project's icon
+  travels from the list to its page. Motion drives small interactions with springs, GSAP the story
+  pages and the fox.
+- **Native controls**: select, suggestions, month, number, file, tooltips, validation messages,
+  confirmation, context menu and share get components of ours. Checkbox, radio, range, colour, progress, meter,
+  details, scrollbars and the rest are styled for the whole site in `app.css`. Every form still works
+  without JavaScript, with the browser's own control. Not possible for a website: the file window of
+  the operating system, permission prompts, the print window, password managers and autofill lists.
+- **The fox** (`web/src/lib/fox/`): a brain without DOM (needs and senses in, behaviour out; tested)
+  and a body that GSAP moves. It walks along the bottom edge, can be petted, chased off and sent home.
+  GSAP is fetched when the page is idle. That replaces the stage 9 rule "GSAP on three pages only".
+  With reduced motion the fox sits still and GSAP is not fetched.
+- **Sign-in**: Google, Microsoft, GitLab (OAuth with PKCE) and Steam (OpenID 2.0) next to GitHub and
+  Discord. `GET /v1/auth/providers` tells the page which are set up. Google and Microsoft know people
+  by their real name, so we ask them for the account id only; the person picks a name afterwards.
+- **Profile pictures** are copies: identity fetches the provider's picture once (known hosts only),
+  makes a 256 px JPEG and serves it itself. Visitors' browsers never talk to the provider. People can
+  upload or remove theirs. shortcut: kept in PostgreSQL, about 15 KB each; move to the bucket past
+  some 100,000 people.
+- **Trending** is the downloads of the last seven closed days, kept by catalog from
+  `analytics.daily.closed.v1`. Nothing new counts people.
+- **Pages**: numbered in search (`page`, `total` in the API); lists with cursors remember the pages
+  already seen. New: `/charts`, `/users/[name]`, `/library`, `/help`, `/developers`, `/admin/users`.
+
+## Tasks
+
+- [ ] A identity: four providers, pictures, profile editing, public profiles, list of people for admins
+- [ ] B catalog: trending, authors, projects of a person; search: pages and total
+- [ ] C web: theme, background, sidebar, page transitions
+- [ ] D web: own controls
+- [ ] E web: the fox
+- [ ] F web: home lists, download counts, pagination, new pages, sign-in, settings
+- [ ] G sample data, tests, compose and chart settings, docs

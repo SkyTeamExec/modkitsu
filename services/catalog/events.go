@@ -332,6 +332,7 @@ func forgetVerdict(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 }
 
 type dayData struct {
+	Day      string `json:"day"`
 	Projects []struct {
 		ProjectID uuid.UUID `json:"project_id"`
 		Downloads int64     `json:"downloads"`
@@ -357,9 +358,15 @@ func addDownloads(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 		if tag.RowsAffected() == 0 {
 			continue
 		}
+		if _, err := tx.Exec(ctx, `INSERT INTO recent_downloads (project_id, day, downloads) VALUES ($1, $2::text::date, $3)
+			ON CONFLICT (day, project_id) DO UPDATE SET downloads = recent_downloads.downloads + excluded.downloads`,
+			p.ProjectID, d.Day, p.Downloads); err != nil {
+			return err
+		}
 		if _, err := event.Enqueue(ctx, tx, projectChanged, projectData{p.ProjectID}); err != nil {
 			return err
 		}
 	}
-	return nil
+	_, err := tx.Exec(ctx, "DELETE FROM recent_downloads WHERE day < (now() AT TIME ZONE 'UTC')::date - 14")
+	return err
 }

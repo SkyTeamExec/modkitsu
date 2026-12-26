@@ -65,7 +65,7 @@ func (a *api) register(mux *http.ServeMux, m *auth.Middleware) {
 	mux.Handle("GET /v1/projects/{id}/similar", m.Public(0, httpx.Handle(a.similar)))
 }
 
-func write(w http.ResponseWriter, documents []document, next string) {
+func write(w http.ResponseWriter, documents []document, next string, total int) {
 	items := make([]item, len(documents))
 	// The API promises lists, but a public project whose versions were all
 	// rejected later is indexed without any, which would come out as null.
@@ -78,7 +78,11 @@ func write(w http.ResponseWriter, documents []document, next string) {
 	if next != "" {
 		cursor = &next
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": items, "next_cursor": cursor})
+	out := map[string]any{"items": items, "next_cursor": cursor}
+	if total >= 0 {
+		out["total"] = total
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
 func unavailable(r *http.Request, code string, err error) error {
@@ -143,6 +147,11 @@ func (a *api) search(w http.ResponseWriter, r *http.Request) error {
 	} else {
 		offset, offsetOK = number(cursor, 0, 0, maxOffset)
 	}
+	pageNumber, pageOK := number(params.Get("page"), 0, 1, maxOffset)
+	if pageNumber > 0 && limitOK {
+		offset = (pageNumber - 1) * limit
+		pageOK = pageOK && params.Get("cursor") == "" && offset <= maxOffset
+	}
 	switch {
 	case !utf8.ValidString(q) || utf8.RuneCountInString(q) > maxQuery:
 		return httpx.Invalid("invalid_query", "q must be at most 200 characters")
@@ -150,14 +159,18 @@ func (a *api) search(w http.ResponseWriter, r *http.Request) error {
 		return httpx.Invalid("invalid_sort", "sort must be relevance, downloads or updated")
 	case !limitOK:
 		return httpx.Invalid("invalid_limit", "limit must be 1 to 100")
+	case !pageOK:
+		return httpx.Invalid("invalid_page", "page must be a number from 1, within the first 1000 results and without cursor")
 	case !offsetOK:
 		return httpx.Invalid("invalid_cursor", "cursor is not one this list returned")
 	}
 
 	var found []document
+	var total int
 	ranked := order == "relevance" && q != ""
 	if ranked {
 		if found, keywordOnly, err = a.hybrid(r.Context(), q, conditions, keywordOnly); err == nil {
+			total = len(found)
 			found = found[min(offset, len(found)):]
 		}
 	} else {
@@ -170,7 +183,7 @@ func (a *api) search(w http.ResponseWriter, r *http.Request) error {
 		if after.set {
 			filter = after.filter(order, filter)
 		}
-		found, err = a.ix.meili.search(r.Context(), q, filter, sorts[order], offset, limit+1)
+		found, total, err = a.ix.meili.search(r.Context(), q, filter, sorts[order], offset, limit+1)
 	}
 	if err != nil {
 		return unavailable(r, "search_unavailable", err)
@@ -189,7 +202,10 @@ func (a *api) search(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 	}
-	write(w, found, next)
+	if after.set {
+		total = -1 // what was counted are the results from there on
+	}
+	write(w, found, next, total)
 	return nil
 }
 
@@ -275,7 +291,7 @@ func (a *api) hybrid(ctx context.Context, q string, conditions []condition, keyw
 		}
 		semantic <- answer{ids, err != nil}
 	}()
-	keyword, err := a.ix.meili.search(ctx, q, meiliFilter(conditions), nil, 0, window)
+	keyword, _, err := a.ix.meili.search(ctx, q, meiliFilter(conditions), nil, 0, window)
 	near := <-semantic
 	if err != nil {
 		return nil, false, err
@@ -345,6 +361,6 @@ func (a *api) similar(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return unavailable(r, "search_unavailable", err)
 	}
-	write(w, found, "")
+	write(w, found, "", -1)
 	return nil
 }

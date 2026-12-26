@@ -1,6 +1,6 @@
 # What we store
 
-When you sign in with GitHub or Discord we store your user number there, user name, display name and the address of your profile picture. We do not ask for your email address, and we never see your password.
+When you sign in we store the number of your account at the provider you chose. From GitHub, Discord, GitLab and Steam we also take your user name, display name and a copy of your picture as they are at that time. From Google and Microsoft we take nothing else, because they know your real name. You can change your name and picture in the settings at any time. Your name, your picture, the day you joined and the public projects you work on are visible to everybody. We do not ask for your email address, and we never see your password.
 
 We also store:
 

@@ -4,7 +4,7 @@ ModKitsu lets people find, download and publish content for Minecraft: Java Edit
 
 # Your account
 
-You sign in with GitHub or Discord. You are responsible for what happens through your account and your API tokens. *To be decided with a lawyer: the minimum age, and the consent of a parent.*
+You sign in with an account you have elsewhere, such as GitHub or Google. You are responsible for what happens through your account and your API tokens. *To be decided with a lawyer: the minimum age, and the consent of a parent.*
 
 # What you publish
 

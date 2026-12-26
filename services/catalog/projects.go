@@ -181,11 +181,19 @@ func (a *api) getProject(w http.ResponseWriter, r *http.Request) error {
 	if !visible(p.Visibility, role, caller(r)) {
 		return httpx.ErrNotFound
 	}
-	// The team sees what it may do; nobody else learns that roles exist.
+	rows, _ := a.pool.Query(r.Context(), `SELECT user_id FROM project_members WHERE project_id = $1 AND accepted AND role <> 'viewer'
+		ORDER BY CASE role WHEN 'owner' THEN 1 WHEN 'maintainer' THEN 2 ELSE 3 END, user_id`, p.ID)
+	authors, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return err
+	}
+	// Everybody sees who made it. The team also sees what it may do; nobody else
+	// learns that roles exist.
 	out := struct {
 		project
-		MemberRole string `json:"member_role,omitempty"`
-	}{project: p}
+		Authors    []uuid.UUID `json:"authors"`
+		MemberRole string      `json:"member_role,omitempty"`
+	}{project: p, Authors: append([]uuid.UUID{}, authors...)}
 	for name, rank := range projectRoles {
 		if rank == role {
 			out.MemberRole = name
@@ -200,6 +208,23 @@ func (a *api) listProjects(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	kind, order := r.URL.Query().Get("type"), r.URL.Query().Get("sort")
+	var member *uuid.UUID
+	if m := r.URL.Query().Get("member"); m != "" {
+		id, err := uuid.Parse(m)
+		if err != nil {
+			return httpx.Invalid("invalid_member", "member must be the id of a person")
+		}
+		member = &id
+	}
+	switch {
+	case kind != "" && !slices.Contains(projectTypes, kind):
+		return httpx.Invalid("invalid_type", "type must be one of "+strings.Join(projectTypes, ", "))
+	case order == "trending":
+		return a.trending(w, r, kind, member, limit)
+	case order != "" && order != "updated":
+		return httpx.Invalid("invalid_sort", "sort must be updated or trending")
+	}
 	// The first page starts after everything.
 	at, id := time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC), uuid.Max
 	if c := r.URL.Query().Get("cursor"); c != "" {
@@ -208,7 +233,7 @@ func (a *api) listProjects(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	rows, _ := a.pool.Query(r.Context(), "SELECT "+projectColumns+` FROM projects
-		WHERE `+listed+` AND (updated_at, id) < ($1, $2) ORDER BY updated_at DESC, id DESC LIMIT $3`, at, id, limit+1)
+		WHERE `+listed+` AND `+chosen+` AND (updated_at, id) < ($3, $4) ORDER BY updated_at DESC, id DESC LIMIT $5`, kind, member, at, id, limit+1)
 	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[project])
 	if err != nil {
 		return err
@@ -216,6 +241,30 @@ func (a *api) listProjects(w http.ResponseWriter, r *http.Request) error {
 	page(w, items, limit, func(p project) string {
 		return base64.RawURLEncoding.EncodeToString([]byte(p.UpdatedAt.UTC().Format(time.RFC3339Nano) + " " + p.ID.String()))
 	})
+	return nil
+}
+
+// chosen narrows a public list to a type ($1) and to what a person ($2) works on.
+// Who only looks at drafts (viewer) does not.
+const chosen = `($1 = '' OR type = $1) AND ($2::uuid IS NULL OR
+	id IN (SELECT project_id FROM project_members WHERE user_id = $2 AND accepted AND role <> 'viewer'))`
+
+// trending lists what was downloaded most in the last seven closed days (UTC).
+// It ends after one page: past the first hundred nothing is a trend.
+func (a *api) trending(w http.ResponseWriter, r *http.Request, kind string, member *uuid.UUID, limit int) error {
+	type popular struct {
+		project
+		Week int64 `json:"downloads_week"`
+	}
+	rows, _ := a.pool.Query(r.Context(), "SELECT "+projectColumns+`, week FROM projects
+		JOIN (SELECT project_id, sum(downloads)::bigint AS week FROM recent_downloads
+			WHERE day >= (now() AT TIME ZONE 'UTC')::date - 7 GROUP BY project_id) recent ON project_id = projects.id
+		WHERE `+listed+` AND `+chosen+` ORDER BY week DESC, projects.downloads DESC, id DESC LIMIT $3`, kind, member, limit)
+	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[popular])
+	if err != nil {
+		return err
+	}
+	page(w, items, limit, nil)
 	return nil
 }
 

@@ -81,6 +81,45 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/auth/providers': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The ways to sign in that are set up here, in the order to show them */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description names for {provider} */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['provider'][];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/auth/{provider}/start': {
 		parameters: {
 			query?: never;
@@ -90,7 +129,7 @@ export interface paths {
 			};
 			cookie?: never;
 		};
-		/** Begin OAuth sign-in (PKCE) */
+		/** Begin sign-in (OAuth with PKCE; OpenID 2.0 at Steam) */
 		get: {
 			parameters: {
 				query?: {
@@ -146,7 +185,7 @@ export interface paths {
 			};
 			cookie?: never;
 		};
-		/** Finish OAuth sign-in and set the session cookie */
+		/** Finish sign-in and set the session cookie; Steam sends openid.* parameters instead of code */
 		get: {
 			parameters: {
 				query: {
@@ -336,6 +375,130 @@ export interface paths {
 			requestBody?: never;
 			responses: {
 				/** @description deleted */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		/** Change how the caller is called */
+		patch: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						username?: string;
+						display_name?: string;
+					};
+				};
+			};
+			responses: {
+				/** @description as others see them now */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['person'];
+					};
+				};
+				/** @description username_taken */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description invalid name */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		trace?: never;
+	};
+	'/v1/me/avatar': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		/** Set the caller's picture; the middle square is kept, at most 256 pixels wide */
+		put: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'image/*': string;
+				};
+			};
+			responses: {
+				/** @description saved */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							avatar_url: string;
+						};
+					};
+				};
+				/** @description too large */
+				413: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not such an image */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		/** Remove the caller's picture */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description removed */
 				204: {
 					headers: {
 						[name: string]: unknown;
@@ -678,6 +841,111 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/users': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Accounts by user name (admin with two-factor) */
+		get: {
+			parameters: {
+				query?: {
+					/** @description the start of the user name */
+					q?: string;
+					limit?: components['parameters']['limit'];
+					/** @description next_cursor of the previous page */
+					cursor?: components['parameters']['cursor'];
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description a page of accounts */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: string | null;
+							items: (components['schemas']['person'] & {
+								/** @enum {unknown} */
+								role: 'user' | 'creator' | 'moderator' | 'admin';
+							})[];
+						};
+					};
+				};
+				/** @description invalid parameter */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/users/{user}/avatar': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** A person's picture, by id */
+		get: {
+			parameters: {
+				query?: {
+					/** @description as in avatar_url; with it the answer may be cached for good */
+					v?: string;
+				};
+				header?: never;
+				path: {
+					user: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description a JPEG */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'image/jpeg': string;
+					};
+				};
+				/** @description no picture */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/users/{user}': {
 		parameters: {
 			query?: never;
@@ -800,10 +1068,18 @@ export interface paths {
 			path?: never;
 			cookie?: never;
 		};
-		/** Public projects, most recently updated first: items and next_cursor */
+		/**
+		 * Public projects, most recently updated first: items and next_cursor
+		 * @description sort=trending lists what was downloaded most in the last seven closed days (UTC),
+		 *     with downloads_week, and has one page.
+		 */
 		get: {
 			parameters: {
 				query?: {
+					sort?: 'updated' | 'trending';
+					type?: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack';
+					/** @description only what this person works on */
+					member?: string;
 					limit?: components['parameters']['limit'];
 					/** @description next_cursor of the previous page */
 					cursor?: components['parameters']['cursor'];
@@ -823,7 +1099,7 @@ export interface paths {
 						'application/json': components['schemas']['projects'];
 					};
 				};
-				/** @description bad limit or cursor */
+				/** @description bad parameter */
 				422: {
 					headers: {
 						[name: string]: unknown;
@@ -1544,10 +1820,12 @@ export interface paths {
 		 *     if it takes longer than 150 ms, and at most about 200 results can be paged through.
 		 *     sort=downloads or updated orders the keyword matches; its pages go on where the
 		 *     last one ended, so new results do not repeat earlier ones, and have no depth limit.
+		 *     page asks for a numbered page instead of cursor, within the first 1000 results.
 		 */
 		get: {
 			parameters: {
 				query?: {
+					page?: number;
 					q?: string;
 					type?: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack';
 					game_version?: string;
@@ -3499,6 +3777,7 @@ export interface components {
 					id: string;
 					username: string;
 					display_name: string;
+					/** @description a path on this host, or empty */
 					avatar_url: string;
 					/** @enum {unknown} */
 					role: 'user' | 'creator' | 'moderator' | 'admin';
@@ -3531,6 +3810,10 @@ export interface components {
 			icon: string;
 			gallery: string[];
 			downloads: number;
+			/** @description in the last seven closed days, only with sort=trending */
+			downloads_week?: number;
+			/** @description who works on it, owners first; only in GET /v1/projects/{slug} */
+			authors?: string[];
 			/** Format: date-time */
 			created_at: string;
 			/** Format: date-time */
@@ -3583,6 +3866,8 @@ export interface components {
 			items: components['schemas']['version'][];
 		};
 		searchResults: {
+			/** @description about how many match, at most 1000; not given with the cursor of a sorted list */
+			total?: number;
 			next_cursor: string | null;
 			items: {
 				/** Format: uuid */
@@ -3605,7 +3890,13 @@ export interface components {
 			/** Format: uuid */
 			id: string;
 		};
+		/** @enum {unknown} */
+		provider: 'github' | 'discord' | 'google' | 'gitlab' | 'microsoft' | 'steam';
 		person: {
+			/** @description a path on this host, or empty */
+			avatar_url: string;
+			/** Format: date-time */
+			created_at: string;
 			/** Format: uuid */
 			id: string;
 			username: string;
@@ -3808,7 +4099,7 @@ export interface components {
 	};
 	parameters: {
 		csrf: string;
-		provider: 'github' | 'discord';
+		provider: components['schemas']['provider'];
 		id: string;
 		limit: number;
 		/** @description next_cursor of the previous page */

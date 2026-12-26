@@ -90,6 +90,25 @@ services:
       DISCORD_AUTH_URL: http://localhost:9096/authorize
       DISCORD_TOKEN_URL: http://fakeoauth:9096/token
       DISCORD_USER_URL: http://fakeoauth:9096/discord/user
+      GOOGLE_CLIENT_ID: fake-client
+      GOOGLE_CLIENT_SECRET: fake-secret
+      GOOGLE_AUTH_URL: http://localhost:9096/authorize
+      GOOGLE_TOKEN_URL: http://fakeoauth:9096/token
+      GOOGLE_USER_URL: http://fakeoauth:9096/google/user
+      GITLAB_CLIENT_ID: fake-client
+      GITLAB_CLIENT_SECRET: fake-secret
+      GITLAB_AUTH_URL: http://localhost:9096/authorize
+      GITLAB_TOKEN_URL: http://fakeoauth:9096/token
+      GITLAB_USER_URL: http://fakeoauth:9096/gitlab/user
+      MICROSOFT_CLIENT_ID: fake-client
+      MICROSOFT_CLIENT_SECRET: fake-secret
+      MICROSOFT_AUTH_URL: http://localhost:9096/authorize
+      MICROSOFT_TOKEN_URL: http://fakeoauth:9096/token
+      MICROSOFT_USER_URL: http://fakeoauth:9096/microsoft/user
+      STEAM_API_KEY: fake-secret
+      STEAM_AUTH_URL: http://localhost:9096/steam/openid/login
+      STEAM_TOKEN_URL: http://fakeoauth:9096/steam/openid/login
+      STEAM_USER_URL: http://fakeoauth:9096/steam/user
     ports: ["127.0.0.1:8081:8080", "127.0.0.1:9090:9090"]
     volumes: ["certs:/certs:ro"]
     depends_on:

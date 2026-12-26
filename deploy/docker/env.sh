@@ -19,11 +19,20 @@ FILES_HOST=files.$site
 # Cloudflare may reach this server, or anyone can name themselves.
 CLIENT_IP_HEADER=X-Real-IP
 
-# Sign-in. Callback URLs: https://$site/v1/auth/github/callback and .../discord/callback
+# Sign-in. Callback URL: https://$site/v1/auth/<provider>/callback, provider being github,
+# discord, google, gitlab or microsoft. What stays empty is not offered.
 GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
 DISCORD_CLIENT_ID=
 DISCORD_CLIENT_SECRET=
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GITLAB_CLIENT_ID=
+GITLAB_CLIENT_SECRET=
+MICROSOFT_CLIENT_ID=
+MICROSOFT_CLIENT_SECRET=
+# From https://steamcommunity.com/dev/apikey; Steam has no callback URL.
+STEAM_API_KEY=
 
 # Files, on this server (storage.yaml). For Cloudflare R2 leave storage.yaml out and set
 # S3_ENDPOINT=https://<account>.r2.cloudflarestorage.com, S3_PUBLIC_ENDPOINT= (empty),

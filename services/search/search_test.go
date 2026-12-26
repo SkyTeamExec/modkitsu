@@ -575,6 +575,32 @@ func TestSortedPagesWhileProjectsArrive(t *testing.T) {
 	}
 }
 
+// Numbered pages, as people know them, next to cursors.
+func TestNumberedPages(t *testing.T) {
+	a := start(t)
+	for i, title := range []string{"Cave one", "Cave two", "Cave three", "Cave four", "Cave five"} {
+		a.put(t, &catalogv1.SearchDocument{Title: title, UpdatedAtUnix: int64(100 + i)})
+	}
+	a.settled(t)
+	for _, query := range []string{"sort=updated", "q=cave", "q=cave&sort=downloads"} {
+		whole := a.search(t, query)
+		var got []string
+		for page := 1; page <= 4; page++ {
+			r := svctest.Want(t, nil, "GET", fmt.Sprintf("%s/v1/search?%s&limit=2&page=%d", a.URL, query, page), "", 200, "")
+			if r.Body["total"] != float64(5) {
+				t.Errorf("%s page %d: total = %v", query, page, r.Body["total"])
+			}
+			got = append(got, titles(r)...)
+		}
+		if len(whole) != 5 || !slices.Equal(got, whole) {
+			t.Errorf("%s: pages = %v, whole = %v", query, got, whole)
+		}
+	}
+	for _, bad := range []string{"page=0", "page=x", "page=-1", "page=60", "page=2&cursor=20"} {
+		svctest.Want(t, nil, "GET", a.URL+"/v1/search?"+bad, "", 422, "invalid_page")
+	}
+}
+
 func TestQdrantSlowOrStopped(t *testing.T) {
 	a := start(t)
 	cave, _, _ := corpus(t, a)

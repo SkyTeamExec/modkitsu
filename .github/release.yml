@@ -1,0 +1,10 @@
+changelog:
+  exclude:
+    authors: [dependabot]
+  categories:
+    - title: New
+      labels: [enhancement]
+    - title: Fixed
+      labels: [bug]
+    - title: Everything else
+      labels: ["*"]

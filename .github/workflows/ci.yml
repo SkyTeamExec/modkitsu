@@ -1,8 +1,7 @@
 name: ci
 
 on:
-  pull_request:
-    paths-ignore: ["**.md"]
+  pull_request: # all of them: main asks for these checks, and one that is skipped never arrives
   push:
     branches: [main]
     paths-ignore: ["**.md"]

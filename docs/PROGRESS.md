@@ -8,11 +8,11 @@
 | 4. Scan and moderation | stage-04-scan-moderation | done in the sandbox (compose, real ClamAV and yara), R2 untested |
 | 5. Search | stage-05-search | done in the sandbox (compose, real Meilisearch, Qdrant and e5 model) |
 | 6. Web | stage-06-web | done in the sandbox (compose, both main flows in Playwright), real OAuth and R2 uploads untested |
-| 7. Community and notification | stage-07-community-notification | done in the sandbox (compose, follow/comment/warn/erase flow in Playwright); no email reaches anybody yet (no addresses) |
+| 7. Community and notification | stage-07-community-notification | done in the sandbox (compose, follow/comment/warn/erase flow in Playwright); email since v0.2.0 |
 | 8. Analytics and revenue | stage-08-analytics-revenue | done in the sandbox (compose, real ClickHouse, `deploy/e2e/revenue.sh`); no ad network, payouts off |
 | 9. Landing page | stage-09-landing | done in the sandbox (compose, Playwright, Lighthouse); GSAP's licence next to AGPL-3.0 needs a lawyer |
 | 10. Hardening | stage-10-hardening | done in the sandbox: every service runs on real k3s, load targets met; no VPS, domain or real accounts yet |
-| 11. New look, Compose and Dokploy | stage-11-look-and-compose | done in the sandbox (Playwright; the stacks as Dokploy rewrites them, behind Traefik); runs on a real Dokploy at modkitsu.my.id since 2026-12-26 (v0.1.0), sign-in and uploads untested there |
+| 11. New look, Compose and Dokploy | stage-11-look-and-compose | done in the sandbox (Playwright; the stacks as Dokploy rewrites them, behind Traefik); runs on a real Dokploy at modkitsu.my.id since 2026-12-26 (v0.1.0); the owner signed in there, uploads untested |
 | 12. Side navigation, themes, own controls, the fox | stage-12-fox-and-controls | done in the sandbox (Go tests, Playwright with axe in light and dark); the new sign-in providers only against a stand-in |
 | 13. Managed lists, tags, relations, organizations | stage-13-tags-and-organizations | done in the sandbox (Go tests, Playwright with axe in light and dark) |
 
@@ -139,7 +139,7 @@ Lighthouse 12, simulated slow phone and desktop, compose stack in the sandbox:
 - Stage 11: Dokploy's raw files cannot mount files, and Docker refuses inline `configs` in a read-only container, so Envoy and the scanner's proxy get their configuration through `command`.
 - Stage 11: Envoy finds services as `<name>.modkitsu`, because Dokploy also joins it to a network where another app may have a service of the same name.
 - Stage 11: `bun run dev` without a `.env` runs on sample data (`web/dev`). It lives in the dev server, not in the browser's storage: pages are rendered on the server, which cannot read that. Its types come from the API description, so `bun run check` fails when the two differ.
-- Stage 11: Novu is not part of `deploy/docker`: no email addresses are collected yet.
+- Email (2026-12-26, asked for by the owner): identity keeps the address a provider confirms, per linked provider, and gives it to notification alone (`GetEmail`, checked by certificate). Microsoft only for personal accounts, as tenant administrators can write any address. It never finds an account. `deploy/docker/novu.yaml` registers one account, closes registration, and notification does the rest. Only security warnings are mailed unasked.
 
 - Stage 10: a public project without a published version keeps its visibility and is only filtered out of listings and search, so it returns by itself.
 - Stage 10: there is no flag to turn mTLS off. Without certificates gRPC works on loopback addresses only; compose uses real certificates from `deploy/dev/certs`.
@@ -162,7 +162,7 @@ Lighthouse 12, simulated slow phone and desktop, compose stack in the sandbox:
 - Stage 7: Novu 3.21.0, the newest tag of `api` and `worker` on ghcr.io (the upstream compose file names 3.22.0, which was not published). Verified against it in the sandbox: a comment reached Novu as an in-app message, account deletion removed the subscriber, the email workflow is created (and reports the missing mail provider).
 - Stage 7: an invited member has no rights, no share and is not listed; the owner sets the share after they accept. Members that existed before count as accepted.
 - Stage 7: the inbox is served by notification itself, so the site works without Novu. Email is off by default.
-- Stage 7: ModKitsu stores no email addresses, so Novu gets none and mails nothing. Collecting them means asking GitHub and Discord for the email scope: a product and privacy decision that is not taken here.
+- Stage 7: ModKitsu stores no email addresses, so Novu gets none and mails nothing (changed on 2026-12-26, see "Email"). Collecting them means asking GitHub and Discord for the email scope: a product and privacy decision that is not taken here.
 - Stage 7: deleting an account anonymises what belongs to a project (version authors, uploads, reports, appeals) and removes what belongs to the person (follows, comments, memberships, notifications, preferences, download records, the Novu subscriber). A sole owner's role goes to the highest other member.
 - Stage 7: a comment notification carries no name or text, so nothing about its author is copied out of community.
 - Stage 7: `revenue.period.settled.v1` is consumed as `{period, user_ids}`; stage 8 has to publish that shape.
@@ -205,7 +205,9 @@ Lighthouse 12, simulated slow phone and desktop, compose stack in the sandbox:
 - Stage 2: verified in the sandbox: compose fake login and `/v1/me`, identity on k3s (`deploy.sh` smoke), `restore-test.sh` with PITR against RustFS 1.1.0.
 
 - Tests run in a Docker cloud sandbox (`scripts/sbx.sh`); the Windows host has no Docker.
-- PROMPT.md was recovered byte-for-byte from the chat paste, then split with the awk commands in it.
+- The original brief (PROMPT.md) and the plans of stages 1 to 11 were removed once done: the brief lives on in `docs/design.md` and CLAUDE.md, all of them in the history up to v0.1.0.
+- Brand: `brand/` is generated by `web/dev/brand.ts` from the site's own drawings. The mark replaces the temporary one of stage 6.
+- SEO: only public projects, types of search and written pages are indexed; every other page says `noindex` (`Head.svelte`).
 
 - `platform/service` (not in the plan's file table) holds the serve/migrate lifecycle shared by all services.
 - `outbox.next_attempt_at` is a column beyond the design: it stops a rejected row from starving the others.
@@ -263,9 +265,9 @@ see `git log` of `main`.
 - VPS: run `deploy/cluster/install.sh`; set repo secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`. The SSH user needs helm, kubectl and read access to the k3s kubeconfig.
 - Infisical: fill the values of `deploy/.env.example`; `deploy/cluster/secrets.sh` makes the Secrets.
 - Domain and Cloudflare origin certificate before Envoy is made public.
-- An app at each sign-in provider that is wanted (README, step 4).
+- An app at each sign-in provider that is wanted (`docs/deploy-k3s.md`, step 4).
 - Cloudflare R2 buckets and keys for files and backups.
-- The exact steps are in README, "Production checklist".
+- The exact steps are in `docs/deploy-k3s.md`, "Production checklist".
 
 ## Task 6 notes
 

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/SkyTeamExec/modkitsu/security/advisories/new
+    about: Report it privately, so that it can be fixed before others learn of it.
+  - name: Questions and ideas that are not ready yet
+    url: https://github.com/SkyTeamExec/modkitsu/discussions
+    about: Ask the community.

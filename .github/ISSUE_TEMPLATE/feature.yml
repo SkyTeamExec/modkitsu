@@ -1,0 +1,18 @@
+name: An idea
+description: Something ModKitsu should be able to do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do, and what is in the way?
+    validations: {required: true}
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+    validations: {required: true}
+  - type: textarea
+    id: others
+    attributes:
+      label: What else did you think of?

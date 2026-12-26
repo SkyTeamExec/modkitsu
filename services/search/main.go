@@ -38,10 +38,10 @@ const (
 )
 
 type settings struct {
-	RedisURL, CatalogAddr          string
-	MeiliURL, MeiliKey             string
-	QdrantURL, QdrantKey, EmbedURL string
-	TrustedHops, PerIP             int
+	RedisURL, CatalogAddr                    string
+	MeiliURL, MeiliKey                       string
+	QdrantURL, QdrantKey, EmbedURL, EmbedKey string
+	TrustedHops, PerIP                       int
 }
 
 func main() {
@@ -66,7 +66,7 @@ func loadSettings() (settings, error) {
 	s := settings{
 		RedisURL: os.Getenv("REDIS_URL"), CatalogAddr: os.Getenv("CATALOG_ADDR"),
 		MeiliURL: os.Getenv("MEILI_URL"), MeiliKey: os.Getenv("MEILI_KEY"),
-		QdrantURL: os.Getenv("QDRANT_URL"), QdrantKey: os.Getenv("QDRANT_KEY"), EmbedURL: os.Getenv("EMBED_URL"),
+		QdrantURL: os.Getenv("QDRANT_URL"), QdrantKey: os.Getenv("QDRANT_KEY"), EmbedURL: os.Getenv("EMBED_URL"), EmbedKey: os.Getenv("EMBED_KEY"),
 	}
 	var errs []error
 	for name, v := range map[string]string{"REDIS_URL": s.RedisURL, "CATALOG_ADDR": s.CatalogAddr} {
@@ -102,7 +102,7 @@ func newService(s settings) (service.Service, error) {
 	ix := &indexer{
 		meili:    meili{client{base: s.MeiliURL, key: s.MeiliKey}},
 		qdrant:   qdrant{client{base: s.QdrantURL, key: s.QdrantKey}},
-		embedder: embedder{client{base: s.EmbedURL}},
+		embedder: embedder{client{base: s.EmbedURL, key: s.EmbedKey}},
 	}
 	if s.CatalogAddr != "" {
 		creds, err := mtls.Client(s.CatalogAddr)

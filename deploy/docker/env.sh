@@ -57,10 +57,19 @@ $(for name in IDENTITY CATALOG FILE SCAN MODERATION SEARCH COMMUNITY NOTIFICATIO
 done)
 CLICKHOUSE_PASSWORD=$(hex)
 MEILI_KEY=$(hex)
+QDRANT_KEY=$(hex)
+EMBED_KEY=$(hex)
 INGEST_TOKEN=$(hex)
 IMGPROXY_KEY=$(hex 32)
 IMGPROXY_SALT=$(hex 32)
 GRAFANA_PASSWORD=$(hex)
+
+# Where the engines that speak HTTP are. Empty: on the network "modkitsu". To reach them through
+# the proxy instead, give each a domain and write https://<domain> here (README.md, "Engines over HTTPS").
+MEILI_URL=
+QDRANT_URL=
+EMBED_URL=
+CLICKHOUSE_URL=
 
 # Only with observability.yaml: http://lgtm:4318
 OTEL_ENDPOINT=

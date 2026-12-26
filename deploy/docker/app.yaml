@@ -220,7 +220,7 @@ services:
   # The scanner's only way out: to the host of S3_ENDPOINT, on 443. Storage on this
   # server is on the sealed network itself, and nothing passes here.
   scan-egress:
-    image: ubuntu/squid:6.13-25.04_beta
+    image: ubuntu/squid:7.2-26.04_stable
     user: "13:13"
     environment:
       S3_ENDPOINT: ${S3_ENDPOINT}
@@ -249,7 +249,7 @@ services:
         pid_filename /tmp/squid.pid
         coredump_dir /tmp
         CONF
-        exec squid -N -f /tmp/squid.conf
+        exec squid-gnutls -N -f /tmp/squid.conf
     networks: [default, modkitsu-sealed]
     read_only: true
     tmpfs: [/tmp]
@@ -290,10 +290,12 @@ services:
       <<: *env
       DATABASE_URL: postgres://search_app:${SEARCH_DB_PASSWORD}@postgres:5432/search?sslmode=disable
       DATABASE_RUNTIME_ROLE: search_app
-      MEILI_URL: http://meilisearch:7700
+      MEILI_URL: ${MEILI_URL:-http://meilisearch:7700}
       MEILI_KEY: ${MEILI_KEY:?see env.sh}
-      QDRANT_URL: http://qdrant:6333
-      EMBED_URL: http://embedding:8080
+      QDRANT_URL: ${QDRANT_URL:-http://qdrant:6333}
+      QDRANT_KEY: ${QDRANT_KEY:?see env.sh}
+      EMBED_URL: ${EMBED_URL:-http://embedding:8080}
+      EMBED_KEY: ${EMBED_KEY:?see env.sh}
     volumes: [{type: volume, source: certs, target: /tls, read_only: true, volume: {subpath: search}}]
     depends_on:
       certs: {condition: service_completed_successfully}
@@ -350,7 +352,7 @@ services:
       <<: *env
       DATABASE_URL: postgres://analytics_app:${ANALYTICS_DB_PASSWORD}@postgres:5432/analytics?sslmode=disable
       DATABASE_RUNTIME_ROLE: analytics_app
-      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_URL: ${CLICKHOUSE_URL:-http://clickhouse:8123}
       CLICKHOUSE_DB: analytics
       CLICKHOUSE_USER: analytics
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?see env.sh}

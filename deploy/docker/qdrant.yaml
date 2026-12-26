@@ -2,7 +2,9 @@
 services:
   qdrant:
     image: qdrant/qdrant:v1.21.0-unprivileged
-    environment: {QDRANT__TELEMETRY_DISABLED: "true"}
+    environment:
+      QDRANT__TELEMETRY_DISABLED: "true"
+      QDRANT__SERVICE__API_KEY: ${QDRANT_KEY:?see env.sh}
     volumes: ["qdrant:/qdrant/storage"]
     networks: [modkitsu]
     mem_limit: 1g

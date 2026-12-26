@@ -65,6 +65,28 @@ Envoy and RustFS also listen on `127.0.0.1:8080` and `127.0.0.1:9000` of the ser
 that runs outside Docker. If something else has those ports, set `ENVOY_BIND=127.0.0.1:18080` or
 `STORAGE_BIND=127.0.0.1:19000`.
 
+## Engines over HTTPS
+
+By default the app reaches its engines on the network `modkitsu`. The ones that speak HTTP can have
+a domain of their own instead, so that they may also move to another server:
+
+| Stack | Service | Port | Environment |
+| --- | --- | --- | --- |
+| meilisearch | `meilisearch` | 7700 | `MEILI_URL` |
+| qdrant | `qdrant` | 6333 | `QDRANT_URL` |
+| embedding | `embedding` | 8080 | `EMBED_URL` |
+| clickhouse | `clickhouse` | 8123 | `CLICKHOUSE_URL` |
+| storage | `rustfs` | 9000 | `S3_ENDPOINT` |
+| imgproxy | `imgproxy` | 8080 | `IMAGES_HOST`, in place of the domain on `envoy` |
+
+Write `https://<domain>` in the environment (`IMAGES_HOST` takes the host alone) and deploy the app
+stack again. Then anyone can reach their doors, and only the keys and passwords of the environment
+keep them shut. PostgreSQL, Redis, NATS and ClamAV do not speak HTTP and stay on the network.
+Cloudflare's free certificate covers one level: `img-mods.example.com`, not `img.mods.example.com`.
+
+An environment made before December 2026 lacks `QDRANT_KEY` and `EMBED_KEY`: add both, each with
+the output of `openssl rand -hex 24`, and deploy `qdrant`, `embedding` and the app again.
+
 ## Docker Compose
 
     git clone https://github.com/SkyTeamExec/modkitsu && cd modkitsu

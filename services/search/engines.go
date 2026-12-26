@@ -60,7 +60,7 @@ func (c client) do(ctx context.Context, method, path string, in, out any) error 
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if c.key != "" {
-		req.Header.Set("Authorization", "Bearer "+c.key) // Meilisearch
+		req.Header.Set("Authorization", "Bearer "+c.key) // Meilisearch, embedding
 		req.Header.Set("api-key", c.key)                 // Qdrant
 	}
 	res, err := httpClient.Do(req)

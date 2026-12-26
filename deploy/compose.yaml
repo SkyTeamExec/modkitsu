@@ -611,7 +611,7 @@ services:
       file-storage: {condition: service_completed_successfully}
   # Raw download and view events. analytics keeps buffering while it is down.
   clickhouse:
-    image: clickhouse/clickhouse-server:26.8.75.5
+    image: clickhouse/clickhouse-server:26.8.76.5
     environment:
       CLICKHOUSE_DB: analytics
       CLICKHOUSE_USER: analytics

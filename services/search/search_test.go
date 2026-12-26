@@ -110,6 +110,10 @@ func start(t *testing.T) app {
 		var in struct {
 			Inputs []string `json:"inputs"`
 		}
+		if r.Header.Get("Authorization") != "Bearer embed-key" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
 		if r.URL.Path != "/embed" || json.NewDecoder(r.Body).Decode(&in) != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -146,7 +150,7 @@ func start(t *testing.T) app {
 	def, err := newService(settings{
 		RedisURL: redisURL, PerIP: 100000,
 		CatalogAddr: svctest.GRPC(t, func(g *grpc.Server) { catalogv1.RegisterCatalogServiceServer(g, a.catalog) }),
-		MeiliURL:    meiliURL, MeiliKey: testkit.MeilisearchKey, QdrantURL: slow.URL, EmbedURL: embed.URL,
+		MeiliURL:    meiliURL, MeiliKey: testkit.MeilisearchKey, QdrantURL: slow.URL, EmbedURL: embed.URL, EmbedKey: "embed-key",
 	})
 	if err != nil {
 		t.Fatal(err)

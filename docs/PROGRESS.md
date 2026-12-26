@@ -152,7 +152,7 @@ Lighthouse 12, simulated slow phone and desktop, compose stack in the sandbox:
 - Stage 9: small style sheets are inlined with the CSP nonce (`inlineStyleThreshold`): as nine requests they put the LCP of `/` on a phone at 2.6 s.
 - Stage 9: `deploy/e2e/web.sh` failed in stage 8 because of a product bug, not timing. `/v1/search` answered `null` instead of empty lists for a public project without a published version, and every result page holding one answered 500 (the web log has four of these errors from that time, and no 429 or search error). The database held one such project, left by hand testing; a rejection after publication leads to the same state. It passed on rerun once newer projects had pushed that one further back. search now answers empty lists.
 
-- Stage 8: ClickHouse 26.8.75.5 LTS through its HTTP interface; no driver dependency.
+- Stage 8: ClickHouse 26.8.76.5 LTS through its HTTP interface; no driver dependency.
 - Stage 8: events wait in a PostgreSQL table (which also drops repeats) until written to ClickHouse in batches. The permanent daily rollups are in analytics' PostgreSQL, so losing ClickHouse loses only raw events (13 months).
 - Stage 8: a UTC day closes six hours after it ends and is then final; later events are stored, not counted. `analytics close <from> [to]` closes by hand.
 - Stage 8: valid downloads are one per visitor, version and day; views one per visitor, project and day. Bots by user agent, and visitors with more than 200 projects viewed or 1000 versions downloaded in a day, are left out. The visitor hash is salted daily in Redis and the salt expires with the day.

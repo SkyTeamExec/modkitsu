@@ -49,10 +49,14 @@ test('an administrator turns the seasons on and off, and a visitor stops the sno
 			await inspectBoth(page, info, `season-${id}-panel`);
 			// The one that walks along the bottom of the page, too: its coat, not only its hat.
 			await open(page, '/charts');
+			const out = page.getByRole('button', { name: 'Fox', exact: true });
+			await out.click(); // tests begin with the fox at home
 			const walker = page.locator('.fox > button');
 			await expect(walker.locator('[data-wears]')).toHaveAttribute('data-wears', id);
 			coats.push(await walker.locator('[data-joint="tail"] path').first().getAttribute('fill'));
 			expect(new Set(coats).size).toBe(coats.length);
+			await out.click();
+			await expect(walker).toHaveCount(0);
 		}
 		await inspectBoth(admin, info, 'admin-seasons');
 

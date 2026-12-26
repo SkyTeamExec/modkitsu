@@ -18,7 +18,8 @@
 		await tick();
 		if (!open) box.scrollTop = 0;
 		await play(box, { height: [`${from}px`, `${box.offsetHeight}px`] }, 'soft');
-		box.style.height = '';
+		// Null if somebody left the page meanwhile.
+		box?.style.removeProperty('height');
 	}
 </script>
 

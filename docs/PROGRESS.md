@@ -16,8 +16,8 @@
 | 12. Side navigation, themes, own controls, the fox | stage-12-fox-and-controls | done in the sandbox (Go tests, Playwright with axe in light and dark); the new sign-in providers only against a stand-in |
 | 13. Managed lists, tags, relations, organizations | stage-13-tags-and-organizations | done in the sandbox (Go tests, Playwright with axe in light and dark) |
 | 14. Copy projects from Modrinth | main | done in the sandbox against a stand-in for Modrinth (Go tests, Playwright); its real API was only read, never with a real account |
-| 15. Review of projects, delete, download dialog, live news | main | done in the sandbox (Go tests, Playwright with and without WebTransport); not released; WebTransport over the internet and the k3s timeout rule untested |
-| 16. Revenue page and withdrawals | main | done in the sandbox (Go tests, Playwright, `deploy/e2e/revenue.sh`); not released; every payment method is off, no ad network and no payment provider |
+| 15. Review of projects, delete, download dialog, live news | main | done in the sandbox (Go tests, Playwright with and without WebTransport); in v0.4.0; WebTransport over the internet and the k3s timeout rule untested |
+| 16. Revenue page and withdrawals | main | done in the sandbox (Go tests, Playwright, `deploy/e2e/revenue.sh`); in v0.4.0; every payment method is off, no ad network and no payment provider |
 
 Since stage 10 every service, the web app and their engines also run on a real k3s in the sandbox
 (`deploy/e2e/cluster.sh`).

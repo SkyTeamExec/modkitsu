@@ -1,12 +1,16 @@
 <script lang="ts">
+	import Side from '#lib/components/Side.svelte';
+	import Loaders from '#lib/components/Loaders.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
 	import Dependencies from '#lib/components/Dependencies.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import Problem from '#lib/components/Problem.svelte';
 	import ReasonField from '#lib/components/ReasonField.svelte';
-	import { formatBytes, loaderName, newestFirst, SIDES } from '#lib/content.ts';
+	import { formatBytes, newestFirst } from '#lib/content.ts';
 	import { submit } from '#lib/form.ts';
+	import { categoryName } from '#lib/tags.ts';
 
 	let { data, form } = $props();
 	let item = $derived(data.item);
@@ -27,13 +31,17 @@
 
 <section class="stack narrow">
 	<div class="stack head">
-		<p><a href="/moderation">Queue</a></p>
+		<div class="row">
+			<a class="button" href="/moderation"><Icon name="left" />Queue</a>
+			{#if data.project}<a class="button" href="/projects/{data.project.slug}">
+					<Icon name="open" />Project page
+				</a>{/if}
+		</div>
 		<h2>{title}{data.version ? ` ${data.version.version_number}` : ''}</h2>
 		<p class="row">
 			<Badge tone={report ? 'warn' : 'neutral'}>{report ? 'Report' : 'Version'}</Badge>
 			<span>{report ? 'Reported' : 'Submitted'} by {data.by}</span>
 			{#if item.new_creator}<Badge>New creator</Badge>{/if}
-			{#if data.project}<a href="/projects/{data.project.slug}">Project page</a>{/if}
 		</p>
 	</div>
 
@@ -99,11 +107,11 @@
 			</div>
 			<div>
 				<dt>Loaders</dt>
-				<dd>{data.version.loaders.map(loaderName).join(', ')}</dd>
+				<dd><Loaders ids={data.version.loaders} /></dd>
 			</div>
 			<div>
 				<dt>Runs on</dt>
-				<dd>{SIDES[data.version.side]}</dd>
+				<dd><Side side={data.version.side} /></dd>
 			</div>
 		</dl>
 		{#if data.version.dependencies.length}<Dependencies items={data.version.dependencies} />{/if}
@@ -115,6 +123,21 @@
 	{/if}
 
 	{#if data.project}
+		<h3>Tags of the project</h3>
+		<dl class="panel">
+			<div>
+				<dt>Categories</dt>
+				<dd>{data.filed.map(categoryName).join(', ') || 'None'}</dd>
+			</div>
+			<div>
+				<dt>Content disclosures</dt>
+				{#each data.disclosures as d (d.id)}
+					<dd>{d.name}{d.note ? `: ${d.note}` : ''}</dd>
+				{:else}
+					<dd>None</dd>
+				{/each}
+			</div>
+		</dl>
 		<h3>Project text</h3>
 		<p>{data.project.summary}</p>
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitized in lib/server/markdown.ts -->
@@ -159,7 +182,14 @@
 					</button>
 					<button class="danger" name="decision" value="reject">Reject</button>
 				{/if}
-				<button class="danger" name="decision" value="hide">Hide the project</button>
+				<button
+					class="danger"
+					name="decision"
+					value="hide"
+					data-confirm="Hide {data.project?.title ?? 'this project'} from everybody but its team?"
+				>
+					Hide the project
+				</button>
 			</div>
 		</form>
 	{/if}

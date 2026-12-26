@@ -16,4 +16,4 @@ cache_log /proc/self/fd/2
 pid_filename /tmp/squid.pid
 coredump_dir /tmp
 CONF
-exec squid -N -f /tmp/squid.conf
+exec squid-gnutls -N -f /tmp/squid.conf

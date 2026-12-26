@@ -1,17 +1,23 @@
 <script lang="ts">
+	import Select from '#lib/components/Select.svelte';
 	import Badge from '#lib/components/Badge.svelte';
+	import Loaders from '#lib/components/Loaders.svelte';
 	import Copy from '#lib/components/Copy.svelte';
 	import Dependencies from '#lib/components/Dependencies.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Fox from '#lib/components/Fox.svelte';
 	import Icon from '#lib/components/Icon.svelte';
-	import { formatBytes, formatDate, loaderName, newestFirst, SIDES } from '#lib/content.ts';
+	import { fox } from '#lib/fox/home.svelte.ts';
+	import Side from '#lib/components/Side.svelte';
+	import { formatBytes, formatDate, newestFirst } from '#lib/content.ts';
+	import { loaderName } from '#lib/tags.ts';
 
 	let { data } = $props();
 	let v = $derived(data.version);
 	let base = $derived(`/projects/${data.project.slug}`);
 	let started = $state('');
+	const any = { value: '', label: 'Any' };
 	// A project can lack what the visitor filtered for: keep it selectable, so the form says what was asked.
 	const withChosen = (values: string[], value: string) =>
 		value && !values.includes(value) ? [value, ...values] : values;
@@ -28,35 +34,46 @@
 <svelte:head><title>Download {data.project.title} {v?.version_number ?? ''} | ModKitsu</title></svelte:head>
 
 <section class="stack">
-	<h2>Download</h2>
-	<form
-		class="pick"
-		data-sveltekit-keepfocus
-		data-sveltekit-noscroll
-		onchange={(e) => e.currentTarget.requestSubmit()}
-	>
-		<Field label="Minecraft version">
-			{#snippet control(attrs)}
-				<select name="game_version" value={data.chosen.game_version} {...attrs}>
-					<option value="">Any</option>
-					{#each withChosen(data.gameVersions, data.chosen.game_version) as value (value)}<option {value}>
-							{value}
-						</option>{/each}
-				</select>
-			{/snippet}
-		</Field>
-		<Field label="Loader">
-			{#snippet control(attrs)}
-				<select name="loader" value={data.chosen.loader} {...attrs}>
-					<option value="">Any</option>
-					{#each withChosen(data.loaders, data.chosen.loader) as value (value)}<option {value}>
-							{loaderName(value)}
-						</option>{/each}
-				</select>
-			{/snippet}
-		</Field>
-		<button>Find version</button>
-	</form>
+	<div class="panel choose">
+		<h2>Download</h2>
+		<form class="pick" data-sveltekit-reset="false" onchange={(e) => e.currentTarget.requestSubmit()}>
+			<Field label="Minecraft version">
+				{#snippet control(attrs)}
+					<Select
+						name="game_version"
+						label="Minecraft version"
+						value={data.chosen.game_version}
+						options={[
+							any,
+							...withChosen(data.gameVersions, data.chosen.game_version).map((value) => ({
+								value,
+								label: value
+							}))
+						]}
+						{...attrs}
+					/>
+				{/snippet}
+			</Field>
+			<Field label="Loader">
+				{#snippet control(attrs)}
+					<Select
+						name="loader"
+						label="Loader"
+						value={data.chosen.loader}
+						options={[
+							any,
+							...withChosen(data.offers, data.chosen.loader).map((value) => ({
+								value,
+								label: loaderName(value)
+							}))
+						]}
+						{...attrs}
+					/>
+				{/snippet}
+			</Field>
+			<button class="no-js">Find version</button>
+		</form>
+	</div>
 
 	{#if v}
 		<article>
@@ -72,11 +89,11 @@
 				</div>
 				<div>
 					<dt>Loaders</dt>
-					<dd>{v.loaders.map(loaderName).join(', ')}</dd>
+					<dd><Loaders ids={v.loaders} /></dd>
 				</div>
 				<div>
 					<dt>Runs on</dt>
-					<dd>{SIDES[v.side]}</dd>
+					<dd><Side side={v.side} /></dd>
 				</div>
 				{#if v.published_at}
 					<div>
@@ -105,7 +122,10 @@
 								class={['button', file.is_primary && 'primary']}
 								href="/v1/versions/{v.id}/download?sha512={file.sha512}"
 								data-sveltekit-reload
-								onclick={() => (started = file.filename)}
+								onclick={() => {
+									started = file.filename;
+									fox.tell('download');
+								}}
 							>
 								<Icon name="download" />Download<span class="visually-hidden"> {file.filename}</span>
 							</a>
@@ -135,7 +155,7 @@
 		{#if data.changelog}
 			<h3>What changed</h3>
 			<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitized in lib/server/markdown.ts -->
-			<div class="prose">{@html data.changelog}</div>
+			<div class="prose panel">{@html data.changelog}</div>
 		{/if}
 	{:else if wish}
 		<EmptyState title="No version for {wish}">
@@ -148,6 +168,10 @@
 </section>
 
 <style>
+	.choose {
+		display: grid;
+		gap: 1rem;
+	}
 	.pick {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
@@ -162,7 +186,7 @@
 	article {
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
-		background: var(--surface);
+		background: var(--panel);
 		overflow-wrap: anywhere;
 	}
 	article > * {

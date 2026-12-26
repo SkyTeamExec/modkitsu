@@ -3,6 +3,7 @@ import { atLeast } from '#lib/content.ts';
 import { api, attempt, ok } from '#lib/server/api.ts';
 import { read } from '#lib/server/form.ts';
 import { markdown } from '#lib/server/markdown.ts';
+import { people } from '#lib/server/names.ts';
 import { project } from '#lib/server/projects.ts';
 import { isStaff, me, signedIn } from '#lib/server/session.ts';
 
@@ -16,10 +17,17 @@ export async function load(event) {
 	const viewer = session && !('mfa_required' in session) ? session : null;
 	// Only decides which buttons show; community checks again.
 	const moderates = !!viewer && (isStaff(viewer.role) || atLeast(found.member_role, 'maintainer'));
+	const authors = await people(
+		event,
+		items.map((c) => c.author_id)
+	);
+	const by = (id: string | null) => (id ? authors[id] : null);
 	return {
 		comments: items.map((c) => ({
 			id: c.id,
 			author: c.author_name,
+			username: by(c.author_id)?.username,
+			picture: by(c.author_id)?.avatar_url,
 			created_at: c.created_at,
 			body: markdown(c.body_md),
 			mayRemove: moderates || c.author_id === viewer?.id

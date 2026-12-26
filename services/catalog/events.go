@@ -284,15 +284,19 @@ func setHidden(ctx context.Context, tx pgx.Tx, d decisionData, from string, at t
 }
 
 type imageData struct {
-	ProjectID uuid.UUID `json:"project_id"`
+	ProjectID uuid.UUID `json:"project_id"` // of the organization for organization_icon
 	SHA512    string    `json:"sha512"`
-	Purpose   string    `json:"purpose"` // icon or gallery
+	Purpose   string    `json:"purpose"` // icon, gallery or organization_icon
 }
 
 func attachImage(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	var d imageData
 	if err := json.Unmarshal(e.Data, &d); err != nil {
 		return fmt.Errorf("decode %s: %w", e.Type, err)
+	}
+	if d.Purpose == "organization_icon" {
+		_, err := tx.Exec(ctx, "UPDATE organizations SET icon_blob = $2 WHERE id = $1", d.ProjectID, d.SHA512)
+		return err
 	}
 	var id uuid.UUID
 	err := tx.QueryRow(ctx, "SELECT id FROM projects WHERE id = $1 FOR UPDATE", d.ProjectID).Scan(&id)
@@ -332,6 +336,7 @@ func forgetVerdict(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 }
 
 type dayData struct {
+	Day      string `json:"day"`
 	Projects []struct {
 		ProjectID uuid.UUID `json:"project_id"`
 		Downloads int64     `json:"downloads"`
@@ -357,9 +362,15 @@ func addDownloads(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 		if tag.RowsAffected() == 0 {
 			continue
 		}
+		if _, err := tx.Exec(ctx, `INSERT INTO recent_downloads (project_id, day, downloads) VALUES ($1, $2::text::date, $3)
+			ON CONFLICT (day, project_id) DO UPDATE SET downloads = recent_downloads.downloads + excluded.downloads`,
+			p.ProjectID, d.Day, p.Downloads); err != nil {
+			return err
+		}
 		if _, err := event.Enqueue(ctx, tx, projectChanged, projectData{p.ProjectID}); err != nil {
 			return err
 		}
 	}
-	return nil
+	_, err := tx.Exec(ctx, "DELETE FROM recent_downloads WHERE day < (now() AT TIME ZONE 'UTC')::date - 14")
+	return err
 }

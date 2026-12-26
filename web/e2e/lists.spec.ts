@@ -1,0 +1,210 @@
+import { expect, type Page } from '@playwright/test';
+import {
+	agree,
+	choose,
+	combo,
+	createProject,
+	filter,
+	inspectBoth,
+	main,
+	moderator,
+	open,
+	person,
+	reveal,
+	signIn,
+	test,
+	unique
+} from './helpers.ts';
+
+const icon = (path: string) => `<svg viewBox="0 0 16 16"><path d="${path}" fill="currentColor"/></svg>`;
+
+test('an administrator adds, changes and deletes entries of the lists', async ({ browser, page }, info) => {
+	test.setTimeout(300_000);
+	const id = unique();
+	const [name, loader] = [`Loader ${id}`, `loader-${id}`];
+	const shot = (on: Page, what: string) => inspectBoth(on, info, `${what}-${info.project.name}`);
+	expect((await page.goto('/admin/tags/loaders'))?.url()).toMatch(/signin/);
+	const admin = await moderator(browser, `lists${id}`, 'admin');
+	await open(admin, '/admin/tags');
+	await expect(admin).toHaveURL('/admin/tags/loaders');
+	await shot(admin, 'admin-loaders');
+
+	// A loader, with an icon. What could run is refused, and what was written stays.
+	await admin.getByLabel('Name', { exact: true }).fill(name);
+	await admin.getByLabel('Icon').fill('<svg viewBox="0 0 16 16"><script>alert(1)</script></svg>');
+	await admin.getByRole('checkbox', { name: 'Mods', exact: true }).check();
+	await admin.getByLabel('Position').fill('9000');
+	await admin.getByRole('button', { name: 'Add', exact: true }).click();
+	await expect(admin.getByLabel('Icon')).toHaveAttribute('aria-invalid', 'true');
+	await expect(admin.getByLabel('Name', { exact: true })).toHaveValue(name);
+	await admin.getByLabel('Icon').fill(icon('M2 2h12v12H2z'));
+	await admin.getByRole('button', { name: 'Add', exact: true }).click();
+	const row = admin.getByRole('row').filter({ hasText: loader });
+	await expect(row).toContainText(name);
+	await expect(row.locator('svg path[d="M2 2h12v12H2z"]')).toHaveCount(1);
+
+	// People can choose it at once.
+	await open(page, '/search');
+	await filter(page, name);
+	await page.waitForURL(new RegExp(`loader=${loader}`));
+
+	await row.getByRole('link', { name: 'Edit' }).click();
+	await expect(admin.getByRole('heading', { name: `Edit ${name}` })).toBeVisible();
+	await admin.getByLabel('Name', { exact: true }).fill(`${name} two`);
+	await admin.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(row).toContainText(`${name} two`);
+	await expect(admin.getByRole('heading', { name: 'New loader' })).toBeVisible();
+	await row.getByRole('button', { name: `Delete ${name} two` }).click();
+	await agree(admin, 'Delete');
+	await expect(row).toHaveCount(0);
+	await open(page, '/search');
+	await expect(page.getByRole('checkbox', { name: `${name} two`, includeHidden: true })).toHaveCount(0);
+
+	// A version; far down, so that it is in nobody's way.
+	await main(admin).getByRole('link', { name: 'Minecraft versions' }).click();
+	const version = `1.0-${id}`;
+	await admin.getByLabel('Version', { exact: true }).fill('1.21.4');
+	await admin.getByRole('button', { name: 'Add', exact: true }).click();
+	await expect(admin.getByLabel('Version', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+	await shot(admin, 'admin-versions');
+	await admin.getByLabel('Version', { exact: true }).fill(version);
+	await admin.getByLabel('Position').fill('9000');
+	await admin.getByRole('button', { name: 'Add', exact: true }).click();
+	await expect(admin.getByLabel('Version', { exact: true })).toHaveValue('');
+	await open(page, '/search');
+	await filter(page, version);
+	await page.waitForURL(new RegExp(`game_version=${version}`));
+	await open(admin, `/admin/tags/versions?edit=${version}`);
+	await admin.getByLabel('Version', { exact: true }).fill(`${version}-b`);
+	await admin.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(admin.getByRole('heading', { name: 'New Minecraft version' })).toBeVisible();
+	const answer = await admin.request.get('/v1/tags');
+	const ids = (await answer.json()).items.map((t: { id: string }) => t.id);
+	expect(ids).toContain(`${version}-b`);
+	expect(ids).not.toContain(version);
+	// It is on the last page of the list.
+	const last = main(admin)
+		.getByRole('navigation')
+		.getByRole('link', { name: /^(Page )?\d+$/ })
+		.last();
+	await last.click();
+	await admin.getByRole('button', { name: `Delete ${version}-b` }).click();
+	await agree(admin, 'Delete');
+	await expect(admin.getByRole('button', { name: `Delete ${version}-b` })).toHaveCount(0);
+
+	for (const what of ['Categories', 'Content disclosures']) {
+		await main(admin).getByRole('link', { name: what }).click();
+		await admin.getByLabel('Name', { exact: true }).fill(`${what} ${id}`);
+		await admin.getByLabel('Position').fill('9000');
+		await admin.getByRole('button', { name: 'Add', exact: true }).click();
+		await expect(admin.getByLabel('Name', { exact: true })).toHaveValue('');
+		await shot(admin, `admin-${what.split(' ')[0]!.toLowerCase()}`);
+		const numbers = main(admin)
+			.getByRole('navigation')
+			.getByRole('link', { name: /^(Page )?\d+$/ });
+		if (await numbers.count()) await numbers.last().click();
+		await admin.getByRole('button', { name: `Delete ${what} ${id}` }).click();
+		await agree(admin, 'Delete');
+		await expect(admin.getByRole('button', { name: `Delete ${what} ${id}` })).toHaveCount(0);
+	}
+});
+
+test('a project has categories, disclosures and an organization', async ({ browser, page }, info) => {
+	test.setTimeout(300_000);
+	const id = unique();
+	const slug = `tagged-${id}`;
+	const shot = (on: Page, what: string) => inspectBoth(on, info, `${what}-${info.project.name}`);
+	await signIn(page, `tagger${id}`, '/dashboard');
+	await createProject(page, slug, `Tagged ${id}`);
+
+	await main(page).getByRole('link', { name: 'Tags' }).click();
+	const categories = page.getByRole('group', { name: 'Categories', exact: true });
+	const featured = page.getByRole('group', { name: /^Featured categories/ });
+	const names = ['Adventure', 'Magic', 'Mobs', 'Utility'];
+	for (const name of names) await categories.getByRole('checkbox', { name }).check();
+	for (const name of names.slice(1)) await featured.getByRole('checkbox', { name }).check();
+	await expect(featured.getByRole('checkbox', { name: 'Adventure' })).toBeDisabled();
+	await page.getByRole('button', { name: 'Save categories' }).click();
+	await expect(page.getByText('Categories saved')).toBeVisible();
+	await page.getByRole('checkbox', { name: /^Sends data/ }).check();
+	await page.getByLabel('More about: Sends data').fill('Asks a server for the weather.');
+	await page.getByRole('button', { name: 'Save disclosures' }).click();
+	await expect(page.getByText('Disclosures saved')).toBeVisible();
+	await page.reload();
+	await expect(page.getByLabel('More about: Sends data')).toHaveValue('Asks a server for the weather.');
+	await expect(featured.getByRole('checkbox', { checked: true })).toHaveCount(3);
+	await shot(page, 'project-tags');
+
+	await open(page, `/projects/${slug}`);
+	const about = page.getByRole('complementary', { name: 'About this project' });
+	await expect(about).toContainText('Asks a server for the weather.');
+	// The featured ones come first.
+	await expect(about).toContainText(/Magic\s*Mobs\s*Utility\s*Adventure/);
+	await shot(page, 'project-tagged');
+
+	// An organization of two.
+	const club = `club-${id}`;
+	await open(page, '/organizations');
+	await shot(page, 'organizations-empty');
+	await main(page).getByRole('link', { name: 'New organization' }).click();
+	await page.getByLabel('Address').fill(club);
+	await page.getByLabel('Name', { exact: true }).fill(`Club ${id}`);
+	await page.getByLabel('Summary').fill('Made by a test');
+	await shot(page, 'organization-new');
+	await page.getByRole('button', { name: 'Create organization' }).click();
+	await expect(page).toHaveURL(`/organizations/${club}/settings`);
+	await choose(page, 'Bring in a project', `Tagged ${id}`);
+	await page.getByRole('button', { name: 'Bring in' }).click();
+	await expect(
+		main(page)
+			.getByRole('listitem')
+			.filter({ hasText: `Tagged ${id}` })
+	).toBeVisible();
+
+	const friend = await person(browser, `friend${id}`);
+	expect((await friend.request.get(`/dashboard/${slug}`)).status()).toBe(404);
+	await page.getByLabel('User name').fill(`nobody${id}`);
+	await page.getByRole('button', { name: 'Send invitation' }).click();
+	await expect(page.getByLabel('User name')).toHaveAttribute('aria-invalid', 'true');
+	await page.getByLabel('User name').fill(`friend${id}`);
+	await page.getByRole('button', { name: 'Send invitation' }).click();
+	await expect(combo(page, `Role of friend${id}`)).toBeVisible();
+	await shot(page, 'organization-settings');
+	await open(friend, '/organizations');
+	await shot(friend, 'organizations-invited');
+	await friend.getByRole('button', { name: `Accept Club ${id}` }).click();
+	await expect(friend.getByRole('button', { name: `Leave Club ${id}` })).toBeVisible();
+	// The role in the organization is a role in its project, but not one that manages.
+	expect((await friend.request.get(`/dashboard/${slug}`)).status()).toBe(200);
+	expect((await friend.request.get(`/organizations/${club}/settings`)).status()).toBe(404);
+	await open(friend, `/organizations/${club}`);
+	await expect(friend.getByRole('link', { name: new RegExp(`^friend${id}`) })).toBeVisible();
+	await shot(friend, 'organization');
+
+	await page.getByRole('button', { name: `Dissolve Club ${id}` }).click();
+	await agree(page, 'Dissolve');
+	await expect(page).toHaveURL('/organizations');
+	expect((await friend.request.get(`/dashboard/${slug}`)).status()).toBe(404);
+	expect((await page.request.get(`/dashboard/${slug}`)).status()).toBe(200);
+});
+
+test('every loader and side has an icon', async ({ page }) => {
+	await open(page, '/search');
+	const toggle = page.getByRole('button', { name: /^Filters/ });
+	if (await toggle.isVisible()) await toggle.click();
+	for (const name of ['Fabric', 'NeoForge', 'Forge', 'Quilt', 'Paper', 'Spigot']) {
+		await reveal(page, name);
+		await expect(
+			page
+				.locator('label')
+				.filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) })
+				.locator('svg')
+		).toHaveCount(1);
+	}
+	await expect(
+		page
+			.locator('label')
+			.filter({ hasText: /^\s*(Client|Server|Client and server)\s*$/ })
+			.locator('svg')
+	).toHaveCount(3);
+});

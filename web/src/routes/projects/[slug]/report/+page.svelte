@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Select from '#lib/components/Select.svelte';
 	import { enhance } from '$app/forms';
 	import Field from '#lib/components/Field.svelte';
 	import Problem from '#lib/components/Problem.svelte';
@@ -18,7 +19,7 @@
 		{#if sent}
 			<div class="panel stack">
 				<p><strong>Thank you, the report was sent.</strong> A moderator will read it and decide.</p>
-				<p><a href="/projects/{data.project.slug}">Back to the project</a></p>
+				<p><a class="button" href="/projects/{data.project.slug}">Back to the project</a></p>
 			</div>
 		{/if}
 	</div>
@@ -31,12 +32,16 @@
 		<form method="POST" class="stack" {@attach enhance(submit())}>
 			<Field label="Version" hint="Choose one if the problem is in a certain file">
 				{#snippet control(attrs)}
-					<select name="version" value={failed?.values?.version ?? ''} {...attrs}>
-						<option value="">The whole project</option>
-						{#each data.versions as version (version.id)}
-							<option value={version.id}>{version.version_number}</option>
-						{/each}
-					</select>
+					<Select
+						name="version"
+						label="Version"
+						value={failed?.values?.version ?? ''}
+						options={[
+							{ value: '', label: 'The whole project' },
+							...data.versions.map((v) => ({ value: v.id, label: v.version_number }))
+						]}
+						{...attrs}
+					/>
 				{/snippet}
 			</Field>
 			<ReasonField

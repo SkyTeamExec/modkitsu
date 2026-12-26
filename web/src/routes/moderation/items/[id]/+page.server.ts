@@ -5,6 +5,7 @@ import { markdown } from '#lib/server/markdown.ts';
 import { named, people } from '#lib/server/names.ts';
 import { allVersions } from '#lib/server/projects.ts';
 import { staff } from '#lib/server/session.ts';
+import { tags } from '#lib/server/tags.ts';
 
 export async function load(event) {
 	const { id: me } = await staff(event);
@@ -17,9 +18,15 @@ export async function load(event) {
 	const versions = item.version_id && project ? await allVersions(event, project.id).catch(() => []) : [];
 	const version = versions.find((v) => v.id === item.version_id);
 	const names = await people(event, [item.submitted_by]);
+	const known = project?.disclosures.length ? await tags(event, 'disclosure') : [];
 	return {
 		item,
 		project: project && { slug: project.slug, title: project.title, summary: project.summary },
+		filed: project?.categories ?? [],
+		disclosures: (project?.disclosures ?? []).map(({ id, note }) => ({
+			...{ id, note },
+			name: known.find((t) => t.id === id)?.name ?? id
+		})),
 		body: markdown(project?.body_md ?? ''),
 		version,
 		changelog: markdown(version?.changelog_md ?? ''),

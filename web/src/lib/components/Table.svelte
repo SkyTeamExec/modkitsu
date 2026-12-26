@@ -31,7 +31,7 @@
 		overflow-x: auto;
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
-		background: var(--surface);
+		background: var(--panel);
 	}
 	table {
 		width: 100%;

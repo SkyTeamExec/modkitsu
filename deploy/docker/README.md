@@ -29,9 +29,9 @@ Run this once, on any machine with `openssl`, and keep the result in a password 
 
     deploy/docker/env.sh example.com
 
-It prints one block with new secrets that every stack shares. Fill in `GITHUB_CLIENT_ID` and
-`GITHUB_CLIENT_SECRET` (GitHub, Settings, Developer settings, OAuth Apps), the Discord pair, or
-both. The callback URLs are in the block.
+It prints one block with new secrets that every stack shares. Fill in at least one way to
+sign in: GitHub, Discord, Google, GitLab, Microsoft or Steam. Where to get the values is in the
+[production checklist](../../README.md#production-checklist); the callback URLs are in the block.
 
 Every image comes from the `latest` tag, which CI moves after it tested and scanned a change.
 To stay on one version set `TAG=<commit>`; CI builds only the services a commit changed, so pick
@@ -64,6 +64,28 @@ a commit that changed `platform/`, or leave it at `latest`.
 Envoy and RustFS also listen on `127.0.0.1:8080` and `127.0.0.1:9000` of the server, for a proxy
 that runs outside Docker. If something else has those ports, set `ENVOY_BIND=127.0.0.1:18080` or
 `STORAGE_BIND=127.0.0.1:19000`.
+
+## Engines over HTTPS
+
+By default the app reaches its engines on the network `modkitsu`. The ones that speak HTTP can have
+a domain of their own instead, so that they may also move to another server:
+
+| Stack | Service | Port | Environment |
+| --- | --- | --- | --- |
+| meilisearch | `meilisearch` | 7700 | `MEILI_URL` |
+| qdrant | `qdrant` | 6333 | `QDRANT_URL` |
+| embedding | `embedding` | 8080 | `EMBED_URL` |
+| clickhouse | `clickhouse` | 8123 | `CLICKHOUSE_URL` |
+| storage | `rustfs` | 9000 | `S3_ENDPOINT` |
+| imgproxy | `imgproxy` | 8080 | `IMAGES_HOST`, in place of the domain on `envoy` |
+
+Write `https://<domain>` in the environment (`IMAGES_HOST` takes the host alone) and deploy the app
+stack again. Then anyone can reach their doors, and only the keys and passwords of the environment
+keep them shut. PostgreSQL, Redis, NATS and ClamAV do not speak HTTP and stay on the network.
+Cloudflare's free certificate covers one level: `img-mods.example.com`, not `img.mods.example.com`.
+
+An environment made before December 2026 lacks `QDRANT_KEY` and `EMBED_KEY`: add both, each with
+the output of `openssl rand -hex 24`, and deploy `qdrant`, `embedding` and the app again.
 
 ## Docker Compose
 

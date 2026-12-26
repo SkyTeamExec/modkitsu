@@ -10,21 +10,24 @@
 <style>
 	div {
 		position: fixed;
-		z-index: 2;
-		inset-inline-end: 1rem;
-		bottom: 1rem;
+		z-index: 4;
+		inset-inline: 1rem;
+		top: 5rem;
+		width: fit-content;
+		margin-inline: auto;
+		pointer-events: none;
 	}
 	p {
 		padding: 0.6rem 1rem;
 		border-radius: 99rem;
-		background: var(--ink);
+		background: var(--cap), var(--ink);
 		color: var(--ground);
 		transition:
 			opacity 0.2s,
-			transform 0.2s;
+			transform 0.45s var(--spring);
 		@starting-style {
 			opacity: 0;
-			transform: translateY(0.5rem);
+			transform: translateY(-2.5rem);
 		}
 	}
 </style>

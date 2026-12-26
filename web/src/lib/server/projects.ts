@@ -1,12 +1,61 @@
 import { error, type RequestEvent } from '@sveltejs/kit';
 import { api, ok, type SearchItem, type Version } from '#lib/server/api.ts';
+import { newestFirst, type ProjectType } from '#lib/content.ts';
 import { picture } from '#lib/server/images.ts';
 import { signedIn } from '#lib/server/session.ts';
 
 type Event = Pick<RequestEvent, 'cookies' | 'getClientAddress'>;
 
-export const listed = (item: SearchItem) => ({ ...item, picture: picture(item.icon, 'icon') });
+type Row = Pick<SearchItem, 'id' | 'slug' | 'title' | 'summary' | 'icon' | 'downloads' | 'updated_at'> & {
+	type: string;
+	/** Only search knows these. */
+	loaders?: string[];
+	game_versions?: string[];
+	categories: string[];
+};
+/** What a list shows of a project, from search or from catalog. */
+export const listed = (item: Row) => ({
+	...{ id: item.id, slug: item.slug, type: item.type as ProjectType, title: item.title },
+	...{ summary: item.summary, downloads: item.downloads, updated_at: item.updated_at },
+	...{ loaders: item.loaders ?? [], game_versions: item.game_versions ?? [] },
+	categories: item.categories,
+	picture: picture(item.icon, 'icon')
+});
 export type Listed = ReturnType<typeof listed>;
+
+/** A part of a page that may be missing while the service behind it is down: null then. */
+export async function part<T>(name: string, call: Promise<{ data?: T }>): Promise<T | null> {
+	try {
+		return (await call).data ?? null;
+	} catch (cause) {
+		console.error(`${name} unavailable`, cause);
+		return null;
+	}
+}
+type Query = { type?: ProjectType; limit: number; page?: number };
+/** The most downloaded projects of all time. */
+export async function top(event: Event, query: Query) {
+	const data = await part(
+		'search',
+		api(event).GET('/v1/search', { params: { query: { ...query, sort: 'downloads' } } })
+	);
+	return data && { items: data.items.map(listed), total: data.total ?? data.items.length };
+}
+/** The most downloaded projects of the last seven days, with how often. */
+export async function trending(event: Event, query: Omit<Query, 'page'>) {
+	const data = await part(
+		'catalog',
+		api(event).GET('/v1/projects', { params: { query: { ...query, sort: 'trending' } } })
+	);
+	return data?.items.map((p) => ({ ...listed(p), downloads: p.downloads_week ?? 0 })) ?? null;
+}
+export async function recent(event: Event, limit: number) {
+	const data = await part(
+		'search',
+		api(event).GET('/v1/search', { params: { query: { sort: 'updated', limit } } })
+	);
+	return data?.items.map(listed) ?? null;
+}
 
 /**
  * All versions, newest first.
@@ -38,6 +87,34 @@ export function bestVersion(versions: Version[], gameVersion: string, loader: st
 			(!loader || v.loaders.includes(loader))
 	);
 	return fits.find((v) => v.channel === 'release') ?? fits[0];
+}
+
+/**
+ * What the published versions of a project run on, or null while that is unknown.
+ * ponytail: looks at the newest 100; let catalog keep the sums when a project passes that.
+ */
+export async function published(event: Event, id: string) {
+	const data = await part(
+		'catalog',
+		api(event).GET('/v1/projects/{id}/versions', { params: { path: { id }, query: { limit: 100 } } })
+	);
+	if (!data) return null;
+	const out = data.items.filter((v) => v.status === 'published');
+	const newest = bestVersion(out, '', '');
+	return {
+		...runsOn(out),
+		/** The projects that the newest release does not work without. */
+		needs: newest?.dependencies.filter((d) => d.kind === 'required') ?? []
+	};
+}
+export function runsOn(versions: Pick<Version, 'game_versions' | 'loaders' | 'side'>[]) {
+	const sides = new Set(versions.map((v) => v.side));
+	return {
+		gameVersions: newestFirst([...new Set(versions.flatMap((v) => v.game_versions))]),
+		loaders: [...new Set(versions.flatMap((v) => v.loaders))].sort(),
+		// One version for the client and one for the server is not the same as one for both.
+		side: sides.size === 1 ? [...sides][0]! : null
+	};
 }
 
 export async function project(event: Event, slug: string) {

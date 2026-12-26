@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -215,5 +216,84 @@ func (a app) publishTwice(t *testing.T, subject string, data any) {
 	})
 	if _, err := js.Publish(context.Background(), subject, msg); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestTrending(t *testing.T) {
+	a := start(t)
+	ids := map[string]string{}
+	var owner who
+	for _, slug := range []string{"steady", "rising", "faded", "secret"} {
+		m := a.team(t, slug)
+		ids[slug], owner = m.id, m.owner
+		v := a.want(t, m.owner, "POST", "/v1/projects/"+m.id+"/versions", versionBody, 201, "").S("id")
+		a.Exec(t, "UPDATE versions SET status = 'published', published_at = now() WHERE id = $1", v)
+	}
+	a.Exec(t, "UPDATE projects SET visibility = 'public' WHERE slug <> 'secret'")
+	a.Exec(t, "UPDATE projects SET type = 'plugin' WHERE slug = 'steady'")
+	day := func(ago int, counts map[string]int) {
+		t.Helper()
+		var projects []map[string]any
+		for slug, n := range counts {
+			projects = append(projects, map[string]any{"project_id": ids[slug], "downloads": n})
+		}
+		a.publishTwice(t, dayClosed, map[string]any{"day": time.Now().UTC().AddDate(0, 0, -ago).Format(time.DateOnly), "part": 1, "parts": 1, "projects": projects})
+	}
+	day(20, map[string]int{"steady": 1})
+	day(9, map[string]int{"faded": 900})
+	day(3, map[string]int{"steady": 5, "secret": 99})
+	day(2, map[string]int{"steady": 5, "rising": 11})
+	// 20 days ago is dropped, unless its message came last.
+	svctest.Eventually(t, "the days", func() bool {
+		return a.Str(t, "SELECT count(*)::text FROM processed_events") >= "4" && a.Str(t, "SELECT count(*)::text FROM recent_downloads WHERE downloads > 1") == "5"
+	})
+
+	list := func(query string) (got []string) {
+		t.Helper()
+		for _, i := range a.want(t, nil, "GET", "/v1/projects?"+query, "", 200, "").Body["items"].([]any) {
+			item := i.(map[string]any)
+			got = append(got, fmt.Sprint(item["slug"], " ", item["downloads_week"]))
+		}
+		return got
+	}
+	if got := strings.Join(list("sort=trending"), ", "); got != "rising 11, steady 10" {
+		t.Errorf("trending = %s", got)
+	}
+	if got := strings.Join(list("sort=trending&type=plugin"), ", "); got != "steady 10" {
+		t.Errorf("trending plugins = %s", got)
+	}
+	if got := list("sort=trending&limit=1"); len(got) != 1 {
+		t.Errorf("limit: %v", got)
+	}
+	if got := list("type=plugin"); len(got) != 1 {
+		t.Errorf("plugins = %v", got)
+	}
+	// The team of the last one, which is not public, and of nothing else.
+	if got := list("member=" + owner.ID.String()); len(got) != 0 {
+		t.Errorf("a secret project is shown: %v", got)
+	}
+	a.Exec(t, "UPDATE projects SET visibility = 'public' WHERE slug = 'secret'")
+	if got := list("member=" + owner.ID.String()); len(got) != 1 {
+		t.Errorf("by a person = %v", got)
+	}
+	for _, bad := range []string{"sort=x", "type=x", "member=x"} {
+		a.want(t, nil, "GET", "/v1/projects?"+bad, "", 422, "")
+	}
+}
+
+// Everybody may know who made a project, but not who else may look at its drafts.
+func TestAuthors(t *testing.T) {
+	a := start(t)
+	m := a.team(t, "made")
+	a.Exec(t, "UPDATE projects SET visibility = 'unlisted'")
+	authors := a.want(t, nil, "GET", "/v1/projects/made", "", 200, "").Body["authors"].([]any)
+	if len(authors) != 3 || authors[0] != m.owner.ID.String() {
+		t.Errorf("authors = %v", authors)
+	}
+	a.Exec(t, "UPDATE projects SET visibility = 'public'; INSERT INTO versions (id, project_id, author_id, version_number, channel, side, status) SELECT gen_random_uuid(), id, gen_random_uuid(), '1', 'release', 'both', 'published' FROM projects")
+	for who, want := range map[string]int{m.owner.ID.String(): 1, m.viewer.ID.String(): 0} {
+		if got := a.want(t, nil, "GET", "/v1/projects?member="+who, "", 200, "").Body["items"].([]any); len(got) != want {
+			t.Errorf("projects of %s = %d, want %d", who, len(got), want)
+		}
 	}
 }

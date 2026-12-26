@@ -11,7 +11,7 @@
 		border: 1px solid var(--line);
 		border-inline-start: 4px solid var(--warn);
 		border-radius: var(--radius);
-		background: var(--surface);
+		background: var(--panel);
 	}
 	.bad {
 		border-inline-start-color: var(--bad);

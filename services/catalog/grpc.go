@@ -12,6 +12,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	catalogv1 "github.com/UnknowUser0/modkitsu/api/proto/catalog/v1"
+	"github.com/UnknowUser0/modkitsu/platform/httpx"
 )
 
 type grpcServer struct {
@@ -22,6 +23,22 @@ type grpcServer struct {
 // AuthorizeUpload implements catalog.proto.
 func (s grpcServer) AuthorizeUpload(ctx context.Context, req *catalogv1.AuthorizeUploadRequest) (*catalogv1.AuthorizeUploadResponse, error) {
 	user, userErr := uuid.Parse(req.GetUserId())
+	if raw := req.GetOrganizationId(); raw != "" {
+		id, err := uuid.Parse(raw)
+		if userErr != nil || err != nil {
+			return nil, status.Error(codes.InvalidArgument, "bad id")
+		}
+		switch _, role, err := loadOrganization(ctx, s.pool, "id = $1", id, user); {
+		case errors.Is(err, httpx.ErrNotFound):
+			return nil, status.Error(codes.NotFound, "no such target")
+		case err != nil:
+			slog.ErrorContext(ctx, "authorize upload", "error", err)
+			return nil, status.Error(codes.Internal, "authorization failed")
+		case role < maintainer:
+			return nil, status.Error(codes.PermissionDenied, "role too low")
+		}
+		return &catalogv1.AuthorizeUploadResponse{ProjectId: id.String()}, nil
+	}
 	need, query, raw := maintainer, "SELECT id, visibility <> 'hidden' FROM projects WHERE id = $1", req.GetProjectId()
 	if v := req.GetVersionId(); v != "" {
 		need, raw = uploader, v
@@ -91,7 +108,8 @@ SELECT slug, type, title, summary, body_md, coalesce(icon_blob, ''), downloads, 
 	ARRAY(SELECT DISTINCT loader FROM version_loaders JOIN v ON v.id = version_id ORDER BY 1),
 	ARRAY(SELECT DISTINCT s FROM v, unnest(CASE v.side WHEN 'both' THEN ARRAY['both','client','server'] ELSE ARRAY[v.side] END) s ORDER BY 1),
 	ARRAY(SELECT DISTINCT g.game_version || '|' || l.loader FROM v
-		JOIN version_game_versions g ON g.version_id = v.id JOIN version_loaders l ON l.version_id = v.id ORDER BY 1)
+		JOIN version_game_versions g ON g.version_id = v.id JOIN version_loaders l ON l.version_id = v.id ORDER BY 1),
+	ARRAY(SELECT tag_id FROM project_tags t WHERE t.project_id = $1 AND kind = 'category' ORDER BY NOT featured, tag_id)
 FROM projects WHERE id = $1 AND ` + listed
 
 // GetSearchDocument implements catalog.proto.
@@ -102,7 +120,7 @@ func (s grpcServer) GetSearchDocument(ctx context.Context, req *catalogv1.GetSea
 	}
 	d := &catalogv1.SearchDocument{Id: id.String()}
 	switch err := s.pool.QueryRow(ctx, searchDocument, id).Scan(&d.Slug, &d.Type, &d.Title, &d.Summary, &d.BodyMd, &d.Icon,
-		&d.Downloads, &d.UpdatedAtUnix, &d.GameVersions, &d.Loaders, &d.Sides, &d.Compat); {
+		&d.Downloads, &d.UpdatedAtUnix, &d.GameVersions, &d.Loaders, &d.Sides, &d.Compat, &d.Categories); {
 	case isNoRows(err):
 		return nil, status.Error(codes.NotFound, "no such public project")
 	case err != nil:
@@ -148,9 +166,9 @@ func (s grpcServer) GetProjectAccess(ctx context.Context, req *catalogv1.GetProj
 	}
 	out := &catalogv1.ProjectAccess{}
 	err = s.pool.QueryRow(ctx, `SELECT slug, title, visibility,
-			coalesce((SELECT role FROM project_members WHERE project_id = p.id AND user_id = $2 AND accepted), ''),
+			coalesce((SELECT role FROM project_team WHERE project_id = p.id AND user_id = $2), ''),
 			coalesce((SELECT version_number FROM versions WHERE id = $3 AND project_id = p.id), ''),
-			ARRAY(SELECT user_id::text FROM project_members WHERE project_id = p.id AND accepted ORDER BY user_id)
+			ARRAY(SELECT user_id::text FROM project_team WHERE project_id = p.id ORDER BY user_id)
 		FROM projects p WHERE id = $1`, project, user, version).
 		Scan(&out.Slug, &out.Title, &out.Visibility, &out.Role, &out.VersionNumber, &out.MemberIds)
 	switch {

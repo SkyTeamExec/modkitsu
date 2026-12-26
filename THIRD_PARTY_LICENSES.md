@@ -18,8 +18,9 @@ package's full licence text is in its directory under `web/node_modules`.
   with GSAP, and whether that needs an additional permission ("exception") from ModKitsu's copyright
   holders, **must be reviewed by a lawyer before release**. No exception has been written or granted,
   and nothing here is one.
-- GSAP is used on `/`, `/about` and `/creators` only, through `web/src/lib/story.ts`. The pages are
-  complete without it, so it can be removed by deleting that file's import.
+- GSAP is used by the scenes of `/`, `/about` and `/creators` (`web/src/lib/story.ts`) and by the fox
+  at the edge of the page (`web/src/lib/fox/Walker.svelte`). Every page is complete without it, so it
+  can be removed by deleting those two imports.
 - The build keeps GSAP's notices in the scripts it ships (`web/vite.config.ts`).
 
 ## Sent to browsers

@@ -7,28 +7,12 @@ export const TYPES = {
 } as const;
 export type ProjectType = keyof typeof TYPES;
 
-const LOADER_NAMES: Record<string, string> = {
-	fabric: 'Fabric',
-	neoforge: 'NeoForge',
-	forge: 'Forge',
-	quilt: 'Quilt',
-	paper: 'Paper',
-	spigot: 'Spigot',
-	vanilla: 'No loader'
-};
-export const LOADERS = Object.keys(LOADER_NAMES);
-export const loaderName = (loader: string) => LOADER_NAMES[loader] ?? loader;
-
-/** Suggestions only: the filter takes any version. */
-export const GAME_VERSIONS = [
-	...['26.1', '1.21.11', '1.21.10', '1.21.8', '1.21.5', '1.21.4', '1.21.1', '1.20.6', '1.20.4', '1.20.1'],
-	...['1.19.4', '1.19.2', '1.18.2', '1.16.5', '1.12.2', '1.8.9']
-];
-
 export const SIDES = { client: 'Client', server: 'Server', both: 'Client and server' } as const;
 
 const collator = new Intl.Collator('en', { numeric: true });
-export const newestFirst = (versions: string[]) => versions.toSorted((a, b) => collator.compare(b, a));
+/** For sort: the newest Minecraft version first. */
+export const byAge = (a: string, b: string) => collator.compare(b, a);
+export const newestFirst = (versions: string[]) => versions.toSorted(byAge);
 
 /** The first few of a list and how many more there are. */
 export function shorten(items: string[], keep: number): string {
@@ -97,6 +81,10 @@ export function versionSays(v: {
 
 const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
 export const formatDate = (iso: string) => dates.format(new Date(iso));
+
+const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+/** 1234567 as 1.2M. */
+export const formatCount = (n: number) => compact.format(n);
 
 const dollars = new Intl.NumberFormat('en-US', {
 	style: 'currency',

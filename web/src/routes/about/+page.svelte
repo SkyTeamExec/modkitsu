@@ -55,7 +55,7 @@
 			A file that passes is marked “No known threats found”. No scan can prove that a file is safe, so we do
 			not say that it is.
 		</p>
-		<p><a href="/legal/content-rules">Read the content rules</a></p>
+		<p><a class="button" href="/legal/content-rules">Read the content rules</a></p>
 	</section>
 
 	<section class="stack narrow">

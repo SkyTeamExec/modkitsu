@@ -1,67 +1,59 @@
 <script lang="ts">
-	import FoxHead from './FoxHead.svelte';
-	// The mascot. Decorative: the text next to it says what happened. Never used on security warnings.
-	let { pose }: { pose: 'lost' | 'empty' | 'carry' } = $props();
-	const boxes = { lost: '0 0 96 72', empty: '0 24 96 48', carry: '0 5 64 58' };
+	import FoxBody from '#lib/fox/FoxBody.svelte';
+	import type { Season } from '#lib/season.ts';
+	// The mascot, standing still. Decorative: the text next to it says what happened. Never used on
+	// security warnings.
+	type Props = { pose: 'lost' | 'empty' | 'carry' | 'hello'; season?: Season };
+	let { pose, season }: Props = $props();
+	const poses = { lost: 'up', empty: 'tilt', carry: 'stand', hello: 'sit' } as const;
 </script>
 
-{#snippet eyes()}
-	<path fill="#1a1a1a" d="M7 10.5H10.6V14.1H7ZM21.4 10.5H25V14.1H21.4Z" />
-{/snippet}
-<!-- An open crate, 40 wide, its front corner at (20, 34). -->
 {#snippet crate()}
-	<path fill="#8a5a34" d="M0 14 20 24V44L0 34Z" />
-	<path fill="#6f4527" d="M40 14 20 24V44L40 34Z" />
-	<path fill="#a87245" d="M0 14 20 24V28L0 18ZM40 14 20 24V28L40 18Z" />
+	<path fill="#c98f5c" d="M0-10 20-20 40-10 20 0Z" />
+	<path fill="#8a5a34" d="M0-10 20 0V20L0 10Z" />
+	<path fill="#6f4527" d="M40-10 20 0V20L40 10Z" />
+	<path fill="#a87245" d="M0-10 20 0V4L0-6ZM0 6 20 16V20L0 10Z" />
+	<path fill="#875632" d="M40-10 20 0V4L40-6ZM40 6 20 16V20L40 10Z" />
 {/snippet}
 
-<svg viewBox={boxes[pose]} class={pose} aria-hidden="true">
+<svg viewBox="-4 -26 186 128" class={pose} aria-hidden="true">
+	<path class="ground" d="M0 96H178V100H0Z" />
 	{#if pose === 'lost'}
-		<!-- It looks out of a crate whose neighbour is missing. -->
-		<path fill="#4a2e1a" d="M8 38 28 28 48 38 28 48Z" />
-		<g transform="translate(12 10)">
-			<FoxHead />
-			<path fill="#1a1a1a" d="M7 9H10.6V12.6H7ZM21.4 9H25V12.6H21.4Z" />
-		</g>
-		<g transform="translate(8 24)">{@render crate()}</g>
+		<!-- Where a crate should be. -->
 		<path
 			class="missing"
-			d="M52 42 70 33 88 42V60L70 69 52 60ZM52 42 70 51 88 42M70 51V69"
+			d="M134 66 154 56 174 66V86L154 96 134 86ZM134 66 154 76 174 66M154 76V96"
 			fill="none"
-			stroke-width="1.5"
-			stroke-dasharray="3 3"
+			stroke-width="1.8"
+			stroke-dasharray="4 4"
 		/>
 	{:else if pose === 'empty'}
-		<!-- An empty crate, and a fox looking away from it. -->
-		<path fill="#4a2e1a" d="M48 38 68 28 88 38 68 48Z" />
-		<g transform="translate(48 24)">{@render crate()}</g>
-		<path fill="#c9520a" d="M12 52 24 58V70L12 64ZM36 52 24 58V70L36 64Z" />
-		<path fill="#f2701d" d="M12 52 24 46 36 52 24 58Z" />
-		<g transform="translate(8 26)">
-			<FoxHead />
-			<path fill="#1a1a1a" d="M7 12.4H10.6V14.1H7ZM21.4 12.4H25V14.1H21.4Z" />
+		<!-- Open, and nothing in it. -->
+		<g transform="translate(134 76)">
+			{@render crate()}
+			<path fill="#4a2e1a" d="M4-10 20-18 36-10 20-2Z" />
 		</g>
-	{:else}
-		<!-- Carrying a crate on its head. -->
-		<path fill="#c98f5c" d="M16 14 32 6 48 14 32 22Z" />
-		<path fill="#8a5a34" d="M16 14 32 22V38L16 30Z" />
-		<path fill="#6f4527" d="M48 14 32 22V38L48 30Z" />
-		<path fill="#f2701d" d="M22.5 11 38.5 19V35L41.5 33.5V17.5L25.5 9.5Z" opacity=".9" />
-		<g transform="translate(16 31)">
-			<FoxHead />
-			{@render eyes()}
+	{:else if pose === 'carry'}
+		<g transform="translate(42 20)">
+			{@render crate()}
+			<path fill="var(--strap)" d="M8.4-5.8 28.4-15.8 31.6-14.2 11.6-4.2V15.8L8.4 14.2Z" />
 		</g>
 	{/if}
+	<FoxBody pose={poses[pose]} {season} />
 </svg>
 
 <style>
 	svg {
 		display: block;
-		width: 10rem;
+		overflow: visible;
+		width: 14rem;
 		max-width: 100%;
 	}
 	.carry {
-		width: 5rem;
+		width: 9rem;
+	}
+	.ground {
+		fill: var(--line);
 	}
 	.missing {
 		stroke: var(--line-strong);

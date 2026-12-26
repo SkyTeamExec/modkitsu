@@ -25,8 +25,7 @@
 
 <style>
 	section {
-		--dot: #ffa069;
-		--dot-lit: #fff0dc;
+		--dot-lit: var(--glow);
 		--focus: 3px solid #1a0d05;
 		position: relative;
 		isolation: isolate;
@@ -37,7 +36,10 @@
 		overflow: hidden;
 		border-radius: 1.25rem;
 		/* The light behind the pile is where the fox stands out from the orange. */
-		background: radial-gradient(38rem 19rem at 50% 104%, #fff1d6 30%, #ffc48a 58%, transparent 100%) #ff6a1f;
+		background:
+			var(--cap),
+			radial-gradient(38rem 19rem at 50% 104%, var(--glow) 30%, var(--glow-2) 58%, transparent 100%)
+				var(--blaze);
 		color: #1a0d05;
 	}
 	.words {

@@ -21,23 +21,20 @@ export type Member = components['schemas']['member'];
 export type SearchItem = components['schemas']['searchResults']['items'][number];
 
 export const SESSION_COOKIE = '__Host-session';
+const FLOW_COOKIE = '__Host-oauth';
 
 /** The service behind a path, as the gateway routes it (deploy/values, deploy/dev/envoy.yaml). */
 export function upstream(path: string): string {
 	if (/^\/v1\/projects\/[^/]+\/stats$/.test(path)) return ANALYTICS_URL;
 	if (/^\/v1\/(me\/(revenue|payouts)|admin\/revenue)(\/|$)/.test(path)) return REVENUE_URL;
 	if (path === '/v1/search' || /^\/v1\/projects\/[^/]+\/similar$/.test(path)) return SEARCH_URL;
-	if (/^\/v1\/(uploads\/|(versions|projects)\/[^/]+\/uploads$)/.test(path)) return FILE_URL;
+	if (/^\/v1\/(uploads\/|(versions|projects|organizations)\/[^/]+\/uploads$)/.test(path)) return FILE_URL;
 	if (/^\/v1\/(moderation|reports)(\/|$)/.test(path)) return MODERATION_URL;
 	if (/^\/v1\/(comments\/|me\/follows$|projects\/[^/]+\/(follow|comments)$)/.test(path)) return COMMUNITY_URL;
 	if (/^\/v1\/me\/notification(s|-preferences)(\/|$)/.test(path)) return NOTIFICATION_URL;
 	// Under /v1/me, but about projects.
-	if (
-		path !== '/v1/me/projects' &&
-		path !== '/v1/me/invitations' &&
-		/^\/v1\/(auth|me|users)(\/|$)/.test(path)
-	)
-		return IDENTITY_URL;
+	if (/^\/v1\/me\/(projects|invitations|organizations)$/.test(path)) return CATALOG_URL;
+	if (/^\/v1\/(auth|me|users)(\/|$)/.test(path)) return IDENTITY_URL;
 	return CATALOG_URL;
 }
 
@@ -83,6 +80,7 @@ export type Problem = { status: number; code: string; detail: string };
 // Where the API speaks in field names, or a person needs to know what to do.
 const details: Record<string, string> = {
 	forbidden: 'Your role does not allow this.',
+	last_account: 'This is your only way to sign in. Link another account first.',
 	invalid_version_number: 'Use up to 64 letters, digits and . _ + - and begin with a letter or digit.',
 	invalid_body: 'The description is too long: at most 64 KiB.',
 	invalid_changelog: 'The changelog is too long: at most 64 KiB.',
@@ -91,6 +89,8 @@ const details: Record<string, string> = {
 	invalid_code: 'That code is wrong or was already used. Wait for the next one.',
 	no_published_version: 'A project can be shown once one of its versions is published.',
 	not_uploaded: 'The file did not arrive. Upload it again.',
+	own_role: 'You cannot change your own role.',
+	username_taken: 'Somebody already has this user name.',
 	slug_taken: 'This address is already in use.',
 	too_many_attempts: 'Too many attempts. Wait five minutes, then try again.'
 };
@@ -119,11 +119,11 @@ export async function attempt<T>(
 	};
 }
 
-/** Hands the session cookie that identity set or cleared on to the browser. */
+/** Hands the cookies that identity set or cleared on to the browser: the session, and the one of a sign-in on its way. */
 export function forwardSession(response: Response, cookies: Cookies) {
 	for (const line of response.headers.getSetCookie()) {
 		const [, name, value] = /^([^=]+)=([^;]*)/.exec(line) ?? [];
-		if (name !== SESSION_COOKIE) continue;
+		if (name !== SESSION_COOKIE && name !== FLOW_COOKIE) continue;
 		const maxAge = Number(/;\s*max-age=(-?\d+)/i.exec(line)?.[1] ?? 0);
 		cookies.set(name, value, {
 			path: '/',

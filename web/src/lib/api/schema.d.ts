@@ -81,6 +81,45 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/auth/providers': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The ways to sign in that are set up here, in the order to show them */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description names for {provider} */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['provider'][];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/auth/{provider}/start': {
 		parameters: {
 			query?: never;
@@ -90,7 +129,7 @@ export interface paths {
 			};
 			cookie?: never;
 		};
-		/** Begin OAuth sign-in (PKCE) */
+		/** Begin sign-in (OAuth with PKCE; OpenID 2.0 at Steam) */
 		get: {
 			parameters: {
 				query?: {
@@ -146,7 +185,7 @@ export interface paths {
 			};
 			cookie?: never;
 		};
-		/** Finish OAuth sign-in and set the session cookie */
+		/** Finish sign-in and set the session cookie; Steam sends openid.* parameters instead of code */
 		get: {
 			parameters: {
 				query: {
@@ -336,6 +375,130 @@ export interface paths {
 			requestBody?: never;
 			responses: {
 				/** @description deleted */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		/** Change how the caller is called */
+		patch: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						username?: string;
+						display_name?: string;
+					};
+				};
+			};
+			responses: {
+				/** @description as others see them now */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['person'];
+					};
+				};
+				/** @description username_taken */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description invalid name */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		trace?: never;
+	};
+	'/v1/me/avatar': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		/** Set the caller's picture; the middle square is kept, at most 256 pixels wide */
+		put: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'image/*': string;
+				};
+			};
+			responses: {
+				/** @description saved */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							avatar_url: string;
+						};
+					};
+				};
+				/** @description too large */
+				413: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not such an image */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		/** Remove the caller's picture */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description removed */
 				204: {
 					headers: {
 						[name: string]: unknown;
@@ -630,6 +793,139 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/me/accounts': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Providers the caller can sign in with */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description names of the linked providers */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['provider'][];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/accounts/{provider}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				provider: components['parameters']['provider'];
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Begin linking a provider; send the browser that got the cookie to the returned url
+		 * @description The provider sends it back to the callback, which ends at /settings/accounts of the web app with
+		 *     linked, or with problem (cancelled, failed, expired, taken or second) and provider.
+		 */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					provider: components['parameters']['provider'];
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description address at the provider */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							/** Format: uri */
+							url: string;
+						};
+					};
+				};
+				/** @description this provider is not set up here */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		/** Unlink a provider */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					provider: components['parameters']['provider'];
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description unlinked */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not linked */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description it is the last way to sign in */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/me/tokens/{id}': {
 		parameters: {
 			query?: never;
@@ -673,6 +969,111 @@ export interface paths {
 				default: components['responses']['problem'];
 			};
 		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/users': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Accounts by user name (admin with two-factor) */
+		get: {
+			parameters: {
+				query?: {
+					/** @description the start of the user name */
+					q?: string;
+					limit?: components['parameters']['limit'];
+					/** @description next_cursor of the previous page */
+					cursor?: components['parameters']['cursor'];
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description a page of accounts */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: string | null;
+							items: (components['schemas']['person'] & {
+								/** @enum {unknown} */
+								role: 'user' | 'creator' | 'moderator' | 'admin';
+							})[];
+						};
+					};
+				};
+				/** @description invalid parameter */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/users/{user}/avatar': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** A person's picture, by id */
+		get: {
+			parameters: {
+				query?: {
+					/** @description as in avatar_url; with it the answer may be cached for good */
+					v?: string;
+				};
+				header?: never;
+				path: {
+					user: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description a JPEG */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'image/jpeg': string;
+					};
+				};
+				/** @description no picture */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -800,10 +1201,22 @@ export interface paths {
 			path?: never;
 			cookie?: never;
 		};
-		/** Public projects, most recently updated first: items and next_cursor */
+		/**
+		 * Public projects, most recently updated first: items and next_cursor
+		 * @description sort=trending lists what was downloaded most in the last seven closed days (UTC),
+		 *     with downloads_week, and has one page.
+		 */
 		get: {
 			parameters: {
 				query?: {
+					sort?: 'updated' | 'trending';
+					type?: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack';
+					/** @description only what this person works on */
+					member?: string;
+					/** @description only projects of this organization */
+					organization?: string;
+					/** @description only projects with a published version that requires, embeds or can use this project */
+					depends_on?: string;
 					limit?: components['parameters']['limit'];
 					/** @description next_cursor of the previous page */
 					cursor?: components['parameters']['cursor'];
@@ -823,7 +1236,7 @@ export interface paths {
 						'application/json': components['schemas']['projects'];
 					};
 				};
-				/** @description bad limit or cursor */
+				/** @description bad parameter */
 				422: {
 					headers: {
 						[name: string]: unknown;
@@ -984,6 +1397,13 @@ export interface paths {
 						license?: string;
 						/** @enum {unknown} */
 						visibility?: 'draft' | 'unlisted' | 'public' | 'hidden';
+						categories?: string[];
+						/** @description some of the categories, shown first */
+						featured_categories?: string[];
+						disclosures?: {
+							id: string;
+							note: string;
+						}[];
 					};
 				};
 			};
@@ -1544,16 +1964,22 @@ export interface paths {
 		 *     if it takes longer than 150 ms, and at most about 200 results can be paged through.
 		 *     sort=downloads or updated orders the keyword matches; its pages go on where the
 		 *     last one ended, so new results do not repeat earlier ones, and have no depth limit.
+		 *     page asks for a numbered page instead of cursor, within the first 1000 results.
 		 */
 		get: {
 			parameters: {
 				query?: {
+					page?: number;
 					q?: string;
 					type?: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack';
-					game_version?: string;
-					/** @description with game_version, one published version has both */
-					loader?: string;
-					side?: 'client' | 'server' | 'both';
+					/** @description repeat it to accept any of several */
+					game_version?: string[];
+					/** @description any of these; with game_version, one published version has both */
+					loader?: string[];
+					/** @description any of these */
+					category?: string[];
+					/** @description any of these */
+					side?: ('client' | 'server' | 'both')[];
 					sort?: 'relevance' | 'downloads' | 'updated';
 					cursor?: string;
 					limit?: number;
@@ -1683,6 +2109,913 @@ export interface paths {
 					};
 					content: {
 						'application/json': components['schemas']['projects'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/tags': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The loaders, Minecraft versions, categories and disclosures there are to choose from */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description all four lists, by position and name */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['tags'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		/** Add to a list (administrators, session only) */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** @enum {unknown} */
+						kind: 'loader' | 'game_version' | 'category' | 'disclosure';
+						id: string;
+						name: string;
+						description?: string;
+						/** @description an SVG, or empty */
+						icon?: string;
+						types?: ('mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack')[];
+						position?: number;
+					};
+				};
+			};
+			responses: {
+				/** @description added */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['tag'];
+					};
+				};
+				/** @description the list has this id */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description invalid input */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/season': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** What the pages are dressed as */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the season, or none */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['season'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		/** Choose a season, or set and turn on its schedule (administrators, session only) */
+		patch: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** @enum {unknown} */
+						chosen?: 'none' | 'snow' | 'spring' | 'summer' | 'autumn';
+						scheduled?: boolean;
+						periods?: components['schemas']['seasonPeriod'][];
+					};
+				};
+			};
+			responses: {
+				/** @description changed */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['season'];
+					};
+				};
+				/** @description invalid input */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		trace?: never;
+	};
+	'/v1/tags/{kind}/{tag_id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				kind: string;
+				tag_id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/**
+		 * Take an entry off its list (administrators, session only)
+		 * @description Projects lose the category or disclosure. Versions that name the loader or Minecraft version keep it.
+		 */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					kind: string;
+					tag_id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description removed */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		/** Change an entry; a new id is carried to where the old one is used (administrators, session only) */
+		patch: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					kind: string;
+					tag_id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						id?: string;
+						name?: string;
+						description?: string;
+						/** @description an SVG, or empty */
+						icon?: string;
+						types?: ('mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack')[];
+						position?: number;
+					};
+				};
+			};
+			responses: {
+				/** @description changed */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['tag'];
+					};
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description the list has this id */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description invalid input */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		trace?: never;
+	};
+	'/v1/organizations': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Create an organization; the caller becomes its owner (session only) */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						slug: string;
+						name: string;
+						summary?: string;
+					};
+				};
+			};
+			responses: {
+				/** @description created */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['organization'];
+					};
+				};
+				/** @description slug taken */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description invalid input */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/organizations/{slug}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				slug: string;
+			};
+			cookie?: never;
+		};
+		/** An organization and its members; owners also see who is invited */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					slug: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description organization */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['organizationPage'];
+					};
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/organizations/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Dissolve it; its projects stay with their own members (owner or moderator, session only) */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description dissolved */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description role too low */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		/** Change the name or summary (maintainer, session only) */
+		patch: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						name?: string;
+						summary?: string;
+					};
+				};
+			};
+			responses: {
+				/** @description changed */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['organization'];
+					};
+				};
+				/** @description role too low */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description invalid input */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		trace?: never;
+	};
+	'/v1/organizations/{id}/uploads': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Presigned upload of a PNG, JPEG or WebP picture of the organization (maintainer) */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'Idempotency-Key'?: components['parameters']['idempotencyKey'];
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						filename: string;
+						size_bytes: number;
+					};
+				};
+			};
+			responses: {
+				/** @description replay */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description where to PUT the image */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['upload'];
+					};
+				};
+				/** @description role too low */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description bad name or size */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/organizations/{id}/members': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		/**
+		 * Replace the members; newcomers are invited (owner, session only)
+		 * @description A member has the same role in every project of the organization, or their own role there if it is higher.
+		 */
+		put: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						members: {
+							/** Format: uuid */
+							user_id: string;
+							/** @enum {unknown} */
+							role: 'owner' | 'maintainer' | 'uploader' | 'viewer';
+						}[];
+					};
+				};
+			};
+			responses: {
+				/** @description the members */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: string | null;
+							items: components['schemas']['organizationMember'][];
+						};
+					};
+				};
+				/** @description role too low */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description last owner */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description invalid members */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/organizations/{id}/members/accept': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Accept an invitation into an organization (session only) */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description now a member */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not invited */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/organizations/{id}/members/{user_id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				user_id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Remove a member, leave or decline (session only) */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+					user_id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description removed */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description role too low */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description last owner */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/organizations/{id}/projects/{project_id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				project_id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		/** Bring a project in (owner of the project and maintainer of the organization, session only) */
+		put: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+					project_id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description now a project of the organization */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description role too low */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description it belongs to another organization */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		/** Take a project out (owner of the project, session only) */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+					project_id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description stands alone */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description role too low */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/organizations': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Organizations the caller belongs to or is invited to (session only) */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description at most 100 */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: string | null;
+							items: components['schemas']['myOrganization'][];
+						};
 					};
 				};
 				default: components['responses']['problem'];
@@ -3456,6 +4789,103 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
+		season: {
+			/**
+			 * @description what the pages wear now
+			 * @enum {unknown}
+			 */
+			season: 'none' | 'snow' | 'spring' | 'summer' | 'autumn';
+			/**
+			 * @description what they wear while the schedule is off
+			 * @enum {unknown}
+			 */
+			chosen: 'none' | 'snow' | 'spring' | 'summer' | 'autumn';
+			/** @description whether the date decides */
+			scheduled: boolean;
+			periods: components['schemas']['seasonPeriod'][];
+		};
+		/** @description when a season is on by itself, in UTC; both days are included and periods do not overlap */
+		seasonPeriod: {
+			/** @enum {unknown} */
+			season: 'snow' | 'spring' | 'summer' | 'autumn';
+			/**
+			 * @description MM-DD
+			 * @example 12-01
+			 */
+			starts: string;
+			/**
+			 * @description MM-DD; before `starts` if it passes the new year
+			 * @example 02-29
+			 */
+			ends: string;
+		};
+		tag: {
+			/** @enum {unknown} */
+			kind: 'loader' | 'game_version' | 'category' | 'disclosure';
+			id: string;
+			name: string;
+			description: string;
+			/** @description an SVG of plain shapes that is safe to put into a page, or empty */
+			icon: string;
+			/** @description project types it is offered for; empty for all */
+			types: ('mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack')[];
+			position: number;
+		};
+		tags: {
+			next_cursor: string | null;
+			items: components['schemas']['tag'][];
+		};
+		organization: {
+			/** Format: uuid */
+			id: string;
+			slug: string;
+			name: string;
+			summary: string;
+			/** @description SHA-512 of the image, or empty */
+			icon: string;
+			/** Format: date-time */
+			created_at: string;
+		};
+		organizationPage: {
+			/** Format: uuid */
+			id: string;
+			slug: string;
+			name: string;
+			summary: string;
+			/** @description SHA-512 of the image, or empty */
+			icon: string;
+			/** Format: date-time */
+			created_at: string;
+			members: components['schemas']['organizationMember'][];
+			/**
+			 * @description the caller's role, if they have one
+			 * @enum {unknown}
+			 */
+			member_role?: 'owner' | 'maintainer' | 'uploader' | 'viewer';
+		};
+		myOrganization: {
+			/** Format: uuid */
+			id: string;
+			slug: string;
+			name: string;
+			summary: string;
+			/** @description SHA-512 of the image, or empty */
+			icon: string;
+			/** Format: date-time */
+			created_at: string;
+			/** @enum {unknown} */
+			role: 'owner' | 'maintainer' | 'uploader' | 'viewer';
+			/** @description false while only invited */
+			accepted: boolean;
+		};
+		organizationMember: {
+			/** Format: uuid */
+			user_id: string;
+			/** @enum {unknown} */
+			role: 'owner' | 'maintainer' | 'uploader' | 'viewer';
+			/** @description false while only invited */
+			accepted: boolean;
+		};
 		settlement: {
 			period: string;
 			net_micros: number;
@@ -3499,6 +4929,7 @@ export interface components {
 					id: string;
 					username: string;
 					display_name: string;
+					/** @description a path on this host, or empty */
 					avatar_url: string;
 					/** @enum {unknown} */
 					role: 'user' | 'creator' | 'moderator' | 'admin';
@@ -3530,7 +4961,25 @@ export interface components {
 			/** @description SHA-512 of the image */
 			icon: string;
 			gallery: string[];
+			/** @description featured ones first */
+			categories: string[];
+			featured_categories: string[];
+			disclosures: {
+				id: string;
+				note: string;
+			}[];
+			organization: {
+				/** Format: uuid */
+				id: string;
+				slug: string;
+				name: string;
+				icon: string;
+			} | null;
 			downloads: number;
+			/** @description in the last seven closed days, only with sort=trending */
+			downloads_week?: number;
+			/** @description who works on it, owners first; only in GET /v1/projects/{slug} */
+			authors?: string[];
 			/** Format: date-time */
 			created_at: string;
 			/** Format: date-time */
@@ -3583,6 +5032,8 @@ export interface components {
 			items: components['schemas']['version'][];
 		};
 		searchResults: {
+			/** @description about how many match, at most 1000; not given with the cursor of a sorted list */
+			total?: number;
 			next_cursor: string | null;
 			items: {
 				/** Format: uuid */
@@ -3599,13 +5050,21 @@ export interface components {
 				game_versions: string[];
 				loaders: string[];
 				sides: string[];
+				/** @description featured ones first */
+				categories: string[];
 			}[];
 		};
 		created: {
 			/** Format: uuid */
 			id: string;
 		};
+		/** @enum {unknown} */
+		provider: 'github' | 'discord' | 'google' | 'gitlab' | 'microsoft' | 'steam';
 		person: {
+			/** @description a path on this host, or empty */
+			avatar_url: string;
+			/** Format: date-time */
+			created_at: string;
 			/** Format: uuid */
 			id: string;
 			username: string;
@@ -3808,7 +5267,7 @@ export interface components {
 	};
 	parameters: {
 		csrf: string;
-		provider: 'github' | 'discord';
+		provider: components['schemas']['provider'];
 		id: string;
 		limit: number;
 		/** @description next_cursor of the previous page */

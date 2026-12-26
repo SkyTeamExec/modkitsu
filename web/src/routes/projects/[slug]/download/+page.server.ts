@@ -19,6 +19,6 @@ export async function load(event) {
 		version,
 		changelog: version ? markdown(version.changelog_md) : '',
 		gameVersions: newestFirst([...new Set(published.flatMap((v) => v.game_versions))]),
-		loaders: [...new Set(published.flatMap((v) => v.loaders))].sort()
+		offers: [...new Set(published.flatMap((v) => v.loaders))].sort()
 	};
 }

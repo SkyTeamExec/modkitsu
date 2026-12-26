@@ -9,7 +9,7 @@ export const EDGES = 'M0-20 20-10V10L0 20-20 10V-10ZM-20-10 0 0 20-10M0 0V20';
 /** Colours of the top, the left and the right of a block. */
 export const TONES = {
 	wood: ['#c98f5c', '#8a5a34', '#6f4527'],
-	orange: ['#f2701d', '#c9520a', '#a34208'],
+	orange: ['var(--strap)', 'var(--strap-dim)', 'color-mix(in srgb, var(--strap-dim), black 18%)'],
 	steel: ['#a3a9ae', '#6d747a', '#555b60'],
 	dark: ['#5a6066', '#3e4348', '#2f3337'],
 	moss: ['#9dbd7f', '#668a4f', '#4d6b3b'],

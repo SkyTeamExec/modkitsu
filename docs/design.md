@@ -46,7 +46,7 @@ Semua fitur web tersedia sejak rilis pertama.
 
 | Area | Fitur |
 | --- | --- |
-| Akun | OAuth GitHub dan Discord, 2FA, sesi, API token |
+| Akun | Login GitHub, Discord, Google, GitLab, Microsoft, dan Steam, foto profil, 2FA, sesi, API token |
 | Proyek | Mod, plugin Paper dan Spigot, modpack, resource pack, datapack; versi, dependency, changelog, galeri |
 | Penemuan | Pencarian, filter versi dan loader, proyek serupa |
 | Komunitas | Follow, komentar, notifikasi |
@@ -63,9 +63,11 @@ Semua fitur web tersedia sejak rilis pertama.
 | User | Follow, komentar, melapor |
 | Creator | Mengelola proyek dan timnya |
 | Moderator | Meninjau, menyembunyikan, memutuskan laporan |
-| Admin | Mengelola peran, tarif bagi hasil, dan sistem |
+| Admin | Mengelola peran, tarif bagi hasil, daftar loader, versi Minecraft, kategori dan disclosure, tema musim, dan sistem |
 
 Hak di dalam proyek terpisah dari peran global: `owner`, `maintainer`, `uploader`, dan `viewer`. Moderator tidak boleh memutuskan banding atas keputusannya sendiri.
+
+Sebuah proyek boleh berada di satu organisasi. Anggota organisasi mendapat perannya di semua proyek organisasi itu; peran sendiri di proyek berlaku jika lebih tinggi. Bagi hasil tetap milik tim proyek.
 
 ### Alur utama
 
@@ -89,8 +91,9 @@ Rubah menjadi logo dan maskot. Tampilannya terinspirasi situs Cloudflare terbaru
 | Kebutuhan | Alat | Lokasi |
 | --- | --- | --- |
 | Scroll storytelling, timeline panjang | GSAP + ScrollTrigger | Landing, About, halaman Creators |
-| Interaksi kecil, layout, gesture | Motion (API JavaScript) | Kartu, filter, tab, drawer |
-| Fade dan slide sederhana | Transisi bawaan Svelte | Semua halaman |
+| Rubah yang hidup di tepi bawah halaman | GSAP | Semua halaman kecuali login, keamanan, moderasi, admin |
+| Interaksi kecil, layout, gesture | Motion (API JavaScript) | Kartu, filter, tab, menu, dialog, daftar pilihan |
+| Pindah halaman, ganti tema | View Transitions browser | Semua halaman |
 
 Satu elemen hanya boleh dianimasikan oleh satu library.
 
@@ -108,8 +111,8 @@ Kolom pencarian dan tombol **Explore mods** selalu tampil di layar pertama, tanp
 - Pencarian, unduhan, dashboard, dan moderasi tidak memakai scroll animation.
 - Scroll pengguna tidak dibajak, dan konten tetap terbaca tanpa JavaScript.
 - `prefers-reduced-motion` mematikan parallax, pin, dan gerakan besar.
-- Hanya `transform` dan `opacity` yang dianimasikan; interaksi kecil 150–250 ms.
-- GSAP dimuat hanya di halaman yang memakainya.
+- Hanya `transform` dan `opacity` yang dianimasikan; interaksi kecil terasa selesai dalam 220–320 ms (pegas).
+- GSAP dimuat hanya bila dipakai: di halaman cerita, dan untuk rubah setelah halaman selesai bekerja. Rubah yang disuruh pulang atau `prefers-reduced-motion` berarti GSAP tidak dimuat.
 - Batas performa: LCP ≤ 2,5 detik, INP ≤ 200 ms, CLS ≤ 0,1.
 - Aksesibilitas mengikuti WCAG 2.2 AA.
 
@@ -348,7 +351,12 @@ API publik memakai REST di `/v1` dengan OpenAPI sebagai kontrak. gRPC hanya dipa
 | `GET /v1/versions/{id}/download` | Publik | Redirect ke file |
 | `POST /v1/files/lookup` | Publik | Cek banyak SHA-512 sekaligus |
 | `POST /v1/projects` | Login | Buat proyek |
-| `PATCH /v1/projects/{id}` | Maintainer | Ubah proyek |
+| `PATCH /v1/projects/{id}` | Maintainer | Ubah proyek, kategori, dan disclosure |
+| `GET /v1/tags` | Publik | Daftar loader, versi, kategori, disclosure |
+| `POST /v1/tags`, `PATCH` dan `DELETE /v1/tags/{kind}/{tag_id}` | Admin | Kelola daftar itu |
+| `GET /v1/season`, `PATCH /v1/season` | Publik, Admin | Tema musim: none, snow, spring, summer, autumn; dipilih tangan atau menurut tanggal (UTC) |
+| `POST /v1/organizations` | Login | Buat organisasi |
+| `PUT /v1/organizations/{id}/projects/{project_id}` | Owner proyek dan maintainer organisasi | Masukkan proyek |
 | `POST /v1/projects/{id}/versions` | Uploader | Buat versi draft |
 | `POST /v1/versions/{id}/uploads` | Uploader | Minta presigned URL |
 | `POST /v1/versions/{id}/submit` | Uploader | Kirim untuk scan |
@@ -452,7 +460,7 @@ R_{p} = N \times 0{,}80 \times \frac{V_{p}}{V_{total}}
 
 ## Keamanan
 
-- **Login:** OAuth GitHub dan Discord dengan PKCE. Moderator dan admin wajib memakai passkey atau TOTP.
+- **Login:** OAuth dengan PKCE (GitHub, Discord, Google, GitLab, Microsoft) dan OpenID 2.0 (Steam). Moderator dan admin wajib memakai passkey atau TOTP.
 - **Sesi:** cookie `HttpOnly`, `Secure`, `SameSite=Lax`, ditambah proteksi CSRF.
 - **API token:** disimpan sebagai hash, punya scope dan masa berlaku.
 - **Antarservice:** mTLS dan NetworkPolicy; database tidak punya port publik.
@@ -600,7 +608,7 @@ Merek dagang perlu diselesaikan sebelum logo dan domain dibeli.
 | --- | --- | --- |
 | Nama Kitsu sudah dipakai software lain, termasuk pelacak produksi animasi dari CGWire, dan mod Minecraft Kitsu’s Forgecraft | Bisa muncul keberatan atau kewajiban ganti nama | Konsultasi merek untuk kelas software dan layanan online |
 | Domain ModKitsu belum dibeli | Bisa diambil pihak lain | Beli modkitsu.com dan modkitsu.gg; keduanya tersedia per 24 Desember 2026 |
-| Lisensi GSAP bukan open source | Bisa bertentangan dengan AGPLv3 saat didistribusikan | Tambahkan pengecualian lisensi untuk GSAP, minta tinjauan hukum, dan isolasi di landing page |
+| Lisensi GSAP bukan open source | Bisa bertentangan dengan AGPLv3 saat didistribusikan | Tambahkan pengecualian lisensi untuk GSAP, minta tinjauan hukum, dan isolasi di cerita dan rubah |
 | Pedoman Minecraft membatasi monetisasi | Iklan atau bagi hasil bermasalah | Tinjau pedoman; tampilkan disclaimer tidak resmi |
 | Izin API Minecraft tidak disetujui | ModKitsu App tidak bisa login | Ajukan izin sebelum aplikasi dibangun |
 | Relay mahal atau diserang | Layanan putus dan biaya naik | Kuota, beta tertutup, batas biaya bulanan |

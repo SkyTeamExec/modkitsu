@@ -60,7 +60,7 @@ func (c client) do(ctx context.Context, method, path string, in, out any) error 
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if c.key != "" {
-		req.Header.Set("Authorization", "Bearer "+c.key) // Meilisearch
+		req.Header.Set("Authorization", "Bearer "+c.key) // Meilisearch, embedding
 		req.Header.Set("api-key", c.key)                 // Qdrant
 	}
 	res, err := httpClient.Do(req)
@@ -97,11 +97,16 @@ type document struct {
 	GameVersions []string `json:"game_versions"`
 	Loaders      []string `json:"loaders"`
 	Sides        []string `json:"sides"`
+	Categories   []string `json:"categories"`
 	Compat       []string `json:"compat,omitempty"`
 }
 
 // condition is one filter, applied the same way by both engines.
-type condition struct{ field, value string }
+// A project meets it with any one of the values.
+type condition struct {
+	field  string
+	values []string
+}
 
 type meili struct{ client }
 
@@ -146,7 +151,7 @@ func (m meili) create(ctx context.Context, index string) error {
 	}
 	return m.task(ctx, http.MethodPatch, "/indexes/"+index+"/settings", map[string]any{
 		"searchableAttributes": []string{"title", "slug", "summary", "body"},
-		"filterableAttributes": []string{"id", "type", "game_versions", "loaders", "sides", "compat", "downloads", "updated_at"},
+		"filterableAttributes": []string{"id", "type", "game_versions", "loaders", "sides", "categories", "compat", "downloads", "updated_at"},
 		"sortableAttributes":   []string{"downloads", "updated_at"},
 		// "sort" first, so that an asked for order is exact; without one it does nothing.
 		"rankingRules": []string{"sort", "words", "typo", "proximity", "attribute", "exactness"},
@@ -173,25 +178,26 @@ func (m meili) exists(ctx context.Context, id string) (bool, error) {
 func meiliFilter(conditions []condition) string {
 	var parts []string
 	for _, c := range conditions {
-		parts = append(parts, c.field+` = "`+c.value+`"`)
+		parts = append(parts, c.field+` IN ["`+strings.Join(c.values, `","`)+`"]`)
 	}
 	return strings.Join(parts, " AND ")
 }
 
 // search queries the live index, which is empty until something was indexed.
-func (m meili) search(ctx context.Context, q, filter string, sort []string, offset, limit int) ([]document, error) {
+func (m meili) search(ctx context.Context, q, filter string, sort []string, offset, limit int) (found []document, total int, err error) {
 	var res struct {
-		Hits []document `json:"hits"`
+		Hits  []document `json:"hits"`
+		Total int        `json:"estimatedTotalHits"`
 	}
-	err := m.do(ctx, http.MethodPost, "/indexes/"+liveIndex+"/search", map[string]any{
+	err = m.do(ctx, http.MethodPost, "/indexes/"+liveIndex+"/search", map[string]any{
 		"q": q, "filter": filter, "sort": sort, "offset": offset, "limit": limit,
 		"attributesToRetrieve": []string{"id", "slug", "type", "title", "summary", "icon", "downloads", "updated_at",
-			"game_versions", "loaders", "sides"},
+			"game_versions", "loaders", "sides", "categories"},
 	}, &res)
 	if hasCode(err, "index_not_found") {
-		return nil, nil
+		return nil, 0, nil
 	}
-	return res.Hits, err
+	return res.Hits, res.Total, err
 }
 
 // byID returns the listed documents that exist and match, in the order of ids.
@@ -203,7 +209,7 @@ func (m meili) byID(ctx context.Context, ids []string, conditions []condition) (
 	if f := meiliFilter(conditions); f != "" {
 		filter += " AND " + f
 	}
-	found, err := m.search(ctx, "", filter, nil, 0, len(ids))
+	found, _, err := m.search(ctx, "", filter, nil, 0, len(ids))
 	slices.SortFunc(found, func(a, b document) int { return slices.Index(ids, a.ID) - slices.Index(ids, b.ID) })
 	return found, err
 }
@@ -216,7 +222,7 @@ func (q qdrant) create(ctx context.Context, collection string) error {
 	if err != nil && !hasStatus(err, http.StatusConflict) {
 		return err
 	}
-	for _, field := range []string{"type", "game_versions", "loaders", "sides", "compat"} {
+	for _, field := range []string{"type", "game_versions", "loaders", "sides", "categories", "compat"} {
 		if err := q.do(ctx, http.MethodPut, "/collections/"+collection+"/index?wait=true",
 			map[string]string{"field_name": field, "field_schema": "keyword"}, nil); err != nil {
 			return err
@@ -263,7 +269,7 @@ func (q qdrant) drop(ctx context.Context, collection string) error {
 func (q qdrant) put(ctx context.Context, collection string, d document, vector []float32) error {
 	return q.do(ctx, http.MethodPut, "/collections/"+collection+"/points?wait=true", map[string]any{"points": []any{map[string]any{
 		"id": d.ID, "vector": vector,
-		"payload": map[string]any{"type": d.Type, "game_versions": d.GameVersions, "loaders": d.Loaders, "sides": d.Sides, "compat": d.Compat},
+		"payload": map[string]any{"type": d.Type, "game_versions": d.GameVersions, "loaders": d.Loaders, "sides": d.Sides, "categories": d.Categories, "compat": d.Compat},
 	}}}, nil)
 }
 
@@ -276,7 +282,7 @@ func (q qdrant) delete(ctx context.Context, collection, id string) error {
 func (q qdrant) nearest(ctx context.Context, query any, conditions []condition, limit int) ([]string, error) {
 	must := []any{}
 	for _, c := range conditions {
-		must = append(must, map[string]any{"key": c.field, "match": map[string]string{"value": c.value}})
+		must = append(must, map[string]any{"key": c.field, "match": map[string][]string{"any": c.values}})
 	}
 	var res struct {
 		Result struct {

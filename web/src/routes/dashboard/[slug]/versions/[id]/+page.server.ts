@@ -16,8 +16,13 @@ export async function load(event) {
 	const decisions =
 		version.status === 'draft' || !atLeast(role, 'uploader')
 			? []
-			: (await ok(api(event).GET('/v1/moderation/versions/{id}/decisions', { params: { path: { id } } })))
-					.items;
+			: (
+					await ok(
+						api(event).GET('/v1/moderation/versions/{id}/decisions', {
+							params: { path: { id }, query: { limit: 100 } }
+						})
+					)
+				).items;
 	return { version, decisions, changelog: markdown(version.changelog_md) };
 }
 

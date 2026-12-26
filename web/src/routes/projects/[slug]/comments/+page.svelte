@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Avatar from '#lib/components/Avatar.svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import Field from '#lib/components/Field.svelte';
@@ -12,7 +13,7 @@
 
 <svelte:head><title>Comments on {data.project.title} | ModKitsu</title></svelte:head>
 
-<section class="stack narrow">
+<section class="stack panel">
 	<h2>Comments</h2>
 	{#if data.signedIn}
 		<form
@@ -31,7 +32,9 @@
 			<div><button class="primary">Post comment</button></div>
 		</form>
 	{:else}
-		<p><a href="/signin?next={encodeURIComponent(page.url.pathname)}">Sign in to comment</a></p>
+		<p>
+			<a class="button" href="/signin?next={encodeURIComponent(page.url.pathname)}">Sign in to comment</a>
+		</p>
 	{/if}
 	<Problem problem={form?.problem} />
 
@@ -41,11 +44,19 @@
 				<li>
 					<article class="stack" aria-label="Comment by {c.author}">
 						<header class="row">
-							<strong>{c.author}</strong>
+							<Avatar name={c.author} src={c.picture} />
+							{#if c.username}<a class="title" href="/users/{c.username}">{c.author}</a>
+							{:else}<strong>{c.author}</strong>{/if}
 							<time class="muted" datetime={c.created_at}>{formatDate(c.created_at)}</time>
 							{#if c.mayRemove}
 								<form method="POST" action="?/remove" {@attach enhance(submit('Comment removed'))}>
-									<button class="quiet" name="id" value={c.id}>
+									<button
+										class="quiet"
+										name="id"
+										value={c.id}
+										data-confirm="Remove this comment?"
+										data-action="Remove"
+									>
 										Remove<span class="visually-hidden"> comment by {c.author}</span>
 									</button>
 								</form>
@@ -60,7 +71,7 @@
 	{:else}
 		<p class="muted">Nobody has commented yet.</p>
 	{/if}
-	<Pages next={data.next} first="Newest comments" more="Older comments" />
+	<Pages next={data.next} />
 </section>
 
 <style>

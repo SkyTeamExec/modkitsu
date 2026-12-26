@@ -13,11 +13,17 @@ export async function load(event) {
 	);
 	let decisions = undefined;
 	if (project.visibility === 'hidden' && atLeast(role, 'maintainer')) {
-		const all = await ok(api(event).GET('/v1/moderation/projects/{id}/decisions', { params: { path } }));
+		const all = await ok(
+			api(event).GET('/v1/moderation/projects/{id}/decisions', { params: { path, query: { limit: 100 } } })
+		);
 		// The others are about single versions, which show them.
 		decisions = all.items.filter(({ decision }) => decision === 'hidden' || decision === 'restored');
 	}
-	return { versions: items, next: next_cursor, decisions };
+	const ready =
+		project.visibility === 'draft' &&
+		atLeast(role, 'maintainer') &&
+		items.some((v) => v.status === 'published');
+	return { versions: items, next: next_cursor, decisions, ready };
 }
 
 export const actions = {
@@ -29,6 +35,8 @@ export const actions = {
 				params: { header: csrf, path: { id: project.id, user_id: id! } }
 			})
 		);
+		if (problem?.status === 404 && project.organization)
+			problem.detail = `You are here through ${project.organization.name}. Leave the organization instead.`;
 		if (problem) return fail(problem.status, { leave: problem });
 		redirect(303, '/dashboard');
 	},

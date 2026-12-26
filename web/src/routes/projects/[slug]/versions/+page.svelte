@@ -1,9 +1,10 @@
 <script lang="ts">
 	import Badge from '#lib/components/Badge.svelte';
+	import Loaders from '#lib/components/Loaders.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Pages from '#lib/components/Pages.svelte';
 	import Table from '#lib/components/Table.svelte';
-	import { formatDate, loaderName, newestFirst, shorten } from '#lib/content.ts';
+	import { formatDate, newestFirst, shorten } from '#lib/content.ts';
 
 	let { data } = $props();
 	let base = $derived(`/projects/${data.project.slug}`);
@@ -23,7 +24,7 @@
 				<td><a href="{base}/download?version={v.id}">{v.version_number}</a></td>
 				<td><Badge tone={v.channel === 'release' ? 'ok' : 'warn'}>{v.channel}</Badge></td>
 				<td>{shorten(newestFirst(v.game_versions), 3)}</td>
-				<td>{v.loaders.map(loaderName).join(', ')}</td>
+				<td><Loaders ids={v.loaders} /></td>
 				<td>
 					{#if v.published_at}<time datetime={v.published_at}>{formatDate(v.published_at)}</time>
 					{:else}<Badge>{v.status.replaceAll('_', ' ')}</Badge>{/if}
@@ -35,5 +36,5 @@
 			<p>There is nothing to download until the team publishes one.</p>
 		</EmptyState>
 	{/if}
-	<Pages next={data.next} first="Newest versions" more="Older versions" />
+	<Pages next={data.next} />
 </section>

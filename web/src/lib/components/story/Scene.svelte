@@ -26,7 +26,7 @@
 		display: grid;
 		border: 1px solid var(--line);
 		border-radius: 1.25rem;
-		background: var(--surface);
+		background: var(--panel);
 		overflow: hidden;
 	}
 	.words {

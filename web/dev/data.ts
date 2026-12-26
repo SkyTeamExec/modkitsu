@@ -2,6 +2,8 @@
 import { createHash } from 'node:crypto';
 import type { components, paths } from '../src/lib/api/schema.d.ts';
 
+import { sampleTags } from './tags.ts';
+
 type Schemas = components['schemas'];
 type Items<P extends keyof paths> = paths[P] extends {
 	get: { responses: { 200: { content: { 'application/json': { items: (infer T)[] } } } } };
@@ -32,6 +34,9 @@ export function sampleData() {
 		username,
 		display_name,
 		role,
+		/** SHA-512 of the picture; the drawing for one nobody uploaded is made up. */
+		avatar: role === 'user' ? '' : hash(`face of ${username}`),
+		created_at: ago(400 - username.length * 31),
 		// Staff pages need two-factor.
 		mfa: role === 'moderator' || role === 'admin'
 	});
@@ -44,7 +49,12 @@ export function sampleData() {
 	const users = [kitsune, player, momiji, tanuki, maple, rowan];
 
 	type Member = { user_id: string; role: Role; share_bps: number; accepted: boolean };
-	type Project = Omit<Schemas['project'], 'member_role'> & { members: Member[] };
+	type Organization = Schemas['organization'] & { members: Schemas['organizationMember'][] };
+	type Project = Omit<Schemas['project'], 'member_role' | 'authors' | 'organization'> & {
+		members: Member[];
+		week: number;
+		organization: Organization | null;
+	};
 	const projects: Project[] = [];
 	const versions: Schemas['version'][] = [];
 
@@ -62,7 +72,10 @@ export function sampleData() {
 			body_md: `${summary}.\n\n## How to use it\n\n1. Download the file for your version of the game.\n2. Put it in the right folder.\n3. Start the game.`,
 			icon: hash(slug),
 			gallery: [],
-			downloads: 0,
+			...{ categories: [], featured_categories: [], disclosures: [], organization: null },
+			// Falls off from the first to the last, as downloads do; the week follows another order.
+			downloads: Math.round(184_000 / (age + 1) ** 1.3) + ((age * 7919) % 613),
+			week: (age * 1237) % 4001,
 			created_at: ago(90 + age),
 			updated_at: ago(age),
 			members: [{ user_id: owner.id, role: 'owner', share_bps: 10_000, accepted: true }],
@@ -150,6 +163,8 @@ echoes = true
 			kind: 'required' as const
 		}
 	];
+	// Enough of everything for its list to have pages.
+	for (let n = 0; n < 45; n++) version(library, `1.${Math.floor(n / 5)}.${n % 5}`, 'fabric', '1.20.1');
 	version(library, '2.1.0', 'fabric quilt', '1.21.4 1.21.1');
 	version(dread, '0.9.0', 'forge', '1.20.1');
 	version(dread, '1.1.0-beta.1', 'fabric', '1.21.11', { channel: 'beta' });
@@ -192,6 +207,35 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 		];
 		version(project(maple, slug, type, title!, summary!), '1.0.0', loader!, games!);
 	}
+	// Enough of them for lists with several pages.
+	const [looks, things] = [
+		'Amber Birch Cobalt Drifting Ember Frosted Gilded Hollow'.split(' '),
+		'Anvils Bridges Cellars Docks Elevators Furnaces'.split(' ')
+	];
+	const kinds = [
+		['mod', 'fabric'],
+		['plugin', 'paper'],
+		['modpack', 'neoforge'],
+		['resourcepack', 'vanilla'],
+		['datapack', 'vanilla']
+	] as const;
+	for (const [n, thing] of things.entries())
+		for (const [m, look] of looks.entries()) {
+			const [type, loader] = kinds[(n + m) % kinds.length]!;
+			const title = `${look} ${thing}`;
+			version(
+				project(
+					[maple, rowan, kitsune][(n * m) % 3]!,
+					title.toLowerCase().replace(' ', '-'),
+					type,
+					title,
+					`${title} for builders who want ${thing.toLowerCase()} that look lived in`
+				),
+				'1.0.0',
+				loader,
+				m % 2 ? '1.21.4' : '1.21.1 1.20.1'
+			);
+		}
 	const of = (slug: string) => projects.find((p) => p.slug === slug)!;
 	of('lantern-trails').members = [
 		{ user_id: maple.id, role: 'owner', share_bps: 10_000, accepted: true },
@@ -199,7 +243,9 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 	];
 	project(kitsune, 'still-secret', 'plugin', 'Still Secret', 'Nobody outside the team sees this yet', {
 		visibility: 'draft',
-		icon: ''
+		icon: '',
+		downloads: 0,
+		week: 0
 	});
 	const hidden = project(kitsune, 'borrowed-name', 'mod', 'Borrowed Name', 'Hidden after a report', {
 		visibility: 'hidden'
@@ -293,7 +339,7 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 
 	const comment = (
 		of: Project,
-		author: typeof kitsune,
+		author: ReturnType<typeof person>,
 		body_md: string,
 		days: number
 	): Schemas['comment'] => ({
@@ -312,7 +358,11 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 		...{ period: month(back), net_micros, creator_bps: 8000, transaction_id: newId(), reversal_id: null },
 		created_at: ago(30 * back - 25)
 	});
-	const settlements = [settlement(1, 184_250_000), settlement(2, 96_500_000)];
+	const settlements = [
+		settlement(1, 184_250_000),
+		settlement(2, 96_500_000),
+		...Array.from({ length: 28 }, (_, n) => settlement(n + 3, 90_000_000 - n * 2_500_000))
+	];
 	const ledger: (Items<'/v1/me/revenue'> & { user_id: string })[] = settlements.map((s) => ({
 		...{
 			user_id: kitsune.id,
@@ -324,11 +374,77 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 		...{ amount_micros: s.net_micros / 5, currency: 'USD', created_at: s.created_at }
 	}));
 
+	const tagged: Record<string, string> = {
+		'deep-dread': 'adventure mobs cursed',
+		'cavern-lib': 'library',
+		'harvest-helper': 'utility food',
+		'chest-sorter': 'storage utility',
+		'lantern-trails': 'building utility',
+		'slow-rivers': 'transportation world-generation',
+		'copper-post': 'technology transportation',
+		'quiet-nights': 'management game-mechanics',
+		'claim-stakes': 'management social',
+		'town-ledger': 'economy social',
+		'first-winter': 'adventure',
+		'rail-and-ruin': 'adventure technology',
+		'plain-paper': 'simple',
+		'mossy-stone': 'themed',
+		'clear-ores': 'simple interface',
+		'three-hearts': 'game-mechanics',
+		'fair-trades': 'economy',
+		'night-market': 'economy adventure'
+	};
+	for (const [slug, categories] of Object.entries(tagged)) of(slug).categories = categories.split(' ');
+	dread.featured_categories = ['adventure', 'mobs'];
+	dread.disclosures = [
+		{ id: 'intense', note: 'Sudden noises and flickering light, both can be turned down.' }
+	];
+	of('town-ledger').disclosures = [{ id: 'data-collection', note: '' }];
+
+	const organization = (
+		slug: string,
+		name: string,
+		summary: string,
+		members: [who: { id: string }, role: Role, accepted?: boolean][]
+	): Organization => ({
+		...{ id: newId(), slug, name, summary, icon: hash(slug), created_at: ago(200) },
+		members: members.map(([{ id }, role, accepted = true]) => ({ user_id: id, role, accepted }))
+	});
+	const organizations = [
+		organization('cave-club', 'Cave Club', 'We make the underground worth a second look.', [
+			[kitsune, 'owner'],
+			[maple, 'maintainer'],
+			[rowan, 'uploader', false]
+		]),
+		organization('maple-works', 'Maple Works', 'Small helpers for farms and towns.', [
+			[maple, 'owner'],
+			[kitsune, 'uploader', false]
+		])
+	];
+	dread.organization = library.organization = organizations[0]!;
+	of('harvest-helper').organization = organizations[1]!;
+
+	const linked = new Map<string, Set<Schemas['provider']>>();
+
 	return {
+		tags: sampleTags(),
+		season: {
+			...{ chosen: 'none', scheduled: false },
+			periods: [
+				{ season: 'snow', starts: '12-01', ends: '02-29' },
+				{ season: 'spring', starts: '03-01', ends: '05-31' },
+				{ season: 'summer', starts: '06-01', ends: '08-31' },
+				{ season: 'autumn', starts: '09-01', ends: '11-30' }
+			]
+		} as Omit<Schemas['season'], 'season'>,
+		organizations,
 		...{ users, projects, versions, items, reports, decisions, appeals, settlements, ledger },
 		comments: [
 			comment(dread, rowan, 'The echoes got me. I sealed the tunnel and moved house.', 1),
-			comment(dread, maple, 'Runs fine next to **Lantern Trails**.', 5)
+			comment(dread, maple, 'Runs fine next to **Lantern Trails**.', 5),
+			...Array.from({ length: 48 }, (_, n) =>
+				comment(dread, n % 3 ? rowan : maple, `Sample comment ${n + 1}.`, 6 + n)
+			)
 		],
 		/** "user project" */
 		follows: new Set([`${kitsune.id} ${of('lantern-trails').id}`, `${player.id} ${dread.id}`]),
@@ -342,9 +458,17 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 				`/dashboard/deep-dread/versions/${rejected.id}`,
 				4
 			),
+			...Array.from({ length: 48 }, (_, n) =>
+				notice(kitsune, 'comment', `Sample notification ${n + 1}`, '/projects/deep-dread/comments', 5 + n)
+			),
 			notice(tanuki, 'security', 'Two-factor authentication was turned on', '/settings/security', 2)
 		],
 		preferences: new Map<string, Schemas['preference'][]>(),
+		/** The providers an account can be signed in to with; everybody begins with one. */
+		accounts: (user: string) => {
+			if (!linked.has(user)) linked.set(user, new Set(['github']));
+			return linked.get(user)!;
+		},
 		tokens: [
 			{
 				...{
@@ -364,7 +488,7 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 			string,
 			{
 				target: string;
-				kind: 'file' | 'icon' | 'gallery';
+				kind: 'file' | 'icon' | 'gallery' | 'organization';
 				filename: string;
 				primary: boolean;
 				data?: Uint8Array;

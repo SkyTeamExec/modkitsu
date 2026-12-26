@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { rename, writeFile } from 'node:fs/promises';
 import {
+	agree,
 	clean,
 	createProject,
 	inspectBoth,
@@ -63,7 +64,7 @@ test('follow, comment, warn and forget', async ({ browser, page }, info) => {
 	await quiet.getByRole('button', { name: 'Follow', exact: true }).click();
 	await expect(quiet.getByRole('button', { name: 'Unfollow' })).toBeVisible();
 	await open(quiet, '/settings/notifications');
-	await quiet.getByRole('checkbox', { name: 'Inbox: New versions of projects you follow' }).uncheck();
+	await quiet.getByRole('switch', { name: 'Inbox: New versions of projects you follow' }).uncheck();
 	await quiet.getByRole('button', { name: 'Save preferences' }).click();
 	await expect(quiet.getByText('Preferences saved')).toBeVisible();
 	await shot(quiet, 'settings-notifications');
@@ -94,7 +95,7 @@ test('follow, comment, warn and forget', async ({ browser, page }, info) => {
 	await expect(maker.getByText('Invited', { exact: true })).toBeVisible();
 	await open(fan, '/dashboard');
 	await fan.getByRole('button', { name: `Accept ${title}` }).click();
-	await expect(main(fan).getByRole('link', { name: title })).toBeVisible();
+	await expect(main(fan).getByRole('heading', { name: title }).getByRole('link')).toBeVisible();
 
 	// A published file turns out to be malicious: who downloaded it signed in is told.
 	await open(fan, `/projects/${slug}/download`);
@@ -115,6 +116,7 @@ test('follow, comment, warn and forget', async ({ browser, page }, info) => {
 	await open(fan, '/settings');
 	await fan.getByLabel('Write your user name to confirm').fill(`fan${id}`);
 	await fan.getByRole('button', { name: 'Delete account' }).click();
+	await agree(fan, 'Delete account');
 	await expect(fan.getByText('Account deleted')).toBeVisible();
 	await expect(async () => {
 		await open(maker, `/projects/${slug}/comments`);
@@ -133,6 +135,7 @@ test('follow, comment, warn and forget', async ({ browser, page }, info) => {
 	await quiet.getByRole('button', { name: `Accept ${title}` }).click();
 	await open(quiet, `/dashboard/${slug}`);
 	await quiet.getByRole('button', { name: 'Leave team' }).click();
+	await agree(quiet, 'Leave team');
 	await expect(quiet).toHaveURL('/dashboard');
-	await expect(main(quiet).getByRole('link', { name: title })).toHaveCount(0);
+	await expect(main(quiet).getByRole('heading', { name: title })).toHaveCount(0);
 });

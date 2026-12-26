@@ -7,7 +7,8 @@ option go_package = "github.com/UnknowUser0/modkitsu/api/proto/catalog/v1;catalo
 
 service CatalogService {
   // AuthorizeUpload answers whether a user may upload a file to a draft version
-  // (uploader or higher) or an image to a project (maintainer or higher).
+  // (uploader or higher) or an image to a project or organization (maintainer or
+  // higher).
   // NOT_FOUND: no such target, or the user is not a member.
   // PERMISSION_DENIED: the member's role is too low.
   // FAILED_PRECONDITION: the version is no longer a draft, or the project is hidden.
@@ -54,11 +55,12 @@ message AuthorizeUploadRequest {
   oneof target {
     string version_id = 2;
     string project_id = 3;
+    string organization_id = 4; // for its picture: maintainer or higher
   }
 }
 
 message AuthorizeUploadResponse {
-  string project_id = 1;
+  string project_id = 1; // or that of the organization
 }
 
 message CheckReportTargetRequest {
@@ -88,6 +90,7 @@ message SearchDocument {
   repeated string sides = 12; // a "both" version counts as client and server too
   // "<game_version>|<loader>" pairs that one version has together.
   repeated string compat = 13;
+  repeated string categories = 14; // featured ones first
 }
 
 message ListPublicProjectsRequest {

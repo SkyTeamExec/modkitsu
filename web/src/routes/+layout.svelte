@@ -1,60 +1,135 @@
 <script lang="ts">
 	import '@fontsource-variable/host-grotesk';
 	import '../app.css';
-	import { afterNavigate, onNavigate } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import Icon, { type IconName } from '#lib/components/Icon.svelte';
+	import Avatar from '#lib/components/Avatar.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import Overlays from '#lib/components/Overlays.svelte';
+	import Quick, { type Entry } from '#lib/components/Quick.svelte';
+	import Sky from '#lib/components/Sky.svelte';
 	import Toaster from '#lib/components/Toaster.svelte';
+	import Walker from '#lib/fox/Walker.svelte';
+	import { fox } from '#lib/fox/home.svelte.ts';
 	import { glide, play, pressable } from '#lib/motion.ts';
+	import { menu } from '#lib/popup.ts';
+	import { switchTheme } from '#lib/theme.ts';
+	import { travel } from '#lib/travel.ts';
 	import { TYPES } from '#lib/content.ts';
+	import { drift } from '#lib/drift.svelte.ts';
+	import { SEASONS } from '#lib/season.ts';
 
 	let { data, children } = $props();
-	type Entry = { href: string; label: string; icon: IconName };
-	const explore: Entry[] = [{ href: '/search', label: 'Explore', icon: 'search' }];
+	const browse: Entry[] = [
+		{ href: '/', label: 'Home', icon: 'home' },
+		{ href: '/search', label: 'Explore', icon: 'search' },
+		{ href: '/charts', label: 'Charts', icon: 'charts' }
+	];
 	const types: Entry[] = Object.entries(TYPES).map(([type, { many }]) => ({
 		href: `/search?type=${type}`,
 		label: many,
-		icon: type as IconName
+		icon: type as keyof typeof TYPES
 	}));
-	let own: Entry[] = $derived([
-		{ href: '/dashboard', label: 'Your projects', icon: 'dashboard' },
-		{ href: '/revenue', label: 'Revenue', icon: 'revenue' },
-		{ href: '/settings', label: 'Settings', icon: 'settings' },
-		// Only a shortcut: every service checks the role itself.
+	let own: Entry[] = $derived(
+		data.user
+			? [
+					{ href: '/library', label: 'Library', icon: 'library' },
+					{ href: '/dashboard', label: 'Your projects', icon: 'dashboard' },
+					{ href: '/organizations', label: 'Organizations', icon: 'organization' },
+					{ href: '/revenue', label: 'Revenue', icon: 'revenue' }
+				]
+			: []
+	);
+	// Only shortcuts: every service checks the role itself.
+	let staff: Entry[] = $derived([
 		...(data.user && ['moderator', 'admin'].includes(data.user.role)
 			? [{ href: '/moderation', label: 'Moderation', icon: 'moderation' } as const]
 			: []),
 		...(data.user?.role === 'admin'
-			? [{ href: '/admin/revenue', label: 'Share rates', icon: 'revenue' } as const]
+			? ([
+					{ href: '/admin/users', label: 'People', icon: 'people' },
+					{ href: '/admin/tags', label: 'Lists', icon: 'tag' },
+					{ href: '/admin/seasons', label: 'Seasons', icon: 'leaf' },
+					{ href: '/admin/revenue', label: 'Share rates', icon: 'settings' }
+				] as const)
 			: [])
 	]);
+	let personal: Entry[] = $derived(
+		data.user
+			? [
+					{ href: '/notifications', label: 'Inbox', icon: 'inbox' },
+					{ href: `/users/${data.user.username}`, label: 'Your profile', icon: 'person' },
+					{ href: '/settings', label: 'Settings', icon: 'settings' }
+				]
+			: []
+	);
+	const more: Entry[] = [
+		{ href: '/about', label: 'About', icon: 'fox' },
+		{ href: '/news', label: 'News', icon: 'flag' },
+		{ href: '/changelog', label: 'Changelog', icon: 'calendar' },
+		{ href: '/creators', label: 'For creators', icon: 'upload' },
+		{ href: '/help', label: 'Help', icon: 'help' },
+		{ href: '/developers', label: 'Developers', icon: 'code' },
+		{ href: '/legal', label: 'Legal', icon: 'moderation' }
+	];
+	const foot: [title: string, entries: [href: string, label: string][]][] = [
+		[
+			'ModKitsu',
+			[
+				['/about', 'About'],
+				['/news', 'News'],
+				['/changelog', 'Changelog'],
+				['/help', 'Help']
+			]
+		],
+		[
+			'Create',
+			[
+				['/creators', 'For creators'],
+				['/legal/rewards-info', 'Rewards'],
+				['/developers', 'Developers']
+			]
+		],
+		[
+			'Legal',
+			[
+				['/legal/terms', 'Terms'],
+				['/legal/content-rules', 'Content rules'],
+				['/legal/copyright', 'Copyright'],
+				['/legal/privacy', 'Privacy'],
+				['/legal/security', 'Security']
+			]
+		]
+	];
 	let here = $derived.by(() => {
 		const type = page.url.searchParams.get('type');
 		return page.url.pathname + (page.url.pathname === '/search' && type ? `?type=${type}` : '');
 	});
-	// Pages of an account get a side menu; the public ones have the whole width.
-	let working = $derived(
-		!!data.user &&
-			/^\/(dashboard|revenue|settings|moderation|admin|notifications)(\/|$)/.test(page.url.pathname)
-	);
-	// These two have a search box of their own.
-	let headerSearch = $derived(page.url.pathname !== '/' && page.url.pathname !== '/search');
+	const current = (href: string) =>
+		here === href ? 'page' : href !== '/' && here.startsWith(`${href}/`) ? 'true' : undefined;
 	let returnTo = $derived(encodeURIComponent(page.url.pathname + page.url.search));
 
-	let over = $state('');
 	const slide = glide();
+	const slideDock = glide();
 	let nav: HTMLElement;
 	let main: HTMLElement;
+	let you = $state<HTMLElement>();
 	onNavigate(() => {
-		if (nav.matches(':popover-open')) nav.hidePopover();
+		for (const open of [you, nav]) if (open?.matches(':popover-open')) open.hidePopover();
 	});
-	// Another page rises into place; a filter or a tab of the same one does not.
-	afterNavigate(({ from, to, type }) => {
-		const part = (url?: URL) => url?.pathname.split('/').slice(1, 3).join('/');
-		if (type !== 'enter' && part(from?.url) !== part(to?.url))
-			play(main, { transform: ['translateY(12px)', 'translateY(0px)'] });
-	});
+	// app.css decides from the screen and the choice; what came out of it is asked back.
+	let named = $state(true);
+	const look = () => (named = getComputedStyle(nav).getPropertyValue('--named') === '1');
+	onMount(look);
+	function resize() {
+		const width = named ? 'small' : 'wide';
+		document.documentElement.dataset.nav = width;
+		document.cookie = `nav=${width}; path=/; max-age=31536000; samesite=lax`;
+		look();
+	}
+	travel(() => main);
 	$effect(() => pressable(document.body));
 </script>
 
@@ -62,121 +137,163 @@
 	<ul>
 		{#each entries as { href, label, icon } (href)}
 			<li>
-				<a
-					{href}
-					aria-current={here === href ? 'page' : here.startsWith(`${href}/`) ? 'true' : undefined}
-					onpointerenter={() => (over = href)}
-				>
-					{#if over === href}<span class="glide" {@attach slide}></span>{/if}
-					<Icon name={icon} />{label}
+				<a {href} aria-current={current(href)} data-tip={label}>
+					{#if current(href)}<span class="marker" {@attach slide}></span>{/if}
+					<Icon name={icon} />
+					<span class="label">{label}</span>
 				</a>
 			</li>
 		{/each}
 	</ul>
 {/snippet}
-{#snippet brand()}
-	<a class="brand" href="/"><Logo />ModKitsu</a>
-{/snippet}
 
+<svelte:window onresize={look} />
 <a class="skip button" href="#main">Skip to content</a>
-<div class="shell">
-	<header>
-		<div class="bar">
-			<button type="button" class="quiet menu" popovertarget="nav" aria-label="Menu">
-				<Icon name="menu" />
-			</button>
-			{@render brand()}
-			<!-- A popover on narrow screens, which works without JavaScript; a bar on wide ones. -->
-			<nav
-				id="nav"
-				popover="auto"
-				aria-label="Main"
-				bind:this={nav}
-				onpointerleave={() => (over = '')}
-				onbeforetoggle={(e) => {
-					if (e.newState === 'open') play(nav, { transform: ['translateX(-100%)', 'translateX(0%)'] }, 0.25);
+<Sky season={data.season} />
+
+<header class="top">
+	<div class="bar">
+		<a class="brand" href="/" aria-label="ModKitsu, home"><Logo /><span>ModKitsu</span></a>
+		<Quick pages={[...browse, ...types, ...own, ...personal, ...staff, ...more]} />
+		<div class="end">
+			<button
+				type="button"
+				class="needs-js quiet theme"
+				aria-label="Switch between light and dark"
+				data-tip="Light or dark"
+				onclick={(e) => {
+					const box = e.currentTarget.getBoundingClientRect();
+					void switchTheme(box.left + box.width / 2, box.top + box.height / 2);
 				}}
 			>
-				<div class="in-drawer">{@render brand()}</div>
-				{@render links(explore)}
-				{@render links(types)}
-				{#if data.user}
-					<div class="in-drawer">
-						<h2>Your account</h2>
-						{@render links(own)}
-					</div>
-				{/if}
-			</nav>
-			{#if headerSearch}
-				<form action="/search" role="search">
-					<input
-						type="search"
-						name="q"
-						maxlength="200"
-						aria-label="Search projects"
-						placeholder="Search projects"
-					/>
-				</form>
+				<Icon name="sun" /><Icon name="moon" />
+			</button>
+			{#if data.user}
+				<a class="button quiet inbox" href="/notifications" data-tip="Inbox">
+					<Icon name="inbox" /><span class="visually-hidden">Inbox</span>
+					{#if data.unread}<span class="count">
+							{data.unread > 99 ? '99+' : data.unread}<span class="visually-hidden"> unread</span>
+						</span>{/if}
+				</a>
+				<button type="button" class="quiet account" popovertarget="you" data-tip="Your account">
+					<Avatar name={data.user.display_name || data.user.username} src={data.user.avatar_url} />
+					<span class="visually-hidden">Your account</span>
+				</button>
+				<div id="you" popover="auto" class="pop menu" bind:this={you} ontoggle={menu}>
+					<p>
+						<strong>{data.user.display_name || data.user.username}</strong>
+						<small>{data.user.username}</small>
+					</p>
+					<a class="button" href="/users/{data.user.username}"><Icon name="person" />Your profile</a>
+					<a class="button" href="/settings"><Icon name="settings" />Settings</a>
+					<form method="POST" action="/signin?/signout">
+						<button><Icon name="leave" />Sign out</button>
+					</form>
+				</div>
+			{:else if data.owesCode}
+				<a class="button primary code" href="/signin/2fa?next={returnTo}">Enter your code</a>
+			{:else if !page.url.pathname.startsWith('/signin')}
+				<a class="button primary" href="/signin?next={returnTo}">Sign in</a>
 			{/if}
-			<div class="account">
-				{#if data.user}
-					<a class="inbox" href="/notifications">
-						Inbox{#if data.unread}<span class="count">
-								{data.unread > 99 ? '99+' : data.unread}<span class="visually-hidden"> unread</span>
-							</span>{/if}
-					</a>
-					<a class="name" href="/dashboard">{data.user.username}</a>
-					<form method="POST" action="/signin?/signout"><button>Sign out</button></form>
-				{:else if data.owesCode}
-					<a class="button" href="/signin/2fa?next={returnTo}">Enter your code</a>
-				{:else if !page.url.pathname.startsWith('/signin')}
-					<a class="button" href="/signin?next={returnTo}">Sign in</a>
-				{/if}
-			</div>
 		</div>
-	</header>
-
-	<div class={['frame', { working }]}>
-		{#if working}
-			<nav class="side" aria-label="Your account" onpointerleave={() => (over = '')}>
-				{@render links(own)}
-			</nav>
-		{/if}
-		<main id="main" tabindex="-1" bind:this={main}>{@render children()}</main>
 	</div>
+</header>
 
+<!-- A column beside the page; on phones a sheet that opens from the dock, also without JavaScript. -->
+<nav
+	id="nav"
+	popover="auto"
+	aria-label="Main"
+	bind:this={nav}
+	onbeforetoggle={(e) => {
+		if (e.newState === 'open') play(nav, { transform: ['translateY(100%)', 'translateY(0%)'] }, 'soft');
+	}}
+>
+	<a class="brand" href="/" aria-label="ModKitsu, home"><Logo /><span class="label">ModKitsu</span></a>
+	<div class="entries">
+		{@render links(browse)}
+		{@render links(types)}
+		{#if own.length}{@render links(own)}{/if}
+		{#if staff.length}{@render links(staff)}{/if}
+	</div>
+	<div class="foot">
+		{#if data.season !== 'none'}
+			{let { drift: name, icon } = $derived(SEASONS[data.season])}
+			<button
+				type="button"
+				class="needs-js quiet foxes"
+				aria-pressed={drift.on}
+				data-tip={name}
+				onclick={() => drift.toggle()}
+			>
+				<Icon name={icon} /><span class="label">{name}</span>
+			</button>
+		{/if}
+		<button
+			type="button"
+			class="needs-js quiet foxes"
+			aria-pressed={fox.out}
+			data-tip="Fox"
+			onclick={() => fox.toggle()}
+		>
+			<Icon name="fox" /><span class="label">Fox</span>
+		</button>
+		<button
+			type="button"
+			class="needs-js quiet fold"
+			data-tip={named ? 'Collapse sidebar' : 'Expand sidebar'}
+			onclick={resize}
+		>
+			<Icon name="sidebar" />
+			<!-- Seen only while the sidebar is wide, so it need not change while it fades. -->
+			<span class="label" aria-hidden="true">Collapse sidebar</span>
+			<span class="visually-hidden">{named ? 'Collapse sidebar' : 'Expand sidebar'}</span>
+		</button>
+	</div>
+</nav>
+
+<div class="shell">
+	<main id="main" tabindex="-1" bind:this={main}>{@render children()}</main>
 	<footer>
-		<div>
-			{@render brand()}
-			<ul>
-				<li><a href="/about">About</a></li>
-				<li><a href="/creators">For creators</a></li>
-				<li><a href="/legal/content-rules">Content rules</a></li>
-				<li><a href="/legal/terms">Terms</a></li>
-				<li><a href="/legal/privacy">Privacy</a></li>
-			</ul>
-			<p>
-				ModKitsu is not an official Minecraft product. It is not approved by or associated with Mojang or
-				Microsoft.
-			</p>
+		<div class="columns">
+			{#each foot as [title, entries] (title)}
+				<div>
+					<h2>{title}</h2>
+					<ul>
+						{#each entries as [href, label] (href)}<li><a {href}>{label}</a></li>{/each}
+					</ul>
+				</div>
+			{/each}
 		</div>
+		<p>
+			ModKitsu is not an official Minecraft product. It is not approved by or associated with Mojang or
+			Microsoft.
+		</p>
+		<p>© 2026 ModKitsu contributors. Free software under the GNU AGPL 3.0.</p>
 	</footer>
 </div>
+
+<div class="dock" role="navigation" aria-label="Shortcuts">
+	{#each [...browse, ...personal.slice(0, 1)] as { href, label, icon } (href)}
+		<a {href} aria-current={current(href)}>
+			{#if current(href)}<span class="marker" {@attach slideDock}></span>{/if}
+			<Icon name={icon} />{label}
+			{#if label === 'Inbox' && data.unread}<span class="dot">
+					<span class="visually-hidden">{data.unread} unread</span>
+				</span>{/if}
+		</a>
+	{/each}
+	<button type="button" class="quiet" popovertarget="nav"><Icon name="menu" />Menu</button>
+</div>
+
+<Walker />
 <Toaster />
+<Overlays />
 
 <style>
-	.shell {
-		--column: 80rem;
-		--gutter: 1rem;
-		container-type: inline-size;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		grid-template-rows: auto 1fr auto;
-		min-height: 100dvh;
-	}
 	.skip {
 		position: fixed;
-		z-index: 3;
+		z-index: 5;
 		top: 0.5rem;
 		left: 0.5rem;
 	}
@@ -187,267 +304,383 @@
 		padding: 0;
 		list-style: none;
 	}
+	#nav {
+		view-transition-name: nav;
+		flex-direction: column;
+		gap: 0.75rem;
+		inset: auto 0 0;
+		width: 100%;
+		max-width: none;
+		max-height: 88dvh;
+		margin: 0;
+		padding: 1rem 0.75rem calc(1rem + env(safe-area-inset-bottom));
+		overflow-y: auto;
+		border: 1px solid var(--line);
+		border-width: 1px 0 0;
+		border-radius: 1.5rem 1.5rem 0 0;
+		background: var(--panel);
+		color: inherit;
+	}
+	#nav:popover-open {
+		display: flex;
+	}
+	#nav::backdrop {
+		background: rgb(var(--veil) / 0.55);
+	}
+	/* A panel that floats like the sidebar. Above it nothing of the page shows through. */
+	.top {
+		view-transition-name: top;
+		position: sticky;
+		z-index: 3;
+		top: 0;
+		padding: 0.5rem 0.5rem 0;
+		background: linear-gradient(var(--ground) 1.5rem, transparent 1.5rem);
+	}
+	.bar {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+		height: 3.5rem;
+		padding-inline: 0.25rem 0.35rem;
+		border: 1px solid var(--line);
+		border-radius: 1.1rem;
+		background: var(--panel);
+	}
+	.end {
+		display: flex;
+		flex: none;
+		align-items: center;
+		gap: 0.25rem;
+	}
+	.end > .button.primary {
+		margin-inline-start: 0.25rem;
+		border-radius: 0.75rem;
+	}
+	.end > .quiet {
+		width: 2.75rem;
+		padding: 0;
+		border-radius: 0.75rem;
+		font-size: 1.25rem;
+	}
+	.inbox,
+	#nav .brand {
+		display: none;
+	}
 	.brand {
 		display: flex;
 		align-items: center;
-		gap: 0.6rem;
+		gap: 0.7rem;
+		min-height: 2.75rem;
+		padding-inline: 0.7rem;
+		border-radius: 0.7rem;
 		color: inherit;
 		font-size: 1.25rem;
 		font-weight: 600;
 		letter-spacing: -0.03em;
 		text-decoration: none;
 	}
-
-	header {
-		z-index: 2;
-		background: var(--guide-x) bottom / 100% 1px no-repeat var(--ground);
+	.entries {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-content: start;
+		gap: 0.75rem;
 	}
-	.bar {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem 0.75rem;
-		max-width: calc(var(--column) + 2 * var(--gutter));
-		min-height: 4.25rem;
-		margin-inline: auto;
-		padding: 0.6rem var(--gutter);
+	.entries ul + ul {
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--line);
 	}
-	.menu {
-		margin-inline-start: -0.7rem;
-	}
-	header [role='search'] {
-		flex: 1 1 100%;
-		order: 1;
-	}
-	header [role='search'] input {
-		padding-inline: 1.15rem;
-		border-color: var(--line);
-		border-radius: 99rem;
-	}
-	.account {
-		display: flex;
-		align-items: center;
-		gap: 0.9rem;
-		min-width: 0;
-		margin-inline-start: auto;
-	}
-	.account a:not(.button) {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		min-height: 2.75rem;
-		color: inherit;
-		text-decoration: none;
-	}
-	.account a:not(.button):hover {
-		text-decoration: underline;
-	}
-	.count {
-		padding: 0 0.5rem;
-		border-radius: 99rem;
-		background: var(--accent);
-		color: var(--on-accent);
-		font-size: var(--small);
-		font-weight: 600;
-	}
-	.name {
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-
-	/* Entries of either menu. */
-	nav li a {
+	nav li a:not(.button) {
 		position: relative;
 		isolation: isolate;
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
-		min-height: 2.75rem;
-		padding: 0 0.9rem;
-		border-radius: 99rem;
+		gap: 0.8rem;
+		min-height: 2.5rem;
+		padding: 0 0.85rem;
+		border-radius: 0.7rem;
 		color: var(--ink-2);
 		text-decoration: none;
 		white-space: nowrap;
 	}
-	nav li a:hover {
+	nav li a:not(.button) > :global(svg) {
+		width: 1.2rem;
+		height: 1.2rem;
+	}
+	nav li a:not(.button):hover {
+		background: var(--hover);
 		color: var(--ink);
 	}
 	nav li a[aria-current] {
 		color: var(--ink);
 		font-weight: 500;
 	}
-	.glide {
+	.marker {
 		position: absolute;
 		z-index: -1;
 		inset: 0;
-		border-radius: 99rem;
-		background: var(--hover);
-		transform-origin: left;
+		border-radius: 0.7rem;
+		background: var(--marker);
+		transform-origin: 0 0;
 	}
-	#nav {
-		width: min(19rem, 88vw);
-		height: 100dvh;
-		max-height: none;
-		margin: 0;
-		padding: 0.9rem 0.75rem 1.5rem;
-		border: 0;
-		border-inline-end: 1px solid var(--line);
-		background: var(--surface);
-		color: inherit;
+	.inbox {
+		position: relative;
 	}
-	#nav::backdrop {
-		background: rgb(0 0 0 / 0.55);
+	.count {
+		position: absolute;
+		top: 0;
+		left: 55%;
+		padding: 0 0.35rem;
+		border-radius: 0.4rem;
+		background: var(--accent);
+		color: var(--on-accent);
+		font-size: 0.75rem;
+		font-weight: 600;
 	}
-	#nav .brand {
-		min-height: 2.75rem;
-		margin-bottom: 0.75rem;
-		padding-inline-start: 0.75rem;
+	/* Whichever light is up. */
+	.theme > :global(svg:last-child) {
+		display: none;
 	}
-	#nav h2 {
-		margin: 1.5rem 0 0.35rem;
-		padding-inline-start: 0.9rem;
+	:global(:root[data-theme='dark']) .theme > :global(svg:first-child) {
+		display: none;
+	}
+	:global(:root[data-theme='dark']) .theme > :global(svg:last-child) {
+		display: block;
+	}
+	@media (prefers-color-scheme: dark) {
+		:global(:root[data-theme='']) .theme > :global(svg:first-child) {
+			display: none;
+		}
+		:global(:root[data-theme='']) .theme > :global(svg:last-child) {
+			display: block;
+		}
+	}
+	.foot {
+		display: grid;
+		flex: none;
+		margin-top: auto;
+	}
+	.foot button {
+		justify-content: start;
+		gap: 0.8rem;
+		min-width: 0;
+		min-height: 2.5rem;
+		padding: 0 0.85rem;
+		border-radius: 0.7rem;
 		color: var(--ink-2);
-		font-size: var(--small);
-		letter-spacing: 0;
+		font-weight: 400;
+	}
+	.foot button > :global(svg) {
+		width: 1.2rem;
+		height: 1.2rem;
+	}
+	.foxes[aria-pressed='true'] {
+		color: var(--link);
+	}
+	.account:has(+ :popover-open) {
+		background: var(--hover);
+	}
+	#you p {
+		display: grid;
+		max-width: 16rem;
+		padding: 0.6rem 0.8rem;
+		line-height: 1.3;
+		overflow-wrap: anywhere;
+	}
+	#you strong {
+		font-weight: 500;
+	}
+	#you small {
+		color: var(--ink-2);
 	}
 
-	.frame {
-		width: 100%;
-		max-width: calc(var(--column) + 2 * var(--gutter));
-		margin-inline: auto;
-		padding: 0.5rem var(--gutter) 5rem;
+	.shell {
+		--column: 76rem;
+		--gutter: 1rem;
+		container-type: inline-size;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: 1fr auto;
+		min-height: calc(100dvh - 4rem);
+		padding-bottom: 5rem;
 	}
 	main {
+		view-transition-name: page;
+		width: 100%;
 		min-width: 0;
-		padding-top: 1.5rem;
+		max-width: calc(var(--column) + 2 * var(--gutter));
+		margin-inline: auto;
+		padding: 1.5rem var(--gutter) 5rem;
 	}
 	main:has(> :global(.home)) {
-		padding-top: 0;
+		padding-top: 0.5rem;
 	}
 	main:focus {
 		outline: none;
 	}
-	.side {
-		display: none;
-	}
 	footer {
-		background: var(--guide-x) top / 100% 1px no-repeat;
-		color: var(--ink-2);
-	}
-	footer div {
 		display: grid;
-		gap: 1.25rem;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.75rem;
+		width: 100%;
 		max-width: calc(var(--column) + 2 * var(--gutter));
 		margin-inline: auto;
-		padding: 2.5rem var(--gutter);
+		padding: 1.5rem var(--gutter) 2.5rem;
 	}
-	footer .brand {
+	.columns {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+		gap: 1.5rem;
+		max-width: 38rem;
+		margin-bottom: 0.75rem;
+	}
+	footer h2 {
+		margin-bottom: 0.25rem;
+		font-size: var(--small);
+		font-weight: 600;
+		letter-spacing: 0;
+	}
+	footer ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	footer ul a {
+		display: inline-flex;
+		padding: 0;
+		align-items: center;
+		min-height: 2rem;
 		color: var(--ink);
+		font-size: var(--small);
+		text-decoration: none;
+	}
+	footer ul a:hover {
+		text-decoration: underline;
 	}
 	footer p {
 		max-width: 38rem;
+		color: var(--ink);
 		font-size: var(--small);
 	}
-	footer ul {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.25rem 1.5rem;
+
+	.dock {
+		view-transition-name: dock;
+		position: fixed;
+		z-index: 2;
+		inset: auto 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
+		display: grid;
+		grid-auto-columns: 1fr;
+		grid-auto-flow: column;
+		padding: 0.3rem;
+		border: 1px solid var(--line);
+		border-radius: 1.1rem;
+		background: var(--panel);
+		box-shadow: var(--shadow);
 	}
-	footer li a {
-		display: inline-block;
-		padding: 0.3rem 0;
-		color: inherit;
+	.dock > * {
+		position: relative;
+		isolation: isolate;
+		display: grid;
+		justify-items: center;
+		align-content: center;
+		gap: 0.1rem;
+		min-width: 0;
+		min-height: 3.1rem;
+		padding: 0;
+		border-radius: 0.8rem;
+		color: var(--ink-2);
+		font-size: 0.75rem;
+		font-weight: 500;
 		text-decoration: none;
 	}
-	footer li a:hover {
+	.dock > * > :global(svg) {
+		width: 1.35rem;
+		height: 1.35rem;
+	}
+	.dock [aria-current] {
 		color: var(--ink);
-		text-decoration: underline;
+	}
+	.dot {
+		position: absolute;
+		top: 0.35rem;
+		left: calc(50% + 0.5rem);
+		width: 0.6rem;
+		height: 0.6rem;
+		border-radius: 0.15rem;
+		background: var(--accent);
 	}
 
-	@media (max-width: 30rem) {
-		.bar {
-			gap: 0.5rem;
-		}
-		.account {
-			gap: 0.5rem;
-		}
-		.account button {
-			padding: 0 0.8rem;
-		}
-		.name {
-			display: none !important;
-		}
-	}
-	@media (min-width: 68rem) {
-		.shell {
-			--gutter: 2rem;
-		}
-		header {
-			position: sticky;
-			top: 0;
-		}
-		.menu,
-		.in-drawer {
+	/* The fox alone stands for the name where both do not fit. */
+	@media (max-width: 22.49rem) {
+		.brand span {
 			display: none;
 		}
-		.bar {
-			flex-wrap: nowrap;
+	}
+	@media (max-width: 26rem) {
+		.top:has(.code) .brand span {
+			display: none;
 		}
+	}
+	/* Below this the sidebar has one width. */
+	@media (max-width: 63.99rem) {
+		.fold {
+			display: none;
+		}
+	}
+	@media (min-width: 48rem) {
+		.dock {
+			display: none;
+		}
+		.inbox {
+			display: inline-flex;
+		}
+		.bar .brand {
+			display: none;
+		}
+		#nav .brand {
+			display: flex;
+			flex: none;
+		}
+		.top {
+			margin-inline-start: calc(var(--nav) + 0.75rem);
+			padding: 0.75rem 0.75rem 0;
+			transition: margin-inline-start 0.4s cubic-bezier(0.3, 0.8, 0.2, 1);
+		}
+		/* Opening and folding moves this edge only: the icons stay where they are. */
 		#nav {
 			display: flex;
-			position: static;
-			width: auto;
+			z-index: 2;
+			inset: 0.75rem auto 0.75rem 0.75rem;
+			width: var(--nav);
 			height: auto;
-			margin-inline-start: 0.75rem;
-			padding: 0;
-			overflow: visible;
-			border: 0;
-			background: none;
+			max-height: none;
+			padding: 0.75rem;
+			overflow: hidden;
+			border-width: 1px;
+			border-radius: 1.25rem;
+			transition: width 0.4s cubic-bezier(0.3, 0.8, 0.2, 1);
 		}
-		#nav ul {
-			display: flex;
+		/* The entries scroll on a low screen; what stands above and below them stays. */
+		.entries {
+			flex: 0 1 auto;
+			margin: -0.3rem;
+			padding: 0.3rem;
+			overflow: hidden auto;
+			scrollbar-width: none;
 		}
-		#nav li a :global(svg) {
-			display: none;
+		.label {
+			opacity: var(--named);
+			transition: opacity 0.2s;
 		}
-		header [role='search'] {
-			display: none;
-			flex: 0 1 17rem;
-			order: 0;
-			margin-inline-start: auto;
-		}
-		header [role='search'] + .account {
-			margin-inline-start: 0;
-		}
-		.working {
-			display: grid;
-			grid-template-columns: 14rem minmax(0, 1fr);
-			gap: 3rem;
-		}
-		.side {
-			display: block;
-			position: sticky;
-			top: 4.25rem;
-			align-self: start;
-			margin-inline-start: -0.9rem;
-			padding-top: 1.75rem;
-		}
-		/* The guides run down both sides of the public pages, behind the opening panel. */
-		.frame:not(.working) {
-			background:
-				var(--guide-y) calc(var(--gutter) / 2) 0 / 1px 100% no-repeat,
-				var(--guide-y) calc(100% - var(--gutter) / 2) 0 / 1px 100% no-repeat;
+		.shell {
+			--gutter: 1.5rem;
+			margin-inline-start: calc(var(--nav) + 0.75rem);
+			padding-bottom: 3rem;
+			transition: margin-inline-start 0.4s cubic-bezier(0.3, 0.8, 0.2, 1);
 		}
 	}
-	/* Between the two widths Explore is the way to search. */
-	@media (min-width: 68rem) and (max-width: 77.99rem) {
-		header [role='search'] + .account {
-			margin-inline-start: auto;
-		}
-	}
-	@media (min-width: 78rem) {
-		header [role='search'] {
-			display: block;
+	@media (min-width: 80rem) {
+		.shell {
+			--gutter: 2rem;
 		}
 	}
 </style>

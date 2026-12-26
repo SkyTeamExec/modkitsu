@@ -3,15 +3,21 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { eicar, jar, png } from './files.ts';
 import {
+	account,
+	agree,
+	choose,
 	clean,
+	combo,
 	createProject,
 	enrol,
 	inspectBoth,
 	main,
+	menu,
 	moderator,
 	open,
 	person,
 	promote,
+	reveal,
 	signIn,
 	submitVersion,
 	test,
@@ -37,7 +43,7 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 	await page.getByLabel('Address').fill(SLUG);
 	await page.getByLabel('Title').fill(title);
 	await page.getByLabel('Summary').fill('Made by a test');
-	await page.getByLabel('License').fill('MIT');
+	await combo(page, 'License').fill('MIT');
 	await page.getByLabel('Description').fill('## Hello\n\nSome *text*.');
 	await page.getByRole('button', { name: 'Create project' }).click();
 	// A taken address is said at the field, which gets the focus; the rest stays.
@@ -65,25 +71,40 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 	await expect(page.getByRole('img', { name: 'Gallery image 1' })).toBeVisible({ timeout: 20_000 });
 	await shot(page, 'project-images');
 	await page.getByRole('button', { name: 'Remove gallery image 1' }).click();
+	// Nothing is removed before the answer.
+	await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+	await expect(page.getByRole('img', { name: 'Gallery image 1' })).toBeVisible();
+	await page.getByRole('button', { name: 'Remove gallery image 1' }).click();
+	await agree(page, 'Remove');
 	await expect(page.getByText('No images yet')).toBeVisible();
 
 	// A version that depends on another project, with the file sent straight to storage.
 	await open(page, `/dashboard/${slug}/versions/new`);
 	await page.getByLabel('Version number').fill('1.0.0');
 	await page.getByRole('button', { name: 'Continue to the file' }).click();
-	await expect(page.getByText('Choose or write at least one valid version.')).toBeVisible();
+	await expect(page.getByText('Choose at least one version.')).toBeVisible();
 	await page.getByRole('checkbox', { name: '1.21.4' }).check();
-	await page.getByLabel('Other Minecraft versions').fill('1.21.3');
+	// One from the box that opens.
+	await (await reveal(page, '1.19.2')).check();
 	await page.getByRole('button', { name: 'Continue to the file' }).click();
-	await expect(page.getByText('Choose at least one.')).toBeVisible();
+	await expect(page.getByText('Choose at least one loader.')).toBeVisible();
 	await page.getByRole('checkbox', { name: 'Fabric' }).check();
-	await page.getByRole('textbox', { name: 'Project 1' }).fill('no-such-project-here');
+	const needed = combo(page, 'Project 1');
+	await needed.fill('no-such-project-here');
+	await needed.press('Tab');
 	await page.getByRole('button', { name: 'Continue to the file' }).click();
 	await expect(page.getByText('There is no project "no-such-project-here".')).toBeVisible();
-	await page.getByRole('textbox', { name: 'Project 1' }).fill(`http://localhost:8080/projects/${SLUG}`);
+	// By its name, chosen from what the search finds; then by its link.
+	await needed.fill('Deep Dread');
+	// Which one comes first is up to the search: earlier runs may have left others of this name.
+	const found = page.getByRole('option', { name: /^Deep Dread \(/ }).first();
+	const address = (await found.textContent())!.trim().slice('Deep Dread ('.length, -1);
+	await found.click();
+	await expect(needed).toHaveValue(address);
+	await needed.fill(`http://localhost:8080/projects/${SLUG}`);
 	await page.getByRole('button', { name: 'Add another project' }).click();
-	await expect(page.getByRole('textbox', { name: 'Project 2' })).toBeVisible();
-	await expect(page.getByRole('textbox', { name: 'Project 1' })).toHaveValue(/projects/);
+	await expect(combo(page, 'Project 2')).toBeVisible();
+	await expect(needed).toHaveValue(/projects/);
 	await shot(page, 'version-new');
 	await page.getByRole('button', { name: 'Continue to the file' }).click();
 	await expect(page.getByRole('heading', { name: 'Version 1.0.0' })).toBeVisible();
@@ -148,6 +169,13 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 	const got = await readFile(await (await started).path());
 	expect(createHash('sha512').update(got).digest('hex')).toBe(sha512);
 
+	// Each of the two projects leads to the other.
+	await open(visitor, `/projects/${slug}`);
+	await visitor.getByRole('complementary').getByRole('link', { name: 'Deep Dread' }).click();
+	await visitor.waitForURL(new RegExp(`/projects/${SLUG}`));
+	await visitor.getByRole('link', { name: 'Dependencies' }).click();
+	await expect(main(visitor).getByRole('link', { name: title })).toBeVisible();
+
 	// Malware is rejected without a person, and the page says why.
 	await submitVersion(page, slug, '1.0.1', jar({ 'eicar.com': eicar, nonce: unique() }));
 	await expect(main(page).getByText('Rejected', { exact: true }).first()).toBeVisible({ timeout: 90_000 });
@@ -186,11 +214,12 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 
 	// Somebody reports the project, and a moderator hides it.
 	const reporter = await person(browser, `reporter${id}`, `/projects/${slug}`);
+	await main(reporter).getByRole('button', { name: 'More' }).click();
 	await main(reporter).getByRole('link', { name: 'Report' }).click();
 	await expect(reporter.getByRole('heading', { name: 'Report this project' })).toBeVisible();
 	await reporter.waitForFunction(() => document.querySelector('#svelte-announcer'));
 	await shot(reporter, 'report');
-	await reporter.getByLabel('Version').selectOption('1.0.0');
+	await choose(reporter, 'Version', '1.0.0');
 	await reporter.getByLabel('What is wrong?').fill('It asks for my password');
 	await reporter.getByRole('button', { name: 'Send report' }).click();
 	await expect(reporter.getByText('Thank you, the report was sent.')).toBeVisible();
@@ -203,6 +232,7 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 	await shot(second, 'moderation-report-item');
 	await second.getByLabel('Reason').fill('It asks for passwords');
 	await second.getByRole('button', { name: 'Hide the project' }).click();
+	await agree(second, 'Hide the project');
 	await expect(second).toHaveURL('/moderation');
 	await expect
 		.poll(async () => (await visitor.goto(`/projects/${slug}`))!.status(), { timeout: 30_000 })
@@ -228,7 +258,7 @@ test('team: roles and shares', async ({ browser, page }, info) => {
 	await expect(name).toHaveAccessibleDescription('Nobody here has that user name.');
 	await name.fill(`Helper${id}`);
 	await page.getByRole('button', { name: 'Send invitation' }).click();
-	const share = (who: string) => page.getByLabel(`Share of ${who}${id} in percent`);
+	const share = (who: string) => page.getByRole('spinbutton', { name: `Share of ${who}${id} in percent` });
 	await expect(share('helper')).toHaveValue('0');
 	// Only invited so far: no drafts until they accept.
 	await expect(page.getByText('Invited', { exact: true })).toBeVisible();
@@ -237,7 +267,11 @@ test('team: roles and shares', async ({ browser, page }, info) => {
 	await open(helper, '/dashboard');
 	await inspectBoth(helper, info, `invitation-${info.project.name}`);
 	await helper.getByRole('button', { name: `Accept Team ${id}` }).click();
-	await expect(main(helper).getByRole('link', { name: `Team ${id}` })).toBeVisible();
+	await expect(
+		main(helper)
+			.getByRole('heading', { name: `Team ${id}` })
+			.getByRole('link')
+	).toBeVisible();
 	await page.reload();
 	await expect(page.getByText('Invited', { exact: true })).toHaveCount(0);
 
@@ -261,6 +295,7 @@ test('team: roles and shares', async ({ browser, page }, info) => {
 		expect((await helper.goto(`/dashboard/${slug}/${path}`))!.status()).toBe(404);
 
 	await page.getByRole('button', { name: `Remove helper${id}` }).click();
+	await agree(page, 'Remove');
 	await expect(share('helper')).toHaveCount(0);
 	await expect(share('lead')).toHaveValue('100');
 	expect((await helper.goto(`/dashboard/${slug}`))!.status()).toBe(404);
@@ -278,6 +313,20 @@ test('edit details and visibility', async ({ page }, info) => {
 	await page.getByRole('button', { name: 'Save visibility' }).click();
 	await expect(page.getByText('once one of its versions is published')).toBeVisible();
 	await inspectBoth(page, info, `details-${info.project.name}`);
+	await main(page).getByRole('link', { name: 'Statistics' }).click();
+	// Days that have ended are counted, also when nobody came.
+	for (const name of ['Downloads', 'Page views'])
+		await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+	await expect(page.getByRole('table').getByRole('row').nth(1)).toContainText(/20\d\d.*0.*0/);
+	await inspectBoth(page, info, `stats-${info.project.name}`);
+	// The way to a new version is there on every tab, but not on its own page.
+	await main(page).getByRole('link', { name: 'New version' }).click();
+	await expect(page.getByRole('heading', { name: 'New version' })).toBeVisible();
+	await expect(main(page).getByRole('link', { name: 'New version' })).toHaveCount(0);
+	await main(page).getByRole('link', { name: 'All projects' }).click();
+	const row = main(page).getByRole('listitem').filter({ hasText: 'A better name' });
+	await expect(row).toContainText('Draft');
+	await expect(row).toContainText('Downloads');
 });
 
 test('two-factor on and off', async ({ page }, info) => {
@@ -302,6 +351,39 @@ test('two-factor on and off', async ({ page }, info) => {
 	await expect(page.getByRole('button', { name: 'Set up two-factor' })).toBeVisible();
 });
 
+test('one account, several providers', async ({ page }, info) => {
+	const [name, other] = [`many${unique()}`, `other${unique()}`];
+	const linked = (provider: string) =>
+		main(page).getByRole('listitem').filter({ hasText: provider }).getByText('Linked', { exact: true });
+	await signIn(page, name, '/settings/accounts');
+	await page.waitForFunction(() => document.querySelector('#svelte-announcer'));
+	await expect(linked('GitHub')).toBeVisible();
+	// The only way in stays.
+	await expect(page.getByRole('button', { name: 'Unlink GitHub' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Link Discord' }).click();
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await expect(page.getByText('You cancelled at Discord. Nothing was linked.')).toBeVisible();
+	await page.waitForFunction(() => document.querySelector('#svelte-announcer'));
+	await page.getByRole('button', { name: 'Link Discord' }).click();
+	await page.getByLabel('Sign in as').fill(other);
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page.getByText('Discord is linked.')).toBeVisible();
+	await expect(linked('Discord')).toBeVisible();
+	await page.waitForFunction(() => document.querySelector('#svelte-announcer'));
+	await inspectBoth(page, info, `accounts-${info.project.name}`);
+	await page.getByRole('button', { name: 'Unlink GitHub' }).click();
+	await agree(page, 'Unlink');
+	await expect(linked('GitHub')).toHaveCount(0);
+
+	// Discord alone now leads to the same account.
+	await page.context().clearCookies();
+	await page.goto('/signin?next=%2Fsettings');
+	await page.getByRole('link', { name: 'Continue with Discord' }).click();
+	await page.getByLabel('Sign in as').fill(other);
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page.getByLabel('User name', { exact: true })).toHaveValue(name);
+});
+
 test('API tokens are shown once', async ({ page, playwright }, info) => {
 	await signIn(page, `robot${unique()}`, '/settings/tokens');
 	await page.waitForFunction(() => document.querySelector('#svelte-announcer'));
@@ -323,6 +405,7 @@ test('API tokens are shown once', async ({ page, playwright }, info) => {
 	await page.goto('/settings/tokens');
 	expect(await page.content()).not.toContain(token);
 	await page.getByRole('button', { name: 'Revoke build server' }).click();
+	await agree(page, 'Revoke');
 	await expect(page.getByText('You have no tokens.')).toBeVisible();
 	expect(await call()).toBe(401);
 });
@@ -338,28 +421,27 @@ test('export the data, then delete the account', async ({ page }, info) => {
 	const confirm = page.getByLabel('Write your user name to confirm');
 	await confirm.fill('somebody');
 	await page.getByRole('button', { name: 'Delete account' }).click();
+	await agree(page, 'Delete account');
 	await expect(confirm).toHaveAccessibleDescription(`Write ${name} to delete this account.`);
 	await confirm.fill(name);
 	await page.getByRole('button', { name: 'Delete account' }).click();
+	await agree(page, 'Delete account');
 	await expect(page).toHaveURL('/');
-	await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+	await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
 	expect((await page.context().cookies()).filter((c) => c.name === '__Host-session')).toEqual([]);
 });
 
-test('strangers are sent to sign in, and the menu fits the role', async ({ page, viewport }) => {
+test('strangers are sent to sign in, and the menu fits the role', async ({ page }) => {
 	for (const path of ['/dashboard', '/settings/tokens', '/moderation', `/projects/${SLUG}/report`]) {
 		await page.goto(path);
 		await expect(page).toHaveURL(`/signin?next=${encodeURIComponent(path)}`);
 	}
 	await signIn(page, `plain${unique()}`);
-	// A phone has it in the drawer; a wide screen beside the pages of the account.
-	const narrow = viewport!.width < 960;
-	if (narrow) await page.getByRole('button', { name: 'Menu' }).click();
-	else await page.goto('/dashboard');
-	const menu = page.getByRole('navigation', { name: narrow ? 'Main' : 'Your account' });
-	await expect(menu.getByRole('link', { name: 'Your projects' })).toBeVisible();
-	await expect(menu.getByRole('link', { name: 'Settings' })).toBeVisible();
-	await expect(menu.getByRole('link', { name: 'Moderation' })).toHaveCount(0);
+	await page.waitForFunction(() => document.querySelector('#svelte-announcer'));
+	const nav = await menu(page);
+	await expect(nav.getByRole('link', { name: 'Your projects' })).toBeVisible();
+	await expect(nav.getByRole('link', { name: 'Moderation' })).toHaveCount(0);
+	await expect((await account(page)).getByRole('link', { name: 'Settings' })).toBeVisible();
 	expect((await page.goto('/moderation'))!.status()).toBe(404);
 });
 
@@ -367,7 +449,7 @@ test('with the keyboard: every control can be reached and seen, and a project cr
 	const id = unique();
 	await signIn(page, `keys${id}`, '/dashboard/new');
 	await page.waitForFunction(() => document.querySelector('#svelte-announcer'));
-	await page.getByLabel('Type').focus();
+	await combo(page, 'Type').focus();
 	await page.keyboard.press('Tab');
 	await page.keyboard.type(`keys-${id}`);
 	await page.keyboard.press('Tab');
@@ -382,7 +464,15 @@ test('with the keyboard: every control can be reached and seen, and a project cr
 	const base = `/dashboard/keys-${id}`;
 	for (const path of [
 		...['/dashboard', base, `${base}/details`, `${base}/images`, `${base}/team`, `${base}/versions/new`],
-		...['/settings', '/settings/security', '/settings/tokens', `/projects/${SLUG}/report`]
+		...[
+			'/settings',
+			'/settings/accounts',
+			'/settings/security',
+			'/settings/tokens',
+			'/revenue',
+			'/notifications'
+		],
+		...[`/projects/${SLUG}/report`]
 	]) {
 		await open(page, path);
 		// One stop per control; a group of radio buttons is one.
@@ -391,7 +481,7 @@ test('with the keyboard: every control can be reached and seen, and a project cr
 				...document.querySelectorAll<HTMLElement>(
 					'main :is(a[href], button, input, select, textarea, summary, [tabindex="0"])'
 				)
-			].filter((e) => e.checkVisibility() && !e.matches(':disabled, [type=hidden]'));
+			].filter((e) => e.checkVisibility() && !e.matches(':disabled, [type=hidden], [tabindex="-1"]'));
 			return all.filter((e) => !e.matches('[type=radio]:not(:checked)')).length;
 		});
 		await page.locator('main').focus();
@@ -403,7 +493,13 @@ test('with the keyboard: every control can be reached and seen, and a project cr
 				const box = e.getBoundingClientRect();
 				return {
 					inside: !!e.closest('main'),
-					seen: getComputedStyle(e).outlineStyle !== 'none' && box.bottom > 0 && box.top < innerHeight,
+					// A number is outlined together with its two buttons, a row through its link's ::after.
+					seen:
+						[getComputedStyle(e), getComputedStyle(e.parentElement!), getComputedStyle(e, '::after')].some(
+							(style) => style.outlineStyle !== 'none'
+						) &&
+						box.bottom > 0 &&
+						box.top < innerHeight,
 					what: e.outerHTML.slice(0, 120)
 				};
 			});
@@ -424,7 +520,7 @@ test.describe('without JavaScript', () => {
 		await page.getByLabel('Address').fill(SLUG);
 		await page.getByLabel('Title').fill('No scripts');
 		await page.getByLabel('Summary').fill('Made by a test');
-		await page.getByLabel('License').fill('MIT');
+		await combo(page, 'License').fill('MIT');
 		await page.getByRole('button', { name: 'Create project' }).click();
 		await expect(page.getByLabel('Address')).toHaveAttribute('aria-invalid', 'true');
 		await expect(page.getByLabel('Title')).toHaveValue('No scripts');

@@ -24,11 +24,22 @@ paths:
         "200": {description: ready}
         "503": {description: not ready}
         default: {$ref: "#/components/responses/problem"}
+  /v1/auth/providers:
+    get:
+      summary: The ways to sign in that are set up here, in the order to show them
+      security: []
+      responses:
+        "200":
+          description: names for {provider}
+          content:
+            application/json:
+              schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/provider"}}}}
+        default: {$ref: "#/components/responses/problem"}
   /v1/auth/{provider}/start:
     parameters:
       - $ref: "#/components/parameters/provider"
     get:
-      summary: Begin OAuth sign-in (PKCE)
+      summary: Begin sign-in (OAuth with PKCE; OpenID 2.0 at Steam)
       security: []
       parameters:
         - {name: redirect, in: query, schema: {type: string}, description: "path on the web app to return to, default /"}
@@ -41,7 +52,7 @@ paths:
     parameters:
       - $ref: "#/components/parameters/provider"
     get:
-      summary: Finish OAuth sign-in and set the session cookie
+      summary: Finish sign-in and set the session cookie; Steam sends openid.* parameters instead of code
       security: []
       parameters:
         - {name: code, in: query, schema: {type: string}}
@@ -96,6 +107,29 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/me"}
         default: {$ref: "#/components/responses/problem"}
+    patch:
+      summary: Change how the caller is called
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username: {type: string, pattern: "^[a-z0-9_-]{3,32}$"}
+                display_name: {type: string, maxLength: 64}
+      responses:
+        "200":
+          description: as others see them now
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/person"}
+        "409": {description: username_taken}
+        "422": {description: invalid name}
+        default: {$ref: "#/components/responses/problem"}
     delete:
       summary: Delete the account and its personal data
       security: [{session: []}]
@@ -103,6 +137,34 @@ paths:
         - $ref: "#/components/parameters/csrf"
       responses:
         "204": {description: deleted}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/avatar:
+    put:
+      summary: Set the caller's picture; the middle square is kept, at most 256 pixels wide
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      requestBody:
+        required: true
+        content:
+          image/*:
+            schema: {type: string, format: binary, description: "PNG, JPEG or GIF, at most 1 MiB and 4 megapixels"}
+      responses:
+        "200":
+          description: saved
+          content:
+            application/json:
+              schema: {type: object, required: [avatar_url], properties: {avatar_url: {type: string}}}
+        "413": {description: too large}
+        "422": {description: not such an image}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Remove the caller's picture
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      responses:
+        "204": {description: removed}
         default: {$ref: "#/components/responses/problem"}
   /v1/me/export:
     get:
@@ -206,6 +268,50 @@ paths:
         "409": {description: too many tokens}
         "422": {description: invalid input}
         default: {$ref: "#/components/responses/problem"}
+  /v1/me/accounts:
+    get:
+      summary: Providers the caller can sign in with
+      security: [{session: []}]
+      responses:
+        "200":
+          description: names of the linked providers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: "#/components/schemas/provider"}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/accounts/{provider}:
+    parameters:
+      - $ref: "#/components/parameters/provider"
+    post:
+      summary: Begin linking a provider; send the browser that got the cookie to the returned url
+      description: |
+        The provider sends it back to the callback, which ends at /settings/accounts of the web app with
+        linked, or with problem (cancelled, failed, expired, taken or second) and provider.
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      responses:
+        "200":
+          description: address at the provider
+          content:
+            application/json:
+              schema: {type: object, required: [url], properties: {url: {type: string, format: uri}}}
+        "404": {description: this provider is not set up here}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Unlink a provider
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      responses:
+        "204": {description: unlinked}
+        "404": {description: not linked}
+        "409": {description: it is the last way to sign in}
+        default: {$ref: "#/components/responses/problem"}
   /v1/me/tokens/{id}:
     parameters:
       - $ref: "#/components/parameters/id"
@@ -218,10 +324,47 @@ paths:
         "204": {description: revoked}
         "404": {description: not found}
         default: {$ref: "#/components/responses/problem"}
+  /v1/users:
+    get:
+      summary: Accounts by user name (admin with two-factor)
+      security: [{session: []}]
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 64}, description: the start of the user name}
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/cursor"
+      responses:
+        "200":
+          description: a page of accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  next_cursor: {type: [string, "null"]}
+                  items:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: "#/components/schemas/person"
+                        - {type: object, required: [role], properties: {role: {enum: [user, creator, moderator, admin]}}}
+        "422": {description: invalid parameter}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/users/{user}/avatar:
+    get:
+      summary: A person's picture, by id
+      security: []
+      parameters:
+        - {name: user, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: v, in: query, schema: {type: string}, description: "as in avatar_url; with it the answer may be cached for good"}
+      responses:
+        "200": {description: a JPEG, content: {image/jpeg: {schema: {type: string, format: binary}}}}
+        "404": {description: no picture}
+        default: {$ref: "#/components/responses/problem"}
   /v1/users/{user}:
     get:
       summary: Find a person by user name or id
-      security: [{session: []}]
+      security: []
       parameters:
         - {name: user, in: path, required: true, schema: {type: string}}
       responses:
@@ -258,8 +401,16 @@ paths:
   /v1/projects:
     get:
       summary: "Public projects, most recently updated first: items and next_cursor"
+      description: |
+        sort=trending lists what was downloaded most in the last seven closed days (UTC),
+        with downloads_week, and has one page.
       security: []
       parameters:
+        - {name: sort, in: query, schema: {type: string, enum: [updated, trending], default: updated}}
+        - {name: type, in: query, schema: {type: string, enum: [mod, plugin, modpack, resourcepack, datapack]}}
+        - {name: member, in: query, schema: {type: string, format: uuid}, description: only what this person works on}
+        - {name: organization, in: query, schema: {type: string, format: uuid}, description: only projects of this organization}
+        - {name: depends_on, in: query, schema: {type: string, format: uuid}, description: "only projects with a published version that requires, embeds or can use this project"}
         - {$ref: "#/components/parameters/limit"}
         - {$ref: "#/components/parameters/cursor"}
       responses:
@@ -268,7 +419,7 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/projects"}
-        "422": {description: "bad limit or cursor"}
+        "422": {description: "bad parameter"}
         default: {$ref: "#/components/responses/problem"}
     post:
       summary: Create a draft project; the caller becomes its owner
@@ -317,7 +468,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: {type: object, properties: {title: {type: string, maxLength: 100}, summary: {type: string, maxLength: 300}, body_md: {type: string}, license: {type: string, description: SPDX identifier}, visibility: {enum: [draft, unlisted, public, hidden]}}}
+            schema: {type: object, properties: {title: {type: string, maxLength: 100}, summary: {type: string, maxLength: 300}, body_md: {type: string}, license: {type: string, description: SPDX identifier}, visibility: {enum: [draft, unlisted, public, hidden]}, categories: {type: array, items: {type: string}}, featured_categories: {type: array, maxItems: 3, items: {type: string}, description: "some of the categories, shown first"}, disclosures: {type: array, items: {type: object, required: [id, note], properties: {id: {type: string}, note: {type: string, maxLength: 500}}}}}}
       responses:
         "200":
           description: "updated"
@@ -480,13 +631,16 @@ paths:
         if it takes longer than 150 ms, and at most about 200 results can be paged through.
         sort=downloads or updated orders the keyword matches; its pages go on where the
         last one ended, so new results do not repeat earlier ones, and have no depth limit.
+        page asks for a numbered page instead of cursor, within the first 1000 results.
       security: []
       parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1}}
         - {name: q, in: query, schema: {type: string, maxLength: 200}}
         - {name: type, in: query, schema: {type: string, enum: [mod, plugin, modpack, resourcepack, datapack]}}
-        - {name: game_version, in: query, schema: {type: string}}
-        - {name: loader, in: query, schema: {type: string}, description: "with game_version, one published version has both"}
-        - {name: side, in: query, schema: {type: string, enum: [client, server, both]}}
+        - {name: game_version, in: query, schema: {type: array, maxItems: 100, items: {type: string}}, description: "repeat it to accept any of several"}
+        - {name: loader, in: query, schema: {type: array, maxItems: 100, items: {type: string}}, description: "any of these; with game_version, one published version has both"}
+        - {name: category, in: query, schema: {type: array, maxItems: 100, items: {type: string}}, description: "any of these"}
+        - {name: side, in: query, schema: {type: array, items: {type: string, enum: [client, server, both]}}, description: "any of these"}
         - {name: sort, in: query, schema: {type: string, enum: [relevance, downloads, updated], default: relevance}}
         - {name: cursor, in: query, schema: {type: string}}
         - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
@@ -529,6 +683,283 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/projects"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/tags:
+    get:
+      summary: "The loaders, Minecraft versions, categories and disclosures there are to choose from"
+      security: []
+      responses:
+        "200":
+          description: "all four lists, by position and name"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/tags"}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: Add to a list (administrators, session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [kind, id, name], properties: {kind: {enum: [loader, game_version, category, disclosure]}, id: {type: string, maxLength: 32}, name: {type: string, maxLength: 50}, description: {type: string, maxLength: 300}, icon: {type: string, description: "an SVG, or empty"}, types: {type: array, items: {enum: [mod, plugin, modpack, resourcepack, datapack]}}, position: {type: integer, minimum: 0, maximum: 10000}}}
+      responses:
+        "201":
+          description: "added"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/tag"}
+        "409": {description: "the list has this id"}
+        "422": {description: "invalid input"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/season:
+    get:
+      summary: What the pages are dressed as
+      security: []
+      responses:
+        "200":
+          description: "the season, or none"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/season"}
+        default: {$ref: "#/components/responses/problem"}
+    patch:
+      summary: Choose a season, or set and turn on its schedule (administrators, session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                chosen: {enum: [none, snow, spring, summer, autumn]}
+                scheduled: {type: boolean}
+                periods: {type: array, items: {$ref: "#/components/schemas/seasonPeriod"}}
+      responses:
+        "200":
+          description: "changed"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/season"}
+        "422": {description: "invalid input"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/tags/{kind}/{tag_id}:
+    parameters:
+      - {name: kind, in: path, required: true, schema: {type: string}}
+      - {name: tag_id, in: path, required: true, schema: {type: string}}
+    patch:
+      summary: Change an entry; a new id is carried to where the old one is used (administrators, session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, properties: {id: {type: string, maxLength: 32}, name: {type: string, maxLength: 50}, description: {type: string, maxLength: 300}, icon: {type: string, description: "an SVG, or empty"}, types: {type: array, items: {enum: [mod, plugin, modpack, resourcepack, datapack]}}, position: {type: integer, minimum: 0, maximum: 10000}}}
+      responses:
+        "200":
+          description: "changed"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/tag"}
+        "404": {description: "not found"}
+        "409": {description: "the list has this id"}
+        "422": {description: "invalid input"}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Take an entry off its list (administrators, session only)
+      description: Projects lose the category or disclosure. Versions that name the loader or Minecraft version keep it.
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "removed"}
+        "404": {description: "not found"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/organizations:
+    post:
+      summary: Create an organization; the caller becomes its owner (session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [slug, name], properties: {slug: {type: string, pattern: "^[a-z0-9-]{3,64}$"}, name: {type: string, maxLength: 64}, summary: {type: string, maxLength: 300}}}
+      responses:
+        "201":
+          description: "created"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/organization"}
+        "409": {description: "slug taken"}
+        "422": {description: "invalid input"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/organizations/{slug}:
+    parameters:
+      - {name: slug, in: path, required: true, schema: {type: string}}
+    get:
+      summary: An organization and its members; owners also see who is invited
+      security: [{}, {session: []}, {apiToken: []}]
+      responses:
+        "200":
+          description: "organization"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/organizationPage"}
+        "404": {description: "not found"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/organizations/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    patch:
+      summary: Change the name or summary (maintainer, session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, properties: {name: {type: string, maxLength: 64}, summary: {type: string, maxLength: 300}}}
+      responses:
+        "200":
+          description: "changed"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/organization"}
+        "403": {description: "role too low"}
+        "404": {description: "not found"}
+        "422": {description: "invalid input"}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Dissolve it; its projects stay with their own members (owner or moderator, session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "dissolved"}
+        "403": {description: "role too low"}
+        "404": {description: "not found"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/organizations/{id}/uploads:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Presigned upload of a PNG, JPEG or WebP picture of the organization (maintainer)
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {$ref: "#/components/parameters/idempotencyKey"}
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [filename, size_bytes], properties: {filename: {type: string, maxLength: 255}, size_bytes: {type: integer, minimum: 1, maximum: 5242880}}}
+      responses:
+        "201":
+          description: "where to PUT the image"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/upload"}
+        "200": {description: "replay"}
+        "403": {description: "role too low"}
+        "404": {description: "not found"}
+        "422": {description: "bad name or size"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/organizations/{id}/members:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    put:
+      summary: Replace the members; newcomers are invited (owner, session only)
+      description: A member has the same role in every project of the organization, or their own role there if it is higher.
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [members], properties: {members: {type: array, minItems: 1, maxItems: 50, items: {type: object, required: [user_id, role], properties: {user_id: {type: string, format: uuid}, role: {enum: [owner, maintainer, uploader, viewer]}}}}}}
+      responses:
+        "200":
+          description: "the members"
+          content:
+            application/json:
+              schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {$ref: "#/components/schemas/organizationMember"}}}}
+        "403": {description: "role too low"}
+        "409": {description: "last owner"}
+        "422": {description: "invalid members"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/organizations/{id}/members/accept:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Accept an invitation into an organization (session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "now a member"}
+        "404": {description: "not invited"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/organizations/{id}/members/{user_id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+      - {name: user_id, in: path, required: true, schema: {type: string}}
+    delete:
+      summary: Remove a member, leave or decline (session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "removed"}
+        "403": {description: "role too low"}
+        "404": {description: "not found"}
+        "409": {description: "last owner"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/organizations/{id}/projects/{project_id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+      - {name: project_id, in: path, required: true, schema: {type: string}}
+    put:
+      summary: Bring a project in (owner of the project and maintainer of the organization, session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "now a project of the organization"}
+        "403": {description: "role too low"}
+        "404": {description: "not found"}
+        "409": {description: "it belongs to another organization"}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Take a project out (owner of the project, session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "stands alone"}
+        "403": {description: "role too low"}
+        "404": {description: "not found"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/organizations:
+    get:
+      summary: Organizations the caller belongs to or is invited to (session only)
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "at most 100"
+          content:
+            application/json:
+              schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {$ref: "#/components/schemas/myOrganization"}}}}
         default: {$ref: "#/components/responses/problem"}
   /v1/versions/{id}/uploads:
     parameters:
@@ -1034,6 +1465,80 @@ paths:
         default: {$ref: "#/components/responses/problem"}
 components:
   schemas:
+    season:
+      type: object
+      required: [season, chosen, scheduled, periods]
+      properties:
+        season: {enum: [none, snow, spring, summer, autumn], description: what the pages wear now}
+        chosen: {enum: [none, snow, spring, summer, autumn], description: what they wear while the schedule is off}
+        scheduled: {type: boolean, description: whether the date decides}
+        periods: {type: array, items: {$ref: "#/components/schemas/seasonPeriod"}}
+    seasonPeriod:
+      type: object
+      description: when a season is on by itself, in UTC; both days are included and periods do not overlap
+      required: [season, starts, ends]
+      properties:
+        season: {enum: [snow, spring, summer, autumn]}
+        starts: {type: string, description: MM-DD, example: 12-01}
+        ends: {type: string, description: "MM-DD; before `starts` if it passes the new year", example: 02-29}
+    tag:
+      type: object
+      required: [kind, id, name, description, icon, types, position]
+      properties:
+        kind: {enum: [loader, game_version, category, disclosure]}
+        id: {type: string}
+        name: {type: string}
+        description: {type: string}
+        icon: {type: string, description: "an SVG of plain shapes that is safe to put into a page, or empty"}
+        types: {type: array, items: {enum: [mod, plugin, modpack, resourcepack, datapack]}, description: "project types it is offered for; empty for all"}
+        position: {type: integer}
+    tags:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        next_cursor: {type: [string, "null"]}
+        items: {type: array, items: {$ref: "#/components/schemas/tag"}}
+    organization:
+      type: object
+      required: [id, slug, name, summary, icon, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        slug: {type: string}
+        name: {type: string}
+        summary: {type: string}
+        icon: {type: string, description: "SHA-512 of the image, or empty"}
+        created_at: {type: string, format: date-time}
+    organizationPage:
+      type: object
+      required: [id, slug, name, summary, icon, created_at, members]
+      properties:
+        id: {type: string, format: uuid}
+        slug: {type: string}
+        name: {type: string}
+        summary: {type: string}
+        icon: {type: string, description: "SHA-512 of the image, or empty"}
+        created_at: {type: string, format: date-time}
+        members: {type: array, items: {$ref: "#/components/schemas/organizationMember"}}
+        member_role: {enum: [owner, maintainer, uploader, viewer], description: "the caller's role, if they have one"}
+    myOrganization:
+      type: object
+      required: [id, slug, name, summary, icon, created_at, role, accepted]
+      properties:
+        id: {type: string, format: uuid}
+        slug: {type: string}
+        name: {type: string}
+        summary: {type: string}
+        icon: {type: string, description: "SHA-512 of the image, or empty"}
+        created_at: {type: string, format: date-time}
+        role: {enum: [owner, maintainer, uploader, viewer]}
+        accepted: {type: boolean, description: false while only invited}
+    organizationMember:
+      type: object
+      required: [user_id, role, accepted]
+      properties:
+        user_id: {type: string, format: uuid}
+        role: {enum: [owner, maintainer, uploader, viewer]}
+        accepted: {type: boolean, description: false while only invited}
     settlement:
       type: object
       required: [period, net_micros, creator_bps, transaction_id, reversal_id, created_at]
@@ -1074,14 +1579,14 @@ components:
             id: {type: string, format: uuid}
             username: {type: string}
             display_name: {type: string}
-            avatar_url: {type: string}
+            avatar_url: {type: string, description: "a path on this host, or empty"}
             role: {enum: [user, creator, moderator, admin]}
             csrf_token: {type: string, description: sessions only}
             mfa_enabled: {type: boolean, description: sessions only}
             mfa_passed: {type: boolean, description: sessions only}
     project:
       type: object
-      required: [id, slug, type, title, summary, body_md, license, visibility, icon, gallery, downloads, created_at, updated_at]
+      required: [id, slug, type, title, summary, body_md, license, visibility, icon, gallery, categories, featured_categories, disclosures, organization, downloads, created_at, updated_at]
       properties:
         id: {type: string, format: uuid}
         slug: {type: string}
@@ -1094,7 +1599,13 @@ components:
         member_role: {enum: [owner, maintainer, uploader, viewer], description: "the caller's role, only in GET /v1/projects/{slug} and only for the team"}
         icon: {type: string, description: SHA-512 of the image, or empty}
         gallery: {type: array, items: {type: string, description: SHA-512 of an image}}
+        categories: {type: array, items: {type: string}, description: featured ones first}
+        featured_categories: {type: array, items: {type: string}}
+        disclosures: {type: array, items: {type: object, required: [id, note], properties: {id: {type: string}, note: {type: string, maxLength: 500}}}}
+        organization: {type: [object, "null"], required: [id, slug, name, icon], properties: {id: {type: string, format: uuid}, slug: {type: string}, name: {type: string}, icon: {type: string}}}
         downloads: {type: integer}
+        downloads_week: {type: integer, description: "in the last seven closed days, only with sort=trending"}
+        authors: {type: array, items: {type: string, format: uuid}, description: "who works on it, owners first; only in GET /v1/projects/{slug}"}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
     projects:
@@ -1149,12 +1660,13 @@ components:
       type: object
       required: [items, next_cursor]
       properties:
+        total: {type: integer, description: "about how many match, at most 1000; not given with the cursor of a sorted list"}
         next_cursor: {type: [string, "null"]}
         items:
           type: array
           items:
             type: object
-            required: [id, slug, type, title, summary, icon, downloads, updated_at, game_versions, loaders, sides]
+            required: [id, slug, type, title, summary, icon, downloads, updated_at, game_versions, loaders, sides, categories]
             properties:
               id: {type: string, format: uuid}
               slug: {type: string}
@@ -1167,15 +1679,19 @@ components:
               game_versions: {type: array, items: {type: string}}
               loaders: {type: array, items: {type: string}}
               sides: {type: array, items: {type: string}}
+              categories: {type: array, items: {type: string}, description: featured ones first}
     created:
       type: object
       required: [id]
       properties:
         id: {type: string, format: uuid}
+    provider: {enum: [github, discord, google, gitlab, microsoft, steam]}
     person:
       type: object
-      required: [id, username, display_name]
+      required: [id, username, display_name, avatar_url, created_at]
       properties:
+        avatar_url: {type: string, description: "a path on this host, or empty"}
+        created_at: {type: string, format: date-time}
         id: {type: string, format: uuid}
         username: {type: string}
         display_name: {type: string}
@@ -1344,7 +1860,7 @@ components:
     apiToken: {type: http, scheme: bearer}
   parameters:
     csrf: {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
-    provider: {name: provider, in: path, required: true, schema: {enum: [github, discord]}}
+    provider: {name: provider, in: path, required: true, schema: {$ref: "#/components/schemas/provider"}}
     id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
     limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
     cursor: {name: cursor, in: query, schema: {type: string}, description: next_cursor of the previous page}

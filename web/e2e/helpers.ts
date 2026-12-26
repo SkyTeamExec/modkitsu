@@ -50,7 +50,62 @@ export async function signIn(page: Page, name: string, next = '/') {
 	await page.getByRole('button', { name: 'Continue' }).click();
 }
 
-/** Takes a picture of the page and expects it to be accessible and no wider than the screen. */
+/** A list of ours, or the browser's own where no script runs. Both are a combobox with this name. */
+export const combo = (page: Page, name: string) => page.getByRole('combobox', { name, exact: true });
+
+/** Picks an entry of one of our lists, as a pointer does. */
+export async function choose(page: Page, name: string, option: string) {
+	await combo(page, name).click();
+	await page.getByRole('option', { name: option, exact: true }).click();
+}
+
+/** Turns one of the filters of the search page on or off. On a phone they open on demand. */
+export async function filter(page: Page, name: string) {
+	const toggle = page.getByRole('button', { name: /^Filters/ });
+	const group = groupOf(page, name);
+	// The address changes before the page does.
+	await expect(group.or(toggle).first()).toBeVisible();
+	if (!(await group.isVisible())) await toggle.click();
+	await (await reveal(page, name)).click();
+}
+
+const groupOf = (page: Page, name: string) =>
+	page.getByRole('group').filter({
+		has: page.getByRole('checkbox', { name, exact: true, includeHidden: true })
+	});
+
+/** One of many choices. A long list shows only its first ones until "More" is pressed. */
+export async function reveal(page: Page, name: string) {
+	const box = page.getByRole('checkbox', { name, exact: true });
+	await expect(groupOf(page, name)).toBeVisible();
+	if (!(await box.isVisible())) await groupOf(page, name).getByRole('button', { name: /^More/ }).click();
+	return box;
+}
+
+/** Presses the button of the question that opened, which is named after what it does. */
+export async function agree(page: Page, action: string) {
+	await page.getByRole('dialog').getByRole('button', { name: action, exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+}
+
+/** The menu: always there on a wide screen, behind a button on a phone. */
+export async function menu(page: Page) {
+	const nav = page.getByRole('navigation', { name: 'Main' });
+	if (page.viewportSize()!.width < 768 && !(await nav.isVisible()))
+		await page.getByRole('button', { name: 'Menu' }).click();
+	await expect(nav).toBeVisible();
+	return nav;
+}
+
+/** The entries about the signed-in person. */
+export async function account(page: Page) {
+	await page
+		.getByRole('banner')
+		.getByRole('button', { name: /Your account$/ })
+		.click();
+	return page.locator('#you');
+}
+
 /** The same in the light and the dark scheme. */
 export async function inspectBoth(page: Page, info: TestInfo, name: string) {
 	await inspect(page, info, name);
@@ -59,6 +114,7 @@ export async function inspectBoth(page: Page, info: TestInfo, name: string) {
 	await page.emulateMedia({ colorScheme: null });
 }
 
+/** Takes a picture of the page and expects it to be accessible and no wider than the screen. */
 export async function inspect(page: Page, info: TestInfo, name: string) {
 	await page.evaluate(() => document.fonts.ready);
 	// Lazy images below the fold would be missing from the picture.
@@ -106,9 +162,9 @@ export async function enrol(page: Page) {
 	return secret;
 }
 
-export async function moderator(browser: Browser, name: string) {
+export async function moderator(browser: Browser, name: string, role = 'moderator') {
 	const page = await person(browser, name);
-	await promote(page, name, 'moderator');
+	await promote(page, name, role);
 	await page.goto('/moderation');
 	await expect(page).toHaveURL('/settings/security');
 	await enrol(page);
@@ -120,7 +176,7 @@ export async function createProject(page: Page, slug: string, title: string) {
 	await page.getByLabel('Address').fill(slug);
 	await page.getByLabel('Title').fill(title);
 	await page.getByLabel('Summary').fill('Made by a test');
-	await page.getByLabel('License').fill('MIT');
+	await combo(page, 'License').fill('MIT');
 	await page.getByRole('button', { name: 'Create project' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
 }
@@ -129,8 +185,8 @@ export async function createProject(page: Page, slug: string, title: string) {
 export async function submitVersion(page: Page, slug: string, number: string, file: Buffer) {
 	await open(page, `/dashboard/${slug}/versions/new`);
 	await page.getByLabel('Version number').fill(number);
-	await page.getByRole('checkbox', { name: 'Fabric' }).check();
-	await page.getByRole('checkbox', { name: '1.21.4' }).check();
+	await (await reveal(page, 'Fabric')).check();
+	await (await reveal(page, '1.21.4')).check();
 	await page.getByRole('button', { name: 'Continue to the file' }).click();
 	await expect(page.getByRole('heading', { name: `Version ${number}` })).toBeVisible();
 	await page.getByLabel('File', { exact: true }).setInputFiles({

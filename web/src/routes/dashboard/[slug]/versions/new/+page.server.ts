@@ -1,28 +1,27 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { atLeast, LOADERS } from '#lib/content.ts';
+import { atLeast } from '#lib/content.ts';
 import { api, attempt, type Version } from '#lib/server/api.ts';
 import { read } from '#lib/server/form.ts';
 import { managed } from '#lib/server/projects.ts';
+import { tags } from '#lib/server/tags.ts';
 
 type Kind = Version['dependencies'][number]['kind'];
 
 export async function load(event) {
 	const { project, role } = await event.parent();
 	if (!atLeast(role, 'uploader') || project.visibility === 'hidden') error(404, 'Not found');
+	const versions = await tags(event, 'game_version');
+	return { versions: versions.map(({ id, name }) => ({ id, name })) };
 }
 
 function readVersion(form: FormData) {
 	const all = (name: string) => form.getAll(name).map((value) => String(value).trim());
-	const { other_versions, ...fields } = read(
-		form,
-		...(['version_number', 'channel', 'side', 'changelog_md', 'other_versions'] as const)
-	);
+	const fields = read(form, ...(['version_number', 'channel', 'side', 'changelog_md'] as const));
 	const depends = all('dependency_kind');
 	return {
 		...fields,
-		loaders: all('loader').filter((loader) => LOADERS.includes(loader)),
+		loaders: all('loader'),
 		game_versions: all('game_version'),
-		other_versions,
 		dependencies: all('dependency').map((project, n) => ({ project, kind: depends[n] ?? 'required' }))
 	};
 }
@@ -62,7 +61,7 @@ export const actions = {
 					side: values.side as 'both',
 					changelog_md: values.changelog_md,
 					loaders: values.loaders,
-					game_versions: [...values.game_versions, ...values.other_versions.split(/[\s,]+/).filter(Boolean)],
+					game_versions: values.game_versions,
 					dependencies
 				}
 			})

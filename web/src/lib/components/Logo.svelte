@@ -14,7 +14,7 @@
 		fill: var(--accent);
 	}
 	.cheeks {
-		fill: #c9520a;
+		fill: var(--strap-dim);
 	}
 	@media (forced-colors: active) {
 		path {

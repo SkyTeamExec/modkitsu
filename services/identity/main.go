@@ -71,6 +71,11 @@ func loadSettings() (settings, error) {
 	for name, p := range providerDefaults {
 		env := strings.ToUpper(name) + "_"
 		p.ClientID, p.ClientSecret = os.Getenv(env+"CLIENT_ID"), os.Getenv(env+"CLIENT_SECRET")
+		if name == steam {
+			// OpenID has no client; the key is for the names and pictures.
+			p.ClientSecret = os.Getenv("STEAM_API_KEY")
+			p.ClientID = p.ClientSecret
+		}
 		if p.ClientID == "" {
 			continue // the provider stays disabled
 		}

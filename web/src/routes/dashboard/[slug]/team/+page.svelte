@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Stepper from '#lib/components/Stepper.svelte';
+	import Select from '#lib/components/Select.svelte';
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
 	import Field from '#lib/components/Field.svelte';
@@ -8,6 +10,7 @@
 	import { at, submit } from '#lib/form.ts';
 
 	let { data, form } = $props();
+	const roles = Object.entries(ROLES).map(([value, label]) => ({ value, label }));
 	let add = $derived(form && 'add' in form ? form.add : undefined);
 	let problem = $derived(form && 'problem' in form ? form.problem : undefined);
 	// What is typed now; starts over whenever the saved team changes.
@@ -17,9 +20,9 @@
 
 <svelte:head><title>Team of {data.project.title} | ModKitsu</title></svelte:head>
 
-<section class="stack">
+<section class="stack panel">
 	<h2>Team</h2>
-	<p class="narrow">
+	<p class="muted narrow">
 		Shares say how the project's future earnings are divided. They must add up to 100%. When somebody leaves,
 		their share goes to an owner.
 	</p>
@@ -33,49 +36,51 @@
 					{#if !m.accepted}<Badge tone="warn">Invited</Badge>{/if}
 				</td>
 				<td>
-					<select name="role-{m.id}" value={m.role} aria-label="Role of {m.name}">
-						{#each Object.entries(ROLES) as [role, text] (role)}<option value={role}>{text}</option>{/each}
-					</select>
+					<Select name="role-{m.id}" value={m.role} label="Role of {m.name}" options={roles} />
 				</td>
 				<td>
-					<input
-						type="number"
+					<Stepper
 						name="share-{m.id}"
-						min="0"
-						max="100"
-						step="0.01"
-						required
+						max={100}
 						readonly={!m.accepted}
-						inputmode="decimal"
-						aria-label="Share of {m.name} in percent"
+						label="Share of {m.name} in percent"
 						value={m.share_bps / 100}
-						oninput={(e) =>
-							(shares = { ...shares, [m.id]: Math.round((e.currentTarget.valueAsNumber || 0) * 100) })}
+						onnumber={(n) => (shares = { ...shares, [m.id]: Math.round((n || 0) * 100) })}
 					/>
 				</td>
 				<td>
 					{#if data.members.length > 1}
-						<button form="remove" name="user" value={m.id}>
+						<button
+							form="remove"
+							name="user"
+							value={m.id}
+							data-confirm="Remove {m.name} from the team? They lose access to its drafts."
+							data-action="Remove"
+						>
 							Remove<span class="visually-hidden"> {m.name}</span>
 						</button>
 					{/if}
 				</td>
 			{/snippet}
 		</Table>
-		<p class={['needs-js', total !== 100 && 'error']}>
-			Total {total}%{total === 100 ? '' : ', but it must be 100%'}
-		</p>
 		<Problem {problem} />
-		<div><button class="primary">Save team</button></div>
+		<div class="row foot">
+			<p class={['needs-js', total !== 100 && 'error']}>
+				Total {total}%{total === 100 ? '' : ', but it must be 100%'}
+			</p>
+			<button class="primary">Save team</button>
+		</div>
 	</form>
 </section>
 
-<section class="stack narrow">
-	<h2>Invite somebody</h2>
-	<p>
-		They join once they accept, on their dashboard, and can have a share from then on. Check the name: a
-		member can see your drafts.
-	</p>
+<section class="panel invite">
+	<div class="stack">
+		<h2>Invite somebody</h2>
+		<p>
+			They join once they accept, on their dashboard, and can have a share from then on. Check the name: a
+			member can see your drafts.
+		</p>
+	</div>
 	<form
 		method="POST"
 		action="?/add"
@@ -97,9 +102,7 @@
 		</Field>
 		<Field label="Role">
 			{#snippet control(attrs)}
-				<select name="role" value={add?.values.role ?? 'uploader'} {...attrs}>
-					{#each Object.entries(ROLES) as [role, text] (role)}<option value={role}>{text}</option>{/each}
-				</select>
+				<Select name="role" label="Role" value={add?.values.role ?? 'uploader'} options={roles} {...attrs} />
 			{/snippet}
 		</Field>
 		<Problem problem={add?.problem} fields={['no_user']} />
@@ -107,17 +110,84 @@
 	</form>
 </section>
 
+<section class="panel invite">
+	<div class="stack">
+		<h2>Organization</h2>
+		<p>
+			Everybody in the organization gets their role there in this project too, and its owners own the project.
+			Shares stay with the team above.
+		</p>
+	</div>
+	<div class="stack">
+		{#if data.project.organization}
+			{let o = $derived(data.project.organization)}
+			<p>This project belongs to <a href="/organizations/{o.slug}">{o.name}</a>.</p>
+			<form method="POST" action="?/part" {@attach enhance(submit('The project stands alone again'))}>
+				<button
+					data-confirm="Take this project out of {o.name}? Its members lose their roles in it."
+					data-action="Take out"
+				>
+					Take out of {o.name}
+				</button>
+			</form>
+		{:else if data.organizations.length}
+			<form
+				method="POST"
+				action="?/join"
+				class="stack"
+				{@attach enhance(submit('The project belongs to the organization'))}
+			>
+				<Field label="Organization">
+					{#snippet control(attrs)}
+						<Select
+							name="organization"
+							label="Organization"
+							value={data.organizations[0]!.value}
+							options={data.organizations}
+							{...attrs}
+						/>
+					{/snippet}
+				</Field>
+				<div>
+					<button
+						data-confirm="Bring this project into the organization? Its owners will own the project."
+						data-action="Bring in"
+					>
+						Bring into the organization
+					</button>
+				</div>
+			</form>
+		{:else}
+			<p class="muted">You are not an owner or maintainer of an organization.</p>
+			<div><a class="button" href="/organizations">Organizations</a></div>
+		{/if}
+		<Problem problem={form && 'organization' in form ? form.organization : undefined} />
+	</div>
+</section>
+
 <style>
-	section + section {
-		margin-top: 1.25rem;
-	}
 	#remove {
 		display: none;
 	}
-	select {
+	.foot {
+		justify-content: space-between;
+	}
+	.foot button {
+		margin-inline-start: auto;
+	}
+	.invite {
+		display: grid;
+		gap: 1.5rem 3rem;
+	}
+	.invite .stack {
+		gap: 1rem;
+	}
+	td :global([role='combobox']) {
 		min-width: 15rem;
 	}
-	input[type='number'] {
-		width: 7rem;
+	@container (min-width: 56rem) {
+		.invite {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+		}
 	}
 </style>

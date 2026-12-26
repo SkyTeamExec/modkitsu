@@ -13,6 +13,8 @@
 | 9. Landing page | stage-09-landing | done in the sandbox (compose, Playwright, Lighthouse); GSAP's licence next to AGPL-3.0 needs a lawyer |
 | 10. Hardening | stage-10-hardening | done in the sandbox: every service runs on real k3s, load targets met; no VPS, domain or real accounts yet |
 | 11. New look, Compose and Dokploy | stage-11-look-and-compose | done in the sandbox (Playwright; the stacks as Dokploy rewrites them, behind Traefik); not run on a real Dokploy |
+| 12. Side navigation, themes, own controls, the fox | stage-12-fox-and-controls | done in the sandbox (Go tests, Playwright with axe in light and dark); the new sign-in providers only against a stand-in |
+| 13. Managed lists, tags, relations, organizations | stage-13-tags-and-organizations | done in the sandbox (Go tests, Playwright with axe in light and dark) |
 
 Since stage 10 every service, the web app and their engines also run on a real k3s in the sandbox
 (`deploy/e2e/cluster.sh`).
@@ -101,8 +103,38 @@ Lighthouse 12, simulated slow phone and desktop, compose stack in the sandbox:
 - [x] B `deploy/docker`: a stack per engine, one for ModKitsu with Envoy on port 80, no TLS
 - [x] C `deploy/e2e/docker.sh`, guide, `latest` images from CI
 
+## Stage 12 tasks
+
+- [x] A identity: Google, Microsoft, GitLab and Steam; pictures, profile editing, public profiles, list of people
+- [x] B catalog: downloads of the week, authors, projects of a person; search: page numbers and total
+- [x] C web: light and dark theme, landscape behind the page, header, folding sidebar, Ctrl+K, page transitions
+- [x] D web: lists, months, numbers, files, tooltips, messages and questions of our own
+- [x] E web: the fox (`web/src/lib/fox`)
+- [x] F web: top 10 and popular this week, download counts, `/charts`, `/users/[name]`, `/library`, `/help`, `/developers`, `/admin/users`
+- [x] G sample data, tests, settings, docs
+- [x] I search: several values for each filter, on the right; pages for every list
+- [x] J identity: several providers for one account
+- [x] K web: new dashboard, revenue, inbox and settings; `/news`, `/changelog`, `/legal` with seven drafts
+
+## Stage 13 tasks
+
+- [x] Lists of loaders, Minecraft versions, categories and disclosures, managed at `/admin/tags`
+- [x] Categories, featured categories and disclosures of a project; category filter
+- [x] What a project needs and what depends on it
+- [x] Organizations with members, projects and a picture
+- [x] Long lists of choices open in a small box that scrolls
+- [x] Seasons: snow, spring, summer and autumn, turned on and off at `/admin/seasons`, by hand or by a schedule of dates
+- [x] A new animation for lists and menus
+
 ## Decisions
 
+- Stage 13: the reasons are in `docs/plans/stage-13-tags-and-organizations.md`. The web server keeps the lists for 30 seconds, so with several replicas a change shows on the others that much later.
+- Stage 13: the loader icons are our own drawings, not the official logos. An administrator can put those in, if their owners allow it.
+
+- Stage 12: SvelteKit 3.7 puts a page on the screen even when a newer navigation overtook it during `onNavigate`. `web/src/lib/travel.ts` never resolves an overtaken one. Found by going back at once in a test.
+- Stage 12: before the legal pages apply, somebody has to fill what they mark as open: operator, law, minimum age, contact addresses for notices, privacy and security.
+- Stage 12: the reasons are in `docs/plans/stage-12-fox-and-controls.md`. GSAP is no longer limited to three pages: the fox uses it once the page is idle.
+- Stage 12: SvelteKit 3 replaced `data-sveltekit-keepfocus` and `-noscroll` by `data-sveltekit-reset="false"` and ignored the old names, so changing a filter lost the keyboard's place. Found by the new keyboard test.
 - Stage 11: the scenes no longer hold still while scrolling; they play as they pass, so scrolling is never held up.
 - Stage 11: Dokploy's raw files cannot mount files, and Docker refuses inline `configs` in a read-only container, so Envoy and the scanner's proxy get their configuration through `command`.
 - Stage 11: Envoy finds services as `<name>.modkitsu`, because Dokploy also joins it to a network where another app may have a service of the same name.
@@ -120,7 +152,7 @@ Lighthouse 12, simulated slow phone and desktop, compose stack in the sandbox:
 - Stage 9: small style sheets are inlined with the CSP nonce (`inlineStyleThreshold`): as nine requests they put the LCP of `/` on a phone at 2.6 s.
 - Stage 9: `deploy/e2e/web.sh` failed in stage 8 because of a product bug, not timing. `/v1/search` answered `null` instead of empty lists for a public project without a published version, and every result page holding one answered 500 (the web log has four of these errors from that time, and no 429 or search error). The database held one such project, left by hand testing; a rejection after publication leads to the same state. It passed on rerun once newer projects had pushed that one further back. search now answers empty lists.
 
-- Stage 8: ClickHouse 26.8.75.5 LTS through its HTTP interface; no driver dependency.
+- Stage 8: ClickHouse 26.8.76.5 LTS through its HTTP interface; no driver dependency.
 - Stage 8: events wait in a PostgreSQL table (which also drops repeats) until written to ClickHouse in batches. The permanent daily rollups are in analytics' PostgreSQL, so losing ClickHouse loses only raw events (13 months).
 - Stage 8: a UTC day closes six hours after it ends and is then final; later events are stored, not counted. `analytics close <from> [to]` closes by hand.
 - Stage 8: valid downloads are one per visitor, version and day; views one per visitor, project and day. Bots by user agent, and visitors with more than 200 projects viewed or 1000 versions downloaded in a day, are left out. The visitor hash is salted daily in Redis and the salt expires with the day.
@@ -187,7 +219,7 @@ see `git log` of `main`.
 ## Not verified
 
 - On a VPS: `install.sh` with k3s under systemd, deploy over SSH, the provider's firewall, and NetworkPolicy blocking (the sandbox kernel cannot enforce it).
-- With real accounts: GitHub and Discord sign-in, Cloudflare in front, R2 (signed uploads, browser CORS, backups), Infisical.
+- With real accounts: sign-in with GitHub, Discord, Google, GitLab, Microsoft and Steam, Cloudflare in front, R2 (signed uploads, browser CORS, backups), Infisical.
 - The deploy workflow on GitHub (it needs a VPS). CI passes there and publishes the 12 images, signed.
 - The real-restore runbook with `DB_HOST` (the drill into a throwaway cluster is verified).
 - Load on writes and on pages of the web server, load through Kubernetes and mTLS, and search and reads under each other's load at full size.
@@ -200,6 +232,8 @@ see `git log` of `main`.
 
 ## Known gaps
 
+- Nobody is notified of an invitation to an organization: it is on their dashboard and organizations page.
+
 - Closing a day makes search reindex every project downloaded that day, embedding included, one at a time. That is minutes for thousands of projects and hours for 165,000; send only the changed count before growing that far.
 - Query embedding limits search: 35 searches a second take about 4.7 of 8 cores (`deploy/load/README.md`).
 - `complete` of a 250 MiB upload took 3.8 s through the gateway in the sandbox (limit 30 s), so it stays synchronous; a slower disk or store could differ.
@@ -210,12 +244,10 @@ see `git log` of `main`.
 - GSAP is not open source: a lawyer must review shipping it with AGPL-3.0 code (`THIRD_PARTY_LICENSES.md`).
 - The gateway does not compress HTML; Cloudflare will have to.
 - Too many sign-in attempts still answer with the API's JSON.
-- Profile names cannot be changed: identity has no endpoint for it.
 - Moderators see findings and file lists, but cannot download a quarantined file.
-- Project pages do not name the team: no public endpoint returns it.
 - The download page picks from the newest 500 versions of a project, since the API cannot filter versions.
 - Meaning search has no relevance cut-off: a query that matches nothing still returns the nearest projects.
-- Download counts rise when a day closes; the public pages do not show them yet.
+- Download counts rise when a day closes, so the pages are up to a day and six hours behind.
 - Invitations are not checked for an existing account through the API (the web looks the name up), and an invitee is not notified: they see it on their dashboard.
 - Downloaders are remembered by account from stage 7 on and only when signed in; earlier or anonymous ones cannot be warned.
 - Deleted accounts' ids remain in outbox rows, NATS streams (until their retention ends) and audit logs.
@@ -231,7 +263,7 @@ see `git log` of `main`.
 - VPS: run `deploy/cluster/install.sh`; set repo secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`. The SSH user needs helm, kubectl and read access to the k3s kubeconfig.
 - Infisical: fill the values of `deploy/.env.example`; `deploy/cluster/secrets.sh` makes the Secrets.
 - Domain and Cloudflare origin certificate before Envoy is made public.
-- OAuth apps at GitHub and Discord (client id and secret).
+- An app at each sign-in provider that is wanted (README, step 4).
 - Cloudflare R2 buckets and keys for files and backups.
 - The exact steps are in README, "Production checklist".
 

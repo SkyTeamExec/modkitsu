@@ -33,7 +33,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: clickhouse
-          image: clickhouse/clickhouse-server:26.8.75.5
+          image: clickhouse/clickhouse-server:26.8.76.5
           env:
             - {name: CLICKHOUSE_DB, value: analytics}
             - {name: CLICKHOUSE_USER, value: analytics}

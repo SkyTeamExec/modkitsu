@@ -6,11 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/UnknowUser0/modkitsu/platform/auth"
@@ -73,6 +77,7 @@ func (a *api) export(w http.ResponseWriter, r *http.Request) {
 		'user', (SELECT to_jsonb(u) - 'deleted_at' FROM users u WHERE u.id = $1),
 		'oauth_accounts', (SELECT coalesce(jsonb_agg(jsonb_build_object('provider', provider, 'provider_user_id', provider_user_id)), '[]')
 			FROM oauth_accounts WHERE user_id = $1),
+		'picture_jpeg_base64', (SELECT translate(encode(jpeg, 'base64'), E'\\n', '') FROM user_avatars WHERE user_id = $1),
 		'sessions', (SELECT coalesce(jsonb_agg(jsonb_build_object('created_at', created_at, 'expires_at', expires_at)), '[]')
 			FROM sessions WHERE user_id = $1),
 		'api_tokens', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'scopes', scopes,
@@ -98,7 +103,7 @@ func (a *api) deleteMe(w http.ResponseWriter, r *http.Request) {
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}
-		for _, table := range []string{"oauth_accounts", "sessions", "mfa_credentials", "api_tokens"} {
+		for _, table := range []string{"oauth_accounts", "user_avatars", "sessions", "mfa_credentials", "api_tokens"} {
 			if _, err := tx.Exec(ctx, "DELETE FROM "+table+" WHERE user_id = $1", id); err != nil {
 				return fmt.Errorf("delete %s: %w", table, err)
 			}
@@ -118,7 +123,7 @@ func (a *api) deleteMe(w http.ResponseWriter, r *http.Request) {
 }
 
 // getUser finds a person by user name or id: teams, reports and appeals hold
-// ids, people know names. Only for people signed in, and only what they show.
+// ids, people know names. Everybody may see it, so it is only what they show.
 func (a *api) getUser(w http.ResponseWriter, r *http.Request) {
 	who, column := r.PathValue("user"), "lower(username) = lower($1)"
 	if id, err := uuid.Parse(who); err == nil {
@@ -127,18 +132,106 @@ func (a *api) getUser(w http.ResponseWriter, r *http.Request) {
 		notFound(w)
 		return
 	}
-	var id uuid.UUID
-	var username, name string
-	err := a.pool.QueryRow(r.Context(), "SELECT id, username, display_name FROM users WHERE deleted_at IS NULL AND "+column, who).
-		Scan(&id, &username, &name)
+	rows, _ := a.pool.Query(r.Context(), "SELECT id, username, display_name, avatar_url, created_at FROM users WHERE deleted_at IS NULL AND "+column, who)
+	found, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[person])
 	switch {
 	case isNoRows(err):
 		notFound(w)
 	case err != nil:
 		internalError(w, r, err)
 	default:
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{"id": id, "username": username, "display_name": name})
+		httpx.WriteJSON(w, http.StatusOK, found)
 	}
+}
+
+type person struct {
+	ID          uuid.UUID `json:"id"`
+	Username    string    `json:"username"`
+	DisplayName string    `json:"display_name"`
+	AvatarURL   string    `json:"avatar_url"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+// listUsers is for administrators, who look for the person whose role they change.
+func (a *api) listUsers(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit, after := 20, q.Get("cursor")
+	if v := q.Get("limit"); v != "" {
+		var err error
+		if limit, err = strconv.Atoi(v); err != nil || limit < 1 || limit > 100 {
+			invalid(w, "invalid_limit", "limit must be 1 to 100")
+			return
+		}
+	}
+	if after != "" && !usernamePattern.MatchString(after) {
+		invalid(w, "invalid_cursor", "cursor is not one this list returned")
+		return
+	}
+	prefix := q.Get("q")
+	if !utf8.ValidString(prefix) || strings.ContainsRune(prefix, 0) || len(prefix) > 64 {
+		invalid(w, "invalid_query", "q must be the start of a user name")
+		return
+	}
+	type listed struct {
+		person
+		Role auth.Role `json:"role"`
+	}
+	rows, _ := a.pool.Query(r.Context(), `SELECT id, username, display_name, avatar_url, created_at, role FROM users
+		WHERE deleted_at IS NULL AND lower(username) > $1 AND starts_with(lower(username), lower($2))
+		ORDER BY lower(username) LIMIT $3`, after, prefix, limit+1)
+	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[listed])
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	var next *string
+	if len(items) > limit {
+		items = items[:limit]
+		last := strings.ToLower(items[limit-1].Username)
+		next = &last
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": items, "next_cursor": next})
+}
+
+var usernamePattern = regexp.MustCompile(`^[a-z0-9_-]{3,32}$`)
+
+// patchMe changes how a person is called. shortcut: a name that was given up can be
+// taken by somebody else at once; hold names back for a while if that is abused.
+func (a *api) patchMe(w http.ResponseWriter, r *http.Request) {
+	in, ok := httpx.DecodeJSON[struct {
+		Username    *string `json:"username"`
+		DisplayName *string `json:"display_name"`
+	}](w, r)
+	if !ok {
+		return
+	}
+	if in.Username != nil {
+		*in.Username = strings.ToLower(*in.Username)
+		// Whoever is called like an id would be found in place of its owner.
+		if _, err := uuid.Parse(*in.Username); err == nil || !usernamePattern.MatchString(*in.Username) || strings.HasPrefix(*in.Username, "deleted-") {
+			invalid(w, "invalid_username", "username must be 3 to 32 of a-z, 0-9, _ and -")
+			return
+		}
+	}
+	if in.DisplayName != nil {
+		*in.DisplayName = strings.TrimSpace(*in.DisplayName)
+		if utf8.RuneCountInString(*in.DisplayName) > 64 || strings.ContainsFunc(*in.DisplayName, unsafeInName) {
+			invalid(w, "invalid_display_name", "display_name must be at most 64 characters on one line")
+			return
+		}
+	}
+	rows, _ := a.pool.Query(r.Context(), `UPDATE users SET username = coalesce($2, username), display_name = coalesce($3, display_name)
+		WHERE id = $1 RETURNING id, username, display_name, avatar_url, created_at`, caller(r).UserID, in.Username, in.DisplayName)
+	changed, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[person])
+	if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.Code == "23505" {
+		httpx.WriteProblem(w, http.StatusConflict, "username_taken", "somebody else has this name")
+		return
+	}
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, changed)
 }
 
 // changeRole updates a role and audits it in one transaction. actor is nil on the command line.

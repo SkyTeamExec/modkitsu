@@ -109,7 +109,7 @@ func (ix *indexer) sync(ctx context.Context, id string, indexes []string) error 
 		return fmt.Errorf("catalog: %w", err)
 	}
 	d := document{ID: id, Slug: s.Slug, Type: s.Type, Title: s.Title, Summary: s.Summary, Body: s.BodyMd, Icon: s.Icon,
-		Downloads: s.Downloads, UpdatedAt: s.UpdatedAtUnix, GameVersions: s.GameVersions, Loaders: s.Loaders, Sides: s.Sides, Compat: s.Compat}
+		Downloads: s.Downloads, UpdatedAt: s.UpdatedAtUnix, GameVersions: s.GameVersions, Loaders: s.Loaders, Sides: s.Sides, Categories: s.Categories, Compat: s.Compat}
 	for _, index := range indexes {
 		if err := ix.meili.put(ctx, index, d); err != nil {
 			return err

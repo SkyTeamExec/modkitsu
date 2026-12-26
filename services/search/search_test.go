@@ -110,6 +110,10 @@ func start(t *testing.T) app {
 		var in struct {
 			Inputs []string `json:"inputs"`
 		}
+		if r.Header.Get("Authorization") != "Bearer embed-key" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
 		if r.URL.Path != "/embed" || json.NewDecoder(r.Body).Decode(&in) != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -146,7 +150,7 @@ func start(t *testing.T) app {
 	def, err := newService(settings{
 		RedisURL: redisURL, PerIP: 100000,
 		CatalogAddr: svctest.GRPC(t, func(g *grpc.Server) { catalogv1.RegisterCatalogServiceServer(g, a.catalog) }),
-		MeiliURL:    meiliURL, MeiliKey: testkit.MeilisearchKey, QdrantURL: slow.URL, EmbedURL: embed.URL,
+		MeiliURL:    meiliURL, MeiliKey: testkit.MeilisearchKey, QdrantURL: slow.URL, EmbedURL: embed.URL, EmbedKey: "embed-key",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -243,9 +247,9 @@ func corpus(t *testing.T, a app) (cave, farm, horror string) {
 	t.Helper()
 	cave = a.put(t, &catalogv1.SearchDocument{Title: "Cavern Overhaul", Summary: "Bigger underground biomes", Downloads: 10, UpdatedAtUnix: 300,
 		GameVersions: []string{"1.20.1", "1.21.4"}, Loaders: []string{"fabric", "forge"}, Sides: []string{"both", "client", "server"},
-		Compat: []string{"1.20.1|forge", "1.21.4|fabric"}})
+		Compat: []string{"1.20.1|forge", "1.21.4|fabric"}, Categories: []string{"adventure", "mobs"}})
 	farm = a.put(t, &catalogv1.SearchDocument{Title: "Harvest Helper", Summary: "Replant crops", Downloads: 30, UpdatedAtUnix: 100,
-		Type: "plugin", GameVersions: []string{"1.21.4"}, Loaders: []string{"paper"}, Sides: []string{"server"}, Compat: []string{"1.21.4|paper"}})
+		Type: "plugin", GameVersions: []string{"1.21.4"}, Loaders: []string{"paper"}, Sides: []string{"server"}, Compat: []string{"1.21.4|paper"}, Categories: []string{"food"}})
 	horror = a.put(t, &catalogv1.SearchDocument{Title: "Darkness Falls", Summary: "Creepy horror ambience", Downloads: 20, UpdatedAtUnix: 200,
 		GameVersions: []string{"1.21.4"}, Loaders: []string{"fabric"}, Sides: []string{"client"}, Compat: []string{"1.21.4|fabric"}})
 	a.settled(t)
@@ -277,14 +281,23 @@ func TestSearch(t *testing.T) {
 	})
 	t.Run("filters in both engines", func(t *testing.T) {
 		for query, want := range map[string][]string{
-			"type=plugin":                      {"Harvest Helper"},
-			"loader=fabric&sort=downloads":     {"Darkness Falls", "Cavern Overhaul"},
-			"game_version=1.20.1":              {"Cavern Overhaul"},
-			"game_version=1.21.4&loader=forge": {}, // no one version has both
-			"side=server&sort=downloads":       {"Harvest Helper", "Cavern Overhaul"},
-			"side=client&loader=paper":         {},
-			"sort=downloads":                   {"Harvest Helper", "Darkness Falls", "Cavern Overhaul"},
-			"sort=updated":                     {"Cavern Overhaul", "Darkness Falls", "Harvest Helper"},
+			"type=plugin":                                {"Harvest Helper"},
+			"loader=fabric&sort=downloads":               {"Darkness Falls", "Cavern Overhaul"},
+			"game_version=1.20.1":                        {"Cavern Overhaul"},
+			"game_version=1.21.4&loader=forge":           {}, // no one version has both
+			"side=server&sort=downloads":                 {"Harvest Helper", "Cavern Overhaul"},
+			"side=client&loader=paper":                   {},
+			"category=mobs":                              {"Cavern Overhaul"},
+			"category=mobs&category=food&sort=downloads": {"Harvest Helper", "Cavern Overhaul"},
+			"category=food&loader=fabric":                {},
+			// Any of the values of one filter, and all of the filters.
+			"game_version=1.20.1&game_version=1.21.4&sort=downloads": {"Harvest Helper", "Darkness Falls", "Cavern Overhaul"},
+			"loader=paper&loader=forge&sort=downloads":               {"Harvest Helper", "Cavern Overhaul"},
+			"game_version=1.20.1&game_version=1.21.4&loader=forge":   {"Cavern Overhaul"},
+			"side=client&side=server&loader=paper":                   {"Harvest Helper"},
+			"game_version=1.20.1&game_version=&loader=":              {"Cavern Overhaul"},
+			"sort=downloads": {"Harvest Helper", "Darkness Falls", "Cavern Overhaul"},
+			"sort=updated":   {"Cavern Overhaul", "Darkness Falls", "Harvest Helper"},
 		} {
 			if got := a.search(t, query); !slices.Equal(got, want) {
 				t.Errorf("%s = %v, want %v", query, got, want)
@@ -301,14 +314,15 @@ func TestSearch(t *testing.T) {
 		// Above, Meilisearch would hide a filter Qdrant ignored.
 		q := qdrant{client{base: a.qdrantURL}}
 		for query, want := range map[string][]string{
-			"type=plugin": {farm}, "side=client": {cave, horror}, "loader=paper": {farm},
+			"category=food": {farm}, "type=plugin": {farm}, "side=client": {cave, horror}, "loader=paper": {farm},
 			"game_version=1.20.1": {cave}, "game_version=1.21.4&loader=forge": {},
+			"loader=paper&loader=forge": {cave, farm}, "game_version=1.20.1&game_version=1.21.4&loader=forge": {cave},
 		} {
 			params, err := url.ParseQuery(query)
 			if err != nil {
 				t.Fatal(err)
 			}
-			conditions, err := filters(params.Get)
+			conditions, err := filters(params)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -342,8 +356,10 @@ func TestSearch(t *testing.T) {
 			"type=virus": "invalid_type", "side=top": "invalid_side", "sort=random": "invalid_sort",
 			"limit=0": "invalid_limit", "cursor=x": "invalid_cursor", "cursor=-1": "invalid_cursor",
 			`loader=` + url.QueryEscape(`x" OR id EXISTS OR loaders = "`): "invalid_loader",
-			`game_version=` + url.QueryEscape(`1|2`):                      "invalid_game_version",
-			"q=" + strings.Repeat("a", 201):                               "invalid_query",
+			"category=a%22b":                         "invalid_category",
+			`game_version=` + url.QueryEscape(`1|2`): "invalid_game_version",
+			"loader=fabric&loader=X":                 "invalid_loader",
+			"q=" + strings.Repeat("a", 201):          "invalid_query",
 		} {
 			svctest.Want(t, nil, "GET", a.URL+"/v1/search?"+query, "", 422, code)
 		}
@@ -403,7 +419,7 @@ func TestProjectWithoutPublishedVersionsHasEmptyLists(t *testing.T) {
 	if len(items) != 1 {
 		t.Fatalf("items = %v", items)
 	}
-	for _, field := range []string{"game_versions", "loaders", "sides"} {
+	for _, field := range []string{"game_versions", "loaders", "sides", "categories"} {
 		if list, ok := items[0].(map[string]any)[field].([]any); !ok || len(list) != 0 {
 			t.Errorf("%s = %v, want []", field, items[0].(map[string]any)[field])
 		}
@@ -572,6 +588,32 @@ func TestSortedPagesWhileProjectsArrive(t *testing.T) {
 	}
 	for _, bad := range []string{"s", "s1.2", "s1.2.x", "s1.2.-1", "s1.2.1001", "s1|2.3.0"} {
 		svctest.Want(t, nil, "GET", a.URL+"/v1/search?sort=updated&cursor="+url.QueryEscape(bad), "", 422, "invalid_cursor")
+	}
+}
+
+// Numbered pages, as people know them, next to cursors.
+func TestNumberedPages(t *testing.T) {
+	a := start(t)
+	for i, title := range []string{"Cave one", "Cave two", "Cave three", "Cave four", "Cave five"} {
+		a.put(t, &catalogv1.SearchDocument{Title: title, UpdatedAtUnix: int64(100 + i)})
+	}
+	a.settled(t)
+	for _, query := range []string{"sort=updated", "q=cave", "q=cave&sort=downloads"} {
+		whole := a.search(t, query)
+		var got []string
+		for page := 1; page <= 4; page++ {
+			r := svctest.Want(t, nil, "GET", fmt.Sprintf("%s/v1/search?%s&limit=2&page=%d", a.URL, query, page), "", 200, "")
+			if r.Body["total"] != float64(5) {
+				t.Errorf("%s page %d: total = %v", query, page, r.Body["total"])
+			}
+			got = append(got, titles(r)...)
+		}
+		if len(whole) != 5 || !slices.Equal(got, whole) {
+			t.Errorf("%s: pages = %v, whole = %v", query, got, whole)
+		}
+	}
+	for _, bad := range []string{"page=0", "page=x", "page=-1", "page=60", "page=2&cursor=20"} {
+		svctest.Want(t, nil, "GET", a.URL+"/v1/search?"+bad, "", 422, "invalid_page")
 	}
 }
 

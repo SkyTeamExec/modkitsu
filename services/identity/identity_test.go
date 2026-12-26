@@ -57,6 +57,8 @@ func start(t *testing.T, tweak ...func(*settings)) app {
 			AuthURL: provider.URL + "/authorize", TokenURL: provider.URL + "/token", UserURL: provider.URL + "/" + name + "/user",
 		}
 	}
+	s.Providers[steam] = providerConfig{ClientSecret: fake.ClientSecret, AuthURL: provider.URL + "/steam/openid/login",
+		TokenURL: provider.URL + "/steam/openid/login", UserURL: provider.URL + "/steam/user"}
 	for _, f := range tweak {
 		f(&s)
 	}
@@ -262,7 +264,7 @@ func code(t *testing.T, secretB32 string, offset int64) string {
 func TestLogin(t *testing.T) {
 	a := start(t)
 	ids := map[string]bool{}
-	for _, provider := range []string{"github", "discord"} {
+	for _, provider := range []string{"github", "discord", "gitlab"} {
 		c := a.client()
 		cb := c.begin(t, provider, "Alice", "/projects?tab=1")
 		r := c.want(t, "GET", cb, "", 303, "")
@@ -293,7 +295,7 @@ func TestLogin(t *testing.T) {
 		// The flow cookie and the provider code are single use.
 		c.want(t, "GET", cb, "", 400, "")
 	}
-	if len(ids) != 2 {
+	if len(ids) != 3 {
 		t.Error("accounts of different providers must not be merged by name")
 	}
 
@@ -315,7 +317,7 @@ func TestLoginTampering(t *testing.T) {
 		"evil.example", "/a\r\nSet-Cookie: x=1", "/" + strings.Repeat("a", 3000)} {
 		a.client().want(t, "GET", "/v1/auth/github/start?redirect="+url.QueryEscape(redirect), "", 400, "invalid_redirect")
 	}
-	a.client().want(t, "GET", "/v1/auth/gitlab/start", "", 404, "not_found")
+	a.client().want(t, "GET", "/v1/auth/none/start", "", 404, "not_found")
 
 	set := func(path, key, value string) string {
 		u, err := url.Parse(path)
@@ -579,19 +581,25 @@ func TestAccessMatrix(t *testing.T) {
 	// allowed lists who passes authorization; everyone else must get 401 or 403.
 	people := []string{"user", "creator", "moderator without MFA", "moderator", "admin without MFA", "admin"}
 	allowed := map[string][]string{
-		"POST /v1/auth/logout":         people,
-		"GET /v1/me":                   append(slices.Clone(people), "admin token"),
-		"GET /v1/me/export":            people,
-		"DELETE /v1/me":                people,
-		"POST /v1/me/mfa/totp":         people,
-		"POST /v1/me/mfa/totp/confirm": people,
-		"POST /v1/auth/mfa":            people,
-		"DELETE /v1/me/mfa/totp":       people,
-		"GET /v1/me/tokens":            people,
-		"POST /v1/me/tokens":           people,
-		"DELETE /v1/me/tokens/{id}":    people,
-		"PUT /v1/users/{id}/role":      {"admin"},
-		"GET /v1/users/{user}":         people,
+		"POST /v1/auth/logout":              people,
+		"GET /v1/me":                        append(slices.Clone(people), "admin token"),
+		"GET /v1/me/export":                 people,
+		"DELETE /v1/me":                     people,
+		"POST /v1/me/mfa/totp":              people,
+		"POST /v1/me/mfa/totp/confirm":      people,
+		"POST /v1/auth/mfa":                 people,
+		"DELETE /v1/me/mfa/totp":            people,
+		"GET /v1/me/accounts":               people,
+		"POST /v1/me/accounts/{provider}":   people,
+		"DELETE /v1/me/accounts/{provider}": people,
+		"GET /v1/me/tokens":                 people,
+		"POST /v1/me/tokens":                people,
+		"DELETE /v1/me/tokens/{id}":         people,
+		"PUT /v1/users/{id}/role":           {"admin"},
+		"PATCH /v1/me":                      people,
+		"PUT /v1/me/avatar":                 people,
+		"DELETE /v1/me/avatar":              people,
+		"GET /v1/users":                     {"admin"},
 	}
 	_, victim := a.seed(t, auth.RoleUser, false)
 	protected := 0
@@ -608,6 +616,7 @@ func TestAccessMatrix(t *testing.T) {
 		method, path, _ := strings.Cut(rt.pattern, " ")
 		path = strings.ReplaceAll(path, "{id}", victim.String())
 		path = strings.ReplaceAll(path, "{user}", victim.String())
+		path = strings.ReplaceAll(path, "{provider}", "github")
 		for name, k := range callers {
 			c := a.client()
 			if k.role != "" {
@@ -663,8 +672,8 @@ func TestFindUser(t *testing.T) {
 	c := a.login(t, "github", "Alice")
 	id := c.want(t, "GET", "/v1/me", "", 200, "").s("id")
 	for _, who := range []string{"alice", "ALICE", id} {
-		r := c.want(t, "GET", "/v1/users/"+who, "", 200, "")
-		if r.s("id") != id || r.s("username") != "alice" || len(r.body) != 3 { // and display_name
+		r := a.client().want(t, "GET", "/v1/users/"+who, "", 200, "")
+		if r.s("id") != id || r.s("username") != "alice" || len(r.body) != 5 { // and display_name, avatar_url, created_at
 			t.Errorf("%s = %s", who, r.raw)
 		}
 	}
@@ -741,7 +750,7 @@ func TestExportAndDelete(t *testing.T) {
 	cli := a.client()
 	cli.bearer = token
 	cli.want(t, "GET", "/v1/me", "", 401, "")
-	left := a.str(t, `SELECT (SELECT count(*) FROM oauth_accounts) + (SELECT count(*) FROM sessions) +
+	left := a.str(t, `SELECT (SELECT count(*) FROM oauth_accounts) + (SELECT count(*) FROM user_avatars) + (SELECT count(*) FROM sessions) +
 		(SELECT count(*) FROM api_tokens) + (SELECT count(*) FROM mfa_credentials)`)
 	if left != "0" {
 		t.Errorf("%s rows left", left)
@@ -803,6 +812,10 @@ func TestAuthRateLimit(t *testing.T) {
 	}
 	if r := c.want(t, "GET", "/v1/auth/github/start", "", 429, "rate_limited"); r.header.Get("Retry-After") == "" {
 		t.Error("no Retry-After")
+	}
+	// Looking at the sign-in page is no attempt to sign in.
+	for range 4 {
+		c.want(t, "GET", "/v1/auth/providers", "", 200, "")
 	}
 }
 

@@ -13,7 +13,7 @@ import (
 // version equal to deploy/compose.yaml.
 func ClickHouse(t *testing.T) string {
 	t.Helper()
-	c := run(t, "clickhouse/clickhouse-server:26.8.75.5",
+	c := run(t, "clickhouse/clickhouse-server:26.8.76.5",
 		testcontainers.WithExposedPorts("8123/tcp"),
 		testcontainers.WithEnv(map[string]string{"CLICKHOUSE_DB": "modkitsu", "CLICKHOUSE_USER": "test", "CLICKHOUSE_PASSWORD": "test"}),
 		testcontainers.WithWaitStrategy(wait.ForHTTP("/ping").WithPort("8123/tcp")),

@@ -32,7 +32,7 @@
 	/>
 	{#each [3.3, 3.7] as x (x)}
 		<path stroke="#9be0ae" stroke-width="3" d="M{point(x, 4.4, -0.24)}V{10 * (x + 4.4) + 8}" />
-		<path stroke="#ff8a3d" stroke-width="3" d="M{point(x, 4.4, -0.94)}V{10 * (x + 4.4) + 22}" />
+		<path stroke="var(--strap-lit)" stroke-width="3" d="M{point(x, 4.4, -0.94)}V{10 * (x + 4.4) + 22}" />
 	{/each}
 	<path
 		fill="#4a2e1a"
@@ -52,7 +52,7 @@
 			<Figure x={1.5} y={1.5} z={-0.1} />
 			<Box x={0.4} y={0.4} z={2.5} w={2} d={2} h={0.18} />
 			<path
-				fill="#f2701d"
+				fill="var(--strap)"
 				d="M{point(0.4, 1.25, 2.68)}L{point(2.4, 1.25, 2.68)}L{point(2.4, 1.25, 2.5)}L{point(
 					2.4,
 					1.55,
@@ -79,7 +79,7 @@
 		d="M{point(2.3, 0.5, 1.1)}L{point(2.3, 2.3, 1.1)}L{point(2.3, 2.3, 0.9)}L{point(2.3, 0.5, 0.9)}Z"
 	/>
 	<path
-		fill="#f2701d"
+		fill="var(--strap)"
 		d="M{point(2.3, 1.25, 1.1)}L{point(2.3, 1.55, 1.1)}L{point(2.3, 1.55)}L{point(2.3, 1.25)}Z"
 	/>
 	<g class="rabbit"><Figure kind="rabbit" x={1.5} y={3.6} /></g>

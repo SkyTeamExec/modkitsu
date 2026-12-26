@@ -1,0 +1,44 @@
+## 2026-12-26
+
+### Added
+
+- Link several sign-in providers to one account.
+- Sign in with Google, GitLab, Microsoft and Steam, next to GitHub and Discord.
+- A picture and a public profile for every account.
+- Charts of the most downloaded and trending projects.
+- Quick search with Ctrl and K.
+- News, this changelog, and more legal pages.
+- Installing with Docker Compose, also behind Dokploy.
+- Sample data for working on the web app without any server.
+- Categories for projects, up to three of them featured, and a filter for them in the search.
+- Content disclosures: what people should know before they download.
+- Organizations, which own projects together.
+- A project shows what it needs and which projects build on it.
+- Four seasons, snow at Christmas among them, that dress the whole site and the fox. Administrators turn them on and off, or let the date do it.
+- Administrators manage the lists of loaders, Minecraft versions, categories and disclosures.
+
+### Changed
+
+- New design in light and dark, with a sidebar that folds.
+- Search takes any number of versions, loaders and sides, and goes on as you scroll.
+- New pages for projects, your projects, revenue, the inbox and the settings.
+- Long lists have numbered pages.
+- Loaders have icons, and long filters open in a small box that scrolls.
+
+### Fixed
+
+- A menu that was opened a second time flashed before it unrolled.
+- Going back while a page was still opening could leave the wrong page on the screen.
+
+## 2026-12-25
+
+### Added
+
+- Accounts with GitHub and Discord, two-factor sign-in and API tokens.
+- Projects with teams, versions, pictures and dependencies.
+- A malware scan of every file before anybody can download it.
+- Moderation with reasons, reports, and appeals that a different moderator decides.
+- Search by name and by meaning, with filters for version and loader.
+- Following, comments, invitations and an inbox.
+- Statistics for each project, and a ledger that can divide ad revenue. No ads run yet and payouts are off.
+- A setup for Kubernetes, with backups, dashboards and alerts.

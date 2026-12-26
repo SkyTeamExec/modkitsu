@@ -90,8 +90,109 @@ test('an uploaded version goes through scan and review to a download', async () 
 	expect((await as('kitsune', 'GET', '/v1/me/notifications')).body.items[0].message).toContain('9.0.0');
 });
 
+test('a person can change name and picture, and others see it', async () => {
+	expect((await as('player', 'PATCH', '/v1/me', { username: 'maple' })).body.code).toBe('username_taken');
+	const renamed = await as('player', 'PATCH', '/v1/me', { username: 'finch', display_name: 'Finch' });
+	expect(renamed.headers.get('set-cookie')).toStartWith('__Host-session=finch;');
+	const headers = { cookie: '__Host-session=finch', 'content-type': 'image/png' };
+	const put = await handle(new Request(`${site}/v1/me/avatar`, { method: 'PUT', headers, body: 'picture' }));
+	const { avatar_url } = (await put.json()) as { avatar_url: string };
+	expect((await as('', 'GET', '/v1/users/finch')).body).toMatchObject({ display_name: 'Finch', avatar_url });
+	expect(await (await handle(new Request(site + avatar_url))).text()).toBe('picture');
+	await as('finch', 'DELETE', '/v1/me/avatar');
+	expect((await as('', 'GET', '/v1/users/finch')).body.avatar_url).toBe('');
+	expect((await as('kitsune', 'GET', '/v1/users')).status).toBe(403);
+	expect((await as('tanuki', 'GET', '/v1/users?q=fi')).body.items).toHaveLength(1);
+});
+
+test('search has numbered pages and trending its own order', async () => {
+	const second = (await as('', 'GET', '/v1/search?page=2&limit=20')).body;
+	expect(second.total).toBeGreaterThan(40);
+	expect(second.items).toHaveLength(20);
+	expect((await as('', 'GET', '/v1/search?page=0')).body.code).toBe('invalid_page');
+	const weeks = (await as('', 'GET', '/v1/projects?sort=trending&limit=10')).body.items.map(
+		(p: { downloads_week: number }) => p.downloads_week
+	);
+	expect(weeks).toEqual(weeks.toSorted((a: number, b: number) => b - a));
+	expect((await find('', 'deep-dread')).authors).toHaveLength(2);
+});
+
 test('pictures come for sample and uploaded hashes', async () => {
 	const { icon } = await find('', 'deep-dread');
 	const picture = await handle(new Request(`${site}/signature/rs:fill:96:96/plain/${icon}@avif`));
 	expect(picture.headers.get('content-type')).toBe('image/svg+xml');
+});
+
+test('administrators manage the lists, and what uses an entry follows', async () => {
+	const entry = { kind: 'loader', id: 'new-loader', name: 'New Loader' };
+	expect((await as('kitsune', 'POST', '/v1/tags', entry)).status).toBe(403);
+	expect((await as('tanuki', 'POST', '/v1/tags', entry)).status).toBe(200);
+	expect((await as('tanuki', 'POST', '/v1/tags', entry)).body.code).toBe('tag_exists');
+	await as('tanuki', 'PATCH', '/v1/tags/category/mobs', { id: 'creatures', name: 'Creatures' });
+	const { categories, featured_categories } = await find('', 'deep-dread');
+	expect(categories).toEqual(['adventure', 'creatures', 'cursed']);
+	expect(featured_categories).toEqual(['adventure', 'creatures']);
+	await as('tanuki', 'DELETE', '/v1/tags/category/creatures');
+	expect((await find('', 'deep-dread')).categories).toEqual(['adventure', 'cursed']);
+	const ids = (await as('', 'GET', '/v1/tags')).body.items.map((t: { id: string }) => t.id);
+	expect(ids).toContain('new-loader');
+	expect(ids).not.toContain('mobs');
+});
+
+test('categories filter the search, and at most three are featured', async () => {
+	const { id } = await find('kitsune', 'deep-dread');
+	const change = (body: object) => as('kitsune', 'PATCH', `/v1/projects/${id}`, body);
+	expect((await change({ categories: ['nothing'] })).body.code).toBe('invalid_categories');
+	const four = ['food', 'magic', 'mobs', 'social'];
+	expect((await change({ categories: four, featured_categories: four })).body.code).toBe('invalid_featured');
+	expect((await change({ categories: four, featured_categories: ['social'] })).body.categories).toEqual([
+		...['social', 'food', 'magic', 'mobs']
+	]);
+	const slugs = (await as('', 'GET', '/v1/search?category=magic')).body.items.map(
+		(i: { slug: string }) => i.slug
+	);
+	expect(slugs).toEqual(['deep-dread']);
+	const library = await find('', 'cavern-lib');
+	const users = await as('', 'GET', `/v1/projects?depends_on=${library.id}`);
+	expect(users.body.items.map((p: { slug: string }) => p.slug)).toEqual(['deep-dread']);
+});
+
+test('an organization gives its members their role in its projects', async () => {
+	const { id, members } = (await as('kitsune', 'GET', '/v1/organizations/cave-club')).body;
+	expect(members).toHaveLength(3);
+	expect((await as('', 'GET', '/v1/organizations/cave-club')).body.members).toHaveLength(2);
+	expect((await find('rowan', 'cavern-lib')).member_role).toBeUndefined();
+	await as('rowan', 'POST', `/v1/organizations/${id}/members/accept`);
+	expect((await find('rowan', 'cavern-lib')).member_role).toBe('uploader');
+	const mine = (await as('kitsune', 'GET', '/v1/me')).body.id;
+	const alone = await as('kitsune', 'DELETE', `/v1/organizations/${id}/members/${mine}`);
+	expect(alone.body.code).toBe('last_owner');
+	expect((await as('maple', 'DELETE', `/v1/organizations/${id}`)).status).toBe(403);
+	expect((await as('momiji', 'DELETE', `/v1/organizations/${id}`)).status).toBe(204);
+	expect((await find('', 'cavern-lib')).organization).toBeNull();
+});
+
+test('one season is on at a time, by an administrator or by the date', async () => {
+	const patch = (body: object, who = 'tanuki') => as(who, 'PATCH', '/v1/season', body);
+	const now = async () => (await as('', 'GET', '/v1/season')).body.season;
+	expect(await now()).toBe('none');
+	expect((await patch({ chosen: 'snow' }, 'momiji')).status).toBe(403);
+	expect((await patch({ chosen: 'rain' })).body.code).toBe('invalid_season');
+	await patch({ chosen: 'snow' });
+	expect(await now()).toBe('snow');
+	const day = (days: number) => new Date(Date.now() + days * 86_400_000).toJSON().slice(5, 10);
+	await patch({ scheduled: true, periods: [{ season: 'summer', starts: day(-2), ends: day(2) }] });
+	expect(await now()).toBe('summer');
+	await patch({ periods: [{ season: 'summer', starts: day(5), ends: day(9) }] });
+	expect(await now()).toBe('none');
+	await patch({ scheduled: false });
+	expect(await now()).toBe('snow');
+	const bad = [
+		[{ season: 'snow', starts: '02-30', ends: '03-01' }],
+		[
+			{ season: 'snow', starts: '12-01', ends: '03-01' },
+			{ season: 'spring', starts: '03-01', ends: '05-31' }
+		]
+	];
+	for (const periods of bad) expect((await patch({ periods })).body.code).toBe('invalid_period');
 });

@@ -1,12 +1,12 @@
 <script lang="ts">
-	import type { ProjectType } from '#lib/content.ts';
+	import type { IconName } from './Icon.svelte';
 	import type { Picture as Source } from '#lib/server/images.ts';
 	import Icon from './Icon.svelte';
 	import Picture from './Picture.svelte';
-	let { icon, type }: { icon: Source | null; type: ProjectType } = $props();
+	let { icon, type }: { icon: Source | null; type: IconName } = $props();
 </script>
 
-<span>
+<span class="project-icon">
 	{#if icon}<Picture src={icon} alt="" width={96} height={96} />{:else}<Icon name={type} />{/if}
 </span>
 
@@ -23,5 +23,9 @@
 		background: var(--ground);
 		color: var(--ink-2);
 		font-size: calc(var(--size, 3rem) / 2);
+	}
+	span :global(img) {
+		width: 100%;
+		height: 100%;
 	}
 </style>

@@ -30,7 +30,7 @@
 	<g class="queue"><Crate x={-3.1} y={0.1} /><Crate x={-1.2} y={0.1} /></g>
 	<path
 		class="beam"
-		fill="#ff8a3d"
+		fill="var(--strap-lit)"
 		opacity=".45"
 		d="M{point(1.6, -0.15)}L{point(1.6, 1.35)}L{point(1.6, 1.35, 1.6)}L{point(1.6, -0.15, 1.6)}Z"
 	/>
@@ -38,7 +38,7 @@
 	<Box x={1.4} y={1.35} w={0.4} d={0.3} z={-1.2} h={3.2} tone="dark" />
 	<Box x={1.3} y={-0.55} w={0.6} d={2.3} z={1.7} h={0.45} tone="dark" />
 	<path
-		fill="#f2701d"
+		fill="var(--strap)"
 		d="M{point(1.9, 0.1, 1.98)}L{point(1.9, 1.1, 1.98)}L{point(1.9, 1.1, 1.86)}L{point(1.9, 0.1, 1.86)}Z"
 	/>
 	<g class="tag">

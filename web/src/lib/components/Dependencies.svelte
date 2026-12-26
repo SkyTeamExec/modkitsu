@@ -8,35 +8,43 @@
 </script>
 
 <script lang="ts">
+	import Parts from './Parts.svelte';
 	import type { Version } from '#lib/server/api.ts';
 	// `query` keeps the chosen version and loader.
 	let { items, query = '' }: { items: Version['dependencies']; query?: string } = $props();
-	let groups = $derived(
+	const order = Object.keys(kinds);
+	let sorted = $derived(items.toSorted((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)));
+	const groups = (shown: typeof items) =>
 		Object.entries(kinds)
-			.map(([kind, label]) => ({ kind, label, items: items.filter((d) => d.kind === kind) }))
-			.filter((group) => group.items.length)
-	);
+			.map(([kind, label]) => ({ kind, label, items: shown.filter((d) => d.kind === kind) }))
+			.filter((group) => group.items.length);
 </script>
 
-<dl>
-	{#each groups as { kind, label, items } (kind)}
-		<div>
-			<dt>{label}</dt>
-			{#each items as item, n (n)}
-				<dd>
-					{#if item.project_slug}<a href="/projects/{item.project_slug}{query}">{item.project_title}</a>
-					{:else}A project that is not public{/if}
-				</dd>
+<Parts items={sorted} name="dependencies" label="Pages of dependencies">
+	{#snippet children(shown)}
+		<dl>
+			{#each groups(shown) as { kind, label, items } (kind)}
+				<div>
+					<dt>{label}</dt>
+					{#each items as item, n (n)}
+						<dd>
+							{#if item.project_slug}<a class="title" href="/projects/{item.project_slug}{query}">
+									{item.project_title}
+								</a>
+							{:else}A project that is not public{/if}
+						</dd>
+					{/each}
+				</div>
 			{/each}
-		</div>
-	{/each}
-</dl>
+		</dl>
+	{/snippet}
+</Parts>
 
 <style>
 	dl {
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
-		background: var(--surface);
+		background: var(--panel);
 	}
 	div {
 		padding: 0.75rem 0.9rem;

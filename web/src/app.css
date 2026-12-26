@@ -1,27 +1,325 @@
 :root {
 	color-scheme: light dark;
-	/* Warm neutrals; orange is kept for the opening panel and the one action that matters on a page. */
-	--ground: light-dark(#fffaf5, #151312);
-	--surface: light-dark(#ffffff, #1d1a19);
-	--hover: light-dark(#f7efe8, #292422);
-	--line: light-dark(#e6dcd4, #38322f);
-	--line-strong: light-dark(#8a7f78, #857a74); /* 3:1, for the edge of a control */
-	--ink: light-dark(#1d1917, #f3e8e2);
-	--ink-2: light-dark(#655b55, #b8aca5);
+	/* Day and night over the same hills. Orange belongs to the fox and to the one action that matters. */
+	--ground: light-dark(#e8f2f5, #111726);
+	--surface: light-dark(#ffffff, #1a2134);
+	--hover: light-dark(#edf4f6, #262f47);
+	/* Whatever stands on the page as a sheet of its own: panels, menus, dialogs, bars. */
+	--panel: var(--surface);
+	--line: light-dark(#cbdbe0, #323c57);
+	--line-strong: light-dark(#6b7f87, #7c88a6); /* 3:1, for the edge of a control */
+	--ink: light-dark(#13232b, #e9edf7);
+	--ink-2: light-dark(#43555d, #abb6cf);
 	--accent: #ff6a1f;
 	--accent-hover: #ff8644;
 	--on-accent: #1a0d05; /* white would be 3:1 only */
-	--link: light-dark(#a83f06, #ff9d66);
-	--ok: light-dark(#1d6b36, #7fd198);
-	--warn: light-dark(#7d5000, #f0bf57);
+	--marker: light-dark(#ffe1cf, #45302c);
+	/* What a season lays over a filled button. */
+	--cap: none;
+	/* Three sides of a strap, on crates and on the mark. */
+	--strap-lit: #ff8a3d;
+	--strap: #f2701d;
+	--strap-dim: #c9520a;
+	/* The large panel of the home page. Its text is dark by day and by night. */
+	--blaze: #ff6a1f;
+	--blaze-2: #ff8644;
+	--glow: #fff1d6;
+	--glow-2: #ffc48a;
+	--dot: #ffa069;
+	/* What is chosen among others. */
+	--chosen: var(--ink);
+	--on-chosen: var(--ground);
+	--act: #1a0d05;
+	--act-hover: #3a2415;
+	--on-act: #fffaf5;
+	--veil: 8 12 22;
+	--link: light-dark(#96380a, #ffab7a);
+	--ok: light-dark(#17612f, #7fd198);
+	--warn: light-dark(#734900, #f0bf57);
 	--bad: light-dark(#b3261e, #ff9a92);
+	/* The scene behind every page. Text may stand on any of these. */
+	--hill-1: light-dark(#d9ebe6, #151d2e);
+	--hill-2: light-dark(#cfe5d6, #172333);
+	--hill-3: light-dark(#c6dfc8, #192a36);
+	--cloud: light-dark(#f7fbfc, #1a2236);
+	--air: light-dark(#bfe3f1, #18203a);
 	--radius: 0.5rem;
 	--radius-lg: 1rem;
 	--small: 0.875rem;
-	--focus: 3px solid light-dark(#1d1917, #ffb383);
-	/* The dashed guides that hold the public pages together. */
-	--guide-x: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 16px);
-	--guide-y: repeating-linear-gradient(var(--line) 0 8px, transparent 8px 16px);
+	--focus: 3px solid light-dark(#13232b, #ffb383);
+	--shadow: 0 0.75rem 2rem light-dark(rgb(19 35 43 / 0.18), rgb(0 0 0 / 0.5));
+	/* A spring that Motion made, for what CSS moves by itself. */
+	--spring: linear(
+		0,
+		0.0085 1.9%,
+		0.0341 4%,
+		0.1329 8.6%,
+		0.4866 21.2%,
+		0.6539 28%,
+		0.7955 35.3%,
+		0.8967 42.6%,
+		0.9635 50.1%,
+		1.0011 58.3%,
+		1.0178 68.1%,
+		1.0163 77.8%,
+		1
+	);
+}
+:root[data-theme='light'] {
+	color-scheme: light;
+}
+:root[data-theme='dark'] {
+	color-scheme: dark;
+}
+
+/* What the pages wear, while an administrator has turned it on (/admin/seasons): for the page as the
+   scene behind it says, and for a picture of a season. Text may stand on any of these too, except on
+   what drifts; season.test.ts holds them to that. */
+:root:has(.sky[data-season='snow']),
+.scene[data-season='snow'] {
+	--surface: light-dark(#fbfdff, #17223a);
+	--hover: light-dark(#e8f1f7, #24324e);
+	--line: light-dark(#c2d6e2, #35476a);
+	--line-strong: light-dark(#627b8a, #7d91b4);
+	--ink-2: light-dark(#3f5360, #adbbd3);
+	--accent: #1f7a55;
+	--accent-hover: #268159;
+	--on-accent: #ffffff;
+	--marker: light-dark(#d5ece0, #1f4240);
+	--link: light-dark(#1c6046, #8fd9b6);
+	--air: light-dark(#d3e6f0, #141d33);
+	--strap-lit: #e0635a;
+	--strap: #c8443c;
+	--strap-dim: #a02f2a;
+	--blaze: #86c5e3;
+	--blaze-2: #9fd2ea;
+	--glow: #ffffff;
+	--glow-2: #d8eef8;
+	--dot: #b4dcee;
+	--edge: light-dark(#b3d2e6, #5b6f96);
+	--edge-2: light-dark(#b3d2e6, #5b6f96);
+	--cap-1: #ffffff;
+	--veil: 10 20 38;
+	--ground: light-dark(#dbe8f1, #0f1728);
+	--hill-1: light-dark(#e4eef4, #1a2438);
+	--hill-2: light-dark(#d6e4e8, #1c2a3d);
+	--hill-3: light-dark(#cbdddd, #1d3040);
+	--cloud: light-dark(#f7fbfc, #1c2740);
+	--top: light-dark(#ffffff, #35425f);
+	--tree: light-dark(#b7d8c8, #234a45);
+	--tree-2: light-dark(#b7d8c8, #234a45);
+	--trunk: light-dark(#c3a995, #4a3d3a);
+	--drift: light-dark(#ffffff, #7284aa);
+	--drift-2: light-dark(#ffffff, #7284aa);
+}
+:root:has(.sky[data-season='spring']),
+.scene[data-season='spring'] {
+	--surface: light-dark(#fffbfc, #1f1c31);
+	--hover: light-dark(#fbebf1, #302a47);
+	--line: light-dark(#ecd0dc, #46395c);
+	--line-strong: light-dark(#8a6f7c, #9382a8);
+	--ink-2: light-dark(#5a4a54, #c2b4cd);
+	--accent: #ee79a3;
+	--accent-hover: #f48fb3;
+	--on-accent: #2b0a18;
+	--marker: light-dark(#fcdce7, #4a2b45);
+	--link: light-dark(#98265a, #ffa3c6);
+	--air: light-dark(#d3ecf5, #1a1c38);
+	--strap-lit: #f59dbd;
+	--strap: #e0709a;
+	--strap-dim: #b84d76;
+	--blaze: #f79fbd;
+	--blaze-2: #fab4cc;
+	--glow: #fff5f8;
+	--glow-2: #fdd6e2;
+	--dot: #fbbdd1;
+	--edge: light-dark(#f3a9c2, #a85f80);
+	--edge-2: light-dark(#a9d49c, #3f7359);
+	--cap-1: #ffd9e5;
+	--veil: 32 14 34;
+	--ground: light-dark(#e6f3ee, #121a27);
+	--hill-1: light-dark(#dcefdc, #162430);
+	--hill-2: light-dark(#cfe9cd, #182b31);
+	--hill-3: light-dark(#c4e3c0, #1b3235);
+	--cloud: light-dark(#fbfdfc, #1a2236);
+	--top: light-dark(#b3dba8, #27473d);
+	--tree: light-dark(#f7cfdd, #4b3049);
+	--tree-2: light-dark(#f3c3d4, #593853);
+	--trunk: light-dark(#c7a78f, #4a3d3a);
+	--drift: light-dark(#ee9fbb, #a0647f);
+	--drift-2: light-dark(#ffffff, #8c7fb0);
+}
+:root:has(.sky[data-season='summer']),
+.scene[data-season='summer'] {
+	--surface: light-dark(#fffef8, #182432);
+	--hover: light-dark(#f7f2d9, #263647);
+	--line: light-dark(#e2dbb5, #3a4c5c);
+	--line-strong: light-dark(#7e7650, #8293a0);
+	--ink-2: light-dark(#514d38, #b8c4cc);
+	--accent: #fbc02d;
+	--accent-hover: #ffcf55;
+	--on-accent: #261a00;
+	--marker: light-dark(#ffefb8, #453d22);
+	--link: light-dark(#734b00, #ffd567);
+	--air: light-dark(#b5e4f5, #14233c);
+	--strap-lit: #4fb9c4;
+	--strap: #2e9aa8;
+	--strap-dim: #1f7483;
+	--blaze: #ffcb3d;
+	--blaze-2: #ffd966;
+	--glow: #fffceb;
+	--glow-2: #ffeea8;
+	--dot: #ffde80;
+	--edge: light-dark(#fbcb4a, #b8942f);
+	--edge-2: light-dark(#5fc1cc, #2e7480);
+	--cap-1: #fff0b3;
+	--veil: 8 24 34;
+	--ground: light-dark(#dff1f8, #0f1a2b);
+	--hill-1: light-dark(#e4efcf, #19252e);
+	--hill-2: light-dark(#d9e8b9, #1e2d2e);
+	--hill-3: light-dark(#cfe1a6, #243530);
+	--cloud: light-dark(#fafdfd, #1a2438);
+	--top: light-dark(#b9d68a, #314b2b);
+	--tree: light-dark(#bde0a6, #21422e);
+	--tree-2: light-dark(#b0d898, #264a33);
+	--trunk: light-dark(#c9a986, #4a3f33);
+	--drift: light-dark(#f0c445, #d9bf62);
+	--drift-2: light-dark(#f0c445, #d9bf62);
+}
+:root:has(.sky[data-season='autumn']),
+.scene[data-season='autumn'] {
+	--surface: light-dark(#fffcf7, #241e25);
+	--hover: light-dark(#f7ecdd, #372d33);
+	--line: light-dark(#e3d1b9, #51423f);
+	--line-strong: light-dark(#87705a, #9b8579);
+	--ink-2: light-dark(#594a3e, #ccbcb0);
+	--accent: #bf4a1a;
+	--accent-hover: #c64f1d;
+	--on-accent: #ffffff;
+	--marker: light-dark(#fae0c5, #4d3029);
+	--link: light-dark(#8c3513, #f8ae82);
+	--air: light-dark(#e4e2dc, #1b1a28);
+	--strap-lit: #e3a83c;
+	--strap: #c98a22;
+	--strap-dim: #9c6713;
+	--blaze: #ec9145;
+	--blaze-2: #f2a566;
+	--glow: #fff2d6;
+	--glow-2: #f9cf8c;
+	--dot: #f4b27c;
+	--edge: light-dark(#d98a4a, #8f522f);
+	--edge-2: light-dark(#dfb355, #8a6c30);
+	--cap-1: #f0b04e;
+	--veil: 30 16 14;
+	--ground: light-dark(#eceef0, #14161f);
+	--hill-1: light-dark(#ece2d0, #221f28);
+	--hill-2: light-dark(#e6d6b8, #2a252a);
+	--hill-3: light-dark(#e0c9a2, #33292b);
+	--cloud: light-dark(#fafafa, #1f2130);
+	--top: light-dark(#e2ca9e, #4a382c);
+	--tree: light-dark(#f3c99c, #5f3429);
+	--tree-2: light-dark(#eecb8d, #5a3e20);
+	--trunk: light-dark(#b99a80, #4a3a32);
+	--drift: light-dark(#cf7a45, #a8623a);
+	--drift-2: light-dark(#d9a83f, #a5823a);
+}
+
+/* A row of blocks along the top of every panel: snow that hangs over, a garland, pennants, leaves. And
+   a cap on the filled buttons. */
+:root:has(.sky[data-season='snow']),
+.scene[data-season='snow'] {
+	--row-1: linear-gradient(var(--edge) 0 0);
+	--row-2: linear-gradient(
+		90deg,
+		var(--edge) 12px,
+		#0000 0 24px,
+		var(--edge) 0 32px,
+		#0000 0 44px,
+		var(--edge) 0 52px,
+		#0000 0
+	);
+}
+:root:has(.sky[data-season='spring']),
+.scene[data-season='spring'] {
+	--row-1: linear-gradient(
+		90deg,
+		var(--edge-2) 8px,
+		var(--edge) 0 20px,
+		var(--edge-2) 0 36px,
+		var(--edge) 0 48px,
+		var(--edge-2) 0
+	);
+	--row-2: linear-gradient(90deg, #0000 12px, var(--edge) 0 16px, #0000 0 40px, var(--edge) 0 44px, #0000 0);
+}
+:root:has(.sky[data-season='summer']),
+.scene[data-season='summer'] {
+	--row-1: linear-gradient(90deg, var(--edge) 28px, var(--edge-2) 0);
+	--row-2: linear-gradient(90deg, #0000 8px, var(--edge) 0 20px, #0000 0 36px, var(--edge-2) 0 48px, #0000 0);
+}
+:root:has(.sky[data-season='autumn']),
+.scene[data-season='autumn'] {
+	--row-1: linear-gradient(
+		90deg,
+		var(--edge) 16px,
+		var(--edge-2) 0 28px,
+		var(--edge) 0 36px,
+		var(--edge-2) 0 48px,
+		var(--edge) 0
+	);
+	--row-2: linear-gradient(
+		90deg,
+		var(--edge) 8px,
+		#0000 0 20px,
+		var(--edge-2) 0 28px,
+		#0000 0 40px,
+		var(--edge) 0 44px,
+		#0000 0
+	);
+}
+:root:has(.sky:not([data-season='none'])),
+.scene {
+	--panel: var(--row-1) 0 0 / 56px 4px repeat-x, var(--row-2) 0 4px / 56px 4px repeat-x, var(--surface);
+	--cap:
+		linear-gradient(var(--cap-1) 0 0) 0 0 / 100% 3px no-repeat,
+		linear-gradient(90deg, var(--cap-1) 9px, #0000 0 18px, var(--cap-1) 0 24px, #0000 0 34px) 0 3px / 34px 3px
+			repeat-x;
+	--chosen: var(--accent);
+	--on-chosen: var(--on-accent);
+	--act: var(--accent);
+	--act-hover: var(--accent-hover);
+	--on-act: var(--on-accent);
+	color: var(--ink);
+}
+@media (forced-colors: active) {
+	:root:has(.sky:not([data-season='none'])),
+	.scene {
+		--panel: var(--surface);
+		--cap: none;
+	}
+}
+
+/* The sidebar: no column on a phone, icons only, or with names. Which one is remembered (hooks.server.ts). */
+:root {
+	--nav: 0rem;
+	--named: 1;
+}
+@media (min-width: 48rem) {
+	:root {
+		--nav: 4.5rem;
+		--named: 0;
+	}
+}
+@media (min-width: 64rem) {
+	:root[data-nav='wide'] {
+		--nav: 16rem;
+		--named: 1;
+	}
+}
+@media (min-width: 80rem) {
+	:root:not([data-nav='small']) {
+		--nav: 16rem;
+		--named: 1;
+	}
 }
 
 *,
@@ -39,10 +337,19 @@ html {
 		sans-serif;
 	-webkit-text-size-adjust: 100%;
 	scroll-padding-top: 5.5rem;
+	scrollbar-color: var(--line-strong) transparent;
+	accent-color: var(--accent);
+	caret-color: var(--accent);
+}
+html {
+	background: var(--ground);
 }
 body {
-	background: var(--ground);
 	color: var(--ink);
+}
+::selection {
+	background: var(--accent);
+	color: var(--on-accent);
 }
 .contents {
 	display: contents;
@@ -70,6 +377,17 @@ p {
 a {
 	color: var(--link);
 	text-underline-offset: 0.15em;
+}
+/* The name of what it opens: reads as a name, not as a sentence with a link in it. */
+.title,
+td a:not(.button) {
+	color: inherit;
+	font-weight: 500;
+	text-decoration: none;
+}
+:is(.title, td a:not(.button)):hover,
+tr:hover td a:not(.button) {
+	color: var(--link);
 }
 dd {
 	margin: 0;
@@ -107,15 +425,226 @@ textarea {
 	padding-block: 0.5rem;
 	resize: vertical;
 }
+:is(input, select, textarea) {
+	transition:
+		border-color 0.15s,
+		box-shadow 0.15s;
+}
+:is(input, select, textarea):hover:enabled {
+	border-color: var(--ink-2);
+}
+textarea {
+	field-sizing: content;
+	max-height: 70vh;
+}
+textarea::-webkit-resizer {
+	background: linear-gradient(
+		135deg,
+		transparent 50%,
+		var(--line-strong) 50% 60%,
+		transparent 60% 75%,
+		var(--line-strong) 75% 85%,
+		transparent 85%
+	);
+}
+/* Until JavaScript puts our own list in its place. */
+select {
+	appearance: none;
+	padding-inline-end: 2.25rem;
+	background:
+		linear-gradient(45deg, transparent 50%, var(--ink-2) 50%) calc(100% - 1.2rem) 55% / 0.4rem 0.4rem
+			no-repeat,
+		linear-gradient(-45deg, transparent 50%, var(--ink-2) 50%) calc(100% - 0.8rem) 55% / 0.4rem 0.4rem
+			no-repeat,
+		var(--surface);
+}
+option,
+optgroup {
+	background: var(--surface);
+	color: var(--ink);
+}
+input:-webkit-autofill {
+	-webkit-text-fill-color: var(--ink);
+	box-shadow: inset 0 0 0 5rem var(--hover);
+}
+input[type='search']::-webkit-search-cancel-button {
+	appearance: none;
+	width: 1rem;
+	height: 1rem;
+	cursor: pointer;
+	background:
+		linear-gradient(45deg, transparent 44%, var(--ink-2) 44% 56%, transparent 56%),
+		linear-gradient(-45deg, transparent 44%, var(--ink-2) 44% 56%, transparent 56%);
+}
+input[type='number'] {
+	appearance: textfield;
+}
+input::-webkit-inner-spin-button {
+	appearance: none;
+}
+input::-webkit-calendar-picker-indicator {
+	cursor: pointer;
+	filter: light-dark(none, invert(1));
+}
+input[type='color'] {
+	width: 4rem;
+	padding: 0.3rem;
+}
+input::-webkit-color-swatch {
+	border: 0;
+	border-radius: 0.25rem;
+}
 input[type='file'] {
 	height: auto;
-	padding: 0.45rem 0.7rem;
+	padding: 0.4rem;
+}
+input::file-selector-button {
+	height: 2rem;
+	margin-inline-end: 0.75rem;
+	padding: 0 0.9rem;
+	border: 0;
+	border-radius: 99rem;
+	background: var(--hover);
+	color: var(--ink);
+	font: inherit;
+	font-weight: 500;
+	cursor: pointer;
 }
 :is(input[type='checkbox'], input[type='radio']) {
+	appearance: none;
 	flex: none;
-	width: 1.15rem;
-	height: 1.15rem;
-	accent-color: var(--accent);
+	display: inline-grid;
+	place-content: center;
+	width: 1.35rem;
+	height: 1.35rem;
+	padding: 0;
+	border-width: 2px;
+	border-radius: 0.3rem;
+	cursor: pointer;
+	transition:
+		background 0.15s,
+		border-color 0.15s;
+}
+:is(input[type='checkbox'], input[type='radio'])::before {
+	content: '';
+	width: 0.8rem;
+	height: 0.8rem;
+	background: var(--on-accent);
+	clip-path: polygon(14% 47%, 0 62%, 38% 100%, 100% 22%, 86% 8%, 38% 68%);
+	transform: scale(0);
+	transition: transform 0.35s var(--spring);
+}
+input[type='radio'] {
+	border-radius: 50%;
+}
+input[type='radio']::before {
+	width: 0.6rem;
+	height: 0.6rem;
+	border-radius: 0.1rem;
+	clip-path: none;
+}
+:is(input[type='checkbox'], input[type='radio']):checked,
+input[type='checkbox']:indeterminate {
+	border-color: var(--accent);
+	background: var(--accent);
+}
+:is(input[type='checkbox'], input[type='radio']):checked::before,
+input[type='checkbox']:indeterminate::before {
+	transform: scale(1);
+}
+input[type='checkbox']:indeterminate::before {
+	clip-path: inset(40% 5%);
+}
+/* A checkbox that turns something on or off at once. */
+input[type='checkbox'][role='switch'] {
+	justify-content: start;
+	width: 2.75rem;
+	height: 1.5rem;
+	border-radius: 99rem;
+}
+input[type='checkbox'][role='switch']::before {
+	width: 1rem;
+	height: 1rem;
+	margin-inline-start: 0.12rem;
+	border-radius: 0.3rem;
+	background: var(--line-strong);
+	clip-path: none;
+	transform: none;
+}
+input[type='checkbox'][role='switch']:checked::before {
+	background: var(--on-accent);
+	transform: translateX(1.2rem);
+}
+input[type='range'] {
+	appearance: none;
+	height: 1.5rem;
+	padding: 0;
+	border: 0;
+	background: linear-gradient(var(--line-strong) 0 0) center / 100% 0.3rem no-repeat;
+	cursor: pointer;
+}
+input[type='range']::-webkit-slider-thumb {
+	appearance: none;
+	width: 1.35rem;
+	height: 1.35rem;
+	border-radius: 0.35rem;
+	background: var(--accent);
+}
+input[type='range']::-moz-range-thumb {
+	width: 1.35rem;
+	height: 1.35rem;
+	border: 0;
+	border-radius: 0.35rem;
+	background: var(--accent);
+}
+:is(progress, meter) {
+	appearance: none;
+	display: block;
+	width: 100%;
+	height: 0.75rem;
+	overflow: hidden;
+	border: 0;
+	border-radius: 0.25rem;
+	background: var(--line);
+}
+progress::-webkit-progress-bar,
+meter::-webkit-meter-bar {
+	border: 0;
+	border-radius: 0;
+	background: var(--line);
+}
+/* Filled in blocks, like a bar in the game. */
+progress::-webkit-progress-value,
+meter::-webkit-meter-optimum-value {
+	background: repeating-linear-gradient(90deg, var(--accent) 0 0.85rem, transparent 0.85rem 1rem);
+	transition: inline-size 0.3s;
+}
+progress::-moz-progress-bar,
+meter::-moz-meter-bar {
+	background: repeating-linear-gradient(90deg, var(--accent) 0 0.85rem, transparent 0.85rem 1rem);
+}
+summary {
+	list-style: none;
+	cursor: pointer;
+}
+summary::-webkit-details-marker {
+	display: none;
+}
+/* Opens and closes at a pace the eye can follow, where the browser can animate to auto. */
+@supports (interpolate-size: allow-keywords) {
+	details {
+		interpolate-size: allow-keywords;
+	}
+	details::details-content {
+		block-size: 0;
+		overflow: clip;
+		transition:
+			block-size 0.3s ease-out,
+			content-visibility 0.3s allow-discrete;
+	}
+	details[open]::details-content {
+		block-size: auto;
+	}
 }
 fieldset {
 	min-width: 0;
@@ -164,7 +693,8 @@ button,
 	cursor: pointer;
 }
 button:hover,
-.button:hover {
+.button:hover,
+[aria-expanded='true']:is(button) {
 	background: var(--hover);
 }
 button:disabled {
@@ -192,18 +722,108 @@ form[aria-busy='true'] button {
 }
 .primary {
 	border-color: var(--accent);
-	background: var(--accent);
+	background: var(--cap), var(--accent);
 	color: var(--on-accent);
 }
 .primary:hover {
 	border-color: var(--accent-hover);
-	background: var(--accent-hover);
+	background: var(--cap), var(--accent-hover);
 }
 .quiet {
 	min-width: 2.75rem;
 	padding: 0 0.7rem;
 	border-color: transparent;
 	background: none;
+}
+
+/* What opens over the page: lists, menus, bubbles. Script puts it beside what it belongs to. */
+.pop {
+	position: fixed;
+	inset: auto;
+	margin: 0;
+	padding: 0.35rem;
+	border: 1px solid var(--line);
+	border-radius: 0.85rem;
+	background: var(--panel);
+	box-shadow: var(--shadow);
+	color: var(--ink);
+	/* It grows out of the corner at its button. Plain transitions, so that it turns around in the
+	   middle of the way as well. */
+	opacity: 0;
+	transform: translateY(calc(var(--side, 1) * -4px)) scale(0.9);
+	transition:
+		opacity 0.12s ease-in,
+		transform 0.12s ease-in,
+		display 0.12s allow-discrete,
+		overlay 0.12s allow-discrete;
+}
+.pop[data-veiled] {
+	transition: none;
+}
+.pop:popover-open:not([data-veiled]) {
+	opacity: 1;
+	transform: none;
+	transition:
+		opacity 0.16s ease-out,
+		transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* The entries follow, from the top. Not in a list that changes while one types. */
+@media (prefers-reduced-motion: no-preference) {
+	.pop[popover='auto']:popover-open:not([data-veiled]) > * {
+		animation: follow 0.3s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--n, 6) * 22ms) backwards;
+	}
+	.pop > :nth-child(1) {
+		--n: 0;
+	}
+	.pop > :nth-child(2) {
+		--n: 1;
+	}
+	.pop > :nth-child(3) {
+		--n: 2;
+	}
+	.pop > :nth-child(4) {
+		--n: 3;
+	}
+	.pop > :nth-child(5) {
+		--n: 4;
+	}
+	.pop > :nth-child(6) {
+		--n: 5;
+	}
+}
+@keyframes follow {
+	from {
+		opacity: 0;
+		transform: translateY(calc(var(--side, 1) * -10px));
+	}
+}
+/* Entries of a menu. */
+.menu {
+	display: grid;
+	gap: 0.1rem;
+	min-width: 13rem;
+	list-style: none;
+}
+.menu:not(:popover-open, ul) {
+	display: none;
+}
+.menu :is(a, button) {
+	justify-content: start;
+	gap: 0.7rem;
+	width: 100%;
+	min-height: 2.6rem;
+	padding: 0 0.8rem;
+	border: 0;
+	border-radius: 0.55rem;
+	background: none;
+	font-weight: 400;
+}
+.menu :is(a, button):is(:hover, :focus-visible) {
+	background: var(--hover);
+	outline-offset: -3px;
+}
+.menu svg {
+	color: var(--ink-2);
 }
 
 /* Vertical rhythm of a page or a panel. */
@@ -213,6 +833,68 @@ form[aria-busy='true'] button {
 	align-content: start;
 	gap: 1.5rem;
 }
+/* The panel ends the line then. */
+.prose.panel {
+	max-width: none;
+}
+/* Choices of which any number can be on: checkboxes that look like the entries they are. */
+.picks {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+.picks label {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	min-height: 2.25rem;
+	padding: 0 0.75rem;
+	border: 1px solid var(--line-strong);
+	border-radius: 0.6rem;
+	cursor: pointer;
+	transition:
+		background 0.15s,
+		color 0.15s;
+}
+.picks label:hover {
+	background: var(--hover);
+}
+.picks label:has(:checked) {
+	border-color: var(--chosen);
+	background: var(--chosen);
+	color: var(--on-chosen);
+}
+.picks label:has(:focus-visible) {
+	outline: var(--focus);
+	outline-offset: 2px;
+}
+.picks input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	opacity: 0;
+	cursor: pointer;
+}
+@media (forced-colors: active) {
+	.picks label:has(:checked) {
+		background: Highlight;
+		color: HighlightText;
+		forced-color-adjust: none;
+	}
+}
+/* The work on the left, what goes with it on the right. */
+.split {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+	gap: 1.5rem;
+}
+@container (min-width: 60rem) {
+	.split {
+		grid-template-columns: minmax(0, 1fr) 20rem;
+	}
+}
 /* A form or text that should not grow to the width of a table. */
 .narrow {
 	max-width: 40rem;
@@ -221,7 +903,7 @@ form[aria-busy='true'] button {
 	padding: 1.5rem;
 	border: 1px solid var(--line);
 	border-radius: var(--radius-lg);
-	background: var(--surface);
+	background: var(--panel);
 	overflow-wrap: anywhere;
 }
 .row {
@@ -274,7 +956,7 @@ form[aria-busy='true'] button {
 }
 .prose :is(pre, code) {
 	border-radius: var(--radius);
-	background: light-dark(#f3e9e1, #2f2a27);
+	background: var(--hover);
 }
 .prose code {
 	padding: 0.1em 0.3em;
@@ -308,12 +990,63 @@ form[aria-busy='true'] button {
 	text-align: start;
 }
 
+/* From page to page. The header, the sidebar and the fox stay; the page itself changes over. */
+::view-transition-group(*) {
+	animation-duration: 0.45s;
+	animation-timing-function: var(--spring);
+}
+::view-transition-old(page) {
+	animation: page-out 0.14s ease-in both;
+}
+::view-transition-new(page) {
+	animation: page-in 0.5s 0.06s var(--spring) both;
+}
+/* A page is as tall as it is; do not stretch one into the other. */
+::view-transition-old(page),
+::view-transition-new(page) {
+	height: auto;
+}
+:root[data-move='next'] {
+	--from: 4rem 0;
+	--to: -4rem 0;
+}
+:root[data-move='back'] {
+	--from: -4rem 0;
+	--to: 4rem 0;
+}
+@keyframes page-out {
+	to {
+		opacity: 0;
+		translate: var(--to, 0 -0.75rem);
+	}
+}
+@keyframes page-in {
+	from {
+		opacity: 0;
+		translate: var(--from, 0 2.5rem);
+	}
+}
+/* The other theme opens like a door from the switch (lib/theme.ts moves the circle). */
+:root[data-move='theme'] :is(main, #nav, .top, .dock, .fox) {
+	view-transition-name: none !important;
+}
+:root[data-move='theme']::view-transition-old(root),
+:root[data-move='theme']::view-transition-new(root) {
+	animation: none;
+	mix-blend-mode: normal;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,
 	*::after,
 	::backdrop {
 		transition: none !important;
+		animation: none !important;
+	}
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
 		animation: none !important;
 	}
 }

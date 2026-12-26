@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
 	import Copy from '#lib/components/Copy.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import Problem from '#lib/components/Problem.svelte';
@@ -31,7 +32,7 @@
 	<Problem problem={form?.problem} fields={['invalid_code']} />
 {/snippet}
 
-<section class="stack narrow">
+<section class="stack panel">
 	<div class="row">
 		<h2>Two-factor authentication</h2>
 		{#if data.account.mfa_enabled}<Badge tone="ok">On</Badge>{:else}<Badge>Off</Badge>{/if}
@@ -104,6 +105,17 @@
 			<button class="primary">Set up two-factor</button>
 		</form>
 	{/if}
+</section>
+
+<section class="stack panel">
+	<h2>What can get into your account</h2>
+	<p>
+		Every account you link can sign in here, and every API token can act for you. Keep only those you use.
+	</p>
+	<div class="row">
+		<a class="button" href="/settings/accounts"><Icon name="link" />Linked accounts</a>
+		<a class="button" href="/settings/tokens"><Icon name="code" />API tokens</a>
+	</div>
 </section>
 
 <style>

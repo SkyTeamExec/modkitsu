@@ -15,5 +15,5 @@
 	<g class="top"><Crate z={1} strap /></g>
 	<g class="left"><Figure kind="rabbit" x={-0.2} y={2.9} /></g>
 	<g class="right"><Figure kind="badger" x={2.9} y={-0.2} /></g>
-	<Figure x={2.1} y={2.1} tail />
+	<Figure x={2.1} y={2.1} />
 </svg>

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/subtle"
 	"encoding/base64"
@@ -11,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -33,14 +35,28 @@ type providerConfig struct {
 	ClientID, ClientSecret     string
 	AuthURL, TokenURL, UserURL string
 	scopes                     []string
+	realNames                  bool // knows people by a name they may not want on a public page
 }
 
-// Only the identity is requested: no e-mail address is stored.
+// providerOrder is how the sign-in page shows them.
+var providerOrder = []string{"github", "discord", "google", "gitlab", "microsoft", steam}
+
+// Only the identity is requested: no e-mail address is stored. From providers that
+// know real names we ask for nothing but the account id.
 var providerDefaults = map[string]providerConfig{
 	"github": {AuthURL: "https://github.com/login/oauth/authorize", TokenURL: "https://github.com/login/oauth/access_token",
 		UserURL: "https://api.github.com/user"},
 	"discord": {AuthURL: "https://discord.com/oauth2/authorize", TokenURL: "https://discord.com/api/oauth2/token",
 		UserURL: "https://discord.com/api/users/@me", scopes: []string{"identify"}},
+	"google": {AuthURL: "https://accounts.google.com/o/oauth2/v2/auth", TokenURL: "https://oauth2.googleapis.com/token",
+		UserURL: "https://openidconnect.googleapis.com/v1/userinfo", scopes: []string{"openid"}, realNames: true},
+	"gitlab": {AuthURL: "https://gitlab.com/oauth/authorize", TokenURL: "https://gitlab.com/oauth/token",
+		UserURL: "https://gitlab.com/api/v4/user", scopes: []string{"read_user"}},
+	"microsoft": {AuthURL: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+		TokenURL: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+		UserURL:  "https://graph.microsoft.com/oidc/userinfo", scopes: []string{"openid"}, realNames: true},
+	steam: {AuthURL: "https://steamcommunity.com/openid/login", TokenURL: "https://steamcommunity.com/openid/login",
+		UserURL: "https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/"},
 }
 
 // flow travels encrypted in a cookie between start and callback, which binds the
@@ -48,6 +64,8 @@ var providerDefaults = map[string]providerConfig{
 type flow struct {
 	Provider, State, Verifier, Redirect string
 	Expires                             time.Time
+	// Link is who asked to add this provider to their account; nil when signing in.
+	Link uuid.UUID
 }
 
 type profile struct{ id, username, name, avatar string }
@@ -78,6 +96,12 @@ func localPath(s string) (string, bool) {
 	return s, err == nil && u.Scheme == "" && u.Host == ""
 }
 
+// listProviders tells the sign-in page which ones are set up here.
+func (a *api) listProviders(w http.ResponseWriter, _ *http.Request) {
+	items := slices.DeleteFunc(slices.Clone(providerOrder), func(name string) bool { _, ok := a.Providers[name]; return !ok })
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
 func (a *api) start(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("provider")
 	p, ok := a.Providers[name]
@@ -90,17 +114,29 @@ func (a *api) start(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteProblem(w, http.StatusBadRequest, "invalid_redirect", "redirect must be a path such as /projects")
 		return
 	}
-	f := flow{name, newSecret(), oauth2.GenerateVerifier(), redirect, time.Now().Add(flowTTL)}
+	to, err := a.leave(w, name, p, redirect, uuid.Nil)
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	http.Redirect(w, r, to, http.StatusFound)
+}
+
+// leave begins a flow: it sets its cookie and returns the address at the provider.
+func (a *api) leave(w http.ResponseWriter, name string, p providerConfig, redirect string, link uuid.UUID) (string, error) {
+	f := flow{name, newSecret(), oauth2.GenerateVerifier(), redirect, time.Now().Add(flowTTL), link}
 	raw, err := json.Marshal(f)
 	if err == nil {
 		raw, err = a.seal(raw, flowCookie)
 	}
 	if err != nil {
-		internalError(w, r, err)
-		return
+		return "", err
 	}
 	setCookie(w, flowCookie, base64.RawURLEncoding.EncodeToString(raw), flowTTL)
-	http.Redirect(w, r, a.oauthConfig(name, p).AuthCodeURL(f.State, oauth2.S256ChallengeOption(f.Verifier)), http.StatusFound)
+	if name == steam {
+		return a.steamURL(p, f.State), nil
+	}
+	return a.oauthConfig(name, p).AuthCodeURL(f.State, oauth2.S256ChallengeOption(f.Verifier)), nil
 }
 
 func (a *api) readFlow(r *http.Request) (f flow, ok bool) {
@@ -134,22 +170,28 @@ func (a *api) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setCookie(w, flowCookie, "", -1)
-	code := r.URL.Query().Get("code")
-	if code == "" {
-		problem := "failed"
-		if r.URL.Query().Get("error") == "access_denied" {
-			problem = "cancelled"
-		}
-		a.loginFailed(w, r, problem, f.Redirect)
+	q := r.URL.Query()
+	if q.Get("error") == "access_denied" || (name == steam && q.Get("openid.mode") == "cancel") {
+		a.flowFailed(w, r, "cancelled", f)
 		return
 	}
-	prof, err := a.fetchProfile(r.Context(), name, p, code, f.Verifier)
+	var prof profile
+	var err error
+	if name == steam {
+		prof, err = a.steamProfile(r.Context(), p, q, f.State)
+	} else {
+		prof, err = a.fetchProfile(r.Context(), name, p, q.Get("code"), f.Verifier)
+	}
 	if err != nil {
-		slog.WarnContext(r.Context(), "oauth sign-in failed", "provider", name, "error", err)
-		a.loginFailed(w, r, "failed", f.Redirect)
+		slog.WarnContext(r.Context(), "sign-in failed", "provider", name, "error", err)
+		a.flowFailed(w, r, "failed", f)
 		return
 	}
-	userID, err := a.findOrCreate(r.Context(), name, prof)
+	if f.Link != uuid.Nil {
+		a.finishLink(w, r, f, prof.id)
+		return
+	}
+	userID, created, err := a.findOrCreate(r.Context(), name, prof)
 	if err != nil {
 		internalError(w, r, err)
 		return
@@ -168,7 +210,13 @@ func (a *api) callback(w http.ResponseWriter, r *http.Request) {
 		internalError(w, r, err)
 		return
 	}
-	http.Redirect(w, r, a.WebURL+f.Redirect, http.StatusSeeOther)
+	a.importAvatar(r.Context(), userID, p, prof.avatar)
+	to := f.Redirect
+	if created && providerDefaults[name].realNames {
+		// They have a made up name; the page lets them choose their own.
+		to = "/settings?" + url.Values{"welcome": {"1"}, "next": {to}}.Encode()
+	}
+	http.Redirect(w, r, a.WebURL+to, http.StatusSeeOther)
 }
 
 // backToSignIn sends a browser to the sign-in page, which explains the problem.
@@ -185,8 +233,12 @@ func (a *api) backToSignIn(w http.ResponseWriter, r *http.Request, problem, next
 	return true
 }
 
-func (a *api) loginFailed(w http.ResponseWriter, r *http.Request, problem, next string) {
-	if a.backToSignIn(w, r, problem, next) {
+func (a *api) flowFailed(w http.ResponseWriter, r *http.Request, problem string, f flow) {
+	if f.Link != uuid.Nil {
+		a.backToAccounts(w, r, f, problem)
+		return
+	}
+	if a.backToSignIn(w, r, problem, f.Redirect) {
 		return
 	}
 	httpx.WriteProblem(w, http.StatusBadRequest, "login_failed", "the provider did not confirm your identity; try again")
@@ -197,6 +249,9 @@ var providerClient = &http.Client{Timeout: 10 * time.Second}
 // fetchProfile redeems the code and asks who it belongs to. The provider token
 // is used once and thrown away.
 func (a *api) fetchProfile(ctx context.Context, name string, p providerConfig, code, verifier string) (profile, error) {
+	if code == "" {
+		return profile{}, errors.New("no code")
+	}
 	ctx, cancel := context.WithTimeout(context.WithValue(ctx, oauth2.HTTPClient, providerClient), 15*time.Second)
 	defer cancel()
 	token, err := a.oauthConfig(name, p).Exchange(ctx, code, oauth2.VerifierOption(verifier))
@@ -221,7 +276,8 @@ func (a *api) fetchProfile(ctx context.Context, name string, p providerConfig, c
 		return profile{}, fmt.Errorf("fetch user: status %d", res.StatusCode)
 	}
 	var u struct {
-		ID         json.RawMessage `json:"id"` // a number at GitHub, a string at Discord
+		ID         json.RawMessage `json:"id"`  // a number at GitHub and GitLab, a string at Discord
+		Subject    string          `json:"sub"` // OpenID Connect
 		Login      string          `json:"login"`
 		Username   string          `json:"username"`
 		Name       string          `json:"name"`
@@ -232,18 +288,18 @@ func (a *api) fetchProfile(ctx context.Context, name string, p providerConfig, c
 	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&u); err != nil {
 		return profile{}, fmt.Errorf("decode user: %w", err)
 	}
-	prof := profile{id: strings.Trim(string(u.ID), `"`), username: u.Login, name: u.Name, avatar: u.AvatarURL}
-	if name == "discord" {
+	prof := profile{id: strings.Trim(string(u.ID), `"`), username: cmp.Or(u.Login, u.Username), name: u.Name, avatar: u.AvatarURL}
+	switch {
+	case providerDefaults[name].realNames:
+		prof = profile{id: u.Subject}
+	case name == "discord":
 		prof.username, prof.name, prof.avatar = u.Username, u.GlobalName, ""
 		if u.Avatar != "" {
-			prof.avatar = "https://cdn.discordapp.com/avatars/" + url.PathEscape(prof.id) + "/" + url.PathEscape(u.Avatar) + ".png"
+			prof.avatar = "https://cdn.discordapp.com/avatars/" + url.PathEscape(prof.id) + "/" + url.PathEscape(u.Avatar) + ".png?size=256"
 		}
 	}
 	if prof.id == "" || prof.id == "null" || prof.id == "0" {
 		return profile{}, errors.New("provider returned no user id")
-	}
-	if !strings.HasPrefix(prof.avatar, "https://") {
-		prof.avatar = ""
 	}
 	return prof, nil
 }
@@ -262,30 +318,45 @@ func cleanUsername(s string) string {
 	return s[:min(len(s), 32)]
 }
 
+// unsafeInName finds what could disguise a name: control characters, and those that
+// turn the direction of the text around it.
+func unsafeInName(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) }
+
 func cleanName(s string) string {
-	r := []rune(strings.ReplaceAll(strings.ToValidUTF8(s, ""), "\x00", ""))
+	r := []rune(strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unsafeInName(r) {
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(s, ""))))
 	return string(r[:min(len(r), 64)])
 }
 
 // findOrCreate matches accounts by provider id only, never by name, so nobody
 // can take over an account by registering its name elsewhere.
-func (a *api) findOrCreate(ctx context.Context, provider string, p profile) (id uuid.UUID, err error) {
+func (a *api) findOrCreate(ctx context.Context, provider string, p profile) (id uuid.UUID, created bool, err error) {
 	errRace := errors.New("account created concurrently")
 	for range 2 {
 		err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 			err := tx.QueryRow(ctx, "SELECT user_id FROM oauth_accounts WHERE provider = $1 AND provider_user_id = $2",
 				provider, p.id).Scan(&id)
+			created = errors.Is(err, pgx.ErrNoRows)
 			if !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
 			if id, err = uuid.NewV7(); err != nil {
 				return err
 			}
-			base, username := cleanUsername(p.username), cleanUsername(p.username)
+			base := cleanUsername(p.username)
+			username := base
+			if p.username == "" {
+				base = "player"
+				username = base + "-" + strings.ToLower(uuid.NewString()[:6])
+			}
 			for attempt := 0; ; attempt++ {
-				tag, err := tx.Exec(ctx, `INSERT INTO users (id, username, display_name, avatar_url)
-					VALUES ($1, $2, $3, $4) ON CONFLICT ((lower(username))) DO NOTHING`,
-					id, username, cleanName(p.name), p.avatar)
+				tag, err := tx.Exec(ctx, `INSERT INTO users (id, username, display_name)
+					VALUES ($1, $2, $3) ON CONFLICT ((lower(username))) DO NOTHING`,
+					id, username, cleanName(p.name))
 				if err != nil {
 					return err
 				}
@@ -309,7 +380,7 @@ func (a *api) findOrCreate(ctx context.Context, provider string, p profile) (id 
 		}
 	}
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("find or create user: %w", err)
+		return uuid.Nil, false, fmt.Errorf("find or create user: %w", err)
 	}
-	return id, nil
+	return id, created, nil
 }

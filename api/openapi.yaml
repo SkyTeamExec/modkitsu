@@ -347,7 +347,13 @@ paths:
                     items:
                       allOf:
                         - $ref: "#/components/schemas/person"
-                        - {type: object, required: [role], properties: {role: {enum: [user, creator, moderator, admin]}}}
+                        - type: object
+                          required: [role, providers, mfa, last_sign_in]
+                          properties:
+                            role: {enum: [user, creator, moderator, admin]}
+                            providers: {type: array, items: {$ref: "#/components/schemas/provider"}, description: the accounts they sign in with}
+                            mfa: {type: boolean, description: two-factor authentication is on}
+                            last_sign_in: {type: [string, "null"], format: date-time, description: of the sessions that have not ended}
         "422": {description: invalid parameter}
         default: {$ref: "#/components/responses/problem"}
   /v1/users/{user}/avatar:
@@ -407,7 +413,8 @@ paths:
       security: []
       parameters:
         - {name: sort, in: query, schema: {type: string, enum: [updated, trending], default: updated}}
-        - {name: type, in: query, schema: {type: string, enum: [mod, plugin, modpack, resourcepack, datapack]}}
+        - {name: type, in: query, schema: {type: string, enum: [mod, plugin, modpack, resourcepack, datapack, shader]}}
+        - {name: id, in: query, style: form, explode: true, schema: {type: array, maxItems: 100, items: {type: string, format: uuid}}, description: "these projects, public or unlisted, in no order and on one page; other parameters do not count then"}
         - {name: member, in: query, schema: {type: string, format: uuid}, description: only what this person works on}
         - {name: organization, in: query, schema: {type: string, format: uuid}, description: only projects of this organization}
         - {name: depends_on, in: query, schema: {type: string, format: uuid}, description: "only projects with a published version that requires, embeds or can use this project"}
@@ -431,7 +438,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: {type: object, required: [slug, type, title, summary, license], properties: {slug: {type: string, pattern: "^[a-z0-9-]{3,64}$"}, type: {enum: [mod, plugin, modpack, resourcepack, datapack]}, title: {type: string, maxLength: 100}, summary: {type: string, maxLength: 300}, body_md: {type: string}, license: {type: string, description: SPDX identifier}}}
+            schema: {type: object, required: [slug, type, title, summary, license], properties: {slug: {type: string, pattern: "^[a-z0-9-]{3,64}$"}, type: {enum: [mod, plugin, modpack, resourcepack, datapack, shader]}, title: {type: string, maxLength: 100}, summary: {type: string, maxLength: 300}, body_md: {type: string}, license: {type: string, description: SPDX identifier}}}
       responses:
         "201":
           description: "created"
@@ -660,10 +667,15 @@ paths:
       parameters:
         - {name: page, in: query, schema: {type: integer, minimum: 1}}
         - {name: q, in: query, schema: {type: string, maxLength: 200}}
-        - {name: type, in: query, schema: {type: string, enum: [mod, plugin, modpack, resourcepack, datapack]}}
+        - {name: type, in: query, schema: {type: string, enum: [mod, plugin, modpack, resourcepack, datapack, shader]}}
         - {name: game_version, in: query, schema: {type: array, maxItems: 100, items: {type: string}}, description: "repeat it to accept any of several"}
         - {name: loader, in: query, schema: {type: array, maxItems: 100, items: {type: string}}, description: "any of these; with game_version, one published version has both"}
         - {name: category, in: query, schema: {type: array, maxItems: 100, items: {type: string}}, description: "any of these"}
+        - {name: categories, in: query, schema: {type: array, maxItems: 10, items: {type: string}}, description: "a comma-separated list: any of these. Repeat it for more lists, all of which a project must fit"}
+        - {name: not_loader, in: query, schema: {type: array, maxItems: 100, items: {type: string}}, description: "none of these"}
+        - {name: not_category, in: query, schema: {type: array, maxItems: 100, items: {type: string}}, description: "none of these"}
+        - {name: depends_on, in: query, schema: {type: array, maxItems: 100, items: {type: string, format: uuid}}, description: "projects with a published version that requires, embeds or can use any of these"}
+        - {name: facets, in: query, schema: {type: boolean, default: false}, description: "also count the results behind every value of the filters"}
         - {name: side, in: query, schema: {type: array, items: {type: string, enum: [client, server, both]}}, description: "any of these"}
         - {name: sort, in: query, schema: {type: string, enum: [relevance, downloads, updated], default: relevance}}
         - {name: cursor, in: query, schema: {type: string}}
@@ -732,7 +744,7 @@ paths:
                         slug: {type: string, description: "a proposal; the caller chooses"}
                         title: {type: string}
                         summary: {type: string}
-                        type: {enum: [mod, plugin, modpack, resourcepack, datapack]}
+                        type: {enum: [mod, plugin, modpack, resourcepack, datapack, shader]}
                         copied_to: {type: string, description: "slug of the copy, or empty"}
         default: {$ref: "#/components/responses/problem"}
   /v1/me/modrinth/projects/{modrinth_id}/copy:
@@ -789,7 +801,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: {type: object, required: [kind, id, name], properties: {kind: {enum: [loader, game_version, category, disclosure]}, id: {type: string, maxLength: 32}, name: {type: string, maxLength: 50}, description: {type: string, maxLength: 300}, icon: {type: string, description: "an SVG, or empty"}, types: {type: array, items: {enum: [mod, plugin, modpack, resourcepack, datapack]}}, position: {type: integer, minimum: 0, maximum: 10000}}}
+            schema: {type: object, required: [kind, id, name], properties: {kind: {enum: [loader, game_version, category, disclosure]}, id: {type: string, maxLength: 32}, name: {type: string, maxLength: 50}, heading: {type: string, maxLength: 30}, description: {type: string, maxLength: 300}, icon: {type: string, description: "an SVG, or empty"}, types: {type: array, items: {enum: [mod, plugin, modpack, resourcepack, datapack, shader]}}, position: {type: integer, minimum: 0, maximum: 10000}}}
       responses:
         "201":
           description: "added"
@@ -846,7 +858,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: {type: object, properties: {id: {type: string, maxLength: 32}, name: {type: string, maxLength: 50}, description: {type: string, maxLength: 300}, icon: {type: string, description: "an SVG, or empty"}, types: {type: array, items: {enum: [mod, plugin, modpack, resourcepack, datapack]}}, position: {type: integer, minimum: 0, maximum: 10000}}}
+            schema: {type: object, properties: {id: {type: string, maxLength: 32}, name: {type: string, maxLength: 50}, heading: {type: string, maxLength: 30}, description: {type: string, maxLength: 300}, icon: {type: string, description: "an SVG, or empty"}, types: {type: array, items: {enum: [mod, plugin, modpack, resourcepack, datapack, shader]}}, position: {type: integer, minimum: 0, maximum: 10000}}}
       responses:
         "200":
           description: "changed"
@@ -1346,6 +1358,112 @@ paths:
             application/json:
               schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {type: object, required: [project_id, followed_at], properties: {project_id: {type: string, format: uuid}, followed_at: {type: string, format: date-time}}}}}}
         default: {$ref: "#/components/responses/problem"}
+  /v1/followers:
+    get:
+      summary: How many people follow each of up to 100 projects; 0 for one that does not exist
+      security: []
+      parameters:
+        - {name: project, in: query, required: true, style: form, explode: true, schema: {type: array, minItems: 1, maxItems: 100, items: {type: string, format: uuid}}}
+      responses:
+        "200":
+          description: "ok"
+          content:
+            application/json:
+              schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {type: object, required: [project_id, followers], properties: {project_id: {type: string, format: uuid}, followers: {type: integer}}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/collections:
+    get:
+      summary: Collections of a person, the last changed first; the public ones, or all of them for the owner
+      security: [{}, {session: []}]
+      parameters:
+        - {name: owner, in: query, required: true, schema: {type: string, format: uuid}}
+        - {name: project, in: query, schema: {type: string, format: uuid}, description: "each collection then says in has_project whether it holds this one"}
+      responses:
+        "200":
+          description: "all of them; a person has at most 100"
+          content:
+            application/json:
+              schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {$ref: "#/components/schemas/collection"}}}}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: Make a collection of projects
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [name], properties: {name: {type: string, maxLength: 64}, description: {type: string, maxLength: 300}, visibility: {enum: [public, unlisted, private], default: private}}}
+      responses:
+        "201":
+          description: "made"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/collection"}
+        "409": {description: "the account has 100 already"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/collections/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      summary: A collection with the ids of its projects, the last added first; a private one only for its owner
+      security: [{}, {session: []}]
+      responses:
+        "200":
+          description: "ok"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/collectionPage"}
+        "404": {description: "no such collection, or a private one of somebody else"}
+        default: {$ref: "#/components/responses/problem"}
+    patch:
+      summary: Change a collection of the caller
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, properties: {name: {type: string, maxLength: 64}, description: {type: string, maxLength: 300}, visibility: {enum: [public, unlisted, private]}}}
+      responses:
+        "200":
+          description: "changed"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/collection"}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Delete a collection of the caller; a moderator may delete one that others can see
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "deleted"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/collections/{id}/projects/{project_id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+      - {name: project_id, in: path, required: true, schema: {type: string}}
+    put:
+      summary: Put a public or unlisted project into a collection of the caller
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "it is in there"}
+        "404": {description: "no such collection or project"}
+        "409": {description: "the collection holds 500 already"}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Take a project out of a collection of the caller
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "it is not in there"}
+        default: {$ref: "#/components/responses/problem"}
   /v1/projects/{id}/comments:
     parameters:
       - {name: id, in: path, required: true, schema: {type: string}}
@@ -1717,14 +1835,15 @@ components:
         ends: {type: string, description: "MM-DD; before `starts` if it passes the new year", example: 02-29}
     tag:
       type: object
-      required: [kind, id, name, description, icon, types, position]
+      required: [kind, id, name, heading, description, icon, types, position]
       properties:
         kind: {enum: [loader, game_version, category, disclosure]}
         id: {type: string}
         name: {type: string}
+        heading: {type: string, description: "what it is listed under, such as Feature; empty for the name of the list"}
         description: {type: string}
         icon: {type: string, description: "an SVG of plain shapes that is safe to put into a page, or empty"}
-        types: {type: array, items: {enum: [mod, plugin, modpack, resourcepack, datapack]}, description: "project types it is offered for; empty for all"}
+        types: {type: array, items: {enum: [mod, plugin, modpack, resourcepack, datapack, shader]}, description: "project types it is offered for; empty for all"}
         position: {type: integer}
     tags:
       type: object
@@ -1825,7 +1944,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         slug: {type: string}
-        type: {enum: [mod, plugin, modpack, resourcepack, datapack]}
+        type: {enum: [mod, plugin, modpack, resourcepack, datapack, shader]}
         title: {type: string}
         summary: {type: string}
         body_md: {type: string, description: raw Markdown; sanitize what you render}
@@ -1841,9 +1960,26 @@ components:
         organization: {type: [object, "null"], required: [id, slug, name, icon], properties: {id: {type: string, format: uuid}, slug: {type: string}, name: {type: string}, icon: {type: string}}}
         downloads: {type: integer}
         downloads_week: {type: integer, description: "in the last seven closed days, only with sort=trending"}
-        authors: {type: array, items: {type: string, format: uuid}, description: "who works on it, owners first; only in GET /v1/projects/{slug}"}
+        authors: {type: array, items: {type: string, format: uuid}, description: "who works on it, owners first; not in GET /v1/me/projects"}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
+    collection:
+      type: object
+      required: [id, owner_id, name, description, visibility, projects, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        owner_id: {type: string, format: uuid}
+        name: {type: string}
+        description: {type: string}
+        visibility: {enum: [public, unlisted, private]}
+        projects: {type: integer, description: how many are in it}
+        has_project: {type: boolean, description: only in a list that was asked with project}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    collectionPage:
+      allOf:
+        - $ref: "#/components/schemas/collection"
+        - {type: object, required: [project_ids], properties: {project_ids: {type: array, items: {type: string, format: uuid}}}}
     projects:
       type: object
       required: [items, next_cursor]
@@ -1897,6 +2033,15 @@ components:
       required: [items, next_cursor]
       properties:
         total: {type: integer, description: "about how many match, at most 1000; not given with the cursor of a sorted list"}
+        facets:
+          type: object
+          description: "how many projects each value would leave, for which a filter ignores what is chosen in itself; only if asked for, and not with a ranking (q and sort=relevance)"
+          required: [loader, game_version, side, category]
+          properties:
+            loader: {type: object, additionalProperties: {type: integer}}
+            game_version: {type: object, additionalProperties: {type: integer}}
+            side: {type: object, additionalProperties: {type: integer}}
+            category: {type: array, items: {type: object, additionalProperties: {type: integer}}, description: "first for categories in none of the asked lists, then for each categories parameter"}
         next_cursor: {type: [string, "null"]}
         items:
           type: array

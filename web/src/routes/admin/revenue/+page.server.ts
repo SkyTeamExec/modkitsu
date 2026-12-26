@@ -1,4 +1,4 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { parseDecimal } from '#lib/content.ts';
 import { api, attempt, ok } from '#lib/server/api.ts';
 import { read } from '#lib/server/form.ts';
@@ -14,13 +14,27 @@ export async function load(event) {
 		const now = new Date();
 		return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + from)).toISOString().slice(0, 7);
 	};
+	const over = month(-1);
+	const settled = settlements.items.filter((s) => !s.reversal_id);
+	const last = settled.map((s) => s.period).sort();
 	return {
 		coming: month(1),
-		over: month(-1),
+		over,
+		/** The rate of this month: the last one that has begun. */
+		rate: rates.items.filter((r) => r.period <= month(0)).sort((a, b) => b.period.localeCompare(a.period))[0],
+		last: last.at(-1),
+		waits: !!last.length && last.at(-1)! < over,
+		net: settled.reduce((sum, s) => sum + s.net_micros, 0),
+		creators: settled.reduce((sum, s) => sum + share(s), 0),
+		asked: event.url.searchParams.get('do'),
 		rates: rates.items.map((r) => ({ ...r, id: r.period })),
-		settlements: settlements.items.map((s) => ({ ...s, id: s.transaction_id }))
+		settlements: settlements.items.map((s) => ({ ...s, id: s.transaction_id, share: share(s) }))
 	};
 }
+
+/** What the creators of a month get together. */
+const share = (s: { net_micros: number; creator_bps: number }) =>
+	Math.floor((s.net_micros * s.creator_bps) / 10_000);
 
 const invalid = (code: string, detail: string) => ({ status: 422, code, detail });
 
@@ -41,6 +55,7 @@ export const actions = {
 			})
 		);
 		if (problem) return fail(problem.status, { rate: { values, problem } });
+		redirect(303, '/admin/revenue');
 	},
 	settle: async (event) => {
 		const { csrf } = await admin(event);
@@ -57,6 +72,7 @@ export const actions = {
 			})
 		);
 		if (problem) return fail(problem.status, { settle: { values, problem } });
+		redirect(303, '/admin/revenue');
 	},
 	reverse: async (event) => {
 		const { csrf } = await admin(event);

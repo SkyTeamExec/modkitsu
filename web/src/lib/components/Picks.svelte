@@ -51,9 +51,6 @@
 	.picks {
 		display: grid;
 	}
-	label {
-		gap: 0.45rem;
-	}
 	legend {
 		margin-bottom: 0.5rem;
 	}

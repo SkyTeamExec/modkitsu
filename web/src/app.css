@@ -859,6 +859,7 @@ form[aria-busy='true'] button {
 	position: relative;
 	display: inline-flex;
 	align-items: center;
+	gap: 0.45rem;
 	min-height: 2.25rem;
 	padding: 0 0.75rem;
 	border: 1px solid var(--line-strong);
@@ -923,6 +924,13 @@ form[aria-busy='true'] button {
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 0.5rem 0.75rem;
+}
+/* The buttons of a form in a dialog. */
+.answers {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 0.6rem;
 }
 .error {
 	color: var(--bad);
@@ -1061,4 +1069,15 @@ form[aria-busy='true'] button {
 	::view-transition-new(*) {
 		animation: none !important;
 	}
+}
+
+/* A shortcut for who uses the keyboard, seen only while it has the focus. */
+.skip {
+	position: fixed;
+	z-index: 5;
+	top: 0.5rem;
+	left: 0.5rem;
+}
+.skip:not(:focus) {
+	transform: translateY(-4rem);
 }

@@ -20,8 +20,9 @@ export async function load(event) {
 	// Whoever edits a list must see it as it is.
 	forgetTags();
 	const items = await tags(event, kind);
-	const asked = event.url.searchParams.get('edit');
-	return { kind, items, editing: items.find((tag) => tag.id === asked) };
+	const asked = event.url.searchParams;
+	const editing = items.find((tag) => tag.id === asked.get('edit'));
+	return { kind, items, editing, asked: !!editing || asked.has('new') };
 }
 
 export const actions = {
@@ -29,7 +30,7 @@ export const actions = {
 		const { csrf } = await admin(event);
 		const kind = kinds[event.params.list]!;
 		const form = await event.request.formData();
-		const names = ['was', 'id', 'name', 'description', 'icon', 'position'] as const;
+		const names = ['was', 'id', 'name', 'heading', 'description', 'icon', 'position'] as const;
 		const values = { ...read(form, ...names), types: form.getAll('types') as ProjectType[] };
 		// Only versions are called what they are; the id of the others can come from their name.
 		const id =
@@ -41,8 +42,10 @@ export const actions = {
 		const refuse = (problem: Problem) => fail(problem.status, { problem, values });
 		if (!/^\d{1,5}$/.test(values.position || '0'))
 			return refuse({ status: 422, code: 'invalid_position', detail: 'Write a number from 0 to 10000.' });
-		const { description, icon, types } = values;
-		const body = { id, name: values.name || id, description, icon, types, position: Number(values.position) };
+		const { heading, description, icon, types } = values;
+		const body = {
+			...{ id, name: values.name || id, heading, description, icon, types, position: Number(values.position) }
+		};
 		const { problem } = await attempt(
 			values.was
 				? api(event).PATCH('/v1/tags/{kind}/{tag_id}', {

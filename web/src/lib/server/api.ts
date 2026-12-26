@@ -14,6 +14,7 @@ import createClient from 'openapi-fetch';
 import type { components, paths } from '#lib/api/schema.d.ts';
 
 export type Project = components['schemas']['project'];
+export type Collection = components['schemas']['collection'];
 export type Version = components['schemas']['version'];
 export type ReviewItem = components['schemas']['reviewItem'];
 export type Decision = components['schemas']['decision'];
@@ -31,7 +32,9 @@ export function upstream(path: string): string {
 	if (/^\/v1\/(uploads\/|(versions|projects|organizations)\/[^/]+\/uploads$)/.test(path)) return FILE_URL;
 	if (/^\/v1\/versions\/[^/]+\/test-download$/.test(path)) return FILE_URL;
 	if (/^\/v1\/(moderation|reports)(\/|$)/.test(path)) return MODERATION_URL;
-	if (/^\/v1\/(comments\/|me\/follows$|projects\/[^/]+\/(follow|comments)$)/.test(path)) return COMMUNITY_URL;
+	if (/^\/v1\/(comments\/|me\/follows$|followers$|projects\/[^/]+\/(follow|comments)$)/.test(path))
+		return COMMUNITY_URL;
+	if (/^\/v1\/collections(\/|$)/.test(path)) return COMMUNITY_URL;
 	if (/^\/v1\/(me\/notification(s|-preferences)|live)(\/|$)/.test(path)) return NOTIFICATION_URL;
 	// Under /v1/me, but about projects.
 	if (/^\/v1\/me\/(projects|modrinth\/.+|invitations|organizations)$/.test(path)) return CATALOG_URL;
@@ -90,6 +93,8 @@ const details: Record<string, string> = {
 	invalid_code: 'That code is wrong or was already used. Wait for the next one.',
 	no_published_version: 'A project can be shown once one of its versions is published.',
 	not_uploaded: 'The file did not arrive. Upload it again.',
+	too_many_collections: 'You have 100 collections already. Delete one first.',
+	collection_full: 'This collection holds 500 projects already.',
 	own_role: 'You cannot change your own role.',
 	username_taken: 'Somebody already has this user name.',
 	slug_taken: 'This address is already in use.',

@@ -1,3 +1,27 @@
+## 2026-12-27
+
+### Added
+
+- Collections: keep projects together with the bookmark, and share them with a link or on your profile.
+- The number of followers, on projects and in every list.
+- Shaders, as a type of their own.
+- Filters that suit what you look for: resolutions for resource packs, performance for shaders, platforms for plugins. They show how many projects each choice gives, and can leave things out.
+- Find the projects that build on another one.
+- The page of a version shows what changed, what it runs on, and how to use it in a Gradle build.
+
+### Changed
+
+- Following a project is a heart; the bookmark is for collections.
+- Cards and rows show the author, the loaders, the downloads, the followers and the last update.
+- New pages for your projects, the inbox, the revenue and the settings.
+- Administrators change lists, roles and settlements in dialogs, and see more about each person.
+- The menu of a project follows the order in which you fill it in.
+
+### Fixed
+
+- Text and icons in pills and buttons stand exactly in the middle.
+- The keyboard gets past the filters to the results with one key.
+
 ## 2026-12-26
 
 ### Added

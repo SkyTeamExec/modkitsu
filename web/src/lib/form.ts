@@ -1,4 +1,5 @@
 import type { SubmitFunction } from '$app/forms';
+import { refreshAll } from '$app/navigation';
 import { tick } from 'svelte';
 import { toast } from '#lib/toast.svelte.ts';
 
@@ -35,4 +36,29 @@ export function submit(done = '', { reset = false } = {}): SubmitFunction {
 			} else if (done && (result.type === 'success' || result.type === 'redirect')) toast(done);
 		};
 	};
+}
+
+/** For `enhance` of a form that belongs to another page: stays here and loads what it changed. */
+export function stay(done = ''): SubmitFunction {
+	return ({ formElement, cancel }) => {
+		if (formElement.ariaBusy) return cancel();
+		formElement.ariaBusy = 'true';
+		return async ({ result }) => {
+			formElement.ariaBusy = null;
+			if (result.type === 'failure') return toast(result.data?.problem?.detail ?? 'This did not work.');
+			if (result.type === 'error') return toast('This is not working right now. Try again soon.');
+			if (result.type === 'redirect' && result.location.startsWith('/signin'))
+				return toast('Your session ended. Sign in again.');
+			formElement.reset();
+			await refreshAll();
+			if (done) toast(done);
+		};
+	};
+}
+
+/** For a link that opens a dialog where scripts run: false if it should open a tab or window instead. */
+export function takes(e: MouseEvent): boolean {
+	if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false;
+	e.preventDefault();
+	return true;
 }

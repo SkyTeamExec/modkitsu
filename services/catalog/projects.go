@@ -23,7 +23,7 @@ var (
 	slugPattern    = regexp.MustCompile(`^[a-z0-9-]{3,64}$`)
 	licensePattern = regexp.MustCompile(`^[A-Za-z0-9.+-]{1,64}$`) // an SPDX id or LicenseRef-…
 	sha512Pattern  = regexp.MustCompile(`^[0-9a-f]{128}$`)
-	projectTypes   = []string{"mod", "plugin", "modpack", "resourcepack", "datapack"}
+	projectTypes   = []string{"mod", "plugin", "modpack", "resourcepack", "datapack", "shader"}
 )
 
 const maxMarkdown = 64 << 10 // bytes; stored raw, sanitized where it is rendered
@@ -47,6 +47,7 @@ type project struct {
 	Downloads    int64            `json:"downloads"`
 	CreatedAt    time.Time        `json:"created_at"`
 	UpdatedAt    time.Time        `json:"updated_at"`
+	Authors      []uuid.UUID      `json:"authors,omitempty" db:"-"` // only where everybody may look
 }
 
 // listed is what appears in public listings and search: a public project with
@@ -199,19 +200,16 @@ func (a *api) getProject(w http.ResponseWriter, r *http.Request) error {
 	if !visible(p.Visibility, role, caller(r)) {
 		return httpx.ErrNotFound
 	}
-	rows, _ := a.pool.Query(r.Context(), `SELECT user_id FROM project_members WHERE project_id = $1 AND accepted AND role <> 'viewer'
-		ORDER BY CASE role WHEN 'owner' THEN 1 WHEN 'maintainer' THEN 2 ELSE 3 END, user_id`, p.ID)
-	authors, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-	if err != nil {
+	one := []project{p}
+	if err := addAuthors(r.Context(), a.pool, one, func(p *project) *project { return p }); err != nil {
 		return err
 	}
 	// Everybody sees who made it. The team also sees what it may do; nobody else
 	// learns that roles exist.
 	out := struct {
 		project
-		Authors    []uuid.UUID `json:"authors"`
-		MemberRole string      `json:"member_role,omitempty"`
-	}{project: p, Authors: append([]uuid.UUID{}, authors...)}
+		MemberRole string `json:"member_role,omitempty"`
+	}{project: one[0]}
 	for name, rank := range projectRoles {
 		if rank == role {
 			out.MemberRole = name
@@ -222,6 +220,9 @@ func (a *api) getProject(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a *api) listProjects(w http.ResponseWriter, r *http.Request) error {
+	if ids := r.URL.Query()["id"]; len(ids) > 0 {
+		return a.projectsByID(w, r, ids)
+	}
 	limit, err := pageSize(r)
 	if err != nil {
 		return err
@@ -258,10 +259,57 @@ func (a *api) listProjects(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if err := addAuthors(r.Context(), a.pool, items, func(p *project) *project { return p }); err != nil {
+		return err
+	}
 	page(w, items, limit, func(p project) string {
 		return base64.RawURLEncoding.EncodeToString([]byte(p.UpdatedAt.UTC().Format(time.RFC3339Nano) + " " + p.ID.String()))
 	})
 	return nil
+}
+
+// projectsByID gives the public and unlisted ones of up to a hundred projects, in no
+// particular order: for lists that another service keeps, which hold ids only.
+func (a *api) projectsByID(w http.ResponseWriter, r *http.Request, given []string) error {
+	if len(given) > 100 {
+		return httpx.Invalid("invalid_id", "at most 100 ids")
+	}
+	ids := make([]uuid.UUID, len(given))
+	for i, raw := range given {
+		var err error
+		if ids[i], err = uuid.Parse(raw); err != nil {
+			return httpx.Invalid("invalid_id", "id must be an id")
+		}
+	}
+	rows, _ := a.pool.Query(r.Context(), "SELECT "+projectColumns+" FROM projects WHERE id = ANY($1) AND visibility IN ('public', 'unlisted')", ids)
+	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[project])
+	if err != nil {
+		return err
+	}
+	if err := addAuthors(r.Context(), a.pool, items, func(p *project) *project { return p }); err != nil {
+		return err
+	}
+	page(w, items, len(items), nil)
+	return nil
+}
+
+// addAuthors fills in who works on each project of a public list, owners first.
+func addAuthors[T any](ctx context.Context, q querier, items []T, of func(*T) *project) error {
+	at := map[uuid.UUID]*project{}
+	ids := make([]uuid.UUID, len(items))
+	for i := range items {
+		p := of(&items[i])
+		p.Authors = []uuid.UUID{}
+		at[p.ID], ids[i] = p, p.ID
+	}
+	rows, _ := q.Query(ctx, `SELECT project_id, user_id FROM project_members WHERE project_id = ANY($1) AND accepted AND role <> 'viewer'
+		ORDER BY CASE role WHEN 'owner' THEN 1 WHEN 'maintainer' THEN 2 ELSE 3 END, user_id`, ids)
+	var id, user uuid.UUID
+	_, err := pgx.ForEachRow(rows, []any{&id, &user}, func() error {
+		at[id].Authors = append(at[id].Authors, user)
+		return nil
+	})
+	return err
 }
 
 type filter struct {
@@ -293,6 +341,9 @@ func (a *api) trending(w http.ResponseWriter, r *http.Request, only filter, limi
 		WHERE `+listed+` AND `+chosen+` ORDER BY week DESC, projects.downloads DESC, id DESC LIMIT $5`, append(only.args(), limit)...)
 	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[popular])
 	if err != nil {
+		return err
+	}
+	if err := addAuthors(r.Context(), a.pool, items, func(p *popular) *project { return &p.project }); err != nil {
 		return err
 	}
 	page(w, items, limit, nil)

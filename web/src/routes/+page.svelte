@@ -20,7 +20,8 @@
 		plugin: 'Add features to a server. Players join without installing anything.',
 		modpack: 'Mods picked to be played together, down to the exact file.',
 		resourcepack: 'New textures, sounds and fonts for the game you know.',
-		datapack: 'New recipes, loot and worlds, without a mod loader.'
+		datapack: 'New recipes, loot and worlds, without a mod loader.',
+		shader: 'Light, water and shadows that look the way you like.'
 	};
 </script>
 

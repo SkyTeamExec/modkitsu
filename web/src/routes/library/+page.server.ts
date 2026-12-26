@@ -1,6 +1,5 @@
 import { api, ok } from '#lib/server/api.ts';
-import { followed } from '#lib/server/names.ts';
-import { listed } from '#lib/server/projects.ts';
+import { byIds, cards } from '#lib/server/cards.ts';
 import { signedIn } from '#lib/server/session.ts';
 
 export async function load(event) {
@@ -9,12 +8,14 @@ export async function load(event) {
 	const { items, next_cursor } = await ok(
 		api(event).GET('/v1/me/follows', { params: { query: { cursor, limit: 20 } } })
 	);
-	const ids = items.map((i) => i.project_id);
-	const found = await followed(event, ids);
+	const found = await byIds(
+		event,
+		items.map((i) => i.project_id)
+	);
 	return {
-		projects: ids.flatMap((id) => (found[id] ? [listed(found[id])] : [])),
+		projects: await cards(event, found),
 		// Hidden or deleted since, or catalog did not answer.
-		missing: ids.filter((id) => !found[id]).length,
+		missing: items.length - found.length,
 		next: next_cursor
 	};
 }

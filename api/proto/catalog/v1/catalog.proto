@@ -91,6 +91,8 @@ message SearchDocument {
   // "<game_version>|<loader>" pairs that one version has together.
   repeated string compat = 13;
   repeated string categories = 14; // featured ones first
+  // Ids of the projects that a published version needs, can use or contains.
+  repeated string depends_on = 15;
 }
 
 message ListPublicProjectsRequest {

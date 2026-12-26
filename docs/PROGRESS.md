@@ -19,6 +19,7 @@
 | 15. Review of projects, delete, download dialog, live news | main | done in the sandbox (Go tests, Playwright with and without WebTransport); in v0.4.0; WebTransport connects over the internet in production since 2026-12-27; the k3s timeout rule untested |
 | 16. Revenue page and withdrawals | main | done in the sandbox (Go tests, Playwright, `deploy/e2e/revenue.sh`); in v0.4.0; every payment method is off, no ad network and no payment provider |
 | 17. Calmer pages for projects, inbox, revenue and settings | main | done in the sandbox (Playwright with axe in light and dark); not released |
+| 18. Followers, collections, filters for each type | main | done in the sandbox (Go tests, Playwright with axe in light and dark, the snippet with a real Gradle); not released; needs `search reindex` after upgrading |
 
 Since stage 10 every service, the web app and their engines also run on a real k3s in the sandbox
 (`deploy/e2e/cluster.sh`).

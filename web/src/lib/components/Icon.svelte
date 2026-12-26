@@ -16,6 +16,8 @@
 		plugin: 'M5 2v4M11 2v4M3 6h10v3l-3 3H6L3 9ZM8 12v2.5',
 		modpack: 'M8 1.8 14 5v6L8 14.2 2 11V5ZM2 5l6 3.2L14 5M8 8.2v6',
 		resourcepack: 'M2.5 2.5h11v11h-11ZM2.5 11l3.5-4 3 3 2-2 2.5 2.5M10 5.5h1',
+		shader: 'M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M8 2.5v11M10.5 5h1.8M10.5 8h3M10.5 11h1.8',
+		ban: 'M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M4.2 4.2l7.6 7.6',
 		datapack: 'M2.5 2.5h11v3.7h-11ZM2.5 6.2h11v3.6h-11ZM2.5 9.8h11v3.7h-11ZM4.7 4.4h1M4.7 8h1M4.7 11.6h1',
 		sun: 'M5.5 5.5h5v5h-5ZM8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.3 1.3M11.3 11.3l1.3 1.3M12.6 3.4l-1.3 1.3M4.7 11.3l-1.3 1.3',
 		moon: 'M6 2.5H4v2H2.5v7H4v2h7.5V12h2V9.5H9v-2H7v-3H6Z',
@@ -29,7 +31,13 @@
 		revenue: 'M2 3.5h12v9H2ZM8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM4 8h.5M11.5 8h.5',
 		copy: 'M5.5 5.5h8v8h-8ZM3.5 10.5h-1v-8h8v1',
 		charts: 'M2.5 13.5v-5h3v5ZM6.5 13.5v-11h3v11ZM10.5 13.5v-7h3v7Z',
-		library: 'M4 2h8v12l-4-3-4 3Z',
+		bookmark: 'M4 2h8v12l-4-3-4 3Z',
+		heart: 'M8 13.7 2 7.8V4.6L4.1 2.5h2L8 4.4l1.9-1.9h2L14 4.6v3.2Z',
+		history: 'M2.5 2.5v3.7h3.7M2.6 6a5.7 5.7 0 1 1-.2 3M8 5v3.3l2.4 1.4',
+		library: 'M2.5 2.5h3v11h-3ZM5.5 4.5h3v9h-3ZM9.5 3.7l2.7-.8 2.6 10-2.7.7Z',
+		globe: 'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2ZM2 8h12M8 2c-3.4 3.6-3.4 8.4 0 12M8 2c3.4 3.6 3.4 8.4 0 12',
+		lock: 'M3 7h10v6.5H3ZM5.3 7V4.7a2.7 2.7 0 0 1 5.4 0V7M8 9.5v1.7',
+		edit: 'M2.5 13.5v-3l8-8 3 3-8 8ZM8.7 4.3l3 3',
 		inbox: 'M2.5 3h11v10h-11ZM2.5 9H6l1 2h2l1-2h3.5',
 		people:
 			'M6 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM2 13v-2.5L4 9h4l2 1.5V13M10.5 3.3a2 2 0 0 1 0 3.6M12 9.3l2 1.2V13',
@@ -39,6 +47,7 @@
 		link: 'M6.5 9.5l3-3M7 4.5 9 2.5h2l2.5 2.5v2l-2 2M9 11.5l-2 2H5L2.5 11V9l2-2',
 		open: 'M6 3H3v10h10v-3M9 2.5h4.5V7M13.5 2.5 7.5 8.5',
 		check: 'M3 8.5l3.5 3.5L13 4.5',
+		back: 'M10 3.5 5.5 8l4.5 4.5',
 		down: 'M3.5 6 8 10.5 12.5 6',
 		left: 'M10 3.5 5.5 8l4.5 4.5',
 		right: 'M6 3.5 10.5 8 6 12.5',
@@ -57,10 +66,10 @@
 </script>
 
 <script lang="ts">
-	let { name }: { name: IconName } = $props();
+	let { name, filled = false }: { name: IconName; filled?: boolean } = $props();
 </script>
 
-<svg viewBox="0 0 16 16" aria-hidden="true"><path d={icons[name]} /></svg>
+<svg viewBox="0 0 16 16" aria-hidden="true" class={{ filled }}><path d={icons[name]} /></svg>
 
 <style>
 	svg {
@@ -70,5 +79,8 @@
 		fill: none;
 		stroke: currentColor;
 		stroke-width: 1.4;
+	}
+	.filled {
+		fill: currentColor;
 	}
 </style>

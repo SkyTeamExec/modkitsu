@@ -10,9 +10,8 @@
 	let p = $derived(data.project);
 	let base = $derived(`/dashboard/${p.slug}`);
 	let adding = $derived(`${base}/versions/new`);
+	// In the order somebody fills a new project; what is only looked at comes last.
 	let parts = $derived([
-		{ href: base, label: 'Versions', icon: 'modpack' as const, under: `${base}/versions` },
-		{ href: `${base}/stats`, label: 'Statistics', icon: 'charts' as const },
 		...(atLeast(data.role, 'maintainer')
 			? [
 					{ href: `${base}/details`, label: 'Details', icon: 'settings' as const },
@@ -20,7 +19,9 @@
 					{ href: `${base}/images`, label: 'Images', icon: 'resourcepack' as const }
 				]
 			: []),
-		...(data.role === 'owner' ? [{ href: `${base}/team`, label: 'Team', icon: 'people' as const }] : [])
+		{ href: base, label: 'Versions', icon: 'modpack' as const, under: `${base}/versions` },
+		...(data.role === 'owner' ? [{ href: `${base}/team`, label: 'Team', icon: 'people' as const }] : []),
+		{ href: `${base}/stats`, label: 'Statistics', icon: 'charts' as const }
 	]);
 </script>
 

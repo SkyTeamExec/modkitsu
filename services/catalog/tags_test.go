@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -68,7 +69,7 @@ func (a app) find(t *testing.T, kind, id string) map[string]any {
 func TestTagsAreManagedByAdministrators(t *testing.T) {
 	a := start(t)
 	admin, moderator := svctest.NewCaller(auth.RoleAdmin), svctest.NewCaller(auth.RoleModerator)
-	loader := `{"kind":"loader","id":"rift","name":"Rift","types":["mod"],"position":9,"icon":` + quote(plainIcon) + `}`
+	loader := `{"kind":"loader","id":"tide","name":"Tide","types":["mod"],"heading":"Old","position":9,"icon":` + quote(plainIcon) + `}`
 	for _, c := range []struct {
 		who    who
 		status int
@@ -80,33 +81,41 @@ func TestTagsAreManagedByAdministrators(t *testing.T) {
 	if fabric := a.find(t, "loader", "fabric"); fabric == nil || !strings.HasPrefix(fabric["icon"].(string), "<svg") {
 		t.Fatalf("fabric = %v", fabric)
 	}
-	// Every first icon would pass the check it did not go through.
+	// Every first icon would pass the check it did not go through, and only versions lack one.
 	items, _ := a.want(t, nil, "GET", "/v1/tags", "", 200, "").Body["items"].([]any)
 	for _, i := range items {
-		if tag := i.(map[string]any); tag["icon"] != "" {
+		if tag := i.(map[string]any); tag["kind"] != "game_version" {
 			if _, ok := cleanIcon(tag["icon"].(string)); !ok {
 				t.Errorf("the icon of %s is not clean", tag["id"])
 			}
 		}
 	}
 
+	for id, types := range map[string]string{"building": "[mod plugin datapack resourcepack]", "shadows": "[shader]", "quests": "[modpack]"} {
+		if c := a.find(t, "category", id); c == nil || fmt.Sprint(c["types"]) != types {
+			t.Errorf("%s = %v, want it for %s", id, c, types)
+		}
+	}
+	a.want(t, newUser(), "POST", "/v1/projects", strings.Replace(projectBody("glow"), `"mod"`, `"shader"`, 1), 201, "")
+
 	a.want(t, &admin, "POST", "/v1/tags", loader, 201, "")
 	a.want(t, &admin, "POST", "/v1/tags", loader, 409, "tag_exists")
-	if rift := a.find(t, "loader", "rift"); rift == nil || rift["icon"] != cleaned || rift["name"] != "Rift" {
-		t.Fatalf("rift = %v", rift)
+	if tide := a.find(t, "loader", "tide"); tide == nil || tide["icon"] != cleaned || tide["name"] != "Tide" || tide["heading"] != "Old" {
+		t.Fatalf("tide = %v", tide)
 	}
 	for body, code := range map[string]string{
-		`{"kind":"colour","id":"red","name":"Red"}`:                                     "invalid_kind",
-		`{"kind":"loader","id":"Not OK","name":"x"}`:                                    "invalid_id",
-		`{"kind":"loader","id":"ok","name":""}`:                                         "invalid_name",
-		`{"kind":"loader","id":"ok","name":"x","types":["song"]}`:                       "invalid_types",
-		`{"kind":"loader","id":"ok","name":"x","position":-1}`:                          "invalid_position",
-		`{"kind":"loader","id":"ok","name":"x","icon":"<svg><script>1</script></svg>"}`: "invalid_icon",
+		`{"kind":"colour","id":"red","name":"Red"}`:                                          "invalid_kind",
+		`{"kind":"loader","id":"Not OK","name":"x"}`:                                         "invalid_id",
+		`{"kind":"loader","id":"ok","name":""}`:                                              "invalid_name",
+		`{"kind":"loader","id":"ok","name":"x","types":["song"]}`:                            "invalid_types",
+		`{"kind":"loader","id":"ok","name":"x","heading":"` + strings.Repeat("h", 31) + `"}`: "invalid_heading",
+		`{"kind":"loader","id":"ok","name":"x","position":-1}`:                               "invalid_position",
+		`{"kind":"loader","id":"ok","name":"x","icon":"<svg><script>1</script></svg>"}`:      "invalid_icon",
 	} {
 		a.want(t, &admin, "POST", "/v1/tags", body, 422, code)
 	}
 	a.want(t, &admin, "PATCH", "/v1/tags/loader/none", `{"name":"x"}`, 404, "")
-	a.want(t, &admin, "PATCH", "/v1/tags/loader/rift", `{"id":"fabric"}`, 409, "tag_exists")
+	a.want(t, &admin, "PATCH", "/v1/tags/loader/tide", `{"id":"fabric"}`, 409, "tag_exists")
 	a.want(t, &admin, "DELETE", "/v1/tags/loader/none", "", 404, "")
 	if n := a.Str(t, "SELECT count(*)::text FROM audit_log WHERE actor_id = $1", admin.ID); n != "1" {
 		t.Errorf("%s audit entries, want 1", n)
@@ -125,28 +134,28 @@ func TestVersionsUseTheLists(t *testing.T) {
 		return `{"version_number":"` + number + `","channel":"release","side":"both","game_versions":["` + game + `"],"loaders":["` + loader + `"]}`
 	}
 	a.want(t, m.owner, "POST", versions, body("1", "9.9", "fabric"), 422, "invalid_game_versions")
-	a.want(t, m.owner, "POST", versions, body("1", "1.21.4", "rift"), 422, "invalid_loaders")
+	a.want(t, m.owner, "POST", versions, body("1", "1.21.4", "tide"), 422, "invalid_loaders")
 	a.want(t, &admin, "POST", "/v1/tags", `{"kind":"game_version","id":"9.9","name":"9.9"}`, 201, "")
-	a.want(t, &admin, "POST", "/v1/tags", `{"kind":"loader","id":"rift","name":"Rift"}`, 201, "")
-	id := a.want(t, m.owner, "POST", versions, body("1", "9.9", "rift"), 201, "").S("id")
+	a.want(t, &admin, "POST", "/v1/tags", `{"kind":"loader","id":"tide","name":"Tide"}`, 201, "")
+	id := a.want(t, m.owner, "POST", versions, body("1", "9.9", "tide"), 201, "").S("id")
 
 	used := func() string {
 		return a.Str(t, `SELECT (SELECT string_agg(loader, ',') FROM version_loaders WHERE version_id = $1) || ' ' ||
 			(SELECT string_agg(game_version, ',') FROM version_game_versions WHERE version_id = $1)`, id)
 	}
-	a.want(t, &admin, "PATCH", "/v1/tags/loader/rift", `{"id":"rift-2","name":"Rift 2"}`, 200, "")
+	a.want(t, &admin, "PATCH", "/v1/tags/loader/tide", `{"id":"tide-2","name":"Tide 2"}`, 200, "")
 	a.want(t, &admin, "PATCH", "/v1/tags/game_version/9.9", `{"id":"9.9.1"}`, 200, "")
-	if got := used(); got != "rift-2 9.9.1" {
+	if got := used(); got != "tide-2 9.9.1" {
 		t.Errorf("after the change = %s", got)
 	}
 	if !strings.Contains(a.events(t, projectChanged), m.id) {
 		t.Error("search was not told")
 	}
-	a.want(t, &admin, "DELETE", "/v1/tags/loader/rift-2", "", 204, "")
-	if got := used(); got != "rift-2 9.9.1" {
+	a.want(t, &admin, "DELETE", "/v1/tags/loader/tide-2", "", 204, "")
+	if got := used(); got != "tide-2 9.9.1" {
 		t.Errorf("a version lost its loader: %s", got)
 	}
-	a.want(t, m.owner, "POST", versions, body("2", "9.9.1", "rift-2"), 422, "invalid_loaders")
+	a.want(t, m.owner, "POST", versions, body("2", "9.9.1", "tide-2"), 422, "invalid_loaders")
 }
 
 func TestCategoriesAndDisclosures(t *testing.T) {

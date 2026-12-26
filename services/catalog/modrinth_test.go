@@ -25,7 +25,7 @@ func TestCopyFromModrinth(t *testing.T) {
 	a.want(t, &svctest.Caller{ID: svctest.NoEmail, Role: auth.RoleUser}, "GET", list, "", 409, "modrinth_not_linked")
 	a.want(t, &svctest.Caller{ID: svctest.NoEmail, Role: auth.RoleUser}, "POST", copyOf("Caves", me), `{"slug":"caves"}`, 409, "modrinth_not_linked")
 
-	// Neither the shader nor the mod they only help with.
+	// Neither the server nor the mod they only help with.
 	var got struct{ Items []modrinthItem }
 	if err := json.Unmarshal([]byte(a.want(t, me, "GET", list, "", 200, "").Raw), &got); err != nil || len(got.Items) != 2 ||
 		got.Items[0].Type != "mod" || got.Items[0].Slug != "caves-"+me.ID.String() || got.Items[0].Copy != "" || got.Items[1].Type != "datapack" {
@@ -136,6 +136,10 @@ func TestConvertFromModrinth(t *testing.T) {
 		seen[c.in.Number] = true
 	}
 
+	shaders := modrinthProject{Type: "shader", Categories: []string{"low", "shadows"}}
+	if got := shaders.categories(); !slices.Equal(got, []string{"low-impact", "shadows"}) {
+		t.Errorf("categories = %v", got)
+	}
 	f := modrinthProject{Title: strings.Repeat("t", 300), Description: strings.Repeat("s", 400), Body: "a\x00b"}
 	f.License.ID = "MIT OR Apache-2.0"
 	if got := f.fields(); got.check() != nil || got.License != "LicenseRef-MIT-OR-Apache-2.0" || got.Body != "ab" {
@@ -144,7 +148,7 @@ func TestConvertFromModrinth(t *testing.T) {
 	for kind, p := range map[string]modrinthProject{
 		"plugin": {Type: "mod", Loaders: []string{"paper", "velocity"}}, "datapack": {Type: "mod", Loaders: []string{"datapack"}},
 		"mod": {Type: "mod", Loaders: []string{"paper", "fabric"}}, "resourcepack": {Type: "resourcepack", Loaders: []string{"minecraft"}},
-		"modpack": {Type: "modpack"}, "": {Type: "shader"},
+		"modpack": {Type: "modpack"}, "shader": {Type: "shader", Loaders: []string{"iris", "optifine"}}, "": {Type: "minecraft_java_server"},
 	} {
 		if got := p.kind(); got != kind {
 			t.Errorf("%v = %q", p, got)

@@ -1,7 +1,7 @@
 image:
   repository: ghcr.io/skyteamexec/modkitsu/community
   tag: dev
-paths: [/v1/comments, /v1/me/follows]
+paths: [/v1/comments, /v1/me/follows, /v1/followers, /v1/collections]
 # Under catalog's prefix; Envoy tries regular expressions first.
 regexPaths: ["/v1/projects/[^/]+/(follow|comments)"]
 grpcPort: 9090

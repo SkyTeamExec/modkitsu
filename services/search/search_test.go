@@ -242,12 +242,15 @@ func (a app) indexed(t *testing.T, query string, want ...string) {
 	t.Fatalf("search %q = %v, want %v", query, got, want)
 }
 
+// library is a project that another needs.
+const library = "0190d3a0-0000-7000-8000-000000000001"
+
 // corpus adds the projects most tests search.
 func corpus(t *testing.T, a app) (cave, farm, horror string) {
 	t.Helper()
 	cave = a.put(t, &catalogv1.SearchDocument{Title: "Cavern Overhaul", Summary: "Bigger underground biomes", Downloads: 10, UpdatedAtUnix: 300,
 		GameVersions: []string{"1.20.1", "1.21.4"}, Loaders: []string{"fabric", "forge"}, Sides: []string{"both", "client", "server"},
-		Compat: []string{"1.20.1|forge", "1.21.4|fabric"}, Categories: []string{"adventure", "mobs"}})
+		Compat: []string{"1.20.1|forge", "1.21.4|fabric"}, Categories: []string{"adventure", "mobs"}, DependsOn: []string{library}})
 	farm = a.put(t, &catalogv1.SearchDocument{Title: "Harvest Helper", Summary: "Replant crops", Downloads: 30, UpdatedAtUnix: 100,
 		Type: "plugin", GameVersions: []string{"1.21.4"}, Loaders: []string{"paper"}, Sides: []string{"server"}, Compat: []string{"1.21.4|paper"}, Categories: []string{"food"}})
 	horror = a.put(t, &catalogv1.SearchDocument{Title: "Darkness Falls", Summary: "Creepy horror ambience", Downloads: 20, UpdatedAtUnix: 200,
@@ -296,8 +299,18 @@ func TestSearch(t *testing.T) {
 			"game_version=1.20.1&game_version=1.21.4&loader=forge":   {"Cavern Overhaul"},
 			"side=client&side=server&loader=paper":                   {"Harvest Helper"},
 			"game_version=1.20.1&game_version=&loader=":              {"Cavern Overhaul"},
-			"sort=downloads": {"Harvest Helper", "Darkness Falls", "Cavern Overhaul"},
-			"sort=updated":   {"Cavern Overhaul", "Darkness Falls", "Harvest Helper"},
+			// Each "categories" is a list of its own, and a project must fit all of them.
+			"categories=mobs,food&sort=downloads":       {"Harvest Helper", "Cavern Overhaul"},
+			"categories=mobs,food&categories=adventure": {"Cavern Overhaul"},
+			"categories=mobs&categories=food":           {},
+			"category=food&categories=mobs":             {},
+			"not_loader=paper&sort=downloads":           {"Darkness Falls", "Cavern Overhaul"},
+			"not_loader=paper&not_loader=forge":         {"Darkness Falls"},
+			"not_category=mobs&sort=downloads":          {"Harvest Helper", "Darkness Falls"},
+			"not_category=mobs&loader=fabric":           {"Darkness Falls"},
+			"depends_on=" + library:                     {"Cavern Overhaul"},
+			"sort=downloads":                            {"Harvest Helper", "Darkness Falls", "Cavern Overhaul"},
+			"sort=updated":                              {"Cavern Overhaul", "Darkness Falls", "Harvest Helper"},
 		} {
 			if got := a.search(t, query); !slices.Equal(got, want) {
 				t.Errorf("%s = %v, want %v", query, got, want)
@@ -316,17 +329,18 @@ func TestSearch(t *testing.T) {
 		for query, want := range map[string][]string{
 			"category=food": {farm}, "type=plugin": {farm}, "side=client": {cave, horror}, "loader=paper": {farm},
 			"game_version=1.20.1": {cave}, "game_version=1.21.4&loader=forge": {},
+			"not_loader=paper": {cave, horror}, "categories=mobs,food&categories=adventure": {cave}, "depends_on=" + library: {cave},
 			"loader=paper&loader=forge": {cave, farm}, "game_version=1.20.1&game_version=1.21.4&loader=forge": {cave},
 		} {
 			params, err := url.ParseQuery(query)
 			if err != nil {
 				t.Fatal(err)
 			}
-			conditions, err := filters(params)
+			wish, err := choose(params)
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := q.nearest(context.Background(), vector("caves"), conditions, 10)
+			got, err := q.nearest(context.Background(), vector("caves"), wish.conditions(), 10)
 			slices.Sort(got)
 			slices.Sort(want)
 			if err != nil || !slices.Equal(got, want) {
@@ -351,12 +365,37 @@ func TestSearch(t *testing.T) {
 			}
 		}
 	})
+	t.Run("facets", func(t *testing.T) {
+		counts := func(query string) string {
+			raw, err := json.Marshal(svctest.Want(t, nil, "GET", a.URL+"/v1/search?facets=true&"+query, "", 200, "").Body["facets"])
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(raw)
+		}
+		for query, want := range map[string]string{
+			"type=mod": `{"category":[{"adventure":1,"mobs":1}],"game_version":{"1.20.1":1,"1.21.4":2},"loader":{"fabric":2,"forge":1},"side":{"both":1,"client":2,"server":1}}`,
+			// A list does not count itself out, the others do.
+			"loader=forge":    `{"category":[{"adventure":1,"mobs":1}],"game_version":{"1.20.1":1,"1.21.4":1},"loader":{"fabric":2,"forge":1,"paper":1},"side":{"both":1,"client":1,"server":1}}`,
+			"categories=food": `{"category":[{"food":1},{"adventure":1,"food":1,"mobs":1}],"game_version":{"1.21.4":1},"loader":{"paper":1},"side":{"server":1}}`,
+			"type=shader":     `{"category":[{}],"game_version":{},"loader":{},"side":{}}`,
+			"q=caves+scarier": `null`,
+		} {
+			if got := counts(query); got != want {
+				t.Errorf("%s = %s, want %s", query, got, want)
+			}
+		}
+	})
 	t.Run("bad requests", func(t *testing.T) {
 		for query, code := range map[string]string{
 			"type=virus": "invalid_type", "side=top": "invalid_side", "sort=random": "invalid_sort",
 			"limit=0": "invalid_limit", "cursor=x": "invalid_cursor", "cursor=-1": "invalid_cursor",
 			`loader=` + url.QueryEscape(`x" OR id EXISTS OR loaders = "`): "invalid_loader",
 			"category=a%22b":                         "invalid_category",
+			"categories=a,B":                         "invalid_categories",
+			"not_loader=X":                           "invalid_not_loader",
+			"depends_on=cavern-lib":                  "invalid_depends_on",
+			strings.Repeat("categories=a&", 11):      "invalid_categories",
 			`game_version=` + url.QueryEscape(`1|2`): "invalid_game_version",
 			"loader=fabric&loader=X":                 "invalid_loader",
 			"q=" + strings.Repeat("a", 201):          "invalid_query",

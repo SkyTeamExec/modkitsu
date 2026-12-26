@@ -12,6 +12,7 @@ type Items<P extends keyof paths> = paths[P] extends {
 	? T
 	: never;
 type Role = Schemas['member']['role'];
+type Visibility = Schemas['collection']['visibility'];
 
 export const hash = (value: string | Uint8Array) => createHash('sha512').update(value).digest('hex');
 let made = 0;
@@ -200,6 +201,9 @@ clear-ores|resourcepack|Clear Ores|Ore textures that colour-blind players can te
 three-hearts|datapack|Three Hearts|Everyone starts with three hearts and earns the rest|vanilla|1.21.4
 fair-trades|datapack|Fair Trades|Villager prices follow what the village lacks|vanilla|1.21.1
 night-market|datapack|Night Market|A trader camp appears on every full moon|vanilla|1.21.4
+soft-dusk|shader|Soft Dusk|Long shadows and warm light when the day ends|iris optifine|1.21.4 1.21.1
+paper-moon|shader|Paper Moon|A drawn look with thick outlines that old laptops can run|iris|1.21.4
+clear-lakes|shader|Clear Lakes|Water that mirrors the sky, and light that bends below it|iris canvas|1.21.11 1.21.4
 kite-season|mod|Kite Season|Fly kites that show the direction of the weather|fabric|1.21.4
 map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.split('\n')) {
 		const [slug, type, title, summary, loader, games] = line.split('|') as [
@@ -433,11 +437,15 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 		'quiet-nights': 'management game-mechanics',
 		'claim-stakes': 'management social',
 		'town-ledger': 'economy social',
-		'first-winter': 'adventure',
-		'rail-and-ruin': 'adventure technology',
-		'plain-paper': 'simple',
-		'mossy-stone': 'themed',
-		'clear-ores': 'simple interface',
+		'first-winter': 'adventure challenging',
+		'small-steps': 'lightweight optimization',
+		'rail-and-ruin': 'quests technology',
+		'plain-paper': 'simple interface items 16x',
+		'mossy-stone': 'themed blocks 32x',
+		'clear-ores': 'tweaks blocks 16x',
+		'soft-dusk': 'realistic shadows atmosphere high-impact',
+		'paper-moon': 'cartoon potato',
+		'clear-lakes': 'semi-realistic reflections foliage medium-impact',
 		'three-hearts': 'game-mechanics',
 		'fair-trades': 'economy',
 		'night-market': 'economy adventure'
@@ -497,6 +505,19 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 		],
 		/** "user project" */
 		follows: new Set([`${kitsune.id} ${of('lantern-trails').id}`, `${player.id} ${dread.id}`]),
+		collections: [
+			{
+				...{ id: newId(), owner_id: kitsune.id, name: 'Cosy winter evenings' },
+				description: 'Small things that make a base feel like home, for when it snows outside.',
+				...{ visibility: 'public' as Visibility, created_at: ago(40), updated_at: ago(2) },
+				inside: [of('lantern-trails').id, library.id, of('harvest-helper').id]
+			},
+			{
+				...{ id: newId(), owner_id: kitsune.id, name: 'To try next', description: '' },
+				...{ visibility: 'private' as Visibility, created_at: ago(9), updated_at: ago(5) },
+				inside: [dread.id]
+			}
+		],
 		notifications: [
 			notice(kitsune, 'comment', 'Rowan commented on Deep Dread', '/projects/deep-dread/comments', 1),
 			notice(kitsune, 'new_version', 'Lantern Trails 1.0.0 is out', '/projects/lantern-trails/versions', 2),

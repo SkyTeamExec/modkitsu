@@ -1,15 +1,22 @@
+<script lang="ts" module>
+	type Fact = { label: string; svg?: string; icon?: ProjectType };
+</script>
+
 <script lang="ts">
-	import { formatCount, formatDate, newestFirst, shorten, TYPES, type ProjectType } from '#lib/content.ts';
+	import type { Snippet } from 'svelte';
+	import { formatAgo, formatCount, formatDate, TYPES, type ProjectType } from '#lib/content.ts';
 	import { play } from '#lib/motion.ts';
-	import { categoryName } from '#lib/tags.ts';
-	import type { Listed } from '#lib/server/projects.ts';
-	import Icon from './Icon.svelte';
-	import Loaders from './Loaders.svelte';
+	import { category, loader } from '#lib/tags.ts';
+	import type { Card } from '#lib/server/cards.ts';
 	import Band from './Band.svelte';
+	import Icon from './Icon.svelte';
+	import Mark from './Mark.svelte';
+	import Pill from './Pill.svelte';
 	import ProjectIcon from './ProjectIcon.svelte';
-	// `query` keeps the chosen version and loader on the way to a download.
-	// `cards` sets them side by side, each under a band of its own icon.
-	let { items, query = '', cards = false }: { items: Listed[]; query?: string; cards?: boolean } = $props();
+	// `query` keeps the chosen version and loader on the way to a download. `cards` sets the projects
+	// side by side, each under a picture of it. `action` is a button for each one.
+	type Props = { items: Card[]; query?: string; cards?: boolean; action?: Snippet<[Card]> };
+	let { items, query = '', cards = false, action }: Props = $props();
 
 	// When a filter changes the list, projects that stay move to their new place and new ones fade in.
 	let list = $state<HTMLElement>();
@@ -31,47 +38,65 @@
 		}
 		before = undefined;
 	});
+
+	/** What it is, then what it is about: the loader decides whether somebody can use it at all. */
+	const facts = (item: Card): Fact[] => [
+		{ label: TYPES[item.type]?.one ?? item.type, icon: item.type },
+		...item.loaders.map((id) => ({ label: loader(id)?.name ?? id, svg: loader(id)?.icon })),
+		...item.categories.map((id) => ({ label: category(id)?.name ?? id, svg: category(id)?.icon }))
+	];
+	let keep = $derived(cards ? 3 : 5);
 </script>
 
 <ul bind:this={list} class={{ cards }}>
 	{#each items as item (item.id)}
+		{let all = $derived(facts(item))}
+		{let rest = $derived(all.slice(keep).map((f) => f.label))}
 		<li data-id={item.id}>
-			{#if cards}<Band picture={item.picture} />{/if}
-			<ProjectIcon icon={item.picture} type={item.type as ProjectType} />
+			{#if cards}<Band picture={item.picture} scene={item.scene} />{/if}
+			<ProjectIcon icon={item.picture} type={item.type} />
 			<div class="what">
-				<h3><a href="/projects/{item.slug}{query}">{item.title}</a></h3>
+				<div class="name">
+					<h3><a href="/projects/{item.slug}{query}">{item.title}</a></h3>
+					{#if item.by}<span>by <a href={item.by.href}>{item.by.name}</a></span>{/if}
+				</div>
 				<p>{item.summary}</p>
 			</div>
+			<div class="facts">
+				{#each all.slice(0, keep) as fact (fact.label)}
+					<Pill>
+						{#if fact.icon}<Icon name={fact.icon} />{:else}<Mark svg={fact.svg ?? ''} />{/if}{fact.label}
+					</Pill>
+				{/each}
+				{#if rest.length}
+					<Pill tip={rest.join(', ')}>
+						<span aria-hidden="true">+{rest.length}</span><span class="visually-hidden">
+							{rest.join(', ')}
+						</span>
+					</Pill>
+				{/if}
+			</div>
 			<dl>
-				<div class="count">
+				<div>
 					<dt><Icon name="download" /><span class="visually-hidden">Downloads</span></dt>
 					<dd>{formatCount(item.downloads)}</dd>
 				</div>
-				<div>
-					<dt class="visually-hidden">Type</dt>
-					<dd>{TYPES[item.type as ProjectType]?.one ?? item.type}</dd>
-				</div>
-				{#if item.loaders.length}
-					<div class="loaders">
-						<dt class="visually-hidden">Loaders</dt>
-						<dd><Loaders ids={item.loaders} keep={2} /></dd>
+				{#if item.followers !== undefined}
+					<div>
+						<dt><Icon name="heart" /><span class="visually-hidden">Followers</span></dt>
+						<dd>{formatCount(item.followers)}</dd>
 					</div>
 				{/if}
-				<div class="versions">
-					<dt class="visually-hidden">Minecraft versions</dt>
-					<dd>{shorten(newestFirst(item.game_versions), 2)}</dd>
-				</div>
-				{#if item.categories.length}
-					<div class="categories">
-						<dt><Icon name="tag" /><span class="visually-hidden">Categories</span></dt>
-						<dd>{shorten(item.categories.map(categoryName), 3)}</dd>
-					</div>
-				{/if}
-				<div>
-					<dt class="visually-hidden">Updated</dt>
-					<dd><time datetime={item.updated_at}>{formatDate(item.updated_at)}</time></dd>
+				<div class="when">
+					<dt><Icon name="history" /><span class="visually-hidden">Updated</span></dt>
+					<dd>
+						<time datetime={item.updated_at} title={formatDate(item.updated_at)}>
+							{formatAgo(item.updated_at)}
+						</time>
+					</dd>
 				</div>
 			</dl>
+			{#if action}<div class="action">{@render action(item)}</div>{/if}
 		</li>
 	{/each}
 </ul>
@@ -79,54 +104,71 @@
 <style>
 	ul {
 		container-type: inline-size;
+		display: grid;
+		gap: 0.75rem;
 		padding: 0;
-		overflow: hidden;
-		border: 1px solid var(--line);
-		border-radius: var(--radius-lg);
-		background: var(--panel);
 		list-style: none;
 	}
 	li {
-		--size: 3.75rem;
+		--size: 4rem;
 		position: relative;
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
 		align-items: start;
-		gap: 0.6rem 1.1rem;
-		padding: 1.1rem 1.25rem;
-	}
-	li + li {
-		border-top: 1px solid var(--line);
+		gap: 0.75rem 1rem;
+		padding: 1rem;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-lg);
+		background: var(--panel);
+		transition: border-color 0.15s;
 	}
 	li:hover {
-		background: var(--hover);
+		border-color: var(--line-strong);
+	}
+	.name {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0 0.5rem;
+		overflow-wrap: anywhere;
 	}
 	h3 {
 		font-size: 1.125rem;
-		font-weight: 500;
+		font-weight: 600;
 		letter-spacing: -0.01em;
-		overflow-wrap: anywhere;
 	}
-	/* The whole row is the link. */
 	a {
 		color: inherit;
 		text-decoration: none;
 	}
-	a::after {
+	/* The whole card is the link; what else can be pressed lies above it. */
+	h3 a::after {
 		content: '';
 		position: absolute;
 		inset: 0;
 	}
-	li:hover a {
+	li:hover h3 a {
 		color: var(--link);
 	}
-	a:focus-visible {
+	h3 a:focus-visible {
 		outline: none;
 	}
-	a:focus-visible::after {
+	h3 a:focus-visible::after {
 		border-radius: var(--radius-lg);
 		outline: var(--focus);
 		outline-offset: -3px;
+	}
+	.name span {
+		color: var(--ink-2);
+	}
+	.name span a,
+	.action {
+		position: relative;
+		z-index: 1;
+	}
+	.name span a:hover {
+		color: var(--link);
+		text-decoration: underline;
 	}
 	p {
 		display: -webkit-box;
@@ -138,94 +180,87 @@
 		color: var(--ink-2);
 		overflow-wrap: anywhere;
 	}
+	.facts,
+	dl,
+	.action {
+		grid-column: 1 / -1;
+	}
+	.facts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+	}
+	.facts > :global([data-tip]) {
+		position: relative;
+		z-index: 1;
+	}
 	dl {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		grid-column: 2;
-		gap: 0.25rem 1rem;
-		color: var(--ink-2);
-		font-size: var(--small);
-	}
-	dl :is(.count, .categories) {
-		display: flex;
-		align-items: center;
-		gap: 0.35rem;
-	}
-	dl .count {
-		color: var(--ink);
-		font-weight: 500;
+		gap: 0.35rem 1.1rem;
 		font-variant-numeric: tabular-nums;
 	}
-	:is(.count, .categories) dt {
+	dl div {
 		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+		font-weight: 500;
+		line-height: 1.25rem;
 	}
-	.loaders {
-		padding: 0.05rem 0.6rem;
-		border: 1px solid var(--line);
-		border-radius: 99rem;
-		color: var(--ink);
+	dt {
+		display: flex;
+		color: var(--ink-2);
+		font-size: 1.125em;
 	}
-	@container (min-width: 44rem) {
-		ul:not(.cards) dl div:last-child {
-			margin-inline-start: auto;
+	.when {
+		margin-inline-start: auto;
+		color: var(--ink-2);
+		font-weight: 400;
+	}
+	@container (min-width: 40rem) {
+		ul:not(.cards) li {
+			--size: 6rem;
+			grid-template-rows: auto 1fr;
+			grid-template-columns: auto minmax(0, 1fr) auto;
+			gap: 0.75rem 1.25rem;
+		}
+		ul:not(.cards) li > :global(.project-icon) {
+			grid-row: 1 / 3;
+		}
+		ul:not(.cards) .facts {
+			grid-column: 2;
+			align-self: end;
+		}
+		ul:not(.cards) dl {
+			grid-row: 1;
+			grid-column: 3;
+			justify-content: end;
+			max-width: 14rem;
+		}
+		ul:not(.cards) .when {
+			flex-basis: 100%;
+			justify-content: end;
+		}
+		ul:not(.cards) .action {
+			grid-row: 2;
+			grid-column: 3;
+			align-self: end;
+			justify-self: end;
 		}
 	}
 	.cards {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(18.5rem, 100%), 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
 		gap: 1rem;
-		overflow: visible;
-		border: 0;
-		border-radius: 0;
-		background: none;
 	}
 	.cards li {
-		--size: 4.5rem;
-		--band: 5rem;
+		--band: 9rem;
 		grid-template-rows: auto auto 1fr;
-		grid-template-columns: minmax(0, 1fr);
-		gap: 0.75rem;
-		padding: 0 1.1rem 1rem;
+		padding-top: calc(var(--band) + 1rem);
 		overflow: hidden;
-		border: 1px solid var(--line);
 		border-radius: 1.1rem;
-		background: var(--panel);
-		transition: border-color 0.15s;
-	}
-	.cards li:hover {
-		border-color: var(--line-strong);
-	}
-	.cards li > :global(.project-icon) {
-		position: relative;
-		margin-top: calc(var(--band) - 2.5rem);
-		border: 0;
-		border-radius: 0.8rem;
-		outline: 4px solid var(--surface);
 	}
 	.cards dl {
 		align-self: end;
-		grid-column: 1;
-		gap: 0.2rem 0.9rem;
-	}
-	/* What decides whether it can be used at all comes first, then how it is doing. */
-	.cards .loaders {
-		order: -3;
-	}
-	.cards .versions {
-		order: -2;
-	}
-	.cards .categories {
-		flex-basis: 100%;
-		order: -1;
-	}
-	/* The end of the first line. */
-	.cards dl::before {
-		content: '';
-		flex-basis: 100%;
-		order: -1;
-	}
-	.cards dl div:last-child {
-		margin-inline-start: auto;
 	}
 </style>

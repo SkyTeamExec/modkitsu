@@ -34,13 +34,14 @@ type tag struct {
 	Kind        string   `json:"kind"`
 	ID          string   `json:"id"`
 	Name        string   `json:"name"`
+	Heading     string   `json:"heading"`
 	Description string   `json:"description"`
 	Icon        string   `json:"icon"`
 	Types       []string `json:"types"`
 	Position    int      `json:"position"`
 }
 
-const tagColumns = "kind, id, name, description, icon, types, position"
+const tagColumns = "kind, id, name, heading, description, icon, types, position"
 
 func (t *tag) check() error {
 	kind, ok := tagKinds[t.Kind]
@@ -51,6 +52,8 @@ func (t *tag) check() error {
 		return httpx.Invalid("invalid_id", "the id must be 1 to 32 small letters, digits and hyphens; a game version may also have capitals, dots and underscores")
 	case !text(t.Name, 1, 50):
 		return httpx.Invalid("invalid_name", "name must be 1 to 50 characters")
+	case !text(t.Heading, 0, 30):
+		return httpx.Invalid("invalid_heading", "heading must be at most 30 characters")
 	case !text(t.Description, 0, 300):
 		return httpx.Invalid("invalid_description", "description must be at most 300 characters")
 	case t.Position < 0 || t.Position > maxPosition:
@@ -88,8 +91,8 @@ func (a *api) createTag(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	err := pgx.BeginFunc(r.Context(), a.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(r.Context(), "INSERT INTO tags ("+tagColumns+") VALUES ($1, $2, $3, $4, $5, $6, $7)",
-			t.Kind, t.ID, t.Name, t.Description, t.Icon, t.Types, t.Position); err != nil {
+		if _, err := tx.Exec(r.Context(), "INSERT INTO tags ("+tagColumns+") VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+			t.Kind, t.ID, t.Name, t.Heading, t.Description, t.Icon, t.Types, t.Position); err != nil {
 			return err
 		}
 		return auditTag(r, tx, "tag.create", t.Kind+"/"+t.ID)
@@ -143,6 +146,7 @@ func (a *api) patchTag(w http.ResponseWriter, r *http.Request) error {
 	in, ok := httpx.DecodeJSON[struct {
 		ID          *string   `json:"id"`
 		Name        *string   `json:"name"`
+		Heading     *string   `json:"heading"`
 		Description *string   `json:"description"`
 		Icon        *string   `json:"icon"`
 		Types       *[]string `json:"types"`
@@ -159,6 +163,7 @@ func (a *api) patchTag(w http.ResponseWriter, r *http.Request) error {
 		}
 		assign(&t.ID, in.ID)
 		assign(&t.Name, in.Name)
+		assign(&t.Heading, in.Heading)
 		assign(&t.Description, in.Description)
 		assign(&t.Icon, in.Icon)
 		assign(&t.Types, in.Types)
@@ -166,8 +171,8 @@ func (a *api) patchTag(w http.ResponseWriter, r *http.Request) error {
 		if err := t.check(); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE tags SET id = $3, name = $4, description = $5, icon = $6, types = $7, position = $8
-			WHERE kind = $1 AND id = $2`, kind, id, t.ID, t.Name, t.Description, t.Icon, t.Types, t.Position); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE tags SET id = $3, name = $4, heading = $5, description = $6, icon = $7, types = $8, position = $9
+			WHERE kind = $1 AND id = $2`, kind, id, t.ID, t.Name, t.Heading, t.Description, t.Icon, t.Types, t.Position); err != nil {
 			return err
 		}
 		detail := kind + "/" + id

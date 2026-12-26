@@ -1,12 +1,18 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { browser } from '$app/env';
 	import { play } from '#lib/motion.ts';
 	import Icon from './Icon.svelte';
 	let { open = $bindable(), title, children }: { open: boolean; title: string; children: Snippet } = $props();
 	const id = $props.id();
+	// Only the server writes it. Svelte would write it again with every new title, and the browser would take
+	// the dialog for closed while it still lies over the page.
+	const first = browser ? {} : { open };
 	let dialog: HTMLDialogElement;
 	$effect(() => {
 		if (open) {
+			// Without scripts it is open from the start, but only a script can lay it over the page.
+			dialog.removeAttribute('open');
 			dialog.showModal();
 			play(
 				dialog,
@@ -18,10 +24,10 @@
 </script>
 
 <!-- The browser keeps focus inside, closes on Escape and returns focus afterwards. -->
-<dialog bind:this={dialog} aria-labelledby={id} closedby="any" onclose={() => (open = false)}>
+<dialog bind:this={dialog} {...first} aria-labelledby={id} closedby="any" onclose={() => (open = false)}>
 	<header>
 		<h2 {id}>{title}</h2>
-		<button type="button" class="quiet" aria-label="Close" onclick={() => (open = false)}>
+		<button type="button" class="quiet needs-js" aria-label="Close" onclick={() => (open = false)}>
 			<Icon name="close" />
 		</button>
 	</header>

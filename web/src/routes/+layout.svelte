@@ -303,15 +303,6 @@
 <Overlays />
 
 <style>
-	.skip {
-		position: fixed;
-		z-index: 5;
-		top: 0.5rem;
-		left: 0.5rem;
-	}
-	.skip:not(:focus) {
-		transform: translateY(-4rem);
-	}
 	ul {
 		padding: 0;
 		list-style: none;

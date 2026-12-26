@@ -86,12 +86,12 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 	await page.getByLabel('Version number').fill('1.0.0');
 	await page.getByRole('button', { name: 'Continue to the file' }).click();
 	await expect(page.getByText('Choose at least one version.')).toBeVisible();
-	await page.getByRole('checkbox', { name: '1.21.4' }).check();
+	await (await reveal(page, '1.21.4')).check();
 	// One from the box that opens.
 	await (await reveal(page, '1.19.2')).check();
 	await page.getByRole('button', { name: 'Continue to the file' }).click();
 	await expect(page.getByText('Choose at least one loader.')).toBeVisible();
-	await page.getByRole('checkbox', { name: 'Fabric' }).check();
+	await (await reveal(page, 'Fabric')).check();
 	const needed = combo(page, 'Project 1');
 	await needed.fill('no-such-project-here');
 	await needed.press('Tab');
@@ -639,8 +639,8 @@ test.describe('without JavaScript', () => {
 		await page.getByRole('button', { name: 'Add another project' }).click();
 		await expect(page.getByLabel('Version number')).toHaveValue('1.0');
 		await expect(page.getByRole('textbox', { name: 'Project 2' })).toBeVisible();
-		await page.getByRole('checkbox', { name: 'Fabric' }).check();
-		await page.getByRole('checkbox', { name: '1.21.4' }).check();
+		await page.getByRole('checkbox', { name: 'Fabric', exact: true }).check();
+		await page.getByRole('checkbox', { name: '1.21.4', exact: true }).check();
 		await page.getByRole('button', { name: 'Continue to the file' }).click();
 		await expect(page.getByText('Uploading needs JavaScript')).toBeVisible();
 	});

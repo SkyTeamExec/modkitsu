@@ -1008,6 +1008,15 @@ export interface paths {
 							items: (components['schemas']['person'] & {
 								/** @enum {unknown} */
 								role: 'user' | 'creator' | 'moderator' | 'admin';
+								/** @description the accounts they sign in with */
+								providers: components['schemas']['provider'][];
+								/** @description two-factor authentication is on */
+								mfa: boolean;
+								/**
+								 * Format: date-time
+								 * @description of the sessions that have not ended
+								 */
+								last_sign_in: string | null;
 							})[];
 						};
 					};
@@ -1210,7 +1219,9 @@ export interface paths {
 			parameters: {
 				query?: {
 					sort?: 'updated' | 'trending';
-					type?: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack';
+					type?: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader';
+					/** @description these projects, public or unlisted, in no order and on one page; other parameters do not count then */
+					id?: string[];
 					/** @description only what this person works on */
 					member?: string;
 					/** @description only projects of this organization */
@@ -1263,7 +1274,7 @@ export interface paths {
 					'application/json': {
 						slug: string;
 						/** @enum {unknown} */
-						type: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack';
+						type: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader';
 						title: string;
 						summary: string;
 						body_md?: string;
@@ -2070,13 +2081,23 @@ export interface paths {
 				query?: {
 					page?: number;
 					q?: string;
-					type?: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack';
+					type?: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader';
 					/** @description repeat it to accept any of several */
 					game_version?: string[];
 					/** @description any of these; with game_version, one published version has both */
 					loader?: string[];
 					/** @description any of these */
 					category?: string[];
+					/** @description a comma-separated list: any of these. Repeat it for more lists, all of which a project must fit */
+					categories?: string[];
+					/** @description none of these */
+					not_loader?: string[];
+					/** @description none of these */
+					not_category?: string[];
+					/** @description projects with a published version that requires, embeds or can use any of these */
+					depends_on?: string[];
+					/** @description also count the results behind every value of the filters */
+					facets?: boolean;
 					/** @description any of these */
 					side?: ('client' | 'server' | 'both')[];
 					sort?: 'relevance' | 'downloads' | 'updated';
@@ -2256,7 +2277,7 @@ export interface paths {
 								title: string;
 								summary: string;
 								/** @enum {unknown} */
-								type: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack';
+								type: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader';
 								/** @description slug of the copy, or empty */
 								copied_to: string;
 							}[];
@@ -2379,10 +2400,11 @@ export interface paths {
 						kind: 'loader' | 'game_version' | 'category' | 'disclosure';
 						id: string;
 						name: string;
+						heading?: string;
 						description?: string;
 						/** @description an SVG, or empty */
 						icon?: string;
-						types?: ('mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack')[];
+						types?: ('mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader')[];
 						position?: number;
 					};
 				};
@@ -2564,10 +2586,11 @@ export interface paths {
 					'application/json': {
 						id?: string;
 						name?: string;
+						heading?: string;
 						description?: string;
 						/** @description an SVG, or empty */
 						icon?: string;
-						types?: ('mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack')[];
+						types?: ('mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader')[];
 						position?: number;
 					};
 				};
@@ -4281,6 +4304,324 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/followers': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** How many people follow each of up to 100 projects; 0 for one that does not exist */
+		get: {
+			parameters: {
+				query: {
+					project: string[];
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: string | null;
+							items: {
+								/** Format: uuid */
+								project_id: string;
+								followers: number;
+							}[];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/collections': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Collections of a person, the last changed first; the public ones, or all of them for the owner */
+		get: {
+			parameters: {
+				query: {
+					owner: string;
+					/** @description each collection then says in has_project whether it holds this one */
+					project?: string;
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description all of them; a person has at most 100 */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: string | null;
+							items: components['schemas']['collection'][];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		/** Make a collection of projects */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						name: string;
+						description?: string;
+						/**
+						 * @default private
+						 * @enum {unknown}
+						 */
+						visibility?: 'public' | 'unlisted' | 'private';
+					};
+				};
+			};
+			responses: {
+				/** @description made */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['collection'];
+					};
+				};
+				/** @description the account has 100 already */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/collections/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** A collection with the ids of its projects, the last added first; a private one only for its owner */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['collectionPage'];
+					};
+				};
+				/** @description no such collection, or a private one of somebody else */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		/** Delete a collection of the caller; a moderator may delete one that others can see */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description deleted */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		/** Change a collection of the caller */
+		patch: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						name?: string;
+						description?: string;
+						/** @enum {unknown} */
+						visibility?: 'public' | 'unlisted' | 'private';
+					};
+				};
+			};
+			responses: {
+				/** @description changed */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['collection'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		trace?: never;
+	};
+	'/v1/collections/{id}/projects/{project_id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				project_id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		/** Put a public or unlisted project into a collection of the caller */
+		put: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+					project_id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description it is in there */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description no such collection or project */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description the collection holds 500 already */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		/** Take a project out of a collection of the caller */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+					project_id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description it is not in there */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/projects/{id}/comments': {
 		parameters: {
 			query?: never;
@@ -5545,11 +5886,13 @@ export interface components {
 			kind: 'loader' | 'game_version' | 'category' | 'disclosure';
 			id: string;
 			name: string;
+			/** @description what it is listed under, such as Feature; empty for the name of the list */
+			heading: string;
 			description: string;
 			/** @description an SVG of plain shapes that is safe to put into a page, or empty */
 			icon: string;
 			/** @description project types it is offered for; empty for all */
-			types: ('mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack')[];
+			types: ('mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader')[];
 			position: number;
 		};
 		tags: {
@@ -5668,7 +6011,7 @@ export interface components {
 			id: string;
 			slug: string;
 			/** @enum {unknown} */
-			type: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack';
+			type: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader';
 			title: string;
 			summary: string;
 			/** @description raw Markdown; sanitize what you render */
@@ -5703,12 +6046,33 @@ export interface components {
 			downloads: number;
 			/** @description in the last seven closed days, only with sort=trending */
 			downloads_week?: number;
-			/** @description who works on it, owners first; only in GET /v1/projects/{slug} */
+			/** @description who works on it, owners first; not in GET /v1/me/projects */
 			authors?: string[];
 			/** Format: date-time */
 			created_at: string;
 			/** Format: date-time */
 			updated_at: string;
+		};
+		collection: {
+			/** Format: uuid */
+			id: string;
+			/** Format: uuid */
+			owner_id: string;
+			name: string;
+			description: string;
+			/** @enum {unknown} */
+			visibility: 'public' | 'unlisted' | 'private';
+			/** @description how many are in it */
+			projects: number;
+			/** @description only in a list that was asked with project */
+			has_project?: boolean;
+			/** Format: date-time */
+			created_at: string;
+			/** Format: date-time */
+			updated_at: string;
+		};
+		collectionPage: components['schemas']['collection'] & {
+			project_ids: string[];
 		};
 		projects: {
 			next_cursor: string | null;
@@ -5759,6 +6123,22 @@ export interface components {
 		searchResults: {
 			/** @description about how many match, at most 1000; not given with the cursor of a sorted list */
 			total?: number;
+			/** @description how many projects each value would leave, for which a filter ignores what is chosen in itself; only if asked for, and not with a ranking (q and sort=relevance) */
+			facets?: {
+				loader: {
+					[key: string]: number;
+				};
+				game_version: {
+					[key: string]: number;
+				};
+				side: {
+					[key: string]: number;
+				};
+				/** @description first for categories in none of the asked lists, then for each categories parameter */
+				category: {
+					[key: string]: number;
+				}[];
+			};
 			next_cursor: string | null;
 			items: {
 				/** Format: uuid */

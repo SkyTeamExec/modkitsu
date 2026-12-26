@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -252,6 +253,16 @@ func TestListUsers(t *testing.T) {
 	}
 	if got, _ := names("q=%25"); len(got) != 0 {
 		t.Errorf("q=%%: %v", got)
+	}
+	// What an administrator should know before giving somebody more rights.
+	for _, i := range admin.want(t, "GET", "/v1/users", "", http.StatusOK, "").body["items"].([]any) {
+		m := i.(map[string]any)
+		if m["username"] == "alice" && (fmt.Sprint(m["providers"]) != "[github]" || m["mfa"] != false || m["last_sign_in"] == nil) {
+			t.Errorf("alice: %v", m)
+		}
+		if m["role"] == "admin" && m["mfa"] != true {
+			t.Errorf("admin: %v", m)
+		}
 	}
 	first, next := names("limit=2")
 	second, end := names("limit=2&cursor=" + next)

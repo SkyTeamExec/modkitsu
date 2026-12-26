@@ -7,10 +7,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// eraseUser removes what a deleted account followed and wrote.
+// eraseUser removes what a deleted account followed, collected and wrote.
 func eraseUser(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
 	for _, query := range []string{
 		"DELETE FROM follows WHERE user_id = $1",
+		"DELETE FROM collections WHERE owner_id = $1",
 		"DELETE FROM comments WHERE author_id = $1",
 		"UPDATE comments SET deleted_by = NULL WHERE deleted_by = $1",
 		"DELETE FROM idempotency_keys WHERE user_id = $1",

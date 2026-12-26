@@ -16,6 +16,8 @@ export async function load(event) {
 	if (id && !version) error(404, 'Not found');
 	return {
 		chosen,
+		/** One version was asked for by name, so there is nothing to choose. */
+		asked: !!id,
 		version,
 		changelog: version ? markdown(version.changelog_md) : '',
 		gameVersions: newestFirst([...new Set(published.flatMap((v) => v.game_versions))]),

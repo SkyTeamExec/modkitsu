@@ -298,8 +298,33 @@ func TestAuthors(t *testing.T) {
 	}
 	a.Exec(t, "UPDATE projects SET visibility = 'public'; INSERT INTO versions (id, project_id, author_id, version_number, channel, side, status) SELECT gen_random_uuid(), id, gen_random_uuid(), '1', 'release', 'both', 'published' FROM projects")
 	for who, want := range map[string]int{m.owner.ID.String(): 1, m.viewer.ID.String(): 0} {
-		if got := a.want(t, nil, "GET", "/v1/projects?member="+who, "", 200, "").Body["items"].([]any); len(got) != want {
+		got := a.want(t, nil, "GET", "/v1/projects?member="+who, "", 200, "").Body["items"].([]any)
+		if len(got) != want {
 			t.Errorf("projects of %s = %d, want %d", who, len(got), want)
 		}
+		for _, p := range got {
+			if of := p.(map[string]any)["authors"].([]any); len(of) != 3 || of[0] != m.owner.ID.String() {
+				t.Errorf("authors in a list = %v", of)
+			}
+		}
 	}
+}
+
+// Other services keep lists of ids; whoever shows them asks for all at once.
+func TestProjectsByID(t *testing.T) {
+	a := start(t)
+	m := a.team(t, "made")
+	id := a.Str(t, "SELECT id::text FROM projects WHERE slug = 'made'")
+	for visibility, want := range map[string]int{"public": 1, "unlisted": 1, "draft": 0, "hidden": 0} {
+		a.Exec(t, "UPDATE projects SET visibility = '"+visibility+"'")
+		// Nobody sees more here, not even the team.
+		for _, c := range []who{nil, m.owner} {
+			got := a.want(t, c, "GET", "/v1/projects?id="+id+"&id="+uuid.NewString(), "", 200, "").Body["items"].([]any)
+			if len(got) != want {
+				t.Errorf("%s = %v", visibility, got)
+			}
+		}
+	}
+	a.want(t, nil, "GET", "/v1/projects?id=x", "", 422, "invalid_id")
+	a.want(t, nil, "GET", "/v1/projects?id="+strings.Repeat(id+"&id=", 100)+id, "", 422, "invalid_id")
 }

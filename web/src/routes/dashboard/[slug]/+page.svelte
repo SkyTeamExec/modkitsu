@@ -7,7 +7,7 @@
 	import Problem from '#lib/components/Problem.svelte';
 	import Pages from '#lib/components/Pages.svelte';
 	import Table from '#lib/components/Table.svelte';
-	import { atLeast, loaderName, newestFirst, shorten, STATUSES } from '#lib/content.ts';
+	import { formatDate, loaderName, newestFirst, shorten, STATUSES } from '#lib/content.ts';
 	import { submit } from '#lib/form.ts';
 
 	let { data, form } = $props();
@@ -15,12 +15,6 @@
 	let base = $derived(`/dashboard/${p.slug}`);
 	let appeal = $derived(form && 'appeal' in form ? form.appeal : undefined);
 	let problem = $derived(form && 'problem' in form ? form.problem : undefined);
-	let mayAdd = $derived(atLeast(data.role, 'uploader') && p.visibility !== 'hidden');
-	let ready = $derived(
-		p.visibility === 'draft' &&
-			atLeast(data.role, 'maintainer') &&
-			data.versions.some((v) => v.status === 'published')
-	);
 </script>
 
 <svelte:head><title>Manage {p.title} | ModKitsu</title></svelte:head>
@@ -40,7 +34,7 @@
 			<p>A maintainer or owner of the project can read the reason and appeal.</p>
 		{/if}
 	</section>
-{:else if ready}
+{:else if data.ready}
 	<Notice>
 		<form method="POST" action="?/publish" class="stack" {@attach enhance(submit('The project is public'))}>
 			<p>
@@ -53,16 +47,11 @@
 {/if}
 
 <section class="stack">
-	<div class="row head">
-		<h2>Versions</h2>
-		{#if mayAdd && data.versions.length}
-			<a class={['button', !ready && 'primary']} href="{base}/versions/new">New version</a>
-		{/if}
-	</div>
+	<h2 class="visually-hidden">Versions</h2>
 	{#if data.versions.length}
 		<Table
 			caption="Versions"
-			columns={['Version', 'Status', 'Minecraft', 'Loaders', 'Files']}
+			columns={['Version', 'Status', 'Minecraft', 'Loaders', 'Files', 'Published']}
 			items={data.versions}
 		>
 			{#snippet row(v)}
@@ -71,20 +60,28 @@
 				<td>{shorten(newestFirst(v.game_versions), 3)}</td>
 				<td>{v.loaders.map(loaderName).join(', ')}</td>
 				<td>{v.files.length}</td>
+				<td>
+					{#if v.published_at}<time datetime={v.published_at}>{formatDate(v.published_at)}</time>{:else}<span
+							class="muted"
+						>
+							Not yet
+						</span>{/if}
+				</td>
 			{/snippet}
 		</Table>
 	{:else}
 		<EmptyState title="No versions yet">
 			<p>Add a version and upload its file. We scan it, and a moderator reviews your first ones.</p>
-			{#if mayAdd}<a class="button primary" href="{base}/versions/new">New version</a>{/if}
 		</EmptyState>
 	{/if}
 	<Pages next={data.next} />
 </section>
 
-<section class="stack narrow leave">
-	<h2>Leave the team</h2>
-	<p>You lose access to its drafts. Your share of future earnings goes to an owner.</p>
+<section class="panel leave">
+	<div>
+		<h2>Leave the team</h2>
+		<p class="muted">You lose access to its drafts. Your share of future earnings goes to an owner.</p>
+	</div>
 	<form method="POST" action="?/leave" class="stack" {@attach enhance(submit('You left the team'))}>
 		<Problem problem={form && 'leave' in form ? form.leave : undefined} />
 		<div><button class="danger" data-confirm="Leave the team of {p.title}?">Leave team</button></div>
@@ -92,10 +89,15 @@
 </section>
 
 <style>
-	.head {
-		justify-content: space-between;
-	}
 	.leave {
-		margin-top: 1.25rem;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem 2rem;
+	}
+	.leave h2 {
+		margin-bottom: 0.25rem;
+		font-size: 1.125rem;
 	}
 </style>

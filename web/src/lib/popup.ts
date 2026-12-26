@@ -34,7 +34,7 @@ export function place(
 	return up;
 }
 
-/** `place`, and it grows out of what it belongs to. */
+/** `place`, and it grows out of what it belongs to. For bubbles; what holds entries unfolds. */
 export function appear(...args: Parameters<typeof place>) {
 	const from = place(...args) ? '6px' : '-6px';
 	play(
@@ -44,9 +44,36 @@ export function appear(...args: Parameters<typeof place>) {
 	);
 }
 
+/** `place`, and it unrolls from its button, the entries following one after the other. The
+ *  stylesheet rolls it up again. */
+export function unfold(...args: Parameters<typeof place>) {
+	const [popup] = args;
+	const up = place(...args);
+	const shut = `inset(${up ? '100% 0px 0px 0px' : '0px 0px 100% 0px'} round 0.85rem)`;
+	popup.style.setProperty('--shut', shut);
+	// Past the edges, for the shadow.
+	const opening = play(popup, { clipPath: [shut, 'inset(-48px -48px -48px -48px round 0.85rem)'] }, 'soft');
+	if (!opening) return;
+	[...popup.children].forEach((entry, i) =>
+		play(
+			entry,
+			{ transform: [`translateY(${up ? 14 : -14}px)`, 'translateY(0px)'] },
+			'soft',
+			Math.min(i, 7) * 0.025
+		)
+	);
+	// Motion leaves its last frame on the element, where it would hold up the closing.
+	void opening.finished.then(() => (popup.style.clipPath = ''));
+	popup.addEventListener(
+		'beforetoggle',
+		() => popup.getAnimations().forEach((a) => a instanceof CSSTransition || a.cancel()),
+		{ once: true }
+	);
+}
+
 /** For the `ontoggle` of a menu that opens from its button. */
 export const menu = (e: ToggleEvent & { currentTarget: HTMLElement }) => {
 	const popup = e.currentTarget;
 	const button = document.querySelector(`[popovertarget="${popup.id}"]`);
-	if (e.newState === 'open' && button) appear(popup, button, { end: true });
+	if (e.newState === 'open' && button) unfold(popup, button, { end: true });
 };

@@ -114,6 +114,28 @@ test('a list of ours works from the keyboard', async ({ page }) => {
 	await expect(loader).toBeFocused();
 });
 
+test('a list unrolls from its button, and closes even while it does', async ({ page }) => {
+	await open(page, '/search');
+	const list = page.getByRole('listbox', { name: 'Loader' });
+	const unrolling = () =>
+		list.evaluate((el) =>
+			el
+				.getAnimations()
+				.some((a) => (a.effect as KeyframeEffect).getKeyframes().some((frame) => 'clipPath' in frame))
+		);
+	await combo(page, 'Loader').click();
+	await expect.poll(unrolling).toBe(true);
+	await page.keyboard.press('Escape');
+	await expect(list).toBeHidden();
+	await combo(page, 'Loader').click();
+	// At rest nothing is cut off, the shadow neither.
+	await expect.poll(unrolling).toBe(false);
+	await expect(list).toHaveCSS('clip-path', /^inset\(-48px round/);
+	await page.getByRole('option', { name: 'Paper', exact: true }).click();
+	await expect(list).toBeHidden();
+	await page.waitForURL(/loader=paper/);
+});
+
 test('a field says itself what is missing', async ({ page }) => {
 	await signIn(page, `blank${unique()}`, '/dashboard/new');
 	await page.waitForFunction(() => document.querySelector('#svelte-announcer'));

@@ -17,7 +17,11 @@ export async function load(event) {
 		// The others are about single versions, which show them.
 		decisions = all.items.filter(({ decision }) => decision === 'hidden' || decision === 'restored');
 	}
-	return { versions: items, next: next_cursor, decisions };
+	const ready =
+		project.visibility === 'draft' &&
+		atLeast(role, 'maintainer') &&
+		items.some((v) => v.status === 'published');
+	return { versions: items, next: next_cursor, decisions, ready };
 }
 
 export const actions = {

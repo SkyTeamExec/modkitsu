@@ -291,6 +291,20 @@ test('edit details and visibility', async ({ page }, info) => {
 	await page.getByRole('button', { name: 'Save visibility' }).click();
 	await expect(page.getByText('once one of its versions is published')).toBeVisible();
 	await inspectBoth(page, info, `details-${info.project.name}`);
+	await main(page).getByRole('link', { name: 'Statistics' }).click();
+	// Days that have ended are counted, also when nobody came.
+	for (const name of ['Downloads', 'Page views'])
+		await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+	await expect(page.getByRole('table').getByRole('row').nth(1)).toContainText(/20\d\d.*0.*0/);
+	await inspectBoth(page, info, `stats-${info.project.name}`);
+	// The way to a new version is there on every tab, but not on its own page.
+	await main(page).getByRole('link', { name: 'New version' }).click();
+	await expect(page.getByRole('heading', { name: 'New version' })).toBeVisible();
+	await expect(main(page).getByRole('link', { name: 'New version' })).toHaveCount(0);
+	await main(page).getByRole('link', { name: 'All projects' }).click();
+	const row = main(page).getByRole('listitem').filter({ hasText: 'A better name' });
+	await expect(row).toContainText('Draft');
+	await expect(row).toContainText('Downloads');
 });
 
 test('two-factor on and off', async ({ page }, info) => {
@@ -416,9 +430,11 @@ test('with the keyboard: every control can be reached and seen, and a project cr
 				const box = e.getBoundingClientRect();
 				return {
 					inside: !!e.closest('main'),
-					// A number is outlined together with its two buttons.
+					// A number is outlined together with its two buttons, a row through its link's ::after.
 					seen:
-						[e, e.parentElement!].some((x) => getComputedStyle(x).outlineStyle !== 'none') &&
+						[getComputedStyle(e), getComputedStyle(e.parentElement!), getComputedStyle(e, '::after')].some(
+							(style) => style.outlineStyle !== 'none'
+						) &&
 						box.bottom > 0 &&
 						box.top < innerHeight,
 					what: e.outerHTML.slice(0, 120)

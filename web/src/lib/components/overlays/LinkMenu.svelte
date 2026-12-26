@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { appear } from '#lib/popup.ts';
+	import { unfold } from '#lib/popup.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 	import Icon from '../Icon.svelte';
 	// A menu for links of this site. Text, pictures and fields keep the browser's, which can spell
@@ -18,7 +18,7 @@
 		const box = on.getBoundingClientRect();
 		// The keyboard's menu key points nowhere.
 		const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: box.left, y: box.bottom };
-		appear(menu, at);
+		unfold(menu, at);
 		menu.querySelector('button')?.focus();
 	}
 	function pick(what: 'here' | 'tab' | 'copy') {

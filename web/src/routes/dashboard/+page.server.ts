@@ -13,8 +13,8 @@ export async function load(event) {
 	const invitations = await ok(api(event).GET('/v1/me/invitations'));
 	return {
 		invitations: invitations.items,
-		projects: items.map(({ id, slug, title, type, visibility, icon, updated_at }) => ({
-			...{ id, slug, title, type, visibility, updated_at },
+		projects: items.map(({ id, slug, title, type, visibility, icon, downloads, updated_at }) => ({
+			...{ id, slug, title, type, visibility, downloads, updated_at },
 			icon: picture(icon, 'icon')
 		})),
 		next: next_cursor

@@ -499,13 +499,16 @@ form[aria-busy='true'] button {
 	box-shadow: var(--shadow);
 	color: var(--ink);
 	opacity: 0;
+	clip-path: var(--shut, inset(-48px round 0.85rem));
 	/* On the way out only; Motion brings it in. */
 	transition:
-		opacity 0.12s,
-		display 0.12s allow-discrete,
-		overlay 0.12s allow-discrete;
+		opacity 0.18s ease-in,
+		clip-path 0.18s ease-in,
+		display 0.18s allow-discrete,
+		overlay 0.18s allow-discrete;
 }
 .pop:popover-open {
+	clip-path: inset(-48px round 0.85rem);
 	opacity: 1;
 	transition: none;
 }
@@ -544,6 +547,22 @@ form[aria-busy='true'] button {
 	grid-template-columns: minmax(0, 1fr);
 	align-content: start;
 	gap: 1.5rem;
+}
+/* The panel ends the line then. */
+.prose.panel {
+	max-width: none;
+}
+/* The work on the left, what goes with it on the right. */
+.split {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+	gap: 1.5rem;
+}
+@container (min-width: 60rem) {
+	.split {
+		grid-template-columns: minmax(0, 1fr) 20rem;
+	}
 }
 /* A form or text that should not grow to the width of a table. */
 .narrow {

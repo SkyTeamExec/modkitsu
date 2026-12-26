@@ -50,46 +50,43 @@
 <p role="status">{waiting.length ? 'Adding the image to the project' : ''}</p>
 <Problem {problem} />
 
-<section class="stack narrow">
-	<h2>Icon</h2>
-	<div class="row icon">
-		<ProjectIcon icon={data.icon} type={data.project.type} />
-		{#if data.project.icon}{@render remove(data.project.icon, 'icon')}{:else}<p class="muted">
-				No icon yet
-			</p>{/if}
-	</div>
-	<Upload
-		label="New icon"
-		hint="{hint}. It is cut to a square."
-		{accept}
-		fields={{ purpose: 'icon' }}
-		{onuploaded}
-	/>
-</section>
-
-<section class="stack">
-	<h2>Gallery</h2>
-	{#if data.images.length}
-		<ul>
-			{#each data.images as image, n (image.sha512)}
-				<li>
-					<Picture src={image.cover} alt="Gallery image {n + 1}" width={640} height={360} />
-					{@render remove(image.sha512, `gallery image ${n + 1}`)}
-				</li>
-			{/each}
-		</ul>
-	{:else}
-		<p class="muted">No images yet. Screenshots help people decide.</p>
-	{/if}
-	<div class="narrow">
+<div class="split">
+	<section class="stack panel">
+		<h2>Gallery</h2>
+		{#if data.images.length}
+			<ul>
+				{#each data.images as image, n (image.sha512)}
+					<li>
+						<Picture src={image.cover} alt="Gallery image {n + 1}" width={640} height={360} />
+						{@render remove(image.sha512, `gallery image ${n + 1}`)}
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			<p class="muted">No images yet. Screenshots help people decide.</p>
+		{/if}
 		<Upload label="Add to the gallery" {hint} {accept} fields={{ purpose: 'gallery' }} {onuploaded} />
-	</div>
-</section>
+	</section>
+
+	<section class="stack panel">
+		<h2>Icon</h2>
+		<div class="row icon">
+			<ProjectIcon icon={data.icon} type={data.project.type} />
+			{#if data.project.icon}{@render remove(data.project.icon, 'icon')}{:else}<p class="muted">
+					No icon yet
+				</p>{/if}
+		</div>
+		<Upload
+			label="New icon"
+			hint="{hint}. It is cut to a square."
+			{accept}
+			fields={{ purpose: 'icon' }}
+			{onuploaded}
+		/>
+	</section>
+</div>
 
 <style>
-	section + section {
-		margin-top: 1.25rem;
-	}
 	[role='status']:empty {
 		position: absolute;
 	}
@@ -98,10 +95,13 @@
 	}
 	ul {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
 		gap: 1rem;
 		padding: 0;
 		list-style: none;
+	}
+	li :global(img) {
+		border-radius: var(--radius-lg);
 	}
 	li {
 		display: grid;

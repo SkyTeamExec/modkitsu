@@ -20,9 +20,9 @@
 
 <svelte:head><title>Team of {data.project.title} | ModKitsu</title></svelte:head>
 
-<section class="stack">
+<section class="stack panel">
 	<h2>Team</h2>
-	<p class="narrow">
+	<p class="muted narrow">
 		Shares say how the project's future earnings are divided. They must add up to 100%. When somebody leaves,
 		their share goes to an owner.
 	</p>
@@ -63,20 +63,24 @@
 				</td>
 			{/snippet}
 		</Table>
-		<p class={['needs-js', total !== 100 && 'error']}>
-			Total {total}%{total === 100 ? '' : ', but it must be 100%'}
-		</p>
 		<Problem {problem} />
-		<div><button class="primary">Save team</button></div>
+		<div class="row foot">
+			<p class={['needs-js', total !== 100 && 'error']}>
+				Total {total}%{total === 100 ? '' : ', but it must be 100%'}
+			</p>
+			<button class="primary">Save team</button>
+		</div>
 	</form>
 </section>
 
-<section class="stack narrow">
-	<h2>Invite somebody</h2>
-	<p>
-		They join once they accept, on their dashboard, and can have a share from then on. Check the name: a
-		member can see your drafts.
-	</p>
+<section class="panel invite">
+	<div class="stack">
+		<h2>Invite somebody</h2>
+		<p>
+			They join once they accept, on their dashboard, and can have a share from then on. Check the name: a
+			member can see your drafts.
+		</p>
+	</div>
 	<form
 		method="POST"
 		action="?/add"
@@ -107,13 +111,28 @@
 </section>
 
 <style>
-	section + section {
-		margin-top: 1.25rem;
-	}
 	#remove {
 		display: none;
 	}
+	.foot {
+		justify-content: space-between;
+	}
+	.foot button {
+		margin-inline-start: auto;
+	}
+	.invite {
+		display: grid;
+		gap: 1.5rem 3rem;
+	}
+	.invite .stack {
+		gap: 1rem;
+	}
 	td :global([role='combobox']) {
 		min-width: 15rem;
+	}
+	@container (min-width: 56rem) {
+		.invite {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+		}
 	}
 </style>

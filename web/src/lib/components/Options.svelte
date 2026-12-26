@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-	import { appear } from '#lib/popup.ts';
+	import { unfold } from '#lib/popup.ts';
 	import Icon from './Icon.svelte';
 	// The list that Select and Suggest open. They keep the focus and drive it with the keyboard.
 	type Props = {
@@ -50,7 +50,7 @@
 	bind:this={list}
 	ontoggle={(e) => {
 		open = e.newState === 'open';
-		if (open && anchor) appear(list, anchor, { stretch: true });
+		if (open && anchor) unfold(list, anchor, { stretch: true });
 	}}
 >
 	{#each options as option, n (option.value)}

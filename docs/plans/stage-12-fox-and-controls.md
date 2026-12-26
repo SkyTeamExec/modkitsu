@@ -38,6 +38,12 @@ Asked for by the user after stage 11. Branch `stage-12-fox-and-controls`.
   `analytics.daily.closed.v1`. Nothing new counts people.
 - **Pages**: numbered in search (`page`, `total` in the API); lists with cursors remember the pages
   already seen. New: `/charts`, `/users/[name]`, `/library`, `/help`, `/developers`, `/admin/users`.
+- **Search, project and management pages** were rebuilt afterwards: one panel on top with the name, facts,
+  actions and tabs; the content in panels below. Cards carry the colours of the project's icon; the cover of a
+  project is its first gallery picture. What a project runs on is summed up from its newest 100 versions.
+  Statistics are two charts, one scale each, with the table below them.
+- **Lists and menus unroll** from their button and roll up again (`unfold` in `web/src/lib/popup.ts`);
+  bubbles keep the smaller movement.
 
 ## Tasks
 
@@ -48,3 +54,4 @@ Asked for by the user after stage 11. Branch `stage-12-fox-and-controls`.
 - [x] E web: the fox
 - [x] F web: home lists, download counts, pagination, new pages, sign-in, settings
 - [x] G sample data, tests, compose and chart settings, docs
+- [x] H web: new search, project and management pages; lists that unroll

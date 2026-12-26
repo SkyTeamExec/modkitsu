@@ -47,96 +47,111 @@
 
 <svelte:head><title>{v.version_number} of {data.project.title} | ModKitsu</title></svelte:head>
 
-<section class="stack narrow">
-	<div class="row">
-		<h2>Version {v.version_number}</h2>
-		<Badge tone={status.tone}>{status.label}</Badge>
-	</div>
-	<p role="status">
-		{versionSays({
-			status: v.status,
-			visibility: data.project.visibility,
-			role: data.role,
-			decision: data.decisions[0]?.decision
-		})}
-	</p>
-	{#if v.status === 'published' && data.project.visibility === 'draft' && atLeast(data.role, 'maintainer')}
-		<p><a class="button primary" href="/dashboard/{data.project.slug}">Next: make the project public</a></p>
-	{:else if v.status === 'published' && data.project.visibility !== 'hidden'}
-		<p>
-			<a class="button" href="/projects/{data.project.slug}/download?version={v.id}">See its download page</a>
+<section class="stack">
+	<div class="panel status">
+		<div class="row">
+			<h2>Version {v.version_number}</h2>
+			<Badge tone={status.tone}>{status.label}</Badge>
+		</div>
+		<p role="status">
+			{versionSays({
+				status: v.status,
+				visibility: data.project.visibility,
+				role: data.role,
+				decision: data.decisions[0]?.decision
+			})}
 		</p>
-	{/if}
-
-	{#if data.decisions.length}
-		<h3>Decisions</h3>
-		<Decisions items={data.decisions} problem={appeal?.problem} reason={appeal?.reason} />
-	{/if}
-
-	<h3>Files</h3>
-	{#if v.files.length}
-		<ul class="panel">
-			{#each v.files as file (file.sha512)}
-				<li>
-					<p>
-						<strong>{file.filename}</strong> <span class="muted">{formatBytes(file.size_bytes)}</span>
-						{#if file.is_primary && v.files.length > 1}<Badge>Main file</Badge>{/if}
-					</p>
-					{#if v.status !== 'draft'}
-						<p class={file.verdict === 'malicious' ? 'error' : 'muted'}>
-							{verdicts[file.verdict ?? ''] ?? 'Not scanned yet'}
-						</p>
-					{/if}
-					<p class="hash"><span class="muted">SHA-512</span> <code>{file.sha512}</code></p>
-				</li>
-			{/each}
-		</ul>
-	{:else}
-		<p class="muted">No file yet.</p>
-	{/if}
-	<p role="status" class="muted">{waiting ? 'Adding the file to the version' : ''}</p>
-
-	{#if editable}
-		<Upload
-			label={v.files.length ? 'Another file' : 'File'}
-			hint=".jar, .zip or .mrpack, up to 250 MiB. It goes to quarantine and is offered only after it has passed."
-			accept=".jar,.zip,.mrpack"
-			fields={{ primary: String(!v.files.length) }}
-			onuploaded={(sha512) => (sent = [...sent, sha512])}
-		/>
-		{#if v.files.length}
-			<form method="POST" action="?/submit" class="stack" {@attach enhance(submit('Submitted for review'))}>
-				<Problem {problem} />
-				<div><button class="primary">Submit for review</button></div>
-			</form>
+		{#if v.status === 'published' && data.project.visibility === 'draft' && atLeast(data.role, 'maintainer')}
+			<p><a class="button primary" href="/dashboard/{data.project.slug}">Next: make the project public</a></p>
+		{:else if v.status === 'published' && data.project.visibility !== 'hidden'}
+			<p>
+				<a class="button" href="/projects/{data.project.slug}/download?version={v.id}">
+					See its download page
+				</a>
+			</p>
 		{/if}
-	{/if}
+	</div>
 
-	<h3>Details</h3>
-	<dl class="panel">
-		<div>
-			<dt>Channel</dt>
-			<dd>{v.channel}</dd>
+	<div class="split">
+		<div class="stack">
+			{#if data.decisions.length}
+				<h3>Decisions</h3>
+				<Decisions items={data.decisions} problem={appeal?.problem} reason={appeal?.reason} />
+			{/if}
+
+			<h3>Files</h3>
+			{#if v.files.length}
+				<ul class="panel">
+					{#each v.files as file (file.sha512)}
+						<li>
+							<p>
+								<strong>{file.filename}</strong> <span class="muted">{formatBytes(file.size_bytes)}</span>
+								{#if file.is_primary && v.files.length > 1}<Badge>Main file</Badge>{/if}
+							</p>
+							{#if v.status !== 'draft'}
+								<p class={file.verdict === 'malicious' ? 'error' : 'muted'}>
+									{verdicts[file.verdict ?? ''] ?? 'Not scanned yet'}
+								</p>
+							{/if}
+							<p class="hash"><span class="muted">SHA-512</span> <code>{file.sha512}</code></p>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="panel muted">No file yet.</p>
+			{/if}
+			<p role="status" class="muted">{waiting ? 'Adding the file to the version' : ''}</p>
+
+			{#if editable}
+				<Upload
+					label={v.files.length ? 'Another file' : 'File'}
+					hint=".jar, .zip or .mrpack, up to 250 MiB. It goes to quarantine and is offered only after it has passed."
+					accept=".jar,.zip,.mrpack"
+					fields={{ primary: String(!v.files.length) }}
+					onuploaded={(sha512) => (sent = [...sent, sha512])}
+				/>
+				{#if v.files.length}
+					<form
+						method="POST"
+						action="?/submit"
+						class="stack"
+						{@attach enhance(submit('Submitted for review'))}
+					>
+						<Problem {problem} />
+						<div><button class="primary">Submit for review</button></div>
+					</form>
+				{/if}
+			{/if}
+
+			{#if v.dependencies.length}<Dependencies items={v.dependencies} />{/if}
+			{#if data.changelog}
+				<h3>What changed</h3>
+				<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitized in lib/server/markdown.ts -->
+				<div class="prose panel">{@html data.changelog}</div>
+			{/if}
 		</div>
-		<div>
-			<dt>Minecraft</dt>
-			<dd>{newestFirst(v.game_versions).join(', ')}</dd>
-		</div>
-		<div>
-			<dt>Loaders</dt>
-			<dd>{v.loaders.map(loaderName).join(', ')}</dd>
-		</div>
-		<div>
-			<dt>Runs on</dt>
-			<dd>{SIDES[v.side]}</dd>
-		</div>
-	</dl>
-	{#if v.dependencies.length}<Dependencies items={v.dependencies} />{/if}
-	{#if data.changelog}
-		<h3>What changed</h3>
-		<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitized in lib/server/markdown.ts -->
-		<div class="prose">{@html data.changelog}</div>
-	{/if}
+		<aside class="panel stack" aria-labelledby="facts">
+			<h3 id="facts">Details</h3>
+			<dl>
+				<div>
+					<dt>Channel</dt>
+					<dd>{v.channel}</dd>
+				</div>
+				<div>
+					<dt>Minecraft</dt>
+					<dd>{newestFirst(v.game_versions).join(', ')}</dd>
+				</div>
+				<div>
+					<dt>Loaders</dt>
+					<dd>{v.loaders.map(loaderName).join(', ')}</dd>
+				</div>
+				<div>
+					<dt>Runs on</dt>
+					<dd>{SIDES[v.side]}</dd>
+				</div>
+			</dl>
+		</aside>
+	</div>
 </section>
 
 <style>
@@ -160,13 +175,23 @@
 	[role='status']:empty {
 		position: absolute;
 	}
-	dl {
+	.status {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-		gap: 0.75rem 1.5rem;
+		gap: 0.6rem;
+	}
+	aside.stack {
+		gap: 0.75rem;
+	}
+	dl div {
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 0.35rem 0;
 	}
 	dt {
 		color: var(--ink-2);
-		font-size: var(--small);
+	}
+	dd {
+		text-align: end;
 	}
 </style>

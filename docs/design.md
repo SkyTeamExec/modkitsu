@@ -399,6 +399,7 @@ API publik memakai REST di `/v1` dengan OpenAPI sebagai kontrak. gRPC hanya dipa
 | `community.comment.created.v1` | community | notification |
 | `analytics.daily.closed.v1` | analytics | catalog, revenue |
 | `revenue.period.settled.v1` | revenue | notification |
+| `revenue.payout.decided.v1` | revenue | notification |
 
 Pengiriman bersifat at-least-once, sehingga setiap consumer harus idempotent. Event yang gagal lima kali masuk ke dead-letter stream dan memicu alert.
 
@@ -457,6 +458,8 @@ R_{p} = N \times 0{,}80 \times \frac{V_{p}}{V_{total}}
 - Tarif baru berlaku untuk periode berikutnya, tidak pernah surut.
 - Koreksi dibuat sebagai transaksi pembalik; entri lama tidak diedit.
 - Pencairan membutuhkan persetujuan admin sampai prosesnya terbukti stabil.
+- Pendapatan satu bulan bisa dicairkan 60 hari setelah bulan itu berakhir.
+- Proyek yang disembunyikan moderator saat bulan itu diselesaikan tidak mendapat bagian; bagiannya tetap di platform.
 - Unduhan tidak dibayar langsung agar tidak mendorong unduhan palsu.
 
 ## Keamanan

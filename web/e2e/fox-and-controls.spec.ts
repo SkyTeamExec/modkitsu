@@ -91,6 +91,7 @@ test('Ctrl+K finds pages and projects', async ({ page }) => {
 	await field.fill('devel');
 	await page.keyboard.press('Enter');
 	await page.waitForURL('/developers');
+	await expect(quick).toBeHidden();
 
 	// The last entry asks the search page, also before the projects are in.
 	await page.keyboard.press('Control+k');
@@ -117,7 +118,10 @@ test('a list of ours works from the keyboard', async ({ page }) => {
 
 test('a list opens the same way every time, without a flash', async ({ page }) => {
 	await open(page, SLUG_DOWNLOAD);
-	const list = page.getByRole('listbox', { name: 'Loader', includeHidden: true });
+	// The download dialog, which is closed, has one of its own.
+	const list = page
+		.getByRole('listbox', { name: 'Loader', includeHidden: true })
+		.and(page.locator(':not(dialog *)'));
 	const loader = combo(page, 'Loader');
 	/** What is seen of the list in every frame from the click until it rests. */
 	const opening = async () => {

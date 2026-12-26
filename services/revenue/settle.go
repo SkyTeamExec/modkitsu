@@ -151,11 +151,6 @@ func (a *api) book(ctx context.Context, tx pgx.Tx, period time.Time, net int64) 
 	if err := tx.QueryRow(ctx, "SELECT count(*) FROM settlements WHERE period = $1", period).Scan(&n); err != nil {
 		return out, err
 	}
-	id := uuid.Must(uuid.NewV7())
-	if _, err := tx.Exec(ctx, "INSERT INTO ledger_transactions (id, idempotency_key, kind) VALUES ($1, $2, 'ad_revenue')",
-		id, fmt.Sprintf("settle:%s:%d", period.Format("2006-01"), n)); err != nil {
-		return out, err
-	}
 	accounts, amounts := []string{adAccount, platformAccount}, []int64{-net, platform}
 	var paid []string
 	for _, user := range slices.Sorted(maps.Keys(users)) {
@@ -164,8 +159,8 @@ func (a *api) book(ctx context.Context, tx pgx.Tx, period time.Time, net int64) 
 			paid = append(paid, user)
 		}
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO ledger_entries (id, transaction_id, account, amount_micros)
-		SELECT uuidv7(), $1, a, m FROM unnest($2::text[], $3::bigint[]) AS u(a, m) WHERE m <> 0`, id, accounts, amounts); err != nil {
+	id, err := post(ctx, tx, fmt.Sprintf("settle:%s:%d", period.Format("2006-01"), n), "ad_revenue", accounts, amounts)
+	if err != nil {
 		return out, err
 	}
 	rows, _ := tx.Query(ctx, `INSERT INTO settlements (period, net_micros, creator_bps, transaction_id) VALUES ($1, $2, $3, $4)
@@ -227,6 +222,16 @@ func (a *api) earners(ctx context.Context, tx pgx.Tx, from, to time.Time) (proje
 	return projects, ids, nil
 }
 
+// opposite books reversal, which undoes the transaction of. There can be one for each.
+func opposite(ctx context.Context, tx pgx.Tx, of, reversal uuid.UUID) error {
+	if _, err := tx.Exec(ctx, "INSERT INTO ledger_transactions (id, idempotency_key, kind) VALUES ($2, 'reversal:' || $1::text, 'reversal')", of, reversal); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO ledger_entries (id, transaction_id, account, currency, amount_micros)
+		SELECT uuidv7(), $2, account, currency, -amount_micros FROM ledger_entries WHERE transaction_id = $1`, of, reversal)
+	return err
+}
+
 // reverse books the opposite of a settlement. The entries stay as they were.
 func (a *api) reverse(w http.ResponseWriter, r *http.Request) error {
 	id, err := uuid.Parse(r.PathValue("id"))
@@ -262,15 +267,11 @@ func (a *api) reverse(w http.ResponseWriter, r *http.Request) error {
 			return nil
 		}
 		reversal = uuid.Must(uuid.NewV7())
-		for _, q := range []string{
-			"INSERT INTO ledger_transactions (id, idempotency_key, kind) VALUES ($2, 'reversal:' || $1::text, 'reversal')",
-			`INSERT INTO ledger_entries (id, transaction_id, account, currency, amount_micros)
-				SELECT uuidv7(), $2, account, currency, -amount_micros FROM ledger_entries WHERE transaction_id = $1`,
-			"UPDATE settlements SET reversal_id = $2 WHERE transaction_id = $1",
-		} {
-			if _, err := tx.Exec(ctx, q, id, reversal); err != nil {
-				return err
-			}
+		if err := opposite(ctx, tx, id, reversal); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "UPDATE settlements SET reversal_id = $2 WHERE transaction_id = $1", id, reversal); err != nil {
+			return err
 		}
 		return audit(ctx, tx, caller(r), "reverse", id)
 	})

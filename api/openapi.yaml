@@ -480,6 +480,17 @@ paths:
         "409": {description: "nothing published yet"}
         "422": {description: "invalid input"}
         default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Delete a project for good (owner); its slug is free again
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "deleted"}
+        "403": {description: "not an owner"}
+        "404": {description: "not found"}
+        "409": {description: "blocked by moderators"}
+        default: {$ref: "#/components/responses/problem"}
   /v1/projects/{id}/images/{sha512}:
     parameters:
       - {name: id, in: path, required: true, schema: {type: string}}
@@ -609,6 +620,19 @@ paths:
       responses:
         "302": {description: "to the public file"}
         "404": {description: "not found or not published"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/versions/{id}/test-download:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      summary: Redirect to a file that waits for review, for a minute; it is not counted (moderator)
+      security: [{session: []}]
+      parameters:
+        - {name: sha512, in: query, required: true, schema: {type: string}}
+      responses:
+        "302": {description: "to the file in quarantine"}
+        "404": {description: "no such file of that version"}
+        "409": {description: "the file is malicious"}
         default: {$ref: "#/components/responses/problem"}
   /v1/files/lookup:
     post:
@@ -1091,11 +1115,23 @@ paths:
         "409": {description: "nothing uploaded, expired or target closed"}
         "422": {description: "wrong size, wrong type or blocked hash"}
         default: {$ref: "#/components/responses/problem"}
+  /v1/moderation/summary:
+    get:
+      summary: How much waits for a moderator (moderator)
+      security: [{session: []}]
+      responses:
+        "200":
+          description: counts
+          content:
+            application/json:
+              schema: {type: object, required: [projects, versions, reports, appeals], properties: {projects: {type: integer}, versions: {type: integer}, reports: {type: integer}, appeals: {type: integer}}}
+        default: {$ref: "#/components/responses/problem"}
   /v1/moderation/queue:
     get:
       summary: Open review items with findings and the file diff (moderator)
       security: [{session: []}]
       parameters:
+        - {name: kind, in: query, schema: {enum: [project, version, report]}}
         - $ref: "#/components/parameters/limit"
         - $ref: "#/components/parameters/cursor"
       responses:
@@ -1121,12 +1157,15 @@ paths:
         default: {$ref: "#/components/responses/problem"}
   /v1/moderation/items/{id}/decision:
     post:
-      summary: Approve, reject or hide (moderator)
+      summary: Approve, hide the project, reject a version or return a project to its team (moderator)
+      description: |
+        Approving a project publishes its versions that wait and makes a draft public.
+        Returning it makes them drafts again.
       security: [{session: []}]
       parameters:
         - $ref: "#/components/parameters/id"
         - $ref: "#/components/parameters/csrf"
-      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [decision, reason], properties: {decision: {enum: [approve, reject, hide]}, reason: {type: string, maxLength: 2000}}}}}}
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [decision, reason], properties: {decision: {enum: [approve, reject, return, hide]}, reason: {type: string, maxLength: 2000}}}}}}
       responses:
         "200": {description: "decision"}
         "403": {description: "not a moderator or own submission"}
@@ -1385,6 +1424,36 @@ paths:
       responses:
         "204": {description: "marked"}
         default: {$ref: "#/components/responses/problem"}
+  /v1/live:
+    get:
+      summary: A stream that says when something changed, never what (server-sent events)
+      description: |
+        "notifications" for a signed-in caller, "project" for the named one, "moderation" for moderators.
+        It ends after an hour at the latest; read everything anew when you connect again.
+      security: [{}, {session: []}]
+      parameters:
+        - {name: project, in: query, schema: {type: string, format: uuid}}
+        - {name: moderation, in: query, schema: {type: boolean}}
+      responses:
+        "200": {description: "the stream", content: {text/event-stream: {schema: {type: string}}}}
+        "422": {description: "nothing to follow"}
+        "429": {description: "too many open pages"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/live/ticket:
+    get:
+      summary: Lets the caller open the same stream over WebTransport, once and within half a minute
+      security: [{}, {session: []}]
+      parameters:
+        - {name: project, in: query, schema: {type: string, format: uuid}}
+        - {name: moderation, in: query, schema: {type: boolean}}
+      responses:
+        "200":
+          description: where to connect
+          content:
+            application/json:
+              schema: {type: object, required: [url, certificate_hash], properties: {url: {type: string}, certificate_hash: {type: string, description: "SHA-256 of the certificate in base64, for serverCertificateHashes"}}}
+        "404": {description: "no WebTransport on this server"}
+        default: {$ref: "#/components/responses/problem"}
   /v1/me/notification-preferences:
     get:
       summary: What to be told about, by kind
@@ -1449,16 +1518,96 @@ paths:
           description: "ok"
           content:
             application/json:
-              schema: {type: object, required: [balance_micros, currency, payouts_enabled, items, next_cursor], properties: {balance_micros: {type: integer, description: millionths of a dollar}, currency: {type: string}, payouts_enabled: {type: boolean}, next_cursor: {type: [string, "null"]}, items: {type: array, items: {type: object, required: [id, transaction_id, kind, period, amount_micros, currency, created_at], properties: {id: {type: string, format: uuid}, transaction_id: {type: string, format: uuid}, kind: {enum: [ad_revenue, payout, reversal]}, period: {type: string}, amount_micros: {type: integer}, currency: {type: string}, created_at: {type: string, format: date-time}}}}}}
+              schema: {type: object, required: [balance_micros, available_micros, pending, processing_micros, currency, payouts_enabled, methods, items, next_cursor], properties: {balance_micros: {type: integer, description: "millionths of a dollar: available_micros and all of pending"}, available_micros: {type: integer, description: "what can be withdrawn now; below zero when a settlement was reversed after a withdrawal"}, pending: {type: array, description: "settled months, by the day they become available", items: {type: object, required: [date, amount_micros], properties: {date: {type: string, format: date}, amount_micros: {type: integer}}}}, processing_micros: {type: integer, description: "withdrawals that are not sent yet; no longer part of the balance"}, methods: {type: array, description: "the ways to be paid that are switched on", items: {$ref: "#/components/schemas/payoutMethod"}}, currency: {type: string}, payouts_enabled: {type: boolean}, next_cursor: {type: [string, "null"]}, items: {type: array, items: {type: object, required: [id, transaction_id, kind, period, amount_micros, currency, created_at, payout_id, method, status, destination_hint, fee_micros, note], properties: {payout_id: {type: [string, "null"], description: "set, like the fields that follow, on a withdrawal and on its return"}, method: {oneOf: [{$ref: "#/components/schemas/payoutMethodID"}, {type: "null"}]}, status: {enum: [requested, paid, rejected, cancelled, null]}, destination_hint: {type: [string, "null"]}, fee_micros: {type: [integer, "null"]}, note: {type: [string, "null"]}, id: {type: string, format: uuid}, transaction_id: {type: string, format: uuid}, kind: {enum: [ad_revenue, payout, reversal]}, period: {type: string}, amount_micros: {type: integer}, currency: {type: string}, created_at: {type: string, format: date-time}}}}}}
         default: {$ref: "#/components/responses/problem"}
   /v1/me/payouts:
     post:
-      summary: Ask to be paid. Payouts are switched off
+      summary: Ask to be paid. The amount leaves the available balance at once; an administrator sends it
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [id, method, amount_micros, destination], properties: {id: {type: string, format: uuid, description: "chosen by the caller; repeating a request with it asks once"}, method: {$ref: "#/components/schemas/payoutMethodID"}, amount_micros: {type: integer, minimum: 1, description: "what leaves the balance, the fee included"}, destination: {type: string, description: "an email address, a Polygon address or the name of a charity"}, country: {type: string, description: "for a gift card, two letters"}}}
+      responses:
+        "200": {description: "asked before with this ID", content: {application/json: {schema: {$ref: "#/components/schemas/payout"}}}}
+        "201": {description: "asked", content: {application/json: {schema: {$ref: "#/components/schemas/payout"}}}}
+        "403": {description: "two_factor_needed: the session has not passed two-factor authentication"}
+        "409": {description: "payouts_disabled, method_unavailable, not_enough or id_taken"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/payouts/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    delete:
+      summary: Take back a withdrawal that was not sent yet
       security: [{session: []}]
       parameters:
         - {$ref: "#/components/parameters/csrf"}
       responses:
-        "409": {description: "payouts_disabled"}
+        "204": {description: "cancelled; the money is back in the balance"}
+        "404": {description: "no such withdrawal of the caller"}
+        "409": {description: "already_decided"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/revenue/payouts:
+    get:
+      summary: Withdrawals that wait, oldest first, or those decided, latest first
+      security: [{session: []}]
+      parameters:
+        - {name: status, in: query, schema: {enum: [requested, decided], default: requested}}
+      responses:
+        "200":
+          description: "ok"
+          content:
+            application/json:
+              schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: "null"}, items: {type: array, items: {allOf: [{$ref: "#/components/schemas/payout"}, {type: object, required: [user_id, destination], properties: {user_id: {type: string, format: uuid}, destination: {type: [string, "null"], description: "where to send it, until it is decided"}}}]}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/revenue/payouts/{id}/decision:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Record that the money was sent, or that it will not be
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [decision, note], properties: {decision: {enum: [paid, rejected]}, note: {type: string, maxLength: 500, description: "the reference of the payment, or the reason; its owner reads it"}}}
+      responses:
+        "204": {description: "recorded"}
+        "404": {description: "no such withdrawal"}
+        "409": {description: "already_decided"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/revenue/methods:
+    get:
+      summary: The ways to be paid, also those switched off
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "ok"
+          content:
+            application/json:
+              schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: "null"}, items: {type: array, items: {$ref: "#/components/schemas/payoutMethod"}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/revenue/methods/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {$ref: "#/components/schemas/payoutMethodID"}}
+    put:
+      summary: Switch a way to be paid on or off, and set its fee
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [enabled, fee_bps, min_fee_micros, minimum_micros], properties: {enabled: {type: boolean}, fee_bps: {type: integer, minimum: 0, maximum: 5000}, min_fee_micros: {type: integer, minimum: 0}, minimum_micros: {type: integer, minimum: 1}}}
+      responses:
+        "204": {description: "set"}
+        "404": {description: "no such method"}
         default: {$ref: "#/components/responses/problem"}
   /v1/admin/revenue/rates:
     get:
@@ -1526,6 +1675,30 @@ paths:
         default: {$ref: "#/components/responses/problem"}
 components:
   schemas:
+    payoutMethodID: {enum: [paypal, usdc, gift_card, charity]}
+    payoutMethod:
+      type: object
+      required: [id, enabled, fee_bps, min_fee_micros, minimum_micros]
+      properties:
+        id: {$ref: "#/components/schemas/payoutMethodID"}
+        enabled: {type: boolean}
+        fee_bps: {type: integer, description: "of the amount, in hundredths of a percent"}
+        min_fee_micros: {type: integer, description: the fee is never lower}
+        minimum_micros: {type: integer, description: the least that can be withdrawn}
+    payout:
+      type: object
+      required: [id, method, amount_micros, fee_micros, destination_hint, country, status, note, created_at, decided_at]
+      properties:
+        id: {type: string, format: uuid}
+        method: {$ref: "#/components/schemas/payoutMethodID"}
+        amount_micros: {type: integer, description: "what left the balance, the fee included"}
+        fee_micros: {type: integer}
+        destination_hint: {type: string, description: "the destination, shortened"}
+        country: {type: string}
+        status: {enum: [requested, paid, rejected, cancelled]}
+        note: {type: string}
+        created_at: {type: string, format: date-time}
+        decided_at: {type: [string, "null"], format: date-time}
     season:
       type: object
       required: [season, chosen, scheduled, periods]
@@ -1648,7 +1821,7 @@ components:
             mfa_passed: {type: boolean, description: sessions only}
     project:
       type: object
-      required: [id, slug, type, title, summary, body_md, license, visibility, icon, gallery, categories, featured_categories, disclosures, organization, downloads, created_at, updated_at]
+      required: [id, slug, type, title, summary, body_md, license, visibility, approved, icon, gallery, categories, featured_categories, disclosures, organization, downloads, created_at, updated_at]
       properties:
         id: {type: string, format: uuid}
         slug: {type: string}
@@ -1658,6 +1831,7 @@ components:
         body_md: {type: string, description: raw Markdown; sanitize what you render}
         license: {type: string}
         visibility: {enum: [draft, unlisted, public, hidden]}
+        approved: {type: boolean, description: it passed its review; its versions are published once they are scanned}
         member_role: {enum: [owner, maintainer, uploader, viewer], description: "the caller's role, only in GET /v1/projects/{slug} and only for the team"}
         icon: {type: string, description: SHA-512 of the image, or empty}
         gallery: {type: array, items: {type: string, description: SHA-512 of an image}}
@@ -1838,20 +2012,24 @@ components:
         detail: {type: string}
     reviewItem:
       type: object
-      required: [id, kind, project_id, version_id, submitted_by, new_creator, files, status, outcome, findings, diff, report]
+      required: [id, kind, project_id, version_id, submitted_by, files, status, outcome, created_at, findings, others, diff, report]
       properties:
         id: {type: string, format: uuid}
-        kind: {enum: [version, report]}
+        kind: {enum: [project, version, report]}
         project_id: {type: string, format: uuid}
         version_id: {type: [string, "null"], format: uuid}
         submitted_by: {type: [string, "null"], format: uuid, description: "the reporter, for a report"}
-        new_creator: {type: boolean}
         files: {type: array, items: {$ref: "#/components/schemas/reviewFile"}}
-        status: {enum: [scanning, open, closed]}
+        status: {enum: [scanning, waiting, open, closed]}
+        created_at: {type: string, format: date-time}
         outcome: {type: [string, "null"]}
         findings: {type: object, description: by SHA-512, additionalProperties: {type: [array, "null"], items: {$ref: "#/components/schemas/finding"}}}
+        others:
+          description: the versions that are published together with a project
+          type: array
+          items: {type: object, required: [version_id, files, findings], properties: {version_id: {type: string, format: uuid}, files: {type: array, items: {$ref: "#/components/schemas/reviewFile"}}, findings: {type: object, additionalProperties: {type: [array, "null"], items: {$ref: "#/components/schemas/finding"}}}}}
         diff:
-          description: files against the last published version; null for a report
+          description: files against the last published version; only for a version
           oneOf:
             - {type: "null"}
             - {type: object, required: [added, removed], properties: {added: {type: array, items: {$ref: "#/components/schemas/reviewFile"}}, removed: {type: array, items: {$ref: "#/components/schemas/reviewFile"}}}}
@@ -1886,7 +2064,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         version_id: {type: [string, "null"], format: uuid}
-        decision: {enum: [approved, rejected, hidden, restored, dismissed]}
+        decision: {enum: [approved, rejected, returned, hidden, restored, dismissed]}
         reason: {type: string}
         created_at: {type: string, format: date-time}
         appeal: {enum: [open, accepted, denied, null]}

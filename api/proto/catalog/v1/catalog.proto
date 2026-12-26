@@ -27,7 +27,7 @@ service CatalogService {
   // ListDownloaders pages through the signed-in people who downloaded a version.
   rpc ListDownloaders(ListDownloadersRequest) returns (ListDownloadersResponse);
   // ListShares says how the revenue of projects is divided: the accepted members
-  // with a share. Unknown projects are left out.
+  // with a share. Unknown projects and those that moderators hide are left out.
   rpc ListShares(ListSharesRequest) returns (ListSharesResponse);
 }
 

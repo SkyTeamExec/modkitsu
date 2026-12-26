@@ -82,9 +82,9 @@ func (a app) want(t *testing.T, c *svctest.Caller, method, path, body string, st
 
 func hashOf(c string) string { return strings.Repeat(c, 128) }
 
-func (a app) submit(t *testing.T, newCreator bool, by uuid.UUID, shas ...string) reviewData {
+func (a app) submit(t *testing.T, approved bool, by uuid.UUID, shas ...string) reviewData {
 	t.Helper()
-	d := reviewData{ProjectID: uuid.New(), VersionID: uuid.New(), SubmittedBy: by, NewCreator: newCreator}
+	d := reviewData{ProjectID: uuid.New(), VersionID: uuid.New(), SubmittedBy: by, Approved: approved}
 	for _, s := range shas {
 		d.Files = append(d.Files, file{SHA512: s, Filename: s[:4] + ".jar", Size: 1})
 	}
@@ -116,6 +116,19 @@ func (a app) item(t *testing.T, version uuid.UUID) string {
 	return a.Str(t, "SELECT id::text FROM review_items WHERE kind = 'version' AND version_id = $1", version)
 }
 
+// project is the item of a project's review.
+func (a app) project(t *testing.T, project uuid.UUID) string {
+	t.Helper()
+	return a.Str(t, "SELECT id::text FROM review_items WHERE kind = 'project' AND project_id = $1", project)
+}
+
+// announced lists what was announced about a project as a whole.
+func (a app) announced(t *testing.T, project uuid.UUID) string {
+	t.Helper()
+	return a.Str(t, `SELECT coalesce(string_agg(payload->'data'->>'decision', ',' ORDER BY created_at, id), '') FROM outbox
+		WHERE subject = $1 AND payload->'data'->>'project_id' = $2 AND payload->'data'->>'version_id' IS NULL`, decisionMade, project.String())
+}
+
 func (a app) decide(t *testing.T, c *svctest.Caller, item, decision string, status int, code string) {
 	t.Helper()
 	a.want(t, c, "POST", "/v1/moderation/items/"+item+"/decision", `{"decision":"`+decision+`","reason":"because"}`, status, code)
@@ -128,16 +141,16 @@ func (a app) decisionID(t *testing.T, version uuid.UUID, decision string) string
 
 func TestAutomaticOutcomes(t *testing.T) {
 	a := start(t)
-	// Established creator, clean: published without a person, whichever arrives first.
-	first := a.submit(t, false, uuid.New(), hashOf("a"), hashOf("b"))
+	// Of a project that passed its review, clean: published without a person, whichever arrives first.
+	first := a.submit(t, true, uuid.New(), hashOf("a"), hashOf("b"))
 	a.scanned(t, hashOf("a"), "clean")
 	a.scanned(t, hashOf("b"), "clean")
 	a.await(t, first.VersionID, "approved")
-	second := a.submit(t, false, uuid.New(), hashOf("a"))
+	second := a.submit(t, true, uuid.New(), hashOf("a"))
 	a.await(t, second.VersionID, "approved")
 
 	// Malicious: rejected at once, without waiting for the other file.
-	bad := a.submit(t, false, uuid.New(), hashOf("c"), hashOf("d"))
+	bad := a.submit(t, true, uuid.New(), hashOf("c"), hashOf("d"))
 	a.scanned(t, hashOf("c"), "malicious")
 	a.await(t, bad.VersionID, "rejected")
 
@@ -146,47 +159,133 @@ func TestAutomaticOutcomes(t *testing.T) {
 	a.await(t, first.VersionID, "approved,rejected")
 	a.scanned(t, hashOf("b"), "clean")
 	a.scanned(t, hashOf("e"), "clean") // a later event, so the previous one is done
-	later := a.submit(t, false, uuid.New(), hashOf("e"), hashOf("b"))
+	later := a.submit(t, true, uuid.New(), hashOf("e"), hashOf("b"))
 	a.await(t, later.VersionID, "rejected")
 
 	// Suspicious: a person decides.
-	odd := a.submit(t, false, uuid.New(), hashOf("f"))
+	odd := a.submit(t, true, uuid.New(), hashOf("f"))
 	a.scanned(t, hashOf("f"), "suspicious")
 	a.await(t, odd.VersionID, "in_review")
 }
 
-// catalog asks again for copies from Modrinth that were queued before they needed no review.
-func TestReviewNoLongerNeeded(t *testing.T) {
+// The project is reviewed, once, with its newest version as the one to test.
+func TestProjectReview(t *testing.T) {
 	a := start(t)
-	fine := a.submit(t, true, uuid.New(), hashOf("a"))
-	odd := a.submit(t, true, uuid.New(), hashOf("b"))
-	judged := a.submit(t, true, uuid.New(), hashOf("a"))
+	first := a.submit(t, false, uuid.New(), hashOf("a"))
+	second, third := first, first
+	second.VersionID, second.Files = uuid.New(), []file{{SHA512: hashOf("b"), Filename: "b.jar", Size: 1}}
+	third.VersionID, third.Files = uuid.New(), []file{{SHA512: hashOf("c"), Filename: "c.jar", Size: 1}}
+	a.Publish(t, reviewRequested, second)
+	a.Publish(t, reviewRequested, third)
 	a.scanned(t, hashOf("a"), "clean")
+	a.await(t, first.VersionID, "in_review")
 	a.scanned(t, hashOf("b"), "suspicious")
-	for _, d := range []reviewData{fine, odd, judged} {
-		a.await(t, d.VersionID, "in_review")
+	a.await(t, second.VersionID, "in_review")
+
+	summary := func() string {
+		return strings.TrimSpace(a.want(t, a.mod, "GET", "/v1/moderation/summary", "", 200, "").Raw)
 	}
-	a.decide(t, a.mod, a.item(t, judged.VersionID), "reject", 200, "")
-	for _, d := range []reviewData{judged, odd, fine} {
-		d.NewCreator = false
-		a.Publish(t, reviewRequested, d)
+	if got := summary(); got != `{"projects":1,"versions":0,"reports":0,"appeals":0}` {
+		t.Errorf("summary = %s", got)
 	}
-	a.await(t, fine.VersionID, "in_review,approved")
-	a.await(t, odd.VersionID, "in_review,in_review") // still for a person
-	a.await(t, judged.VersionID, "in_review,rejected")
+	a.want(t, a.user, "GET", "/v1/moderation/summary", "", 403, "")
+	a.want(t, a.mod, "GET", "/v1/moderation/queue?kind=nonsense", "", 422, "invalid_kind")
+	if r := a.want(t, a.mod, "GET", "/v1/moderation/queue?kind=version", "", 200, ""); strings.Contains(r.Raw, first.ProjectID.String()) {
+		t.Errorf("versions = %s", r.Raw)
+	}
+	q := a.want(t, a.mod, "GET", "/v1/moderation/queue?kind=project", "", 200, "").Raw
+	if !strings.Contains(q, `"kind":"project","project_id":"`+first.ProjectID.String()+`","version_id":"`+second.VersionID.String()) ||
+		!strings.Contains(q, `"others":[{"version_id":"`+first.VersionID.String()) || !strings.Contains(q, `"severity":"suspicious"`) {
+		t.Errorf("queue = %s", q)
+	}
+
+	// Changes are asked for: every version is a draft again, also the one being scanned.
+	item := a.project(t, first.ProjectID)
+	a.decide(t, a.mod, item, "reject", 422, "invalid_decision")
+	a.decide(t, a.mod, item, "return", 200, "")
+	if got := a.announced(t, first.ProjectID); got != "returned" {
+		t.Errorf("announced = %s", got)
+	}
+	a.scanned(t, hashOf("c"), "clean")
+	a.scanned(t, hashOf("b"), "malicious") // about a draft, so nobody is told
+	svctest.Eventually(t, "the verdict", func() bool {
+		return a.Str(t, "SELECT verdict FROM file_verdicts WHERE sha512 = $1", hashOf("b")) == "malicious"
+	})
+	if got := summary(); !strings.Contains(got, `"projects":0`) {
+		t.Errorf("summary = %s", got)
+	}
+
+	// Sent again, now with another file. The malicious one never gets to a person.
+	first.Files = []file{{SHA512: hashOf("d"), Filename: "d.jar", Size: 1}}
+	a.Publish(t, reviewRequested, second)
+	a.await(t, second.VersionID, "in_review,rejected")
+	a.Publish(t, reviewRequested, first)
+	a.scanned(t, hashOf("d"), "clean")
+	a.await(t, first.VersionID, "in_review,in_review")
+	a.Publish(t, reviewRequested, third)
+	a.await(t, third.VersionID, "in_review")
+	if got := a.project(t, first.ProjectID); got != item {
+		t.Errorf("another item %s for the same project", got)
+	}
+	a.decide(t, a.mod, item, "approve", 200, "")
+	a.await(t, first.VersionID, "in_review,in_review,approved")
+	a.await(t, third.VersionID, "in_review,approved")
+	if got := a.announced(t, first.ProjectID); got != "returned,approved" {
+		t.Errorf("announced = %s", got)
+	}
+
+	// From now on the scan decides, also about what was sent before the approval.
+	late := first
+	late.VersionID, late.Files = uuid.New(), []file{{SHA512: hashOf("c"), Filename: "c.jar", Size: 1}}
+	a.Publish(t, reviewRequested, late)
+	a.await(t, late.VersionID, "approved")
+	if got := a.Str(t, "SELECT status || ':' || outcome FROM review_items WHERE id = $1", item); got != "closed:approved" {
+		t.Errorf("project item = %s", got)
+	}
+}
+
+// An accepted appeal against a rejected file does not stand in for the first review.
+func TestAppealBeforeTheProjectReview(t *testing.T) {
+	a := start(t)
+	owner := svctest.NewCaller(auth.RoleUser)
+	v := a.submit(t, false, owner.ID, hashOf("a"))
+	a.scanned(t, hashOf("a"), "malicious")
+	a.await(t, v.VersionID, "rejected")
+	a.Publish(t, hashUnblocked, map[string]string{"sha512": hashOf("a")})
+	a.scanned(t, hashOf("a"), "clean")
+	svctest.Eventually(t, "the verdict", func() bool {
+		return a.Str(t, "SELECT coalesce(verdict, '') FROM file_verdicts WHERE sha512 = $1", hashOf("a")) == "clean"
+	})
+	a.acceptAppeal(t, &owner, a.decisionID(t, v.VersionID, "rejected"), 200, "")
+	a.await(t, v.VersionID, "rejected,in_review")
+	a.decide(t, a.mod, a.project(t, v.ProjectID), "approve", 200, "")
+	a.await(t, v.VersionID, "rejected,in_review,approved")
+}
+
+func TestDeletedProjectLeavesTheQueue(t *testing.T) {
+	a := start(t)
+	v := a.submit(t, false, uuid.New(), hashOf("a"))
+	a.scanned(t, hashOf("a"), "clean")
+	a.await(t, v.VersionID, "in_review")
+	item := a.project(t, v.ProjectID)
+	a.Publish(t, projectDeleted, map[string]any{"project_id": v.ProjectID})
+	svctest.Eventually(t, "the item to be closed", func() bool {
+		return a.Str(t, "SELECT status FROM review_items WHERE id = $1", item) == "closed"
+	})
+	a.decide(t, a.mod, item, "approve", 409, "not_open")
 }
 
 func TestReviewQueue(t *testing.T) {
 	a := start(t)
 	author := uuid.New()
 	a.scanned(t, hashOf("a"), "clean")
-	old := a.submit(t, false, author, hashOf("a"))
+	old := a.submit(t, true, author, hashOf("a"))
 	a.await(t, old.VersionID, "approved")
 
-	d := reviewData{ProjectID: old.ProjectID, VersionID: uuid.New(), SubmittedBy: a.self.ID, NewCreator: true,
+	d := reviewData{ProjectID: old.ProjectID, VersionID: uuid.New(), SubmittedBy: a.self.ID, Approved: true,
 		Files: []file{{SHA512: hashOf("b"), Filename: "new.jar", Size: 1}}}
 	a.Publish(t, reviewRequested, d)
-	a.scanned(t, hashOf("b"), "clean")
+	a.scanned(t, hashOf("b"), "suspicious")
 	a.await(t, d.VersionID, "in_review")
 
 	a.want(t, nil, "GET", "/v1/moderation/queue", "", 401, "")
@@ -211,6 +310,7 @@ func TestReviewQueue(t *testing.T) {
 	a.decide(t, a.other, item, "approve", 403, "own_project")
 	a.decide(t, a.mod, uuid.NewString(), "approve", 404, "not_found")
 	a.decide(t, a.mod, item, "maybe", 422, "invalid_decision")
+	a.decide(t, a.mod, item, "return", 422, "invalid_decision")
 	a.want(t, a.mod, "POST", "/v1/moderation/items/"+item+"/decision", `{"decision":"approve"}`, 422, "invalid_reason")
 	a.decide(t, a.mod, item, "approve", 200, "")
 	a.decide(t, a.mod, item, "reject", 409, "not_open")
@@ -228,7 +328,7 @@ func TestAppeals(t *testing.T) {
 	a := start(t)
 	owner := svctest.NewCaller(auth.RoleUser)
 	v := a.submit(t, true, owner.ID, hashOf("a"))
-	a.scanned(t, hashOf("a"), "clean")
+	a.scanned(t, hashOf("a"), "suspicious")
 	a.await(t, v.VersionID, "in_review")
 	a.decide(t, a.mod, a.item(t, v.VersionID), "reject", 200, "")
 	rejection := a.decisionID(t, v.VersionID, "rejected")
@@ -264,7 +364,7 @@ func TestAppeals(t *testing.T) {
 	a.await(t, v.VersionID, "in_review,rejected,approved")
 
 	// A malicious file cannot be appealed back into publication.
-	bad := a.submit(t, false, owner.ID, hashOf("b"))
+	bad := a.submit(t, true, owner.ID, hashOf("b"))
 	a.scanned(t, hashOf("b"), "malicious")
 	a.await(t, bad.VersionID, "rejected")
 	r := a.want(t, &owner, "POST", "/v1/moderation/decisions/"+a.decisionID(t, bad.VersionID, "rejected")+"/appeal", `{"reason":"no"}`, 201, "")
@@ -307,14 +407,14 @@ func TestReports(t *testing.T) {
 func TestUnblockedHash(t *testing.T) {
 	a := start(t)
 	a.scanned(t, hashOf("a"), "malicious")
-	bad := a.submit(t, false, uuid.New(), hashOf("a"))
+	bad := a.submit(t, true, uuid.New(), hashOf("a"))
 	a.await(t, bad.VersionID, "rejected")
 	a.Publish(t, hashUnblocked, map[string]string{"sha512": hashOf("a")})
 	svctest.Eventually(t, "verdict to be forgotten", func() bool {
 		return a.Str(t, "SELECT count(*)::text FROM file_verdicts WHERE sha512 = $1 AND verdict IS NOT NULL", hashOf("a")) == "0"
 	})
 	a.scanned(t, hashOf("a"), "clean")
-	again := a.submit(t, false, uuid.New(), hashOf("a"))
+	again := a.submit(t, true, uuid.New(), hashOf("a"))
 	a.await(t, again.VersionID, "approved")
 }
 
@@ -338,7 +438,7 @@ func (a app) acceptAppeal(t *testing.T, owner *svctest.Caller, decision string, 
 func TestAppealNeedsEveryVerdict(t *testing.T) {
 	a := start(t)
 	owner := svctest.NewCaller(auth.RoleUser)
-	v := a.submit(t, false, owner.ID, hashOf("a"), hashOf("b"))
+	v := a.submit(t, true, owner.ID, hashOf("a"), hashOf("b"))
 	a.scanned(t, hashOf("a"), "clean")
 	svctest.Eventually(t, "the item", func() bool {
 		return a.Str(t, "SELECT count(*)::text FROM review_items WHERE version_id = $1", v.VersionID) == "1"
@@ -352,7 +452,7 @@ func TestReportRejectionClosesTheVersionItem(t *testing.T) {
 	a := start(t)
 	owner := svctest.NewCaller(auth.RoleUser)
 	v := a.submit(t, true, owner.ID, hashOf("a"))
-	a.scanned(t, hashOf("a"), "clean")
+	a.scanned(t, hashOf("a"), "suspicious")
 	a.await(t, v.VersionID, "in_review")
 	a.decide(t, a.mod, a.reportOn(t, v), "reject", 200, "")
 	a.decide(t, a.mod, a.item(t, v.VersionID), "approve", 409, "not_open")
@@ -363,7 +463,7 @@ func TestRestoreKeepsALaterRejection(t *testing.T) {
 	a := start(t)
 	owner := svctest.NewCaller(auth.RoleUser)
 	v := a.submit(t, true, owner.ID, hashOf("a"))
-	a.scanned(t, hashOf("a"), "clean")
+	a.scanned(t, hashOf("a"), "suspicious")
 	a.await(t, v.VersionID, "in_review")
 	a.decide(t, a.mod, a.item(t, v.VersionID), "hide", 200, "")
 	a.scanned(t, hashOf("a"), "malicious")
@@ -373,4 +473,22 @@ func TestRestoreKeepsALaterRejection(t *testing.T) {
 	if got := a.Str(t, "SELECT status || ':' || outcome FROM review_items WHERE version_id = $1", v.VersionID); got != "closed:rejected" {
 		t.Errorf("item = %s", got)
 	}
+}
+
+// Lifting the hide of a project that was never approved puts it back into the queue.
+func TestRestoredProjectIsReviewed(t *testing.T) {
+	a := start(t)
+	owner := svctest.NewCaller(auth.RoleUser)
+	v := a.submit(t, false, owner.ID, hashOf("a"))
+	a.scanned(t, hashOf("a"), "clean")
+	a.await(t, v.VersionID, "in_review")
+	item := a.project(t, v.ProjectID)
+	a.decide(t, a.mod, item, "hide", 200, "")
+	a.catalog.members[v.ProjectID.String()] = owner.ID.String()
+	a.acceptAppeal(t, &owner, a.Str(t, "SELECT id::text FROM decisions WHERE item_id = $1", item), 200, "")
+	if got := a.announced(t, v.ProjectID); got != "hidden,restored" {
+		t.Errorf("announced = %s", got)
+	}
+	a.decide(t, a.other, item, "approve", 200, "")
+	a.await(t, v.VersionID, "in_review,approved")
 }

@@ -13,9 +13,12 @@
 		problem,
 		reason
 	}: { items: Decision[]; problem?: { code: string; detail: string }; reason?: string } = $props();
+	// Bound, since Svelte sets a plain `open` again whenever the page reads its data anew.
+	let appealing = $derived(!!problem);
 	const names = {
 		approved: { label: 'Approved', tone: 'ok' },
 		rejected: { label: 'Rejected', tone: 'bad' },
+		returned: { label: 'Changes needed', tone: 'warn' },
 		hidden: { label: 'Project hidden', tone: 'bad' },
 		restored: { label: 'Project restored', tone: 'ok' },
 		dismissed: { label: 'Dismissed', tone: 'neutral' }
@@ -43,7 +46,7 @@
 							{#if item.appeal_reason}<span class="reason">{item.appeal_reason}</span>{/if}
 						</p>
 					{:else if item.id === items[0]!.id && (item.decision === 'rejected' || item.decision === 'hidden')}
-						<details open={!!problem}>
+						<details bind:open={appealing}>
 							<summary class="button">Appeal this decision</summary>
 							<form method="POST" action="?/appeal" class="stack" {@attach enhance(submit('Appeal sent'))}>
 								<ReasonField

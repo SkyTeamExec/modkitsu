@@ -27,11 +27,12 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-// Events. catalog publishes the first two and the last, scan and moderation the next
+// Events. catalog publishes the first three and the last, scan and moderation the next
 // three, file the rest.
 const (
 	versionPublished = "catalog.version.published.v1"
 	projectHidden    = "catalog.project.hidden.v1"
+	projectDeleted   = "catalog.project.deleted.v1"
 	scanCompleted    = "scan.completed.v1"
 	hashUnblocked    = "scan.hash.unblocked.v1"
 	decisionMade     = "moderation.decision.made.v1"
@@ -137,7 +138,7 @@ func newService(s settings) (service.Service, error) {
 		Name:       "file",
 		Migrations: migrations,
 		Publishes:  []string{fileUploaded, imageUploaded},
-		Consumes: map[string]event.Handler{versionPublished: st.publish, projectHidden: st.hide,
+		Consumes: map[string]event.Handler{versionPublished: st.publish, projectHidden: st.hide, projectDeleted: st.forget,
 			scanCompleted: st.block, decisionMade: st.withdraw, hashUnblocked: st.unblock,
 			fetchRequested:    newFetcher(st, s.ModrinthURL, s.MaxUpload).fetch,
 			event.UserDeleted: event.Erase(eraseUser)},

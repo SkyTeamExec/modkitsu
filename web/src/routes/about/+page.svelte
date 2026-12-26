@@ -15,7 +15,7 @@
 		],
 		[
 			'A person looks when it matters',
-			'A moderator reviews everything the scan finds suspicious, and the first three versions of every new creator.'
+			'A moderator reviews every new project before anybody else sees it, and later everything the scan finds suspicious.'
 		],
 		[
 			'It is published, and stays as it is',

@@ -1,4 +1,4 @@
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { atLeast } from '#lib/content.ts';
 import { api, attempt } from '#lib/server/api.ts';
 import { read } from '#lib/server/form.ts';
@@ -32,5 +32,18 @@ export const actions = {
 		// Anything else is refused by catalog.
 		const { problem } = await change(event, { visibility: visibility as 'draft' });
 		if (problem) return fail(problem.status, { refused: problem });
+	},
+	remove: async (event) => {
+		const { csrf, project } = await managed(event);
+		const { slug } = read(await event.request.formData(), 'slug');
+		if (slug !== project.slug)
+			return fail(422, {
+				removal: { code: 'unconfirmed', detail: `Write ${project.slug} to delete this project.` }
+			});
+		const { problem } = await attempt(
+			api(event).DELETE('/v1/projects/{id}', { params: { header: csrf, path: { id: project.id } } })
+		);
+		if (problem) return fail(problem.status, { removal: problem });
+		redirect(303, '/dashboard');
 	}
 };

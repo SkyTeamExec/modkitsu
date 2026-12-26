@@ -46,5 +46,19 @@ func recordDay(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	return nil
 }
 
-// forgetUser has nothing to remove: event.Erase remembers the account as gone.
-func forgetUser(context.Context, pgx.Tx, uuid.UUID) error { return nil }
+// forgetUser ends the open withdrawals of a deleted account and forgets where they
+// went. The ledger keeps its rows.
+func forgetUser(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
+	rows, _ := tx.Query(ctx, "SELECT id FROM payouts WHERE user_id = $1 AND status = 'requested'", user)
+	open, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return err
+	}
+	for _, id := range open {
+		if _, _, err := finish(ctx, tx, id, &user, "cancelled", ""); err != nil {
+			return err
+		}
+	}
+	_, err = tx.Exec(ctx, "UPDATE payouts SET hint = '', country = '' WHERE user_id = $1", user)
+	return err
+}

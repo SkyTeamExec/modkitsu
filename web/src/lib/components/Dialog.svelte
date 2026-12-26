@@ -30,7 +30,7 @@
 
 <style>
 	dialog {
-		width: min(64rem, 100vw - 2rem);
+		width: min(var(--dialog, 64rem), 100vw - 2rem);
 		max-height: calc(100dvh - 2rem);
 		margin: auto;
 		padding: 1rem;

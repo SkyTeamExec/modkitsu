@@ -22,7 +22,10 @@ import (
 	"github.com/UnknowUser0/modkitsu/platform/testkit/svctest"
 )
 
-type app struct{ svctest.Running }
+type app struct {
+	svctest.Running
+	modrinth *httptest.Server
+}
 
 func start(t *testing.T) app {
 	t.Helper()
@@ -37,7 +40,7 @@ func start(t *testing.T) app {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return app{svctest.Service(t, def)}
+	return app{svctest.Service(t, def), modrinth}
 }
 
 type who = *svctest.Caller
@@ -395,7 +398,7 @@ func TestVersionsUploadSubmitDownload(t *testing.T) {
 	a.want(t, m.uploader, "POST", "/v1/versions/"+vid+"/submit", "", 200, "")
 	a.want(t, m.uploader, "POST", "/v1/versions/"+vid+"/submit", "", 409, "not_draft")
 	got := a.events(t, reviewRequested)
-	for _, want := range []string{vid, `"new_creator": true`, hashOf("a"), hashOf("b")} {
+	for _, want := range []string{vid, `"approved": false`, hashOf("a"), hashOf("b")} {
 		if !strings.Contains(got, want) {
 			t.Errorf("review request lacks %s: %s", want, got)
 		}
@@ -416,8 +419,15 @@ func TestVersionsUploadSubmitDownload(t *testing.T) {
 
 	a.Exec(t, "UPDATE versions SET status = 'published', published_at = now() WHERE id = $1", vid)
 	a.want(t, nil, "GET", "/v1/versions/"+vid+"/download", "", 404, "") // the project is still a draft
+	a.want(t, m.owner, "GET", "/v1/versions/"+vid+"/download", "", 302, "")
 	a.want(t, m.owner, "PATCH", "/v1/projects/"+m.id, `{"visibility":"public"}`, 200, "")
+	if got := a.events(t, downloadRecorded); got != "" {
+		t.Errorf("a draft's download was counted: %s", got)
+	}
 	r := a.want(t, nil, "GET", "/v1/versions/"+vid+"/download", "", 302, "")
+	if got := a.events(t, downloadRecorded); !strings.Contains(got, vid) {
+		t.Errorf("downloads = %s", got)
+	}
 	if r.Header.Get("Location") != "https://files.example.test/"+hashOf("b") {
 		t.Errorf("location = %s", r.Header.Get("Location"))
 	}
@@ -574,6 +584,70 @@ func TestHiddenProjectRules(t *testing.T) {
 		a.want(t, &mod, "PATCH", "/v1/projects/"+m.id, `{"visibility":"`+to+`"}`, 409, "no_published_version")
 	}
 	a.want(t, &mod, "PATCH", "/v1/projects/"+m.id, `{"visibility":"draft"}`, 200, "")
+}
+
+func TestDeleteProject(t *testing.T) {
+	a := start(t)
+	m, other := a.team(t, "gone"), a.team(t, "needs-gone")
+	path := "/v1/projects/" + m.id
+	v := a.submitted(t, m, "1.0.0", hashOf("a"), false)
+	a.decision(t, m.id, v, "approved", "clean", hashOf("a"))
+	a.awaitValue(t, "published", "SELECT status FROM versions WHERE id = $1", v)
+	a.want(t, m.owner, "PATCH", path, `{"visibility":"public","body_md":"private words"}`, 200, "")
+	a.want(t, other.owner, "POST", "/v1/projects/"+other.id+"/versions",
+		strings.Replace(versionBody, `}`, `,"dependencies":[{"project_id":"`+m.id+`","kind":"required"}]}`, 1), 201, "")
+	invited := newUser()
+	a.want(t, m.owner, "PUT", path+"/members", members(m.owner, "owner", 7000, m.maintainer, "maintainer", 2000,
+		m.uploader, "uploader", 1000, m.viewer, "viewer", 0, invited, "viewer", 0), 200, "")
+
+	a.want(t, nil, "DELETE", path, "", 401, "")
+	a.want(t, m.maintainer, "DELETE", path, "", 403, "")
+	mod := svctest.NewCaller(auth.RoleModerator)
+	a.want(t, &mod, "DELETE", path, "", 403, "")
+	token := *m.owner
+	token.Token, token.Scopes = true, []string{auth.ScopeProjectWrite}
+	a.want(t, &token, "DELETE", path, "", 403, "")
+	a.want(t, &mod, "PATCH", path, `{"visibility":"hidden"}`, 200, "")
+	a.want(t, m.owner, "DELETE", path, "", 409, "project_hidden")
+	a.want(t, &mod, "PATCH", path, `{"visibility":"public"}`, 200, "")
+
+	a.want(t, m.owner, "DELETE", path, "", 204, "")
+	a.want(t, m.owner, "DELETE", path, "", 404, "")
+	for _, c := range []who{nil, m.owner, &mod} {
+		a.want(t, c, "GET", "/v1/projects/gone", "", 404, "")
+		a.want(t, c, "GET", path, "", 404, "")
+		a.want(t, c, "GET", path+"/versions", "", 404, "")
+		a.want(t, c, "GET", "/v1/versions/"+v+"/download", "", 404, "")
+	}
+	for _, list := range []string{"/v1/me/projects", "/v1/me/invitations"} {
+		for _, c := range []who{m.owner, invited} {
+			if r := a.want(t, c, "GET", list, "", 200, ""); strings.Contains(r.Raw, m.id) {
+				t.Errorf("%s = %s", list, r.Raw)
+			}
+		}
+	}
+	if got := a.Str(t, "SELECT count(*)::text FROM projects WHERE body_md LIKE '%private%'"); got != "0" {
+		t.Error("the text is still there")
+	}
+	if got := a.events(t, projectHidden) + a.events(t, projectDeleted); strings.Count(got, m.id) != 3 {
+		t.Errorf("events = %s", got)
+	}
+	// Whoever depends on it still works, and does not learn more than that it is gone.
+	if r := a.want(t, other.owner, "GET", "/v1/projects/"+other.id+"/versions", "", 200, ""); strings.Contains(r.Raw, `"project_title"`) {
+		t.Errorf("dependent = %s", r.Raw)
+	}
+	// Late news does not bring it back.
+	a.decision(t, m.id, "", "restored", "", "")
+	a.publishEvent(t, imageUploaded, imageData{uuid.MustParse(m.id), hashOf("f"), "icon"})
+	a.settled(t)
+	if got := a.Str(t, "SELECT visibility || coalesce(icon_blob, '') FROM projects WHERE id = $1", m.id); got != "hidden" {
+		t.Errorf("after late news: %s", got)
+	}
+	// What was earned is still shared, and the slug is free.
+	if got := a.Str(t, "SELECT count(*)::text FROM project_members WHERE project_id = $1 AND share_bps > 0", m.id); got != "3" {
+		t.Errorf("%s shares", got)
+	}
+	a.want(t, newUser(), "POST", "/v1/projects", projectBody("gone"), 201, "")
 }
 
 func TestCheckReportTarget(t *testing.T) {

@@ -11,7 +11,7 @@
 	let { data, form } = $props();
 	let copied = $derived(form && 'copied' in form ? form.copied : undefined);
 	let failed = $derived(form && 'problem' in form ? form : undefined);
-	const slugProblems = ['invalid_slug', 'slug_taken'];
+	const slugProblems = ['invalid_slug', 'slug_taken', 'slug_at_modrinth'];
 	const count = (n: number) => `${n} ${n === 1 ? 'version' : 'versions'}`;
 </script>
 

@@ -1,5 +1,6 @@
+import { bestVersion } from '#lib/content.ts';
 import { api } from '#lib/server/api.ts';
-import { allVersions, bestVersion, listed, part } from '#lib/server/projects.ts';
+import { allVersions, listed, part } from '#lib/server/projects.ts';
 
 export async function load(event) {
 	const { project } = await event.parent();

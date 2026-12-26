@@ -148,6 +148,7 @@
 		This signs you out everywhere and removes your names, sign-in providers, two-factor key and API tokens. It
 		cannot be undone.
 	</p>
+	<p>An open withdrawal is cancelled, and what is left in your balance can no longer be withdrawn.</p>
 	<p>
 		<strong>Your projects stay online.</strong> Make somebody else an owner first if they should be looked after.
 	</p>

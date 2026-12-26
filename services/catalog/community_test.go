@@ -198,6 +198,12 @@ func TestDownloadsAreAnnouncedAndCounted(t *testing.T) {
 	if all != 10000 {
 		t.Fatalf("shares add up to %d", all)
 	}
+	// What moderators hide earns nothing.
+	a.Exec(t, "UPDATE projects SET visibility = 'hidden' WHERE id = $1", m.id)
+	if got, err := catalogv1.NewCatalogServiceClient(conn).ListShares(context.Background(),
+		&catalogv1.ListSharesRequest{ProjectIds: []string{m.id}}); err != nil || len(got.Projects) != 0 {
+		t.Fatalf("shares of a hidden project = %v, %v", got, err)
+	}
 }
 
 // publishTwice delivers one event, with one id, two times.

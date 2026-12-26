@@ -1,6 +1,6 @@
 import { error, type RequestEvent } from '@sveltejs/kit';
 import { api, ok, type SearchItem, type Version } from '#lib/server/api.ts';
-import { newestFirst, type ProjectType } from '#lib/content.ts';
+import { bestVersion, newestFirst, type ProjectType } from '#lib/content.ts';
 import { picture } from '#lib/server/images.ts';
 import { signedIn } from '#lib/server/session.ts';
 
@@ -78,17 +78,6 @@ export async function allVersions(event: Event, id: string): Promise<Version[]> 
 	return versions;
 }
 
-/** The version to offer: the newest release that fits, or the newest beta or alpha. */
-export function bestVersion(versions: Version[], gameVersion: string, loader: string): Version | undefined {
-	const fits = versions.filter(
-		(v) =>
-			v.status === 'published' &&
-			(!gameVersion || v.game_versions.includes(gameVersion)) &&
-			(!loader || v.loaders.includes(loader))
-	);
-	return fits.find((v) => v.channel === 'release') ?? fits[0];
-}
-
 /**
  * What the published versions of a project run on, or null while that is unknown.
  * ponytail: looks at the newest 100; let catalog keep the sums when a project passes that.
@@ -104,9 +93,28 @@ export async function published(event: Event, id: string) {
 	return {
 		...runsOn(out),
 		/** The projects that the newest release does not work without. */
-		needs: newest?.dependencies.filter((d) => d.kind === 'required') ?? []
+		needs: newest?.dependencies.filter((d) => d.kind === 'required') ?? [],
+		offers: offers(out)
 	};
 }
+/** Of the published versions those that the download dialog can come to, and what it shows of them. */
+export function offers(versions: Version[]) {
+	const { gameVersions, loaders } = runsOn(versions);
+	const best = new Set(gameVersions.flatMap((g) => loaders.map((l) => bestVersion(versions, g, l))));
+	return versions
+		.filter((v) => best.has(v) && v.files.length)
+		.map(({ id, version_number, status, channel, game_versions, loaders, files, dependencies }) => {
+			const { sha512, filename, size_bytes } = files.find((f) => f.is_primary) ?? files[0]!;
+			return {
+				...{ id, version_number, status, channel, game_versions, loaders },
+				file: { sha512, filename, size_bytes },
+				needs: dependencies
+					.filter((d) => d.kind === 'required')
+					.map(({ project_slug, project_title }) => ({ project_slug, project_title }))
+			};
+		});
+}
+export type Offer = ReturnType<typeof offers>[number];
 export function runsOn(versions: Pick<Version, 'game_versions' | 'loaders' | 'side'>[]) {
 	const sides = new Set(versions.map((v) => v.side));
 	return {

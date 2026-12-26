@@ -55,7 +55,7 @@ type CatalogServiceClient interface {
 	// ListDownloaders pages through the signed-in people who downloaded a version.
 	ListDownloaders(ctx context.Context, in *ListDownloadersRequest, opts ...grpc.CallOption) (*ListDownloadersResponse, error)
 	// ListShares says how the revenue of projects is divided: the accepted members
-	// with a share. Unknown projects are left out.
+	// with a share. Unknown projects and those that moderators hide are left out.
 	ListShares(ctx context.Context, in *ListSharesRequest, opts ...grpc.CallOption) (*ListSharesResponse, error)
 }
 
@@ -162,7 +162,7 @@ type CatalogServiceServer interface {
 	// ListDownloaders pages through the signed-in people who downloaded a version.
 	ListDownloaders(context.Context, *ListDownloadersRequest) (*ListDownloadersResponse, error)
 	// ListShares says how the revenue of projects is divided: the accepted members
-	// with a share. Unknown projects are left out.
+	// with a share. Unknown projects and those that moderators hide are left out.
 	ListShares(context.Context, *ListSharesRequest) (*ListSharesResponse, error)
 	mustEmbedUnimplementedCatalogServiceServer()
 }

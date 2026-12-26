@@ -1,184 +1,266 @@
 <script lang="ts">
-	import Head from '#lib/components/Head.svelte';
-	import { page } from '$app/state';
+	import { afterNavigate } from '$app/navigation';
+	import Dialog from '#lib/components/Dialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import Head from '#lib/components/Head.svelte';
 	import Icon from '#lib/components/Icon.svelte';
-	import Pages from '#lib/components/Pages.svelte';
+	import Problem from '#lib/components/Problem.svelte';
+	import Transactions from '#lib/components/Transactions.svelte';
+	import Withdraw from '#lib/components/Withdraw.svelte';
 	import { formatDate, formatMoney } from '#lib/content.ts';
 
-	let { data } = $props();
-	const kinds = { ad_revenue: 'Share of ad revenue', reversal: 'Correction', payout: 'Payout' };
-	const monthName = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-	const named = (period: string) => monthName.format(new Date(`${period}-01T00:00:00Z`));
+	let { data, form } = $props();
+	let asked = $derived(form && 'withdraw' in form ? form.withdraw : undefined);
+	let problem = $derived(form && 'problem' in form ? form.problem : undefined);
+	let open = $state(false);
+	// A request that was accepted leads here again.
+	afterNavigate(() => (open = false));
 
-	/** What each month brought, oldest first. A month that goes on over the edge of this page is left out. */
-	let months = $derived.by(() => {
-		const sums: Record<string, number> = {};
-		for (const { period, kind, amount_micros } of data.items)
-			if (kind !== 'payout') sums[period] = (sums[period] ?? 0) + amount_micros;
-		const all = Object.entries(sums).sort(([a], [b]) => a.localeCompare(b));
-		return all.slice(data.next ? 1 : 0, page.url.searchParams.has('cursor') ? -1 : undefined);
+	/** The parts of the balance, as they stand in the list and in the bar. */
+	let parts = $derived([
+		{ label: 'Available now', amount: data.available, kind: 'now' },
+		...data.pending.map((p) => ({
+			...{ label: `Available on ${formatDate(p.date)}`, amount: p.amount_micros, kind: 'later' }
+		})),
+		...(data.processing ? [{ label: 'Being sent to you', amount: data.processing, kind: 'sent' }] : [])
+	]);
+	const width = 1000;
+	const gap = 4;
+	let bar = $derived.by(() => {
+		const shown = parts.filter((p) => p.amount > 0);
+		const sum = shown.reduce((all, p) => all + p.amount, 0);
+		const room = width - gap * (shown.length - 1);
+		let x = 0;
+		return shown.map((p) => {
+			const piece = { ...p, x, width: (p.amount / sum) * room };
+			x += piece.width + gap;
+			return piece;
+		});
 	});
-	let most = $derived(Math.max(1, ...months.map(([, sum]) => sum)));
+	let least = $derived(Math.min(...data.methods.map((m) => m.minimum_micros)));
+	let ready = $derived(data.verified && data.methods.length > 0 && data.available >= least);
 </script>
 
 <Head title="Revenue" />
 
-<div class="stack">
+{#snippet withdraw(oncancel?: () => void)}
+	{#key data.asking}
+		<Withdraw
+			methods={data.methods}
+			available={data.available}
+			request={data.request}
+			form={asked}
+			{oncancel}
+		/>
+	{/key}
+{/snippet}
+
+<!-- The patterns that the bar and the list share. -->
+<svg class="defs" aria-hidden="true">
+	<defs>
+		<pattern id="later" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+			<rect width="8" height="8" class="ground" /><rect width="4" height="8" class="later" />
+		</pattern>
+		<pattern id="sent" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+			<rect width="8" height="8" class="ground" /><rect width="3" height="8" class="sent" />
+		</pattern>
+	</defs>
+</svg>
+
+<div class="stack narrow">
 	<h1>Revenue</h1>
-	<div class="split">
-		<div class="stack">
-			<section class="panel">
-				<dl>
-					<dt>Balance</dt>
-					<dd>{formatMoney(data.balance)}</dd>
-				</dl>
-				{#if months.length > 1}
-					<figure>
-						<figcaption>Earned by month</figcaption>
-						<!-- The list below says the same in words. -->
-						<div class="bars" aria-hidden="true">
-							{#each months as [period, sum] (period)}
-								<div data-tip="{named(period)}: {formatMoney(sum)}">
-									<svg viewBox="0 0 10 100" preserveAspectRatio="none">
-										<rect
-											width="10"
-											height={(Math.max(0, sum) / most) * 100}
-											y={100 - (Math.max(0, sum) / most) * 100}
-										/>
-									</svg>
-								</div>
-							{/each}
-						</div>
-						<p class="ends" aria-hidden="true">
-							<span>{named(months[0]![0])}</span><span>{named(months.at(-1)![0])}</span>
-						</p>
-					</figure>
-				{/if}
-			</section>
-			{#if data.items.length}
-				<h2 id="history">History</h2>
-				<ul class="panel" aria-labelledby="history">
-					{#each data.items as e (e.id)}
-						<li>
-							<div>
-								<strong>{named(e.period)}</strong>
-								<p class="muted">
-									{kinds[e.kind]}, booked <time datetime={e.created_at}>{formatDate(e.created_at)}</time>
-								</p>
-							</div>
-							<span>{formatMoney(e.amount_micros)}</span>
-						</li>
-					{/each}
-				</ul>
-				<Pages next={data.next} />
-			{:else}
-				<EmptyState title="Nothing earned yet">
-					<p>When the revenue of a month is divided and your projects were viewed, your part appears here.</p>
-				</EmptyState>
-			{/if}
+	<section class="panel" aria-label="Balance">
+		<p class="total">{formatMoney(data.total)}</p>
+		{#if bar.length}
+			<!-- The list below says the same in words. -->
+			<svg class="bar" viewBox="0 0 {width} 14" preserveAspectRatio="none" aria-hidden="true">
+				{#each bar as p (p.label)}
+					<rect class={p.kind} x={p.x} width={p.width} height="14">
+						<title>{p.label}: {formatMoney(p.amount)}</title>
+					</rect>
+				{/each}
+			</svg>
+		{/if}
+		<dl>
+			{#each parts as p (p.label)}
+				<div>
+					<dt>
+						<svg class="swatch" viewBox="0 0 14 14" aria-hidden="true">
+							<rect class={p.kind} width="14" height="14" rx="3" />
+						</svg>
+						{p.label}
+					</dt>
+					<dd>{formatMoney(p.amount)}</dd>
+				</div>
+			{/each}
+		</dl>
+		{#if data.pending.length}
+			<p class="muted">
+				The revenue of a month can be withdrawn 60 days after the month has ended. Until then a settlement can
+				still be corrected.
+			</p>
+		{/if}
+	</section>
+
+	<h2>Withdraw</h2>
+	{#if data.asking && ready}
+		<section class="panel" aria-label="Withdraw">{@render withdraw()}</section>
+	{:else if ready}
+		<a
+			class="panel card"
+			href="/revenue?withdraw"
+			onclick={(e) => {
+				if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+				e.preventDefault();
+				open = true;
+			}}
+		>
+			<Icon name="upload" />
+			<span>
+				<strong>Withdraw</strong>
+				<span class="muted">
+					Send your available balance to {data.methods.length > 1 ? 'a method you choose' : 'yourself'}.
+				</span>
+			</span>
+			<Icon name="right" />
+		</a>
+		<div class="small">
+			<Dialog bind:open title="Withdraw">
+				{#if open}{@render withdraw(() => (open = false))}{/if}
+			</Dialog>
 		</div>
-		<aside class="stack" aria-label="About revenue">
-			{#if !data.payouts}
-				<section class="panel">
-					<h2>Payouts</h2>
-					<p>Payouts are not available yet. No ads run on ModKitsu at the moment.</p>
-				</section>
+	{:else}
+		<section class="panel why">
+			{#if !data.methods.length}
+				<p>Withdrawals are not open yet. What you earn stays in your balance.</p>
+			{:else if !data.verified}
+				<p>Protect your money first: withdrawing needs two-factor authentication.</p>
+				<a class="button" href="/settings/security">Set up two-factor authentication</a>
+			{:else}
+				<p>You can withdraw once {formatMoney(least)} is available.</p>
 			{/if}
-			<section class="panel">
-				<h2>How it is divided</h2>
-				<p>
-					Creators share the net ad revenue of a month by the valid page views of their projects, and each
-					project's part by the shares its team has set.
-				</p>
-				<a class="button" href="/legal/rewards-info"><Icon name="help" />Rewards explained</a>
-				<a class="button" href="/dashboard"><Icon name="dashboard" />Your projects</a>
-			</section>
-		</aside>
+		</section>
+	{/if}
+
+	<div class="row head">
+		<h2 id="transactions">Transactions</h2>
+		{#if data.items.length}<a href="/revenue/transactions">See all</a>{/if}
 	</div>
+	<Problem {problem} />
+	{#if data.items.length}
+		<Transactions items={data.items} labelledby="transactions" />
+	{:else}
+		<EmptyState title="Nothing earned yet">
+			<p>When the revenue of a month is divided and your projects were viewed, your part appears here.</p>
+		</EmptyState>
+	{/if}
+	<p class="muted">
+		Creators share the ad revenue of a month by the page views of their projects.
+		<a href="/legal/rewards-info">Rewards explained</a>
+	</p>
 </div>
 
 <style>
-	dt {
-		color: var(--ink-2);
+	.defs {
+		position: absolute;
+		width: 0;
+		height: 0;
 	}
-	dd {
+	.total {
 		font-size: clamp(2.25rem, 7cqw, 3.25rem);
 		font-weight: 600;
 		letter-spacing: -0.03em;
 		line-height: 1.15;
 		overflow-wrap: anywhere;
 	}
-	figure {
-		margin-top: 1.75rem;
-		color: var(--ink-2);
-		font-size: var(--small);
-	}
-	.bars {
-		display: grid;
-		grid-auto-columns: minmax(0, 1fr);
-		grid-auto-flow: column;
-		height: 9rem;
-		margin-top: 0.5rem;
-		border-bottom: 1px solid var(--line-strong);
-	}
-	/* The whole column answers the pointer, not only the bar. */
-	.bars div {
-		display: grid;
-		justify-items: center;
-		min-height: 0;
-		padding-inline: 1px;
-	}
-	.bars div:hover {
-		background: var(--hover);
-	}
-	svg {
+	.bar {
+		display: block;
 		width: 100%;
-		max-width: 1.5rem;
-		height: 100%;
-		min-height: 0;
+		height: 0.875rem;
+		margin: 1rem 0 0.5rem;
+		border-radius: 0.3rem;
 	}
-	rect {
+	.now {
 		fill: var(--ok);
 	}
-	.ends {
-		display: flex;
-		justify-content: space-between;
-		padding-top: 0.35rem;
+	.bar .later,
+	.swatch .later {
+		fill: url('#later');
 	}
-	ul {
-		padding: 0.25rem 1.5rem;
-		list-style: none;
+	.bar .sent,
+	.swatch .sent {
+		fill: url('#sent');
 	}
-	li {
+	pattern .ground {
+		fill: var(--hover);
+	}
+	pattern .later {
+		fill: var(--ok);
+	}
+	pattern .sent {
+		fill: var(--ink-2);
+	}
+	dl > div {
 		display: flex;
-		align-items: center;
 		justify-content: space-between;
 		gap: 1rem;
-		padding: 0.75rem 0;
+		padding: 0.7rem 0;
 	}
-	li + li {
+	dl > div + div {
 		border-top: 1px solid var(--line);
 	}
-	li strong,
-	li > span {
+	dt {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+	}
+	dd {
 		font-weight: 500;
 		font-variant-numeric: tabular-nums;
 	}
-	li > span {
-		white-space: nowrap;
+	.swatch {
+		flex: none;
+		width: 0.875rem;
+		height: 0.875rem;
 	}
-	li p {
+	.muted {
 		font-size: var(--small);
 	}
-	aside section {
+	h2 {
+		margin-top: 0.75rem;
+	}
+	.card {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+		color: inherit;
+		text-decoration: none;
+	}
+	.card:hover {
+		background: var(--hover);
+	}
+	.card > span {
+		display: grid;
+		flex: 1;
+		min-width: 0;
+	}
+	.card strong {
+		font-weight: 500;
+	}
+	.small {
+		--dialog: 32rem;
+	}
+	.why {
 		display: grid;
 		justify-items: start;
 		gap: 0.75rem;
-		padding: 1.25rem;
+	}
+	.head {
+		align-items: baseline;
+		justify-content: space-between;
 	}
 	@media (forced-colors: active) {
-		rect {
+		.now {
 			fill: CanvasText;
 		}
 	}

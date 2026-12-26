@@ -99,6 +99,37 @@ func TestScanResultsAndDecisions(t *testing.T) {
 	}
 }
 
+// What a moderator says about a project as a whole.
+func TestProjectReview(t *testing.T) {
+	a := start(t)
+	m := a.team(t, "review")
+	status := "SELECT status FROM versions WHERE id = $1"
+	v := a.submitted(t, m, "1.0.0", hashOf("a"), true)
+	late := a.submitted(t, m, "1.1.0", hashOf("b"), true)
+	a.decision(t, m.id, v, "in_review", "clean", hashOf("a"))
+	a.awaitValue(t, "in_review", status, v)
+
+	// Changes are asked for: the team has its drafts back and sends one again.
+	a.decision(t, m.id, "", "returned", "", "")
+	a.awaitValue(t, "draft", status, v)
+	a.awaitValue(t, "draft", status, late)
+	a.want(t, m.owner, "POST", "/v1/versions/"+v+"/submit", "", 200, "")
+
+	a.decision(t, m.id, v, "approved", "clean", hashOf("a"))
+	a.decision(t, m.id, "", "approved", "", "")
+	a.awaitValue(t, "public", "SELECT visibility FROM projects WHERE id = $1", m.id)
+	a.awaitValue(t, "published", status, v)
+	a.awaitValue(t, "draft", status, late)
+	if r := a.want(t, nil, "GET", "/v1/projects/review", "", 200, ""); r.Body["approved"] != true {
+		t.Errorf("project = %s", r.Raw)
+	}
+	// From now on the scan alone decides.
+	a.want(t, m.owner, "POST", "/v1/versions/"+late+"/submit", "", 200, "")
+	if got := a.Str(t, "SELECT string_agg(payload->'data'->>'approved', ',' ORDER BY created_at) FROM outbox WHERE subject = $1 AND payload->'data'->>'version_id' = $2", reviewRequested, late); got != "false,true" {
+		t.Errorf("approved = %s", got)
+	}
+}
+
 func containsAll(s string, parts ...string) bool {
 	for _, p := range parts {
 		if !strings.Contains(s, p) {

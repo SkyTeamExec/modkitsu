@@ -58,6 +58,7 @@ func (a *api) routes() []route {
 		{pattern: "GET /v1/projects", handle: a.listProjects},
 		{pattern: "GET /v1/projects/{slug}", optional: auth.ScopeProjectRead, handle: a.getProject},
 		{pattern: "PATCH /v1/projects/{id}", rule: project, handle: a.patchProject},
+		{pattern: "DELETE /v1/projects/{id}", rule: session, handle: a.deleteProject},
 		{pattern: "DELETE /v1/projects/{id}/images/{sha512}", rule: project, handle: a.deleteImage},
 		{pattern: "GET /v1/projects/{id}/members", rule: read, handle: a.listMembers},
 		{pattern: "PUT /v1/projects/{id}/members", rule: session, handle: a.putMembers},

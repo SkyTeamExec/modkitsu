@@ -9,6 +9,7 @@
 	import { at, submit } from '#lib/form.ts';
 
 	let { form } = $props();
+	const slugProblems = ['invalid_slug', 'slug_taken', 'slug_at_modrinth'];
 	const fields = ['type', 'slug', 'title', 'summary', 'license', 'body'].map((name) => `invalid_${name}`);
 </script>
 
@@ -32,7 +33,7 @@
 			<Field
 				label="Address"
 				hint="The end of the page's link: 3 to 64 small letters, digits and hyphens. Cannot be changed later."
-				error={at(form?.problem, 'invalid_slug', 'slug_taken')}
+				error={at(form?.problem, ...slugProblems)}
 			>
 				{#snippet control(attrs)}
 					<input
@@ -52,15 +53,19 @@
 				{/snippet}
 			</Field>
 			<ProjectFields values={form?.values} problem={form?.problem} />
-			<Problem problem={form?.problem} fields={[...fields, 'slug_taken']} />
+			<Problem problem={form?.problem} fields={[...fields, ...slugProblems]} />
+			{#if form?.problem.code === 'slug_at_modrinth'}
+				<p><a href="/dashboard/modrinth">Copy your project from Modrinth</a> to use the same address here.</p>
+			{/if}
 			<div><button class="primary">Create project</button></div>
 		</form>
 		<aside class="panel" aria-labelledby="next">
 			<h2 id="next">What happens next</h2>
 			<ol>
 				<li>Only your team sees the new project.</li>
-				<li>You add a version with its file, which is scanned and reviewed.</li>
-				<li>Once a version has passed, you can make the project public.</li>
+				<li>You add a version with its file and submit it.</li>
+				<li>Once the file is scanned, a moderator reviews the project and tries the version.</li>
+				<li>After the approval the project is public. Later versions need only the scan.</li>
 			</ol>
 			<p>Read the <a href="/legal/content-rules">content rules</a> first.</p>
 		</aside>

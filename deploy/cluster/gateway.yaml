@@ -55,3 +55,24 @@ spec:
   timeout:
     http:
       requestTimeout: 30s
+---
+# In place of the above for the service that keeps connections open (/v1/live).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: notification
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: notification
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - limit:
+            requests: 6000
+            unit: Minute
+  timeout:
+    http:
+      requestTimeout: 0s # the service ends them itself

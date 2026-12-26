@@ -54,6 +54,7 @@ func (a *api) routes() []route {
 	version := auth.Rule{Role: auth.RoleUser, Scope: auth.ScopeVersionWrite}
 	return []route{
 		{"POST /v1/versions/{id}/uploads", version, a.uploadFile},
+		{"GET /v1/versions/{id}/test-download", auth.Rule{Role: auth.RoleModerator}, a.testDownload},
 		{"POST /v1/projects/{id}/uploads", auth.Rule{Role: auth.RoleUser, Scope: auth.ScopeProjectWrite}, a.uploadImage},
 		{"POST /v1/organizations/{id}/uploads", auth.Rule{Role: auth.RoleUser, Scope: auth.ScopeProjectWrite}, a.uploadOrganizationIcon},
 		// Only the user who began an upload can complete it.
@@ -354,6 +355,34 @@ func (a *api) complete(w http.ResponseWriter, r *http.Request) error {
 		return errRejected
 	}
 	writeUpload(w, u)
+	return nil
+}
+
+// testDownload lets a moderator try a file that is not published. It comes from
+// quarantine and never reaches the download counter, which catalog keeps.
+func (a *api) testDownload(w http.ResponseWriter, r *http.Request) error {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		return httpx.ErrNotFound
+	}
+	sha := r.URL.Query().Get("sha512")
+	var name string
+	var blocked bool
+	err = a.pool.QueryRow(r.Context(), `SELECT u.filename, b.blocked FROM uploads u JOIN blobs b ON b.sha512 = u.sha512
+		WHERE u.version_id = $1 AND u.sha512 = $2 AND u.purpose = 'file' AND u.status = 'completed' LIMIT 1`, id, sha).Scan(&name, &blocked)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return httpx.ErrNotFound
+	case err != nil:
+		return err
+	case blocked:
+		return httpx.Conflict("malicious_file", "this file is malicious; nobody can download it here")
+	}
+	u, err := a.store.presignRead(r.Context(), "blobs/"+sha, name)
+	if err != nil {
+		return err
+	}
+	http.Redirect(w, r, u, http.StatusFound)
 	return nil
 }
 

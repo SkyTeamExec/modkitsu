@@ -303,6 +303,8 @@ func TestOtherKinds(t *testing.T) {
 	a.gets(t, owner, kindComment, 1)
 	a.gets(t, author, kindComment, 0)
 
+	// The versions approved with their project are not news of their own.
+	a.Publish(t, decisionMade, map[string]any{"project_id": a.world.draft, "version_id": a.world.version, "decision": "approved", "with_project": true})
 	for _, d := range []string{"in_review", "rejected"} {
 		a.Publish(t, decisionMade, map[string]any{"project_id": a.world.draft, "version_id": a.world.version, "decision": d})
 	}
@@ -314,13 +316,25 @@ func TestOtherKinds(t *testing.T) {
 	for range 2 {
 		a.Publish(t, versionBlocked, map[string]any{"project_id": a.world.public, "version_id": a.world.version})
 	}
-	a.settled(t, 5)
+	a.settled(t, 6)
 	a.gets(t, downloader, kindSecurity, 1)
 	a.gets(t, quiet, kindSecurity, 0)
 
 	a.Publish(t, periodSettled, map[string]any{"period": "2027-01", "user_ids": []uuid.UUID{payee.ID}})
 	a.gets(t, payee, kindRevenue, 1)
+	for i, decision := range []string{"paid", "rejected"} {
+		a.Publish(t, payoutDecided, map[string]any{"payout_id": uuid.New(), "user_id": payee.ID, "decision": decision, "amount_micros": 12_340_000})
+		a.gets(t, payee, kindRevenue, 2+i)
+	}
+	if r := a.want(t, payee, "GET", "/v1/me/notifications", "", 200, ""); !strings.Contains(r.Raw, "withdrawal of $12.34 was sent") || !strings.Contains(r.Raw, "back in your balance") {
+		t.Fatalf("inbox: %s", r.Raw)
+	}
 	// Only the warning about a malicious file is mailed without being asked for.
+	a.Publish(t, decisionMade, map[string]any{"project_id": a.world.draft, "version_id": nil, "decision": "returned"})
+	a.gets(t, owner, kindDecision, 2)
+	if r := a.want(t, owner, "GET", "/v1/me/notifications", "", 200, ""); !strings.Contains(r.Raw, "needs changes") {
+		t.Fatalf("inbox: %s", r.Raw)
+	}
 	const mails = "SELECT coalesce(string_agg(user_id || kind || status, ','), '') FROM deliveries WHERE channel = 'email'"
 	svctest.Eventually(t, "the warning by email", func() bool { return a.Str(t, mails) == downloader.ID.String()+kindSecurity+"sent" })
 	if n := len(a.novu.made("POST", "/v1/events/trigger")); n != 1 {
@@ -453,7 +467,7 @@ func TestSetupNovu(t *testing.T) {
 
 func TestOpenAPIDocumentsEveryRoute(t *testing.T) {
 	var patterns []string
-	for _, r := range (&api{}).routes() {
+	for _, r := range (&api{live: &live{}}).routes() {
 		patterns = append(patterns, r.pattern)
 	}
 	svctest.Documented(t, patterns...)

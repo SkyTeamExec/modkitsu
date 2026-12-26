@@ -5,6 +5,7 @@
 	import Band from '#lib/components/Band.svelte';
 	import Loaders from '#lib/components/Loaders.svelte';
 	import Copy from '#lib/components/Copy.svelte';
+	import DownloadDialog from '#lib/components/DownloadDialog.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProjectIcon from '#lib/components/ProjectIcon.svelte';
@@ -26,6 +27,17 @@
 			.filter(([, value]) => value);
 		return pairs.length ? `?${new URLSearchParams(pairs)}` : '';
 	});
+	// The dialog, for whoever has scripts; the links lead to a page that does the same.
+	let asking = $state(false);
+	let wish = $state({ game: '', loader: '' });
+	let offers = $derived(data.fits?.offers ?? []);
+	function ask(e: MouseEvent, more: { game?: string; loader?: string } = {}) {
+		if (!offers.length || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		e.preventDefault();
+		const query = page.url.searchParams;
+		wish = { game: query.get('game_version') ?? '', loader: query.get('loader') ?? '', ...more };
+		asking = true;
+	}
 	let tabs: [string, string][] = $derived([
 		[base, 'Description'],
 		[`${base}/versions`, 'Versions'],
@@ -105,13 +117,16 @@
 					</form>
 				{/if}
 				{#if page.url.pathname !== `${base}/download`}
-					<a class="button primary" href="{base}/download{chosen}"><Icon name="download" />Download</a>
+					<a class="button primary" href="{base}/download{chosen}" onclick={ask}>
+						<Icon name="download" />Download
+					</a>
 				{/if}
 				<button type="button" class="needs-js more" popovertarget="more" aria-label="More" data-tip="More">
 					<Icon name="more" />
 				</button>
 				<div id="more" popover="auto" class="pop menu" ontoggle={menu}>
 					<Copy text={page.url.origin + base} what="Link" label="Copy link" />
+					<Copy text={p.id} what="ID" label="Copy ID" />
 					{#if p.member_role}
 						<a class="button" href="/dashboard/{p.slug}"><Icon name="settings" />Manage</a>
 					{/if}
@@ -172,6 +187,7 @@
 									<a
 										class="button"
 										href="{base}/download?game_version={version}"
+										onclick={(e) => ask(e, { game: version })}
 										data-tip="Get it for {version}"
 									>
 										{version}
@@ -190,6 +206,7 @@
 									<a
 										class="button"
 										href="{base}/download?loader={loader}"
+										onclick={(e) => ask(e, { loader })}
 										data-tip="Get it for {loaderName(loader)}"
 									>
 										<Loaders ids={[loader]} />
@@ -235,11 +252,19 @@
 						<dt>Created</dt>
 						<dd><time datetime={p.created_at}>{formatDate(p.created_at)}</time></dd>
 					</div>
+					<div class="id">
+						<dt>ID</dt>
+						<dd><code>{p.id}</code><Copy text={p.id} what="ID" of="of this project" /></dd>
+					</div>
 				</dl>
 			</section>
 		</aside>
 	</div>
 </div>
+
+{#if offers.length}
+	<DownloadDialog bind:open={asking} project={p} {offers} game={wish.game} loader={wish.loader} />
+{/if}
 
 <style>
 	header {
@@ -377,6 +402,20 @@
 	}
 	aside dd {
 		text-align: end;
+	}
+	aside .id {
+		display: grid;
+		gap: 0.25rem;
+	}
+	.id dd {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		text-align: start;
+	}
+	.id code {
+		min-width: 0;
+		font-size: 0.75rem;
 	}
 	@media (min-width: 48rem) {
 		.head {

@@ -29,9 +29,10 @@ export function upstream(path: string): string {
 	if (/^\/v1\/(me\/(revenue|payouts)|admin\/revenue)(\/|$)/.test(path)) return REVENUE_URL;
 	if (path === '/v1/search' || /^\/v1\/projects\/[^/]+\/similar$/.test(path)) return SEARCH_URL;
 	if (/^\/v1\/(uploads\/|(versions|projects|organizations)\/[^/]+\/uploads$)/.test(path)) return FILE_URL;
+	if (/^\/v1\/versions\/[^/]+\/test-download$/.test(path)) return FILE_URL;
 	if (/^\/v1\/(moderation|reports)(\/|$)/.test(path)) return MODERATION_URL;
 	if (/^\/v1\/(comments\/|me\/follows$|projects\/[^/]+\/(follow|comments)$)/.test(path)) return COMMUNITY_URL;
-	if (/^\/v1\/me\/notification(s|-preferences)(\/|$)/.test(path)) return NOTIFICATION_URL;
+	if (/^\/v1\/(me\/notification(s|-preferences)|live)(\/|$)/.test(path)) return NOTIFICATION_URL;
 	// Under /v1/me, but about projects.
 	if (/^\/v1\/me\/(projects|modrinth\/.+|invitations|organizations)$/.test(path)) return CATALOG_URL;
 	if (/^\/v1\/(auth|me|users)(\/|$)/.test(path)) return IDENTITY_URL;
@@ -92,6 +93,13 @@ const details: Record<string, string> = {
 	own_role: 'You cannot change your own role.',
 	username_taken: 'Somebody already has this user name.',
 	slug_taken: 'This address is already in use.',
+	slug_at_modrinth:
+		'A project at Modrinth has this address. If it is yours, copy it; otherwise choose another.',
+	modrinth_unavailable:
+		'Modrinth does not answer, so we cannot check whether the address is free. Try again soon.',
+	project_hidden: 'Moderators have blocked this project, so it cannot be deleted.',
+	malicious_file: 'A file of this version is malicious, so it cannot be published.',
+	not_scanned: 'A file has no scan result yet. Try again in a moment.',
 	too_many_attempts: 'Too many attempts. Wait five minutes, then try again.'
 };
 

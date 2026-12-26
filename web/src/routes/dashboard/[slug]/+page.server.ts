@@ -11,13 +11,18 @@ export async function load(event) {
 	const { items, next_cursor } = await ok(
 		api(event).GET('/v1/projects/{id}/versions', { params: { path, query: { cursor } } })
 	);
+	const hidden = project.visibility === 'hidden';
+	const reviewing = !project.approved && items.some((v) => v.status === 'in_review');
 	let decisions = undefined;
-	if (project.visibility === 'hidden' && atLeast(role, 'maintainer')) {
+	let changes = undefined;
+	if ((hidden || (!project.approved && !reviewing)) && atLeast(role, 'maintainer')) {
 		const all = await ok(
 			api(event).GET('/v1/moderation/projects/{id}/decisions', { params: { path, query: { limit: 100 } } })
 		);
 		// The others are about single versions, which show them.
-		decisions = all.items.filter(({ decision }) => decision === 'hidden' || decision === 'restored');
+		if (hidden)
+			decisions = all.items.filter(({ decision }) => decision === 'hidden' || decision === 'restored');
+		else if (all.items[0]?.decision === 'returned') changes = all.items[0].reason;
 	}
 	const ready =
 		project.visibility === 'draft' &&
@@ -28,7 +33,7 @@ export async function load(event) {
 		project.visibility !== 'hidden' && atLeast(role, 'uploader')
 			? items.filter((v) => v.status === 'draft' && v.files.length).length
 			: 0;
-	return { versions: items, next: next_cursor, decisions, ready, drafts };
+	return { versions: items, next: next_cursor, decisions, changes, reviewing, ready, drafts };
 }
 
 export const actions = {

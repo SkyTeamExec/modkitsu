@@ -36,6 +36,7 @@ func TestCopyFromModrinth(t *testing.T) {
 	a.want(t, me, "POST", copyOf("helped", me), `{"slug":"helped"}`, 404, "")
 	a.want(t, me, "POST", copyOf("glow", me), `{"slug":"glow"}`, 422, "invalid_type")
 	a.want(t, me, "POST", copyOf("Caves", newUser()), `{"slug":"stolen"}`, 404, "")
+	a.want(t, me, "POST", copyOf("Caves", me), `{"slug":"sodium"}`, 409, "slug_at_modrinth")
 
 	r := a.want(t, me, "POST", copyOf("Caves", me), `{"slug":"caves"}`, 201, "")
 	var made struct {
@@ -90,36 +91,31 @@ func TestCopyFromModrinth(t *testing.T) {
 	a.want(t, me, "GET", "/v1/projects/pack", "", 200, "")
 }
 
-// Whoever is new here still needs no review for what Modrinth serves, and for nothing else.
+// Its owner proved to own it at Modrinth, so nothing of a copy waits for a person.
 func TestCopiesSkipTheReview(t *testing.T) {
 	a := start(t)
 	me := newUser()
-	id := a.want(t, me, "POST", "/v1/me/modrinth/projects/Caves~"+me.ID.String()+"/copy", `{"slug":"caves"}`, 201, "").Body["project"].(map[string]any)["id"].(string)
-	submit := func(version string, reviewed bool) {
-		t.Helper()
-		a.want(t, me, "POST", "/v1/versions/"+version+"/submit", "", 200, "")
-		if got := a.Str(t, "SELECT payload->'data'->>'new_creator' FROM outbox WHERE subject = $1 AND payload->'data'->>'version_id' = $2",
-			reviewRequested, version); got != strconv.FormatBool(reviewed) {
-			t.Errorf("reviewed = %s, want %v", got, reviewed)
-		}
+	made := a.want(t, me, "POST", "/v1/me/modrinth/projects/Caves~"+me.ID.String()+"/copy", `{"slug":"caves-`+me.ID.String()+`"}`, 201, "").Body["project"].(map[string]any)
+	id := made["id"].(string)
+	if made["approved"] != true {
+		t.Errorf("copy = %v", made)
 	}
-	version := func(number string) (id, sha string) {
-		id = a.Str(t, "SELECT id::text FROM versions WHERE version_number = $1", number)
-		return id, a.Str(t, "SELECT payload->'data'->>'sha512' FROM outbox WHERE subject = $1 AND payload->'data'->>'version_id' = $2", fetchRequested, id)
+	version := a.Str(t, "SELECT id::text FROM versions WHERE version_number = '2.0.0'")
+	a.upload(t, id, version, me, hashOf("a"), true)
+	a.want(t, me, "POST", "/v1/versions/"+version+"/submit", "", 200, "")
+	if got := a.events(t, reviewRequested); !strings.Contains(got, `"approved": true`) {
+		t.Errorf("review request = %s", got)
 	}
-	same, sha := version("2.0.0")
-	a.upload(t, id, same, me, sha, true)
-	submit(same, false)
-	// A file of their own next to the copied one.
-	more, sha := version("2.0.0-quilt")
-	a.upload(t, id, more, me, sha, true)
-	a.upload(t, id, more, me, hashOf("a"), false)
-	submit(more, true)
-	// Copies do not make somebody established either.
-	a.Exec(t, "UPDATE versions SET status = 'published', published_at = now()")
-	own := a.want(t, me, "POST", "/v1/projects/"+id+"/versions", versionBody, 201, "").S("id")
-	a.upload(t, id, own, me, hashOf("b"), true)
-	submit(own, true)
+}
+
+// A slug in use at Modrinth is kept for whoever owns it there.
+func TestSlugsOfModrinth(t *testing.T) {
+	a := start(t)
+	u := newUser()
+	a.want(t, u, "POST", "/v1/projects", projectBody("sodium"), 409, "slug_at_modrinth")
+	a.want(t, u, "POST", "/v1/projects", projectBody("nobody-has-this"), 201, "")
+	a.modrinth.Close()
+	a.want(t, u, "POST", "/v1/projects", projectBody("who-knows"), 502, "modrinth_unavailable")
 }
 
 func TestConvertFromModrinth(t *testing.T) {

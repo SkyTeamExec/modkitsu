@@ -43,6 +43,16 @@ func modrinthRoutes(mux *http.ServeMux, picture http.HandlerFunc) {
 			project("mod", "helped", object{"team": "other~" + id}),
 		})
 	})
+	// Which slugs are taken: those of everybody's own projects, and one of somebody else.
+	mux.HandleFunc("GET /v2/project/{id}/check", func(w http.ResponseWriter, r *http.Request) {
+		if user, ok := strings.CutPrefix(r.PathValue("id"), "caves-"); ok && len(user) > 8 {
+			writeJSON(w, object{"id": "Caves~" + user})
+		} else if r.PathValue("id") == "sodium" {
+			writeJSON(w, object{"id": "AANobbMI"})
+		} else {
+			http.NotFound(w, r)
+		}
+	})
 	member := func(team, user string, owner bool) object {
 		return object{"team_id": team, "user": object{"id": user}, "is_owner": owner}
 	}

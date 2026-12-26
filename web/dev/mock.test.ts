@@ -62,7 +62,15 @@ test('a change shows until the data is reset', async () => {
 });
 
 test('an uploaded version goes through scan and review to a download', async () => {
-	const { id } = await find('kitsune', 'deep-dread');
+	const { id } = (
+		await as('kitsune', 'POST', '/v1/projects', {
+			type: 'mod',
+			slug: 'first-one',
+			title: 'First',
+			summary: 'x',
+			license: 'MIT'
+		})
+	).body;
 	const made = await as('kitsune', 'POST', `/v1/projects/${id}/versions`, {
 		...{ version_number: '9.0.0', channel: 'release', side: 'both', changelog_md: '' },
 		...{ loaders: ['fabric'], game_versions: ['1.21.4'], dependencies: [] }
@@ -80,6 +88,10 @@ test('an uploaded version goes through scan and review to a download', async () 
 	await Bun.sleep(30);
 	const queue = (await as('momiji', 'GET', '/v1/moderation/queue')).body.items;
 	const item = queue.find((i: { version_id: string }) => i.version_id === version);
+	expect(item.kind).toBe('project');
+	const testing = `${site}/v1/versions/${version}/test-download?sha512=${item.files[0].sha512}`;
+	expect((await handle(new Request(testing))).status).toBe(404);
+	expect((await as('kitsune', 'GET', '/v1/projects/first-one')).body.approved).toBe(false);
 	expect((await as('kitsune', 'GET', '/v1/moderation/queue')).status).toBe(403);
 	await as('momiji', 'POST', `/v1/moderation/items/${item.id}/decision`, {
 		decision: 'approve',
@@ -87,7 +99,12 @@ test('an uploaded version goes through scan and review to a download', async () 
 	});
 	const file = await handle(new Request(`${site}/v1/versions/${version}/download`));
 	expect(await file.text()).toBe('abc');
-	expect((await as('kitsune', 'GET', '/v1/me/notifications')).body.items[0].message).toContain('9.0.0');
+	expect((await as('kitsune', 'GET', '/v1/me/notifications')).body.items[0].message).toContain(
+		'First was approved'
+	);
+	expect((await as('', 'GET', '/v1/projects/first-one')).body).toMatchObject({
+		...{ visibility: 'public', approved: true }
+	});
 });
 
 test('a person can change name and picture, and others see it', async () => {

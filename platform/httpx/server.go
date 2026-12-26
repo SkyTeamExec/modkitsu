@@ -15,10 +15,22 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
+type drainKey struct{}
+
+// Draining is closed when the server that handles ctx's request begins to shut down. An
+// answer without an end must end then, or the shutdown waits for it in vain.
+func Draining(ctx context.Context) <-chan struct{} {
+	done, _ := ctx.Value(drainKey{}).(<-chan struct{})
+	return done
+}
+
 // Run serves h on ln until ctx is cancelled, then waits up to shutdown for
 // in-flight requests to finish. Every request is traced and logged.
 func Run(ctx context.Context, ln net.Listener, h http.Handler, shutdown time.Duration) error {
 	srv := &http.Server{
+		BaseContext: func(net.Listener) context.Context {
+			return context.WithValue(context.Background(), drainKey{}, ctx.Done())
+		},
 		Handler: otelhttp.NewHandler(logRequests(h), "http",
 			otelhttp.WithFilter(func(r *http.Request) bool { return !isProbe(r) })),
 		ReadHeaderTimeout: 5 * time.Second,

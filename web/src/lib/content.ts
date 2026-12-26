@@ -14,6 +14,22 @@ const collator = new Intl.Collator('en', { numeric: true });
 export const byAge = (a: string, b: string) => collator.compare(b, a);
 export const newestFirst = (versions: string[]) => versions.toSorted(byAge);
 
+type Offered = { status: string; channel: string; game_versions: string[]; loaders: string[] };
+/** The version to offer, of a list that begins with the newest: the first release that fits, or the first beta or alpha. */
+export function bestVersion<T extends Offered>(
+	versions: T[],
+	gameVersion: string,
+	loader: string
+): T | undefined {
+	const fits = versions.filter(
+		(v) =>
+			v.status === 'published' &&
+			(!gameVersion || v.game_versions.includes(gameVersion)) &&
+			(!loader || v.loaders.includes(loader))
+	);
+	return fits.find((v) => v.channel === 'release') ?? fits[0];
+}
+
 /** The first few of a list and how many more there are. */
 export function shorten(items: string[], keep: number): string {
 	const rest = items.length - keep;
@@ -51,6 +67,8 @@ export const STATUSES: Record<string, { label: string; tone: Tone }> = {
 export function versionSays(v: {
 	status: string;
 	visibility: string;
+	/** The project has passed its review. */
+	approved: boolean;
 	role: Role | undefined;
 	decision?: string;
 }): string {
@@ -73,7 +91,9 @@ export function versionSays(v: {
 	}
 	const says: Record<string, string> = {
 		scanning: 'The files are being scanned. This page updates by itself.',
-		in_review: 'The scan is done and a moderator will look at this version. This page updates by itself.',
+		in_review: v.approved
+			? 'The scan found something, so a moderator looks at this version. This page updates by itself.'
+			: 'The scan is done. A moderator now reviews the project and publishes this version with it. This page updates by itself.',
 		withdrawn: 'This version is no longer offered.'
 	};
 	return says[v.status] ?? '';

@@ -17,7 +17,7 @@
 		],
 		[
 			'Submit it for review',
-			'The file is scanned. A moderator also reads your first three versions, and anything the scan finds suspicious.'
+			'The file is scanned, and a moderator reviews the project once. After that, new versions need only the scan.'
 		],
 		[
 			'Make it public',

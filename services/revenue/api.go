@@ -32,12 +32,17 @@ func (a *api) routes() []route {
 	user, admin := auth.Rule{Role: auth.RoleUser}, auth.Rule{Role: auth.RoleAdmin}
 	return []route{
 		{"GET /v1/me/revenue", user, a.myRevenue},
-		{"POST /v1/me/payouts", user, a.payout},
+		{"POST /v1/me/payouts", user, a.requestPayout},
+		{"DELETE /v1/me/payouts/{id}", user, a.cancelPayout},
 		{"GET /v1/admin/revenue/rates", admin, a.rates},
 		{"POST /v1/admin/revenue/rates", admin, a.setRate},
 		{"GET /v1/admin/revenue/settlements", admin, a.settlements},
 		{"POST /v1/admin/revenue/settlements", admin, a.settle},
 		{"POST /v1/admin/revenue/transactions/{id}/reversal", admin, a.reverse},
+		{"GET /v1/admin/revenue/payouts", admin, a.payouts},
+		{"POST /v1/admin/revenue/payouts/{id}/decision", admin, a.decidePayout},
+		{"GET /v1/admin/revenue/methods", admin, a.payoutMethods},
+		{"PUT /v1/admin/revenue/methods/{id}", admin, a.setPayoutMethod},
 	}
 }
 
@@ -52,14 +57,6 @@ func caller(r *http.Request) uuid.UUID {
 	return p.UserID
 }
 
-// payoutsEnabled is the switch for paying out. Turning it on needs a payout
-// process, which does not exist: there is no other code behind it.
-const payoutsEnabled = false
-
-func (a *api) payout(http.ResponseWriter, *http.Request) error {
-	return httpx.Conflict("payouts_disabled", "payouts are not available")
-}
-
 type entry struct {
 	ID            uuid.UUID `json:"id"`
 	TransactionID uuid.UUID `json:"transaction_id"`
@@ -68,6 +65,13 @@ type entry struct {
 	Amount        int64     `json:"amount_micros"`
 	Currency      string    `json:"currency"`
 	CreatedAt     time.Time `json:"created_at"`
+	// Of the withdrawal that the entry belongs to.
+	PayoutID *uuid.UUID `json:"payout_id"`
+	Method   *string    `json:"method"`
+	Status   *string    `json:"status"`
+	Hint     *string    `json:"destination_hint"`
+	Fee      *int64     `json:"fee_micros"`
+	Note     *string    `json:"note"`
 }
 
 const page = 50
@@ -82,14 +86,28 @@ func (a *api) myRevenue(w http.ResponseWriter, r *http.Request) error {
 			return httpx.Invalid("invalid_cursor", "not a cursor of this list")
 		}
 	}
-	var balance int64
-	if err := a.pool.QueryRow(r.Context(), "SELECT coalesce(sum(amount_micros), 0)::bigint FROM ledger_entries WHERE account = $1",
-		account).Scan(&balance); err != nil {
+	available, later, err := owed(r.Context(), a.pool, account)
+	if err != nil {
 		return err
 	}
-	rows, _ := a.pool.Query(r.Context(), `SELECT e.id, t.id, t.kind, coalesce(to_char(s.period, 'YYYY-MM'), ''), e.amount_micros, e.currency, t.created_at
+	balance := available
+	for _, d := range later {
+		balance += d.Amount
+	}
+	var processing int64
+	if err := a.pool.QueryRow(r.Context(), "SELECT coalesce(sum(amount_micros), 0)::bigint FROM payouts WHERE user_id = $1 AND status = 'requested'",
+		caller(r)).Scan(&processing); err != nil {
+		return err
+	}
+	ways, err := methods(r.Context(), a.pool, true)
+	if err != nil {
+		return err
+	}
+	rows, _ := a.pool.Query(r.Context(), `SELECT e.id, t.id, t.kind, coalesce(to_char(s.period, 'YYYY-MM'), ''), e.amount_micros, e.currency, t.created_at,
+			p.id, p.method, p.status, p.hint, p.fee_micros, p.note
 		FROM ledger_entries e JOIN ledger_transactions t ON t.id = e.transaction_id
 		LEFT JOIN settlements s ON t.id IN (s.transaction_id, s.reversal_id)
+		LEFT JOIN payouts p ON t.id IN (p.transaction_id, p.reversal_id)
 		WHERE e.account = $1 AND e.id < $2 ORDER BY e.id DESC LIMIT $3`, account, before, page+1)
 	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[entry])
 	if err != nil {
@@ -101,7 +119,8 @@ func (a *api) myRevenue(w http.ResponseWriter, r *http.Request) error {
 		next = &items[page-1].ID
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"balance_micros": balance, "currency": "USD", "payouts_enabled": payoutsEnabled, "items": items, "next_cursor": next,
+		"balance_micros": balance, "available_micros": available, "pending": later, "processing_micros": processing,
+		"currency": "USD", "payouts_enabled": len(ways) > 0, "methods": ways, "items": items, "next_cursor": next,
 	})
 	return nil
 }
@@ -122,6 +141,7 @@ func thisMonth() time.Time {
 }
 
 type querier interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
 

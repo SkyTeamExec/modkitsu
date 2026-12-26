@@ -1372,7 +1372,51 @@ export interface paths {
 		get?: never;
 		put?: never;
 		post?: never;
-		delete?: never;
+		/** Delete a project for good (owner); its slug is free again */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description deleted */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not an owner */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description blocked by moderators */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
 		options?: never;
 		head?: never;
 		/** Change content (maintainer) or visibility; only moderators set or lift hidden */
@@ -1887,6 +1931,61 @@ export interface paths {
 				};
 				/** @description not found or not published */
 				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/versions/{id}/test-download': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** Redirect to a file that waits for review, for a minute; it is not counted (moderator) */
+		get: {
+			parameters: {
+				query: {
+					sha512: string;
+				};
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description to the file in quarantine */
+				302: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description no such file of that version */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description the file is malicious */
+				409: {
 					headers: {
 						[name: string]: unknown;
 					};
@@ -3373,6 +3472,48 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/moderation/summary': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** How much waits for a moderator (moderator) */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description counts */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							projects: number;
+							versions: number;
+							reports: number;
+							appeals: number;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/moderation/queue': {
 		parameters: {
 			query?: never;
@@ -3384,6 +3525,7 @@ export interface paths {
 		get: {
 			parameters: {
 				query?: {
+					kind?: 'project' | 'version' | 'report';
 					limit?: components['parameters']['limit'];
 					/** @description next_cursor of the previous page */
 					cursor?: components['parameters']['cursor'];
@@ -3469,7 +3611,11 @@ export interface paths {
 		};
 		get?: never;
 		put?: never;
-		/** Approve, reject or hide (moderator) */
+		/**
+		 * Approve, hide the project, reject a version or return a project to its team (moderator)
+		 * @description Approving a project publishes its versions that wait and makes a draft public.
+		 *     Returning it makes them drafts again.
+		 */
 		post: {
 			parameters: {
 				query?: never;
@@ -3485,7 +3631,7 @@ export interface paths {
 				content: {
 					'application/json': {
 						/** @enum {unknown} */
-						decision: 'approve' | 'reject' | 'hide';
+						decision: 'approve' | 'reject' | 'return' | 'hide';
 						reason: string;
 					};
 				};
@@ -4395,6 +4541,115 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/live': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * A stream that says when something changed, never what (server-sent events)
+		 * @description "notifications" for a signed-in caller, "project" for the named one, "moderation" for moderators.
+		 *     It ends after an hour at the latest; read everything anew when you connect again.
+		 */
+		get: {
+			parameters: {
+				query?: {
+					project?: string;
+					moderation?: boolean;
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the stream */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'text/event-stream': string;
+					};
+				};
+				/** @description nothing to follow */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description too many open pages */
+				429: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/live/ticket': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Lets the caller open the same stream over WebTransport, once and within half a minute */
+		get: {
+			parameters: {
+				query?: {
+					project?: string;
+					moderation?: boolean;
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description where to connect */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							url: string;
+							/** @description SHA-256 of the certificate in base64, for serverCertificateHashes */
+							certificate_hash: string;
+						};
+					};
+				};
+				/** @description no WebTransport on this server */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/me/notification-preferences': {
 		parameters: {
 			query?: never;
@@ -4598,12 +4853,32 @@ export interface paths {
 					};
 					content: {
 						'application/json': {
-							/** @description millionths of a dollar */
+							/** @description millionths of a dollar: available_micros and all of pending */
 							balance_micros: number;
+							/** @description what can be withdrawn now; below zero when a settlement was reversed after a withdrawal */
+							available_micros: number;
+							/** @description settled months, by the day they become available */
+							pending: {
+								/** Format: date */
+								date: string;
+								amount_micros: number;
+							}[];
+							/** @description withdrawals that are not sent yet; no longer part of the balance */
+							processing_micros: number;
+							/** @description the ways to be paid that are switched on */
+							methods: components['schemas']['payoutMethod'][];
 							currency: string;
 							payouts_enabled: boolean;
 							next_cursor: string | null;
 							items: {
+								/** @description set, like the fields that follow, on a withdrawal and on its return */
+								payout_id: string | null;
+								method: components['schemas']['payoutMethodID'] | null;
+								/** @enum {unknown} */
+								status: 'requested' | 'paid' | 'rejected' | 'cancelled' | null;
+								destination_hint: string | null;
+								fee_micros: number | null;
+								note: string | null;
 								/** Format: uuid */
 								id: string;
 								/** Format: uuid */
@@ -4639,7 +4914,7 @@ export interface paths {
 		};
 		get?: never;
 		put?: never;
-		/** Ask to be paid. Payouts are switched off */
+		/** Ask to be paid. The amount leaves the available balance at once; an administrator sends it */
 		post: {
 			parameters: {
 				query?: never;
@@ -4649,9 +4924,51 @@ export interface paths {
 				path?: never;
 				cookie?: never;
 			};
-			requestBody?: never;
+			requestBody: {
+				content: {
+					'application/json': {
+						/**
+						 * Format: uuid
+						 * @description chosen by the caller; repeating a request with it asks once
+						 */
+						id: string;
+						method: components['schemas']['payoutMethodID'];
+						/** @description what leaves the balance, the fee included */
+						amount_micros: number;
+						/** @description an email address, a Polygon address or the name of a charity */
+						destination: string;
+						/** @description for a gift card, two letters */
+						country?: string;
+					};
+				};
+			};
 			responses: {
-				/** @description payouts_disabled */
+				/** @description asked before with this ID */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['payout'];
+					};
+				};
+				/** @description asked */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['payout'];
+					};
+				};
+				/** @description two_factor_needed: the session has not passed two-factor authentication */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description payouts_disabled, method_unavailable, not_enough or id_taken */
 				409: {
 					headers: {
 						[name: string]: unknown;
@@ -4661,6 +4978,269 @@ export interface paths {
 				default: components['responses']['problem'];
 			};
 		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/payouts/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Take back a withdrawal that was not sent yet */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description cancelled; the money is back in the balance */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description no such withdrawal of the caller */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description already_decided */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/revenue/payouts': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Withdrawals that wait, oldest first, or those decided, latest first */
+		get: {
+			parameters: {
+				query?: {
+					status?: 'requested' | 'decided';
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: null;
+							items: (components['schemas']['payout'] & {
+								/** Format: uuid */
+								user_id: string;
+								/** @description where to send it, until it is decided */
+								destination: string | null;
+							})[];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/revenue/payouts/{id}/decision': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Record that the money was sent, or that it will not be */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** @enum {unknown} */
+						decision: 'paid' | 'rejected';
+						/** @description the reference of the payment, or the reason; its owner reads it */
+						note: string;
+					};
+				};
+			};
+			responses: {
+				/** @description recorded */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description no such withdrawal */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description already_decided */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/revenue/methods': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The ways to be paid, also those switched off */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: null;
+							items: components['schemas']['payoutMethod'][];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/revenue/methods/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: components['schemas']['payoutMethodID'];
+			};
+			cookie?: never;
+		};
+		get?: never;
+		/** Switch a way to be paid on or off, and set its fee */
+		put: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: components['schemas']['payoutMethodID'];
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						enabled: boolean;
+						fee_bps: number;
+						min_fee_micros: number;
+						minimum_micros: number;
+					};
+				};
+			};
+			responses: {
+				/** @description set */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description no such method */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -4900,6 +5480,36 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
+		/** @enum {unknown} */
+		payoutMethodID: 'paypal' | 'usdc' | 'gift_card' | 'charity';
+		payoutMethod: {
+			id: components['schemas']['payoutMethodID'];
+			enabled: boolean;
+			/** @description of the amount, in hundredths of a percent */
+			fee_bps: number;
+			/** @description the fee is never lower */
+			min_fee_micros: number;
+			/** @description the least that can be withdrawn */
+			minimum_micros: number;
+		};
+		payout: {
+			/** Format: uuid */
+			id: string;
+			method: components['schemas']['payoutMethodID'];
+			/** @description what left the balance, the fee included */
+			amount_micros: number;
+			fee_micros: number;
+			/** @description the destination, shortened */
+			destination_hint: string;
+			country: string;
+			/** @enum {unknown} */
+			status: 'requested' | 'paid' | 'rejected' | 'cancelled';
+			note: string;
+			/** Format: date-time */
+			created_at: string;
+			/** Format: date-time */
+			decided_at: string | null;
+		};
 		season: {
 			/**
 			 * @description what the pages wear now
@@ -5066,6 +5676,8 @@ export interface components {
 			license: string;
 			/** @enum {unknown} */
 			visibility: 'draft' | 'unlisted' | 'public' | 'hidden';
+			/** @description it passed its review; its versions are published once they are scanned */
+			approved: boolean;
 			/**
 			 * @description the caller's role, only in GET /v1/projects/{slug} and only for the team
 			 * @enum {unknown}
@@ -5268,7 +5880,7 @@ export interface components {
 			/** Format: uuid */
 			id: string;
 			/** @enum {unknown} */
-			kind: 'version' | 'report';
+			kind: 'project' | 'version' | 'report';
 			/** Format: uuid */
 			project_id: string;
 			/** Format: uuid */
@@ -5278,16 +5890,26 @@ export interface components {
 			 * @description the reporter, for a report
 			 */
 			submitted_by: string | null;
-			new_creator: boolean;
 			files: components['schemas']['reviewFile'][];
 			/** @enum {unknown} */
-			status: 'scanning' | 'open' | 'closed';
+			status: 'scanning' | 'waiting' | 'open' | 'closed';
+			/** Format: date-time */
+			created_at: string;
 			outcome: string | null;
 			/** @description by SHA-512 */
 			findings: {
 				[key: string]: components['schemas']['finding'][] | null;
 			};
-			/** @description files against the last published version; null for a report */
+			/** @description the versions that are published together with a project */
+			others: {
+				/** Format: uuid */
+				version_id: string;
+				files: components['schemas']['reviewFile'][];
+				findings: {
+					[key: string]: components['schemas']['finding'][] | null;
+				};
+			}[];
+			/** @description files against the last published version; only for a version */
 			diff: null | {
 				added: components['schemas']['reviewFile'][];
 				removed: components['schemas']['reviewFile'][];
@@ -5326,7 +5948,7 @@ export interface components {
 			/** Format: uuid */
 			version_id: string | null;
 			/** @enum {unknown} */
-			decision: 'approved' | 'rejected' | 'hidden' | 'restored' | 'dismissed';
+			decision: 'approved' | 'rejected' | 'returned' | 'hidden' | 'restored' | 'dismissed';
 			reason: string;
 			/** Format: date-time */
 			created_at: string;

@@ -19,6 +19,7 @@
 	import { travel } from '#lib/travel.ts';
 	import { TYPES } from '#lib/content.ts';
 	import { drift } from '#lib/drift.svelte.ts';
+	import { follow } from '#lib/live.ts';
 	import { SEASONS } from '#lib/season.ts';
 
 	let { data, children } = $props();
@@ -52,7 +53,8 @@
 					{ href: '/admin/users', label: 'People', icon: 'people' },
 					{ href: '/admin/tags', label: 'Lists', icon: 'tag' },
 					{ href: '/admin/seasons', label: 'Seasons', icon: 'leaf' },
-					{ href: '/admin/revenue', label: 'Share rates', icon: 'settings' }
+					{ href: '/admin/revenue', label: 'Share rates', icon: 'settings' },
+					{ href: '/admin/payouts', label: 'Withdrawals', icon: 'revenue' }
 				] as const)
 			: [])
 	]);
@@ -129,6 +131,16 @@
 		document.cookie = `nav=${width}; path=/; max-age=31536000; samesite=lax`;
 		look();
 	}
+	// What the page shows that others may change meanwhile.
+	let watched = $derived.by(() => {
+		const project = page.data.project as { id: string } | undefined | null;
+		if (!data.user && !project) return;
+		const moderating = staff.length && page.url.pathname.startsWith('/moderation');
+		return [project && `project=${project.id}`, moderating && 'moderation=true'].filter(Boolean).join('&');
+	});
+	$effect(() => {
+		if (watched !== undefined) return follow(watched, data.quic);
+	});
 	travel(() => main);
 	$effect(() => pressable(document.body));
 </script>

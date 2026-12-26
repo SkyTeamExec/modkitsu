@@ -214,7 +214,8 @@ func (s grpcServer) ListShares(ctx context.Context, req *catalogv1.ListSharesReq
 		}
 	}
 	rows, _ := s.pool.Query(ctx, `SELECT project_id::text, user_id::text, share_bps FROM project_members
-		WHERE project_id = ANY($1) AND accepted AND share_bps > 0 ORDER BY project_id, user_id`, ids)
+		WHERE project_id = ANY($1) AND accepted AND share_bps > 0
+		AND NOT EXISTS (SELECT 1 FROM projects WHERE id = project_id AND visibility = 'hidden' AND deleted_at IS NULL) ORDER BY project_id, user_id`, ids)
 	out := &catalogv1.ListSharesResponse{}
 	var project, user string
 	var bps int32

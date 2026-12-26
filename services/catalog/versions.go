@@ -29,7 +29,6 @@ const (
 	maxGameVersions = 100
 	maxLoaders      = 20
 	maxDependencies = 100
-	newCreatorBelow = 3 // published versions; until then every version is reviewed
 )
 
 type dependency struct {
@@ -300,7 +299,7 @@ type reviewData struct {
 	ProjectID   uuid.UUID `json:"project_id"`
 	VersionID   uuid.UUID `json:"version_id"`
 	SubmittedBy uuid.UUID `json:"submitted_by"`
-	NewCreator  bool      `json:"new_creator"`
+	Approved    bool      `json:"approved"` // without it, moderation reviews the project first
 	Files       []file    `json:"files"`
 }
 
@@ -319,7 +318,8 @@ func (a *api) submitVersion(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		// Project before version, the lock order of every transaction here.
-		if p, _, err := authorize(ctx, tx, projectID, me, uploader); err != nil {
+		p, _, err := authorize(ctx, tx, projectID, me, uploader)
+		if err != nil {
 			return err
 		} else if p.Visibility == "hidden" {
 			return httpx.Conflict("project_hidden", "a hidden project cannot submit versions")
@@ -338,17 +338,6 @@ func (a *api) submitVersion(w http.ResponseWriter, r *http.Request) error {
 		if len(v[0].Files) == 0 {
 			return httpx.Conflict("no_files", "upload a file first, then wait until the version lists it")
 		}
-		// The least experienced of the submitter and the uploaders counts, so an
-		// established account cannot wave a newcomer's files past review. What Modrinth
-		// serves needs no review, and does not make anybody established here.
-		var published int
-		var copied bool
-		if err := tx.QueryRow(ctx, `SELECT min((SELECT count(*) FROM versions p WHERE p.author_id = u AND p.status = 'published' AND p.modrinth_files IS NULL)),
-			coalesce((SELECT modrinth_files @> (SELECT array_agg(sha512) FROM version_files WHERE version_id = $2) FROM versions WHERE id = $2), false)
-			FROM (SELECT $1::uuid AS u UNION SELECT uploader_id FROM version_files WHERE version_id = $2) t`,
-			me.UserID, id).Scan(&published, &copied); err != nil {
-			return err
-		}
 		if _, err := tx.Exec(ctx, "UPDATE versions SET status = 'scanning' WHERE id = $1", id); err != nil {
 			return err
 		}
@@ -357,7 +346,7 @@ func (a *api) submitVersion(w http.ResponseWriter, r *http.Request) error {
 		for i := range files {
 			files[i].Verdict = ""
 		}
-		_, err = event.Enqueue(ctx, tx, reviewRequested, reviewData{projectID, id, me.UserID, !copied && published < newCreatorBelow, files})
+		_, err = event.Enqueue(ctx, tx, reviewRequested, reviewData{projectID, id, me.UserID, p.Approved, files})
 		return err
 	})
 	if err != nil {
@@ -406,8 +395,9 @@ func (a *api) download(w http.ResponseWriter, r *http.Request) error {
 			slog.ErrorContext(r.Context(), "record download", "error", err)
 		}
 	}
-	// HEAD asks about a file without downloading it.
-	if r.Method == http.MethodGet {
+	// HEAD asks about a file without downloading it, and a team that tries out its draft
+	// is no audience.
+	if r.Method == http.MethodGet && visibility != "draft" {
 		a.countDownload(r, projectID, id)
 	}
 	w.Header().Set("Cache-Control", "no-store") // a takedown must apply at once

@@ -17,7 +17,10 @@
 <section class="stack narrow">
 	<h2>Open appeals</h2>
 	{#if data.appeals.length}
-		<p>You cannot decide an appeal against your own decision. Accepting one undoes the decision.</p>
+		<p class="muted">
+			A team disagrees with a decision. Read both sides, then answer. You cannot answer an appeal against your
+			own decision.
+		</p>
 		<ul>
 			{#each data.appeals as appeal (appeal.id)}
 				{const failed = $derived(form?.id === appeal.id ? form : undefined)}
@@ -54,6 +57,7 @@
 						<input type="hidden" name="id" value={appeal.id} />
 						<ReasonField label="Answer to the team" value={failed?.reason} problem={failed?.problem} />
 						<Problem problem={failed?.problem} fields={['invalid_reason']} />
+						<p class="muted">Accept undoes the decision. Deny keeps it for good.</p>
 						<div class="row">
 							<button name="decision" value="accept">
 								Accept<span class="visually-hidden"> the appeal for {title}</span>

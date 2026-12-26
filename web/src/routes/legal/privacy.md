@@ -13,7 +13,8 @@ We also store:
 - the projects you follow, your comments, your notifications and what you want to hear about;
 - which versions you downloaded while signed in, to warn you if one turns out to be malicious;
 - your two-factor secret, encrypted, if you turn two-factor on;
-- a record of security and moderation actions.
+- what you earned and withdrew. Where a withdrawal goes, such as an email address or a wallet, is kept until it is sent or refused, then only shortened so that you recognize it;
+- a record of security, moderation and money actions.
 
 # When you only visit
 
@@ -25,11 +26,11 @@ One cookie keeps you signed in. Another exists for up to ten minutes while you s
 
 # Who gets to see it
 
-We do not sell your data and do not give it to advertisers. When you sign in, the provider you chose learns that you use ModKitsu. Pictures and files are kept at a storage provider. Email passes through the mail service of whoever runs this site.
+We do not sell your data and do not give it to advertisers. When you sign in, the provider you chose learns that you use ModKitsu. Pictures and files are kept at a storage provider. Email passes through the mail service of whoever runs this site. An administrator sees where a withdrawal goes and gives it to the payment service you chose.
 
 # When you delete your account
 
-Your names, picture, email address, linked providers, two-factor key, API tokens, comments and memberships are removed. Your projects stay online without your name. The record of security and moderation actions keeps a number instead of a name.
+Your names, picture, email address, linked providers, two-factor key, API tokens, comments and memberships are removed. Your projects stay online without your name. Open withdrawals are cancelled. The records of money and of security and moderation actions keep a number instead of a name.
 
 # Your rights
 

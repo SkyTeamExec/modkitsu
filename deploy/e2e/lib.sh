@@ -93,7 +93,7 @@ upload() {
     "$file/v1/uploads/$(jq -er .id <<<"$begin")/complete")
 }
 
-# publish_version <version-number> <path>: upload, submit, approve if a moderator has to, wait until published.
+# publish_version <version-number> <path>: upload, submit, approve the project if it has not been yet, wait until published.
 publish_version() {
   upload "$1" "$2"
   [ "$code" = 200 ] || fail "complete = $code"

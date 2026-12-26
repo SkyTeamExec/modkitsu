@@ -445,6 +445,8 @@ services:
       CATALOG_ADDR: catalog:9090
       COMMUNITY_ADDR: community:9090
       WEB_URL: http://localhost:8080
+      LIVE_ADDR: ":4433"
+      LIVE_URL: https://127.0.0.1:4433
       # Empty without the "novu" profile: the inbox works, no email is sent.
       NOVU_URL: ${NOVU_URL:-}
       NOVU_API_KEY: ${NOVU_API_KEY:-}
@@ -456,7 +458,7 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
-    ports: ["127.0.0.1:8088:8080"]
+    ports: ["127.0.0.1:8088:8080", "127.0.0.1:4433:4433/udp"]
     volumes: ["certs:/certs:ro"]
     depends_on:
       certs: {condition: service_completed_successfully}
@@ -752,6 +754,7 @@ services:
       NOTIFICATION_URL: http://notification:8080
       ANALYTICS_URL: http://analytics:8080
       REVENUE_URL: http://revenue:8080
+      LIVE_URL: https://127.0.0.1:4433
       INGEST_TOKEN: dev-only-views-ingest-token # DEV ONLY
       IMAGES_URL: http://localhost:8086
       UPLOADS_URL: http://localhost:9000

@@ -1,6 +1,7 @@
 // Command revenue owns the share rates and the ledger: it divides the net
-// revenue of a month among creators. No ad network is connected and nothing is
-// paid out.
+// revenue of a month among creators, and takes their requests to be paid. No ad
+// network and no payment provider is connected: an administrator sends the money
+// and records it here.
 package main
 
 import (
@@ -24,10 +25,11 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-// Events. analytics publishes the first, revenue the second.
+// Events. analytics publishes the first, revenue the others.
 const (
 	dayClosed     = "analytics.daily.closed.v1"
 	periodSettled = "revenue.period.settled.v1"
+	payoutDecided = "revenue.payout.decided.v1"
 )
 
 type settings struct {
@@ -82,7 +84,7 @@ func newService(s settings) (service.Service, error) {
 	return service.Service{
 		Name:       "revenue",
 		Migrations: migrations,
-		Publishes:  []string{periodSettled},
+		Publishes:  []string{periodSettled, payoutDecided},
 		// Ledger rows stay when an account is deleted: identity no longer
 		// connects the id in them to anybody. It is only never paid again.
 		Consumes: map[string]event.Handler{dayClosed: recordDay, event.UserDeleted: event.Erase(forgetUser)},

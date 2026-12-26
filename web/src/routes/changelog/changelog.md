@@ -2,6 +2,13 @@
 
 ### Added
 
+- The revenue page shows what you can withdraw now, what follows on which day and what is on its way, with a page for all transactions.
+- Withdrawals: choose a method, an amount and where it goes. They open once a payment method is set up.
+- The Download button asks for your Minecraft version and loader, and skips what has only one answer.
+- Pages show news by themselves, without a reload.
+- Delete a project you own.
+- Copy the ID of a project.
+- Moderators can try a file before it is published. That does not count as a download.
 - Copy the projects you own at Modrinth, with their versions and files, and sign in with Modrinth. They are published after the scan, without waiting for a review.
 - Submit all drafts of a project at once.
 - Link several sign-in providers to one account.
@@ -23,6 +30,9 @@
 
 ### Changed
 
+- Moderators review a project once, with one version to try, in place of the first three versions of a creator. They can also ask for changes.
+- Simpler pages for moderators: what to look at, what to test, and what each answer does.
+- A new project cannot take the address of a project at Modrinth, so that its owner can copy it here.
 - New design in light and dark, with a sidebar that folds.
 - Search takes any number of versions, loaders and sides, and goes on as you scroll.
 - New pages for projects, your projects, revenue, the inbox and the settings.

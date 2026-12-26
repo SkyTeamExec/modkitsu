@@ -4,13 +4,20 @@
 	let {
 		label,
 		hint,
-		value = '',
+		value = $bindable(''),
+		required = true,
 		problem
-	}: { label: string; hint?: string; value?: string; problem?: { code: string; detail: string } } = $props();
+	}: {
+		label: string;
+		hint?: string;
+		value?: string;
+		required?: boolean;
+		problem?: { code: string; detail: string };
+	} = $props();
 </script>
 
 <Field {label} {hint} error={at(problem, 'invalid_reason')}>
 	{#snippet control(attrs)}
-		<textarea name="reason" maxlength="2000" required {value} {...attrs}></textarea>
+		<textarea name="reason" maxlength="2000" {required} bind:value {...attrs}></textarea>
 	{/snippet}
 </Field>

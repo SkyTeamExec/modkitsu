@@ -36,6 +36,19 @@
 			<p>A maintainer or owner of the project can read the reason and appeal.</p>
 		{/if}
 	</section>
+{:else if data.changes !== undefined}
+	<Notice>
+		<p><strong>A moderator asks you to change something.</strong> Your versions are drafts again.</p>
+		<p class="said">{data.changes}</p>
+		<p>When it is done, submit the versions again.</p>
+	</Notice>
+{:else if data.reviewing}
+	<Notice>
+		<p>
+			<strong>A moderator will review this project.</strong> It becomes public with the approval. You can still
+			edit it and add versions.
+		</p>
+	</Notice>
 {:else if data.ready}
 	<Notice>
 		<form method="POST" action="?/publish" class="stack" {@attach enhance(submit('The project is public'))}>
@@ -55,7 +68,9 @@
 			{#if !data.ready}<Problem {problem} />{/if}
 			<div>
 				<button
-					data-confirm="Submit every draft that has a file? They are scanned, reviewed if needed, and then published."
+					data-confirm="Submit every draft that has a file? {p.approved
+						? 'They are scanned and then published.'
+						: 'They are scanned, and published once a moderator has approved the project.'}"
 				>
 					Submit all drafts
 				</button>
@@ -85,7 +100,7 @@
 		</Table>
 	{:else}
 		<EmptyState title="No versions yet">
-			<p>Add a version and upload its file. We scan it, and a moderator reviews your first ones.</p>
+			<p>Add a version and upload its file. We scan it, and a moderator reviews the project once.</p>
 		</EmptyState>
 	{/if}
 	<Pages next={data.next} />
@@ -103,6 +118,9 @@
 </section>
 
 <style>
+	.said {
+		white-space: pre-line;
+	}
 	.leave {
 		display: flex;
 		flex-wrap: wrap;

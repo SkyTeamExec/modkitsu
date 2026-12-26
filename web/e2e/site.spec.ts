@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { account, choose, combo, filter, inspect, open, signIn, test, totp } from './helpers.ts';
+import { account, choose, combo, filter, inspect, inspectBoth, open, signIn, test, totp } from './helpers.ts';
 
 const { SLUG = '', DRAFT_SLUG = '', SHA512 = '', ADMIN = '', CREATOR = '', TOTP_SECRET = '' } = process.env;
 const project = `/projects/${SLUG}`;
@@ -55,8 +55,16 @@ test('search with filters, open the project, download the matching file', async 
 	await expect(page.getByRole('checkbox', { name: '1.21.4', exact: true })).toBeChecked();
 	await page.locator(`a[href^="${project}?"]`).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deep Dread');
-	await page.getByRole('link', { name: 'Download' }).click();
+	// The dialog knows the choice from the search, and has the file ready.
+	await page.getByRole('main').getByRole('link', { name: 'Download', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Download Deep Dread' });
+	await expect(dialog.getByRole('combobox', { name: 'Loader' })).toHaveText('Fabric');
+	const direct = page.waitForEvent('download');
+	await dialog.getByRole('link', { name: 'Download 1.0.0' }).click();
+	expect((await direct).suggestedFilename()).toBe('mod.jar');
+	await expect(dialog.getByText('It is on its way.')).toBeVisible();
 
+	await open(page, `${project}/download?game_version=1.21.4&loader=fabric`);
 	await expect(combo(page, 'Minecraft version')).toHaveText('1.21.4');
 	await expect(page.getByRole('heading', { name: '1.0.0' })).toBeVisible();
 	await expect(page.getByText('No known threats found')).toBeVisible();
@@ -68,6 +76,41 @@ test('search with filters, open the project, download the matching file', async 
 	const file = await readFile(await download.path());
 	expect(createHash('sha512').update(file).digest('hex')).toBe(SHA512);
 	await expect(page.getByText('mod.jar is on its way')).toBeVisible();
+});
+
+test('the download dialog asks only what has several answers', async ({ page }, info) => {
+	const dialog = page.getByRole('dialog');
+	await open(page, project);
+	await page.getByRole('complementary').getByRole('link', { name: '1.20.1' }).click();
+	// Of this Minecraft version there is one loader.
+	await expect(dialog.getByRole('combobox', { name: 'Minecraft version' })).toHaveText('1.20.1');
+	await expect(dialog.getByRole('combobox', { name: 'Loader' })).toHaveCount(0);
+	await expect(dialog.getByRole('heading', { name: '0.9.0' })).toBeVisible();
+	await choose(page, 'Minecraft version', '1.21.1');
+	await expect(dialog.getByText('Choose what you play with')).toBeVisible();
+	await choose(page, 'Loader', 'Quilt');
+	await expect(dialog.getByRole('heading', { name: '1.0.0' })).toBeVisible();
+	await expect(dialog.getByRole('link', { name: 'Cavern Lib' })).toBeVisible();
+	await inspectBoth(page, info, `download-dialog-${info.project.name}`);
+	await page.keyboard.press('Escape');
+	await expect(dialog).toHaveCount(0);
+
+	// One version for one Minecraft version and loader: nothing to choose.
+	await page.goto(`/projects/${process.env.SLUG!.replace('deep-dread', 'kite-season')}`);
+	await page.waitForFunction(() => document.querySelector('#svelte-announcer'));
+	await page.getByRole('main').getByRole('link', { name: 'Download', exact: true }).click();
+	await expect(dialog.getByRole('combobox')).toHaveCount(0);
+	await expect(dialog.getByRole('link', { name: 'Download 1.0.0' })).toBeVisible();
+});
+
+test('the ID of a project can be copied', async ({ page, context }) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await open(page, project);
+	const { id } = await (await page.request.get(`/v1${project}`)).json();
+	await page.getByRole('main').getByRole('button', { name: 'More' }).click();
+	await page.getByRole('button', { name: 'Copy ID', exact: true }).click();
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(id);
+	await expect(page.getByRole('complementary').getByText(id)).toBeVisible();
 });
 
 test('another loader offers another file, or says there is none', async ({ page }) => {

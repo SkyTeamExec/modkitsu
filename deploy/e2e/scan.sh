@@ -59,7 +59,7 @@ rejected 0.0.1 "$work/wrapped.jar"
 step "EICAR as the file itself is rejected"
 rejected 0.0.2 "$work/eicar.jar"
 
-step "a clean jar of a new creator waits for a moderator"
+step "a clean jar of a new project waits for a moderator"
 upload 1.0.0 "$work/clean.jar"
 [ "$code" = 200 ] || fail "complete = $code"
 wait_for "the file on the clean version" has_file "$version"
@@ -70,15 +70,28 @@ sha=$(sha512sum "$work/clean.jar" | cut -d' ' -f1)
 [ "$(status "$public/$sha")" != 200 ] || fail "public before review"
 item=$(api admin GET "$moderation/v1/moderation/queue?limit=100" | jq -er --arg v "$version" '.items[] | select(.version_id == $v) | .id')
 echo "   queued as item $item"
+testing="$file/v1/versions/$version/test-download?sha512=$sha"
+[ "$(status -b "$work/creator" "$testing")" = 403 ] || fail "the creator gets the test download"
+curl -sSfL -m 30 -b "$work/admin" -o "$work/tested.jar" "$testing"
+[ "$(sha512sum "$work/tested.jar" | cut -d' ' -f1)" = "$sha" ] || fail "the test download is another file"
 
 step "the moderator approves; it publishes and downloads with the same SHA-512"
 api admin POST "$moderation/v1/moderation/items/$item/decision" '{"decision":"approve","reason":"e2e: looks fine"}' >/dev/null
 wait_for "publication" has_status "$version" published
-api creator PATCH "$catalog/v1/projects/$project" '{"visibility":"public"}' >/dev/null
+[ "$(api creator GET "$catalog/v1/projects/$project" | jq -r .visibility)" = public ] || fail "not public after its review"
 downloaded() { curl -sSfL -m 30 -o "$work/downloaded.jar" "$catalog/v1/versions/$version/download" 2>/dev/null; }
 wait_for "the public copy" downloaded
 got=$(sha512sum "$work/downloaded.jar" | cut -d' ' -f1)
 [ "$got" = "$sha" ] || fail "downloaded $got, uploaded $sha"
 echo "   anonymous download matches: ${sha:0:32}…"
+
+step "later versions of the project need only the scan"
+echo "$run second" >"$work/note.txt"
+(cd "$work" && python3 -c 'import zipfile; zipfile.ZipFile("second.jar", "w").write("note.txt")')
+upload 1.0.1 "$work/second.jar"
+[ "$code" = 200 ] || fail "complete = $code"
+wait_for "the file on the second version" has_file "$version"
+api creator POST "$catalog/v1/versions/$version/submit" >/dev/null
+wait_for "publication without a person" has_status "$version" published
 
 echo "PASS: stage 4"

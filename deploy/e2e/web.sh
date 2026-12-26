@@ -39,6 +39,10 @@ pictures() { api creator GET "$catalog/v1/projects/$1" | jq -e --argjson n "$2" 
 
 signin
 
+step "settle a month long ago for the administrator, who withdraws it in the browser"
+"${compose[@]}" exec -T postgres psql -q -v ON_ERROR_STOP=1 -v "who=$(api admin GET "$identity/v1/me" | jq -er .id)" \
+  -U modkitsu -d revenue <"$root/deploy/e2e/earned.sql"
+
 step "publish a library and a mod that needs it"
 create cavern-lib mod "Cavern Lib" "Shared code for mods that change caves"
 image icon cavern-lib

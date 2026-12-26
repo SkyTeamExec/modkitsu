@@ -32,6 +32,9 @@ const maxCopied = 50
 
 var errModrinth = &httpx.Error{Status: http.StatusBadGateway, Code: "modrinth_unavailable", Detail: "Modrinth did not answer; try again in a minute"}
 
+// errNotAtModrinth is a 404 from there, which means something only to whoever asks for it.
+var errNotAtModrinth = &httpx.Error{Status: errModrinth.Status, Code: errModrinth.Code, Detail: errModrinth.Detail}
+
 type modrinthClient struct {
 	api  string // base URL
 	http *http.Client
@@ -46,7 +49,9 @@ func (m modrinthClient) get(ctx context.Context, path string, dst any) error {
 	res, err := m.http.Do(req)
 	if err == nil {
 		defer func() { _ = res.Body.Close() }()
-		if res.StatusCode != http.StatusOK {
+		if res.StatusCode == http.StatusNotFound {
+			return errNotAtModrinth
+		} else if res.StatusCode != http.StatusOK {
 			err = fmt.Errorf("status %d", res.StatusCode)
 		} else {
 			err = json.NewDecoder(io.LimitReader(res.Body, 32<<20)).Decode(dst)
@@ -57,6 +62,22 @@ func (m modrinthClient) get(ctx context.Context, path string, dst any) error {
 		return errModrinth
 	}
 	return nil
+}
+
+// freeAtModrinth refuses the slug of a project at Modrinth, so that its owner can still
+// copy it under the same one. own is the project being copied, if any.
+// shortcut: a slug there with a character that is not allowed here, such as my_mod, is not
+// found by its form here, my-mod; ask for the variants once two projects clash that way.
+func (a *api) freeAtModrinth(ctx context.Context, slug, own string) error {
+	var found struct{ ID string }
+	err := a.modrinth.get(ctx, "/v2/project/"+url.PathEscape(slug)+"/check", &found)
+	switch {
+	case errors.Is(err, errNotAtModrinth) || (err == nil && found.ID == own):
+		return nil
+	case err != nil:
+		return err // a clash could not be undone later
+	}
+	return httpx.Conflict("slug_at_modrinth", "a project at Modrinth has this slug; if it is yours, copy it from Modrinth")
 }
 
 type modrinthMember struct {
@@ -343,7 +364,7 @@ func (a *api) copyModrinth(w http.ResponseWriter, r *http.Request) error {
 	if !slugPattern.MatchString(in.Slug) {
 		return httpx.Invalid("invalid_slug", "slug must be 3 to 64 of a-z, 0-9 and -")
 	}
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(time.Minute)) // Modrinth answers four times
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(time.Minute)) // Modrinth answers five times
 	ctx, me := r.Context(), caller(r).UserID
 	projects, err := a.ownProjects(ctx, me)
 	if err != nil {
@@ -354,6 +375,9 @@ func (a *api) copyModrinth(w http.ResponseWriter, r *http.Request) error {
 		return httpx.ErrNotFound // also for what exists, but is somebody else's
 	}
 	p := projects[i]
+	if err := a.freeAtModrinth(ctx, in.Slug, p.ID); err != nil {
+		return err
+	}
 	kind, fields := p.kind(), p.fields()
 	if kind == "" {
 		return httpx.Invalid("invalid_type", "ModKitsu has no such type of project")
@@ -445,13 +469,6 @@ func (a *api) copyVersion(r *http.Request, tx pgx.Tx, project uuid.UUID, c copie
 		return err
 	}
 	if err := insertVersion(ctx, tx, r, id, project, c.in); err != nil {
-		return err
-	}
-	hashes := make([]string, len(c.files))
-	for i, f := range c.files {
-		hashes[i] = f.Hashes.SHA512
-	}
-	if _, err := tx.Exec(ctx, "UPDATE versions SET modrinth_files = $2 WHERE id = $1", id, hashes); err != nil {
 		return err
 	}
 	for _, f := range c.files {

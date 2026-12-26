@@ -9,13 +9,15 @@
 | 5. Search | stage-05-search | done in the sandbox (compose, real Meilisearch, Qdrant and e5 model) |
 | 6. Web | stage-06-web | done in the sandbox (compose, both main flows in Playwright), real OAuth and R2 uploads untested |
 | 7. Community and notification | stage-07-community-notification | done in the sandbox (compose, follow/comment/warn/erase flow in Playwright); email since v0.2.0 |
-| 8. Analytics and revenue | stage-08-analytics-revenue | done in the sandbox (compose, real ClickHouse, `deploy/e2e/revenue.sh`); no ad network, payouts off |
+| 8. Analytics and revenue | stage-08-analytics-revenue | done in the sandbox (compose, real ClickHouse, `deploy/e2e/revenue.sh`); no ad network |
 | 9. Landing page | stage-09-landing | done in the sandbox (compose, Playwright, Lighthouse); GSAP's licence next to AGPL-3.0 needs a lawyer |
 | 10. Hardening | stage-10-hardening | done in the sandbox: every service runs on real k3s, load targets met; no VPS, domain or real accounts yet |
 | 11. New look, Compose and Dokploy | stage-11-look-and-compose | done in the sandbox (Playwright; the stacks as Dokploy rewrites them, behind Traefik); runs on a real Dokploy at modkitsu.my.id since 2026-12-26 (v0.1.0); the owner signed in there, uploads untested |
 | 12. Side navigation, themes, own controls, the fox | stage-12-fox-and-controls | done in the sandbox (Go tests, Playwright with axe in light and dark); the new sign-in providers only against a stand-in |
 | 13. Managed lists, tags, relations, organizations | stage-13-tags-and-organizations | done in the sandbox (Go tests, Playwright with axe in light and dark) |
 | 14. Copy projects from Modrinth | main | done in the sandbox against a stand-in for Modrinth (Go tests, Playwright); its real API was only read, never with a real account |
+| 15. Review of projects, delete, download dialog, live news | main | done in the sandbox (Go tests, Playwright with and without WebTransport); not released; WebTransport over the internet and the k3s timeout rule untested |
+| 16. Revenue page and withdrawals | main | done in the sandbox (Go tests, Playwright, `deploy/e2e/revenue.sh`); not released; every payment method is off, no ad network and no payment provider |
 
 Since stage 10 every service, the web app and their engines also run on a real k3s in the sandbox
 (`deploy/e2e/cluster.sh`).
@@ -235,6 +237,10 @@ see `git log` of `main`.
 
 ## Known gaps
 
+- WebTransport works per replica of notification: the ticket and the certificate are kept in memory. On k3s there is server-sent events only, since no UDP port is set up there.
+- News are missed while notification has lost its connection to PostgreSQL; pages that come back read everything anew.
+- After a project is deleted its comments and follows stay in community's database, where nothing reaches them.
+- Whether an address is free at Modrinth is asked when the project is made; somebody can take it there later.
 - Nobody is notified of an invitation to an organization: it is on their dashboard and organizations page.
 
 - Closing a day makes search reindex every project downloaded that day, embedding included, one at a time. That is minutes for thousands of projects and hours for 165,000; send only the changed count before growing that far.
@@ -247,7 +253,6 @@ see `git log` of `main`.
 - GSAP is not open source: a lawyer must review shipping it with AGPL-3.0 code (`THIRD_PARTY_LICENSES.md`).
 - The gateway does not compress HTML; Cloudflare will have to.
 - Too many sign-in attempts still answer with the API's JSON.
-- Moderators see findings and file lists, but cannot download a quarantined file.
 - The download page picks from the newest 500 versions of a project, since the API cannot filter versions.
 - Meaning search has no relevance cut-off: a query that matches nothing still returns the nearest projects.
 - Download counts rise when a day closes, so the pages are up to a day and six hours behind.
@@ -259,7 +264,9 @@ see `git log` of `main`.
 - Staff cannot suspend or close an account: identity has no route or command for it.
 - A creator cannot withdraw a published version: the status `withdrawn` exists, but nothing sets it.
 - No SDK is generated from `api/`, and there is no staging namespace (both named in the design).
-- A project hidden during a month still earns its share of that month when it is settled. Payouts are off; decide the rule before turning them on.
+- Withdrawals are sent by hand. Before a payment method is switched on, the open points of the rewards terms need a lawyer, and somebody has to be able to send the money.
+- An administrator can record the payment of their own withdrawal; the audit log shows it.
+- A settlement that is reversed after its money was withdrawn leaves a balance below zero, which later months fill up.
 
 ## Blockers (need the user)
 

@@ -78,9 +78,7 @@
 				</ul>
 			{:else}
 				<EmptyState title="You have no projects yet">
-					<p>
-						Create one, upload a version, and it appears on ModKitsu once it has passed the scan and review.
-					</p>
+					<p>Create one and upload a version. It appears on ModKitsu once a moderator has approved it.</p>
 					<a class="button primary" href="/dashboard/new">New project</a>
 					{#if data.modrinth}<a class="button" href="/dashboard/modrinth">Copy from Modrinth</a>{/if}
 				</EmptyState>

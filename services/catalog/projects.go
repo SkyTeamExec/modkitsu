@@ -37,6 +37,7 @@ type project struct {
 	Body         string           `json:"body_md"`
 	License      string           `json:"license"`
 	Visibility   string           `json:"visibility"`
+	Approved     bool             `json:"approved"` // needs no review by a person any more
 	Icon         string           `json:"icon"`
 	Gallery      []string         `json:"gallery"`
 	Categories   []string         `json:"categories"`
@@ -52,7 +53,11 @@ type project struct {
 // something to download. The visibility stays, so it returns by itself.
 const listed = `visibility = 'public' AND EXISTS (SELECT 1 FROM versions v WHERE v.project_id = projects.id AND v.status = 'published')`
 
-const projectColumns = `id, slug, type, title, summary, body_md, license, visibility, coalesce(icon_blob, ''),
+// approved is a project that passed its review: one of its versions was published, or it
+// was copied by its owner from Modrinth.
+const approved = `(projects.modrinth_id IS NOT NULL OR EXISTS (SELECT 1 FROM versions v WHERE v.project_id = projects.id AND v.published_at IS NOT NULL))`
+
+const projectColumns = `id, slug, type, title, summary, body_md, license, visibility, ` + approved + `, coalesce(icon_blob, ''),
 	ARRAY(SELECT sha512 FROM project_gallery g WHERE g.project_id = projects.id ORDER BY created_at, sha512),
 	ARRAY(SELECT tag_id FROM project_tags t WHERE t.project_id = projects.id AND kind = 'category' ORDER BY NOT featured, tag_id),
 	ARRAY(SELECT tag_id FROM project_tags t WHERE t.project_id = projects.id AND kind = 'category' AND featured ORDER BY tag_id),
@@ -63,7 +68,7 @@ const projectColumns = `id, slug, type, title, summary, body_md, license, visibi
 	downloads, created_at, updated_at`
 
 func loadProject(ctx context.Context, q querier, where string, args ...any) (project, error) {
-	rows, _ := q.Query(ctx, "SELECT "+projectColumns+" FROM projects WHERE "+where, args...)
+	rows, _ := q.Query(ctx, "SELECT "+projectColumns+" FROM (SELECT * FROM projects WHERE deleted_at IS NULL) projects WHERE "+where, args...)
 	p, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[project])
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = httpx.ErrNotFound
@@ -118,6 +123,9 @@ func (a *api) createProject(w http.ResponseWriter, r *http.Request) error {
 		return httpx.Invalid("invalid_type", "type must be one of "+strings.Join(projectTypes, ", "))
 	}
 	if err := in.check(); err != nil {
+		return err
+	}
+	if err := a.freeAtModrinth(r.Context(), in.Slug, ""); err != nil {
 		return err
 	}
 	id, err := uuid.NewV7()
@@ -451,6 +459,50 @@ func moderated(ctx context.Context, tx pgx.Tx, id, actor uuid.UUID, from, to str
 	}
 	_, err := tx.Exec(ctx, "INSERT INTO audit_log (actor_id, action, target_id) VALUES ($1, $2, $3)", actor, action, id)
 	return err
+}
+
+// deleteProject takes a project away for good. See the migration for what stays.
+func (a *api) deleteProject(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	ctx, me := r.Context(), caller(r)
+	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+		if p, _, err := authorize(ctx, tx, id, me, owner); err != nil {
+			return err
+		} else if p.Visibility == "hidden" {
+			return httpx.Conflict("project_hidden", "moderators blocked this project; it cannot be deleted")
+		}
+		// The title stays for the warning to whoever downloaded a file found malicious later.
+		for _, query := range []string{
+			`UPDATE projects SET deleted_at = now(), visibility = 'hidden', slug = 'deleted-' || id, summary = '', body_md = '',
+				icon_blob = NULL, modrinth_id = NULL, organization_id = NULL WHERE id = $1`,
+			"DELETE FROM project_gallery WHERE project_id = $1",
+			"DELETE FROM project_tags WHERE project_id = $1",
+			"DELETE FROM project_members WHERE project_id = $1 AND NOT accepted",
+			"DELETE FROM version_dependencies WHERE version_id IN (SELECT id FROM versions WHERE project_id = $1)",
+			"UPDATE versions SET status = 'withdrawn', changelog_md = '' WHERE project_id = $1",
+		} {
+			if _, err := tx.Exec(ctx, query, id); err != nil {
+				return err
+			}
+		}
+		// file takes the files out of the public bucket, search forgets the project,
+		// and moderation has nothing left to decide.
+		for _, subject := range []string{projectHidden, projectDeleted} {
+			if _, err := event.Enqueue(ctx, tx, subject, projectData{id}); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, "INSERT INTO audit_log (actor_id, action, target_id) VALUES ($1, 'project.delete', $2)", me.UserID, id)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
 }
 
 func (a *api) deleteImage(w http.ResponseWriter, r *http.Request) error {

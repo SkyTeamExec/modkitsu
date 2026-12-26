@@ -38,6 +38,7 @@ const (
 	decisionMade     = "moderation.decision.made.v1"
 	projectChanged   = "catalog.project.changed.v1"
 	projectHidden    = "catalog.project.hidden.v1"
+	projectDeleted   = "catalog.project.deleted.v1"
 	versionPublished = "catalog.version.published.v1"
 	reviewRequested  = "catalog.review.requested.v1"
 	// A version people may have downloaded has a malicious file.
@@ -109,7 +110,7 @@ func newService(s settings) (service.Service, error) {
 	return service.Service{
 		Name:       "catalog",
 		Migrations: migrations,
-		Publishes:  []string{projectChanged, projectHidden, versionPublished, reviewRequested, versionBlocked, downloadRecorded, fetchRequested},
+		Publishes:  []string{projectChanged, projectHidden, projectDeleted, versionPublished, reviewRequested, versionBlocked, downloadRecorded, fetchRequested},
 		Consumes: map[string]event.Handler{fileUploaded: attachFile, imageUploaded: attachImage,
 			scanCompleted: recordScan, decisionMade: applyDecision, hashUnblocked: forgetVerdict,
 			dayClosed: addDownloads, event.UserDeleted: event.Erase(eraseUser)},

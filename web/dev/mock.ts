@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Readable } from 'node:stream';
 import type { components, paths } from '../src/lib/api/schema.d.ts';
+import { fee } from '../src/lib/payouts.ts';
 import { hash, newId, sampleData, type Data } from './data.ts';
 
 type Schemas = components['schemas'];
@@ -96,6 +97,8 @@ function project(call: Pick<Call, 'viewer' | 'ids' | 'user'>, need?: Role, key =
 	}
 	return found;
 }
+/** It has passed its review, so the scan alone decides about its versions. */
+const approved = (p: { id: string }) => db.versions.some((v) => v.project_id === p.id && v.published_at);
 function shown(p: Data['projects'][number], viewer?: { id: string }): Schemas['project'] {
 	const role = roleOf(p, viewer);
 	const { id, slug, name, icon } = p.organization ?? {};
@@ -103,6 +106,7 @@ function shown(p: Data['projects'][number], viewer?: { id: string }): Schemas['p
 	// What JSON leaves out is not sent.
 	return {
 		...p,
+		approved: approved(p),
 		...{ members: undefined, week: undefined, organization },
 		...(role && { member_role: role })
 	};
@@ -337,11 +341,12 @@ on('GET', '/v1/projects', ({ query, viewer }) => {
 		.slice(0, Number(query.get('limit') ?? 20));
 	return { items: items.map((p) => ({ ...shown(p, viewer), downloads_week: p.week })), next_cursor: null };
 });
-function createProject(owner: Data['users'][number], body: Asked<'/v1/projects', 'POST'>) {
+function createProject(owner: Data['users'][number], body: Asked<'/v1/projects', 'POST'>, copied = false) {
 	const { type, slug, title, summary, license = '', body_md = '' } = body;
 	check(/^[a-z0-9-]{3,64}$/.test(slug), 'invalid_slug', 'slug must be 3 to 64 of a-z, 0-9 and -');
 	checkProject({ title, summary: summary ?? '', license, body_md });
 	check(!db.projects.some((p) => p.slug === slug), 'slug_taken', undefined, 409);
+	check(copied || !atModrinth.some((p) => p.slug === slug), 'slug_at_modrinth', undefined, 409);
 	const made: Data['projects'][number] = {
 		...{ id: newId(), type, slug, title, summary: summary ?? '', license, body_md, visibility: 'draft' },
 		...{ categories: [], featured_categories: [], disclosures: [], organization: null },
@@ -365,6 +370,14 @@ on('PATCH', '/v1/projects/{id}', (call) => {
 	Object.assign(found, call.body, { updated_at: now() });
 	return shown(found, call.viewer);
 });
+on('DELETE', '/v1/projects/{id}', (call) => {
+	const found = project(call, 'owner');
+	check(found.visibility !== 'hidden', 'project_hidden', undefined, 409);
+	db.projects = db.projects.filter((p) => p !== found);
+	db.versions = db.versions.filter((v) => v.project_id !== found.id);
+	db.items = db.items.filter((i) => i.project_id !== found.id);
+	db.appeals = db.appeals.filter((a) => a.project_id !== found.id);
+});
 on('GET', '/v1/me/projects', (call) => {
 	const user = call.user();
 	const mine = db.projects.filter((p) => roleOf(p, user));
@@ -385,7 +398,7 @@ on('POST', '/v1/me/modrinth/projects/{modrinth_id}/copy', (call) => {
 	const from = atModrinth.find((p) => p.id === call.ids[0]);
 	check(from, 'not_found', 'no such resource', 404);
 	check(!from.copied_to, 'already_copied', 'this project was copied before', 409);
-	const project = createProject(call.user(), { ...from, slug: call.body.slug, license: 'MIT' });
+	const project = createProject(call.user(), { ...from, slug: call.body.slug, license: 'MIT' }, true);
 	from.copied_to = project.slug;
 	return { project, versions: 0, left_out: 0, unknown_game_versions: [] };
 });
@@ -590,21 +603,18 @@ on('POST', '/v1/versions/{id}/submit', (call) => {
 	const { id: project_id } = project(call, 'uploader', sent.project_id);
 	check(sent.status === 'draft' && sent.files.length, 'not_ready', 'add a file first', 409);
 	sent.status = 'scanning';
-	const files = sent.files.map(({ sha512, filename, size_bytes, is_primary }) => ({
-		...{ sha512, filename, size_bytes, is_primary }
-	}));
-	const item: Schemas['reviewItem'] = {
-		...{ id: newId(), kind: 'version', project_id, version_id: sent.id, submitted_by: call.user().id },
-		...{ new_creator: true, files, status: 'scanning', outcome: null, findings: {}, report: null },
-		diff: { added: files, removed: [] }
-	};
-	db.items.push(item);
+	const by = call.user().id;
 	// Long enough to see the page of a running scan.
 	setTimeout(
 		() => {
-			sent.status = 'in_review';
-			item.status = 'open';
 			for (const file of sent.files) file.verdict = 'clean';
+			const target = project(call, undefined, project_id);
+			if (approved(target)) settle(target, sent, 'approved');
+			else {
+				sent.status = 'in_review';
+				queueProject(project_id, by);
+			}
+			announce();
 		},
 		process.env.NODE_ENV === 'test' ? 5 : 4000
 	).unref();
@@ -864,10 +874,31 @@ on('DELETE', '/v1/comments/{id}', (call) => {
 
 // Moderation
 
+/** Puts a project before the moderators with the newest version that waits, or takes it back without one. */
+function queueProject(project_id: string, submitted_by: string) {
+	const [tested, ...others] = db.versions.filter(
+		(v) => v.project_id === project_id && v.status === 'in_review'
+	);
+	const was = db.items.find((i) => i.kind === 'project' && i.project_id === project_id);
+	db.items = db.items.filter((i) => i !== was);
+	if (!tested) return;
+	db.items.push({
+		...{ id: was?.id ?? newId(), kind: 'project', project_id, version_id: tested.id, submitted_by },
+		...{ files: tested.files, status: 'open', outcome: null, findings: {}, report: null, diff: null },
+		...{ created_at: now(), others: others.map((v) => ({ version_id: v.id, files: v.files, findings: {} })) }
+	});
+}
+on('GET', '/v1/moderation/summary', (call) => {
+	staff(call);
+	const open = (kind: string) => db.items.filter((i) => i.status === 'open' && i.kind === kind).length;
+	const [projects, versions, reports] = [open('project'), open('version'), open('report')];
+	return { projects, versions, reports, appeals: db.appeals.length };
+});
 on('GET', '/v1/moderation/queue', (call) => {
 	staff(call);
+	const kind = call.query.get('kind');
 	return page(
-		db.items.filter((i) => i.status === 'open'),
+		db.items.filter((i) => i.status === 'open' && (!kind || i.kind === kind)),
 		call.query
 	);
 });
@@ -911,15 +942,25 @@ on('POST', '/v1/moderation/items/{id}/decision', (call) => {
 	check(reason, 'invalid_reason', 'say why');
 	const target = project(call, undefined, item.project_id);
 	const about = db.versions.find((v) => v.id === item.version_id);
-	const words = { approve: 'approved', reject: 'rejected', hide: 'hidden' } as const;
+	const words = { approve: 'approved', reject: 'rejected', return: 'returned', hide: 'hidden' } as const;
+	check(item.kind === 'project' ? said !== 'reject' : said !== 'return', 'invalid_decision');
 	const decision = item.kind === 'report' && said !== 'hide' ? 'dismissed' : words[said];
 	Object.assign(item, { status: 'closed', outcome: decision });
 	for (const report of db.reports) if (report.item_id === item.id) report.status = 'closed';
 	db.decisions.unshift({
-		...{ id: newId(), project_id: target.id, version_id: item.version_id, decision, reason },
+		...{ id: newId(), project_id: target.id, decision, reason },
+		version_id: item.kind === 'project' ? null : item.version_id,
 		...{ created_at: now(), appeal: null, appeal_reason: null }
 	});
-	if (decision !== 'dismissed') settle(target, about, decision);
+	if (item.kind === 'project') {
+		const waiting = db.versions.filter((v) => v.project_id === target.id && v.status === 'in_review');
+		for (const v of waiting) {
+			if (decision === 'approved') Object.assign(v, { status: 'published', published_at: now() });
+			if (decision === 'returned') v.status = 'draft';
+		}
+		if (decision === 'approved') target.visibility = 'public';
+		settle(target, undefined, decision);
+	} else if (decision !== 'dismissed') settle(target, about, decision);
 	return undefined as never;
 });
 on('GET', '/v1/moderation/projects/{id}/decisions', (call) => {
@@ -994,8 +1035,8 @@ on('POST', '/v1/reports', (call) => {
 	check(reason, 'invalid_reason', 'say what is wrong');
 	const [id, item_id] = [newId(), newId()];
 	db.items.push({
-		...{ id: item_id, kind: 'report', project_id, version_id, submitted_by: reporter.id, new_creator: false },
-		...{ files: [], status: 'open', outcome: null, findings: {}, diff: null, report: reason }
+		...{ id: item_id, kind: 'report', project_id, version_id, submitted_by: reporter.id, created_at: now() },
+		...{ files: [], status: 'open', outcome: null, findings: {}, others: [], diff: null, report: reason }
 	});
 	db.reports.unshift({
 		...{ id, reporter_id: reporter.id, project_id, version_id, reason, item_id, status: 'open' },
@@ -1014,7 +1055,100 @@ on('GET', '/v1/me/revenue', (call) => {
 	const { id } = call.user();
 	const mine = db.ledger.filter((l) => l.user_id === id);
 	const balance_micros = mine.reduce((sum, l) => sum + l.amount_micros, 0);
-	return { balance_micros, currency: 'USD', payouts_enabled: false, ...page(mine, call.query) };
+	const later: Record<string, number> = {};
+	for (const { period, amount_micros } of mine) {
+		const date = period && availableOn(period);
+		if (date > now().slice(0, 10)) later[date] = (later[date] ?? 0) + amount_micros;
+	}
+	const pending = Object.entries(later)
+		.sort()
+		.map(([date, amount_micros]) => ({ date, amount_micros }));
+	const open = db.payouts.filter((p) => p.user_id === id && p.status === 'requested');
+	const methods = db.methods.filter((m) => m.enabled);
+	return {
+		...{ balance_micros, pending, methods, payouts_enabled: methods.length > 0, currency: 'USD' },
+		available_micros: balance_micros - pending.reduce((sum, p) => sum + p.amount_micros, 0),
+		processing_micros: open.reduce((sum, p) => sum + p.amount_micros, 0),
+		...page(mine, call.query)
+	};
+});
+/** 60 days after the month ended. */
+function availableOn(period: string) {
+	const [year = 0, month = 0] = period.split('-').map(Number);
+	return new Date(Date.UTC(year, month, 60)).toISOString().slice(0, 10);
+}
+/** Ends a withdrawal; unless it was paid, the money comes back. */
+function decided(id: string, status: 'paid' | 'rejected' | 'cancelled', note: string, owner?: string) {
+	const payout = db.payouts.find((p) => p.id === id && (!owner || p.user_id === owner));
+	if (!payout) throw missing();
+	check(payout.status === 'requested', 'already_decided', `this withdrawal is already ${payout.status}`, 409);
+	Object.assign(payout, { status, note, destination: null, decided_at: now() });
+	for (const l of db.ledger) if (l.payout_id === id) Object.assign(l, { status, note });
+	const { user_id, amount_micros } = payout;
+	const booked = db.ledger.find((l) => l.payout_id === id);
+	if (booked && status !== 'paid')
+		db.ledger.unshift({ ...booked, id: newId(), kind: 'reversal', amount_micros, created_at: now() });
+	if (status !== 'cancelled')
+		tell(
+			[user_id],
+			'revenue',
+			`Your withdrawal was ${status === 'paid' ? 'sent' : 'not sent and is back in your balance'}`,
+			'/revenue/transactions'
+		);
+}
+on('POST', '/v1/me/payouts', (call) => {
+	const { id: user_id, mfa } = call.user();
+	const { id, method, amount_micros, destination, country = '' } = call.body;
+	const way = db.methods.find((m) => m.id === method && m.enabled);
+	if (!way) throw new Refusal(409, 'method_unavailable', 'this way to withdraw is not available');
+	check(mfa, 'two_factor_needed', 'turn on two-factor authentication before you withdraw', 403);
+	const again = db.payouts.find((p) => p.id === id);
+	if (again) return again;
+	check(
+		amount_micros >= way.minimum_micros,
+		'below_minimum',
+		'the amount is below the minimum of this method'
+	);
+	check(destination.length > 2, 'invalid_destination', 'say where to send it');
+	const mine = db.ledger.filter((l) => l.user_id === user_id);
+	const available = mine
+		.filter((l) => !l.period || availableOn(l.period) <= now().slice(0, 10))
+		.reduce((sum, l) => sum + l.amount_micros, 0);
+	check(amount_micros <= available, 'not_enough', 'this is more than your available balance', 409);
+	const fee_micros = fee(way, amount_micros);
+	const about = { method, status: 'requested', note: '', created_at: now(), fee_micros } as const;
+	const destination_hint = `${destination.slice(0, 1)}…${destination.slice(-4)}`;
+	const made = { ...about, id, amount_micros, destination_hint, country, decided_at: null };
+	db.payouts.push({ ...made, user_id, destination });
+	db.ledger.unshift({
+		...{ ...about, destination_hint, id: newId(), user_id, transaction_id: newId(), payout_id: id },
+		...{ kind: 'payout', period: '', amount_micros: -amount_micros, currency: 'USD' }
+	});
+	return made;
+});
+on('DELETE', '/v1/me/payouts/{id}', (call) => decided(call.ids[0]!, 'cancelled', '', call.user().id));
+on('GET', '/v1/admin/revenue/payouts', (call) => {
+	staff(call, 'admin');
+	const past = call.query.get('status') === 'decided';
+	return { items: db.payouts.filter((p) => (p.status === 'requested') !== past), next_cursor: null };
+});
+on('POST', '/v1/admin/revenue/payouts/{id}/decision', (call) => {
+	staff(call, 'admin');
+	check(call.body.note, 'invalid_note', 'write the reference of the payment, or why it is not sent');
+	decided(call.ids[0]!, call.body.decision, call.body.note);
+});
+on('GET', '/v1/admin/revenue/methods', (call) => {
+	staff(call, 'admin');
+	return { items: db.methods, next_cursor: null };
+});
+on('PUT', '/v1/admin/revenue/methods/{id}', (call) => {
+	staff(call, 'admin');
+	const way = db.methods.find((m) => m.id === call.ids[0]);
+	if (!way) throw missing();
+	const { min_fee_micros, minimum_micros, fee_bps } = call.body;
+	const fits = fee_bps <= 5000 && minimum_micros > min_fee_micros;
+	check(fits, 'invalid_method', 'the fee is at most 50 percent, and the minimum is above the lowest fee');
+	Object.assign(way, call.body);
 });
 on('GET', '/v1/admin/revenue/rates', (call) => {
 	staff(call, 'admin');
@@ -1057,10 +1191,10 @@ on('POST', '/v1/admin/revenue/transactions/{id}/reversal', (call) => {
 // Everything that is not JSON: signing in, files and pictures.
 
 const accounts = [
-	['kitsune', 'Creator', 'has projects, versions, invitations, statistics and revenue'],
+	['kitsune', 'Creator', 'has projects, versions, invitations, statistics, revenue and withdrawals'],
 	['player', 'New player', 'has nothing yet: shows the empty pages'],
-	['momiji', 'Moderator', 'also sees the review queue, reports and appeals'],
-	['tanuki', 'Administrator', 'also sets and settles revenue'],
+	['momiji', 'Moderator', 'also reviews new projects, flagged versions, reports and appeals'],
+	['tanuki', 'Administrator', 'also sets and settles revenue, and sends withdrawals'],
 	['kitsune.mfa', 'Creator, with a two-factor code to enter', 'any six digits; 000000 shows the error']
 ];
 const cookie = (value: string) =>
@@ -1071,6 +1205,12 @@ const html = (body: string) =>
 <style>:root{color-scheme:light dark}body{max-width:34rem;margin:4rem auto;padding:0 1rem;font:1rem/1.6 system-ui}li{margin:.75rem 0}</style>${body}`,
 		{ headers: { 'content-type': 'text/html; charset=utf-8' } }
 	);
+
+/** The pages that wait for news, and how they get them: after any change, whatever it was. */
+const looking = new Set<ReadableStreamDefaultController<string>>();
+function announce() {
+	for (const each of looking) each.enqueue('data: project\n\n');
+}
 
 /** A picture that is always the same for the same hash. */
 function drawing(sha512: string, wide: boolean) {
@@ -1093,7 +1233,7 @@ function drawing(sha512: string, wide: boolean) {
 async function other(
 	request: Request,
 	url: URL,
-	viewer?: { username: string }
+	viewer?: Data['users'][number]
 ): Promise<Response | undefined> {
 	const { pathname, searchParams } = url;
 	const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' };
@@ -1132,12 +1272,13 @@ async function other(
 					headers: { 'content-type': 'image/svg+xml' }
 				});
 	}
-	const download = /^\/v1\/versions\/([^/]+)\/download$/.exec(pathname);
+	const download = /^\/v1\/versions\/([^/]+)\/(test-)?download$/.exec(pathname);
 	if (download) {
 		const { files, status } = version(download[1]);
+		const testing = download[2] && isStaff(viewer);
 		const wanted = searchParams.get('sha512');
 		const file = files.find((f) => (wanted ? f.sha512 === wanted : f.is_primary));
-		if (!file || status !== 'published') throw missing();
+		if (!file || (download[2] ? !testing : status !== 'published')) throw missing();
 		const name = encodeURIComponent(file.filename);
 		return new Response(
 			(db.blobs.get(file.sha512) as Uint8Array<ArrayBuffer> | undefined) ?? 'Sample file of bun run dev.\n',
@@ -1156,6 +1297,20 @@ async function other(
 		return Response.json(viewer ?? null, {
 			headers: { 'content-disposition': 'attachment; filename="export.json"' }
 		});
+	if (pathname === '/v1/live') {
+		let mine: ReadableStreamDefaultController<string>;
+		const stream = new ReadableStream<string>({
+			start(controller) {
+				mine = controller;
+				mine.enqueue(': still here\n\n');
+				looking.add(mine);
+			},
+			cancel: () => void looking.delete(mine)
+		});
+		return new Response(stream.pipeThrough(new TextEncoderStream()), {
+			headers: { 'content-type': 'text/event-stream' }
+		});
+	}
 	if (pathname === '/v1/views') return new Response(null, { status: 204 });
 }
 
@@ -1195,6 +1350,7 @@ export async function handle(request: Request): Promise<Response> {
 					return viewer;
 				}
 			});
+			if (method !== 'GET') announce();
 			if (result === undefined) return new Response(null, { status: 204, headers });
 			return Response.json(result, { headers });
 		}
@@ -1222,7 +1378,11 @@ export async function start() {
 			};
 			const response = await handle(new Request(`${origin}${req.url}`, init as RequestInit));
 			res.writeHead(response.status, Object.fromEntries(response.headers));
-			res.end(Buffer.from(await response.arrayBuffer()));
+			if (response.headers.get('content-type') !== 'text/event-stream')
+				return res.end(Buffer.from(await response.arrayBuffer()));
+			const news = Readable.fromWeb(response.body as unknown as Parameters<typeof Readable.fromWeb>[0]);
+			res.on('close', () => news.destroy());
+			news.on('error', () => {}).pipe(res);
 		} catch (cause) {
 			console.error('sample data', cause);
 			res.writeHead(500).end();

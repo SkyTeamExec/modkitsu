@@ -1,3 +1,4 @@
+import type { Version } from './api.ts';
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 
 mock.module('$app/env/private', () => ({
@@ -19,7 +20,8 @@ mock.module('$app/env/private', () => ({
 const { attempt, upstream } = await import('./api.ts');
 const { destination, localPath, me, signedIn, staff } = await import('./session.ts');
 const { picture } = await import('./images.ts');
-const { bestVersion, runsOn } = await import('./projects.ts');
+const { bestVersion } = await import('#lib/content.ts');
+const { offers, runsOn } = await import('./projects.ts');
 const { actions } = await import('../../routes/signin/+page.server.ts');
 const { people, named } = await import('./names.ts');
 const { recordView } = await import('./views.ts');
@@ -71,6 +73,10 @@ test('routes like the gateway', () => {
 	expect(upstream('/v1/uploads/x/complete')).toBe('http://file');
 	expect(upstream('/v1/projects/uploads')).toBe('http://catalog');
 	expect(upstream('/v1/versions/x/submit')).toBe('http://catalog');
+	expect(upstream('/v1/versions/x/test-download')).toBe('http://file');
+	expect(upstream('/v1/versions/x/download')).toBe('http://catalog');
+	expect(upstream('/v1/live')).toBe('http://notification');
+	expect(upstream('/v1/live/ticket')).toBe('http://notification');
 	expect(upstream('/v1/moderation/queue')).toBe('http://moderation');
 	expect(upstream('/v1/reports')).toBe('http://moderation');
 	expect(upstream('/v1/users/x')).toBe('http://identity');
@@ -140,7 +146,7 @@ test('signs image addresses', () => {
 
 test('offers the newest release that fits', () => {
 	const version = (id: string, channel: string, game: string, loader: string, status = 'published') =>
-		({ id, channel, status, game_versions: [game], loaders: [loader] }) as never;
+		({ id, channel, status, game_versions: [game], loaders: [loader] }) as unknown as Version;
 	const all = [
 		version('draft', 'release', '1.21.4', 'fabric', 'draft'),
 		version('beta', 'beta', '1.21.4', 'fabric'),
@@ -150,6 +156,38 @@ test('offers the newest release that fits', () => {
 	expect(bestVersion(all, '1.21.4', 'fabric')?.id).toBe('release');
 	expect(bestVersion(all, '', 'forge')?.id).toBe('forge');
 	expect(bestVersion(all, '1.20.1', 'fabric')).toBeUndefined();
+});
+
+test('the download dialog gets few versions and still offers the same ones', () => {
+	const version = (n: number, channel: string, games: string, loaders: string) => ({
+		...{ id: `v${n}`, version_number: `${n}`, channel, status: 'published', side: 'both' },
+		...{ game_versions: games.split(' '), loaders: loaders.split(' ') },
+		files: [
+			{ sha512: 'extra', filename: 'sources.jar', size_bytes: 1, is_primary: false },
+			{ sha512: `sha${n}`, filename: `${n}.jar`, size_bytes: 2, is_primary: true }
+		],
+		dependencies: [
+			{ kind: 'required', project_slug: 'lib', project_title: 'Lib' },
+			{ kind: 'optional', project_slug: 'map', project_title: 'Map' }
+		]
+	});
+	const all = [
+		version(5, 'beta', '1.21.4 1.21', 'fabric'),
+		version(4, 'release', '1.21', 'fabric quilt'),
+		version(3, 'release', '1.21', 'fabric'),
+		version(2, 'release', '1.20.1', 'forge fabric'),
+		version(1, 'release', '1.20.1', 'forge')
+	] as never[];
+	const few = offers(all);
+	expect(few.map((o) => o.id)).toEqual(['v5', 'v4', 'v2']);
+	expect(few[1]).toMatchObject({
+		file: { sha512: 'sha4', filename: '4.jar' },
+		needs: [{ project_slug: 'lib', project_title: 'Lib' }]
+	});
+	for (const game of ['1.21.4', '1.21', '1.20.1'])
+		for (const loader of ['fabric', 'quilt', 'forge'])
+			expect(bestVersion(few, game, loader)?.id).toBe(bestVersion(all, game, loader)?.['id']);
+	expect(offers([])).toEqual([]);
 });
 
 /** What a guard does for a visitor whom identity answers like this. */
@@ -264,7 +302,15 @@ test('says deleted only for what is gone', async () => {
 });
 
 test('nothing is approved that could not be read', async () => {
-	const item = { id: 'i', kind: 'version', project_id: 'p', version_id: 'v', files: [], submitted_by: null };
+	const item = {
+		id: 'i',
+		kind: 'version',
+		project_id: 'p',
+		version_id: 'v',
+		files: [],
+		others: [],
+		submitted_by: null
+	};
 	const project = {
 		id: 'p',
 		slug: 'p',
@@ -272,7 +318,8 @@ test('nothing is approved that could not be read', async () => {
 		summary: '',
 		body_md: '',
 		categories: [],
-		disclosures: []
+		disclosures: [],
+		gallery: []
 	};
 	const version = { id: 'v', changelog_md: '' };
 	const event = {
@@ -315,6 +362,7 @@ test("a view is the visitor's, and only of what strangers can see", async () => 
 	view({ member_role: 'viewer' }); // the team looking at its own page earns nothing
 	view({}, {}, 'POST');
 	view({}, { 'sec-purpose': 'prefetch' });
+	view({}, { 'x-refresh': '1' }); // the page brings itself up to date
 	expect(sent).toEqual([]);
 	view({}, { 'user-agent': 'Firefox', 'cf-ipcountry': 'ID' });
 	expect(sent.length).toBe(1);

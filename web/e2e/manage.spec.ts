@@ -9,6 +9,7 @@ import {
 	clean,
 	combo,
 	createProject,
+	decide,
 	enrol,
 	inspectBoth,
 	main,
@@ -18,8 +19,10 @@ import {
 	person,
 	promote,
 	reveal,
+	review,
 	signIn,
 	submitVersion,
+	suspicious,
 	test,
 	totp,
 	unique
@@ -148,18 +151,26 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 	await expect(first.getByRole('link', { name: title })).toBeVisible();
 	await shot(first, 'moderation-queue');
 	await first.getByRole('link', { name: title }).click();
-	await expect(first.getByText(sha512)).toBeVisible();
+	await expect(first.getByRole('heading', { name: 'Test the version' })).toBeVisible();
 	await shot(first, 'moderation-item');
-	await first.getByLabel('Reason').fill('Looks fine');
-	await first.getByRole('button', { name: 'Approve and publish' }).click();
-	await expect(first).toHaveURL('/moderation');
+	// The file to test is the one that was sent, which nobody else gets yet.
+	const testing = first.waitForEvent('download');
+	const testLink = first.getByRole('link', { name: 'Download to test' });
+	await testLink.click();
+	const tested = await readFile(await (await testing).path());
+	expect(createHash('sha512').update(tested).digest('hex')).toBe(sha512);
+	const testPath = (await testLink.getAttribute('href'))!;
+	expect((await page.request.get(testPath, { maxRedirects: 0 })).status()).toBe(403);
+	await first.getByText('Technical details').click();
+	await expect(first.getByText(sha512)).toBeVisible();
+	await decide(first, 'Approve');
 	await expect(first.getByRole('link', { name: title })).toHaveCount(0);
 
+	// The project is public with it, and the test did not count.
 	await expect(page.getByText('This version passed')).toBeVisible({ timeout: 30_000 });
-	await page.getByRole('link', { name: 'Next: make the project public' }).click();
-	await shot(page, 'project-ready');
-	await page.getByRole('button', { name: 'Make the project public' }).click();
+	await open(page, `/dashboard/${slug}`);
 	await expect(main(page).getByText('Public', { exact: true })).toBeVisible();
+	expect((await (await page.request.get(`/v1/projects/${slug}`)).json()).downloads).toBe(0);
 
 	// Anybody can download it now, and gets the same bytes.
 	const visitor = await (await browser.newContext()).newPage();
@@ -184,13 +195,11 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 	await shot(page, 'version-rejected');
 
 	// A rejection by a person can be appealed; only another person may answer.
-	await submitVersion(page, slug, '1.0.2', clean());
+	await submitVersion(page, slug, '1.0.2', suspicious());
 	await expect(main(page).getByText('In review', { exact: true })).toBeVisible({ timeout: 90_000 });
-	await first.goto('/moderation');
-	await first.getByRole('link', { name: title }).click();
-	await first.getByLabel('Reason').fill('The name copies another mod');
-	await first.getByRole('button', { name: 'Reject' }).click();
-	await expect(first).toHaveURL('/moderation');
+	await review(first, title, '/moderation/updates');
+	await shot(first, 'moderation-update');
+	await decide(first, 'Reject the version', 'The name copies another mod', '/moderation/updates');
 	await expect(page.getByText('The name copies another mod')).toBeVisible({ timeout: 30_000 });
 	await page.getByText('Appeal this decision').click();
 	await page.getByLabel('Why is the decision wrong?').fill('It is my own mod');
@@ -228,12 +237,11 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 	await shot(second, 'moderation-reports');
 	await second.getByRole('link', { name: title }).click();
 	await expect(second).toHaveURL(/\/moderation\/items\//);
+	// The address changes before the page does, and the list shows the reports of earlier runs too.
+	await expect(second.getByRole('heading', { name: 'Decide' })).toBeVisible();
 	await expect(second.getByText('It asks for my password')).toBeVisible();
 	await shot(second, 'moderation-report-item');
-	await second.getByLabel('Reason').fill('It asks for passwords');
-	await second.getByRole('button', { name: 'Hide the project' }).click();
-	await agree(second, 'Hide the project');
-	await expect(second).toHaveURL('/moderation');
+	await decide(second, 'Block the project', 'It asks for passwords', '/moderation/reports');
 	await expect
 		.poll(async () => (await visitor.goto(`/projects/${slug}`))!.status(), { timeout: 30_000 })
 		.toBe(404);
@@ -241,8 +249,107 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 	await expect(page.getByText('It asks for passwords')).toBeVisible();
 	await expect(page.getByText('Appeal this decision')).toBeVisible();
 	await shot(page, 'project-hidden');
+	// It cannot be made undone by deleting it.
+	await open(page, `/dashboard/${slug}/details`);
+	await expect(page.getByText('so it cannot be deleted')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Delete project' })).toHaveCount(0);
 	await open(page, '/dashboard');
 	await shot(page, 'dashboard');
+});
+
+test('changes are asked for, then approved without a reload, then the project is deleted', async ({
+	browser,
+	page
+}, info) => {
+	test.setTimeout(240_000);
+	const id = unique();
+	const [slug, title] = [`again-${id}`, `Again ${id}`];
+	await signIn(page, `again${id}`, '/dashboard');
+	// The address of somebody's project at Modrinth stays free for them.
+	await open(page, '/dashboard/new');
+	await page.getByLabel('Address').fill('sodium');
+	await page.getByLabel('Title').fill(title);
+	await page.getByLabel('Summary').fill('Made by a test');
+	await combo(page, 'License').fill('MIT');
+	await page.getByRole('button', { name: 'Create project' }).click();
+	await expect(page.getByLabel('Address')).toHaveAttribute('aria-invalid', 'true');
+	await expect(page.getByRole('link', { name: 'Copy your project from Modrinth' })).toBeVisible();
+	await page.getByLabel('Address').fill(slug);
+	await page.getByRole('button', { name: 'Create project' }).click();
+	await expect(page).toHaveURL(`/dashboard/${slug}`);
+
+	await submitVersion(page, slug, '1.0.0', clean());
+	const judge = await moderator(browser, `judge${id}`);
+	await review(judge, title);
+	await judge.getByRole('radio', { name: /^Ask for changes/ }).check();
+	await judge.getByRole('button', { name: /^The description does not say/ }).click();
+	await inspectBoth(judge, info, `moderation-return-${info.project.name}`);
+	await judge.getByRole('button', { name: 'Ask for changes', exact: true }).click();
+	await expect(judge).toHaveURL('/moderation');
+	await open(page, `/dashboard/${slug}`);
+	await expect(page.getByText('A moderator asks you to change something.')).toBeVisible();
+	await expect(page.getByText('The description does not say what it does')).toBeVisible();
+	await inspectBoth(page, info, `project-returned-${info.project.name}`);
+
+	await main(page).getByRole('link', { name: '1.0.0' }).click();
+	await page.getByRole('button', { name: 'Submit for review' }).click();
+	await expect(main(page).getByText('In review', { exact: true })).toBeVisible({ timeout: 90_000 });
+	// This page asks for nothing by itself: the news have to arrive.
+	await open(page, `/dashboard/${slug}`);
+	await expect(page.getByText('A moderator will review this project.')).toBeVisible();
+	await review(judge, title);
+	await decide(judge, 'Approve');
+	await expect(main(page).getByText('Public', { exact: true })).toBeVisible({ timeout: 30_000 });
+
+	await open(page, `/dashboard/${slug}/details`);
+	await inspectBoth(page, info, `project-details-${info.project.name}`);
+	const confirm = page.getByLabel(`Write ${slug} to confirm`);
+	await confirm.fill('something else');
+	await page.getByRole('button', { name: 'Delete project' }).click();
+	await agree(page, 'Delete project');
+	await expect(confirm).toHaveAttribute('aria-invalid', 'true');
+	await confirm.fill(slug);
+	await page.getByRole('button', { name: 'Delete project' }).click();
+	await agree(page, 'Delete project');
+	await expect(page).toHaveURL('/dashboard');
+	await expect(page.getByRole('heading', { name: 'You have no projects yet' })).toBeVisible();
+	expect((await page.request.get(`/v1/projects/${slug}`)).status()).toBe(404);
+	expect((await page.goto(`/projects/${slug}`))!.status()).toBe(404);
+	// The address is free again.
+	await createProject(page, slug, `${title} once more`);
+});
+
+test('news arrive while a page is open, with and without WebTransport', async ({ browser, page }) => {
+	const id = unique();
+	const slug = `live-${id}`;
+	await signIn(page, `live${id}`);
+	await createProject(page, slug, `Live ${id}`);
+	const [quic, plain] = [
+		await browser.newContext({ storageState: await page.context().storageState() }),
+		await browser.newContext({ storageState: await page.context().storageState() })
+	];
+	await plain.addInitScript(() => Reflect.deleteProperty(window, 'WebTransport'));
+	const windows = [
+		[await quic.newPage(), 'webtransport'],
+		[await plain.newPage(), 'events']
+	] as const;
+	for (const [other, way] of windows) {
+		await open(other, `/projects/${slug}`);
+		await expect(other.locator('html')).toHaveAttribute('data-live', way, { timeout: 15_000 });
+	}
+	// What somebody has chosen and not saved outlives the news.
+	const editing = await quic.newPage();
+	await open(editing, `/dashboard/${slug}/tags`);
+	const choice = editing.getByRole('checkbox', { name: 'Adventure', exact: true }).first();
+	await choice.check();
+	await expect(editing.locator('html')).toHaveAttribute('data-live', 'webtransport');
+	await open(page, `/dashboard/${slug}/details`);
+	await page.getByLabel('Title').fill(`Renamed ${id}`);
+	await page.getByRole('button', { name: 'Save' }).first().click();
+	for (const [other] of windows)
+		await expect(other.getByRole('heading', { level: 1 })).toHaveText(`Renamed ${id}`, { timeout: 15_000 });
+	await editing.waitForTimeout(2000);
+	await expect(choice).toBeChecked();
 });
 
 test('team: roles and shares', async ({ browser, page }, info) => {

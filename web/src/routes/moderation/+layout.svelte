@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Tabs from '#lib/components/Tabs.svelte';
 
-	let { children } = $props();
+	let { data, children } = $props();
 </script>
 
 <div class="stack">
@@ -9,9 +9,10 @@
 	<Tabs
 		label="Moderation"
 		tabs={[
-			['/moderation', 'Queue'],
-			['/moderation/reports', 'Reports'],
-			['/moderation/appeals', 'Appeals']
+			['/moderation', 'New projects', data.waiting?.projects],
+			['/moderation/updates', 'Flagged versions', data.waiting?.versions],
+			['/moderation/reports', 'Reports', data.waiting?.reports],
+			['/moderation/appeals', 'Appeals', data.waiting?.appeals]
 		]}
 	/>
 	{@render children()}

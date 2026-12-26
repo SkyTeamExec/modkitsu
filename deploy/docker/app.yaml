@@ -336,6 +336,10 @@ services:
       DATABASE_RUNTIME_ROLE: notification_app
       COMMUNITY_ADDR: community:9090
       WEB_URL: https://${SITE_HOST}
+      # News over WebTransport, straight to this server on LIVE_PORT (UDP). Without LIVE_URL,
+      # which is https://<host>:<LIVE_PORT>, pages get them through the gateway.
+      LIVE_ADDR: ${LIVE_URL:+:4433}
+      LIVE_URL: ${LIVE_URL:-}
       # With novu.yaml. Without these there is the inbox and no email.
       NOVU_URL: ${NOVU_URL:-}
       NOVU_ACCOUNT: novu@${SITE_HOST}
@@ -345,6 +349,8 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
+    # Closed to the outside until LIVE_BIND is 0.0.0.0.
+    ports: ["${LIVE_BIND:-127.0.0.1}:${LIVE_PORT:-4433}:4433/udp"]
     volumes: [{type: volume, source: certs, target: /tls, read_only: true, volume: {subpath: notification}}]
     depends_on:
       certs: {condition: service_completed_successfully}
@@ -405,6 +411,7 @@ services:
       NOTIFICATION_URL: http://notification:8080
       ANALYTICS_URL: http://analytics:8080
       REVENUE_URL: http://revenue:8080
+      LIVE_URL: ${LIVE_URL:-}
       INGEST_TOKEN: ${INGEST_TOKEN:?see env.sh}
       IMAGES_URL: https://${IMAGES_HOST}
       UPLOADS_URL: ${S3_PUBLIC_ENDPOINT:-${S3_ENDPOINT}}
@@ -464,7 +471,7 @@ services:
                               routes:
                                 - match: {safe_regex: {regex: "/v1/projects/[^/]+/similar"}}
                                   route: {cluster: search, timeout: 30s}
-                                - match: {safe_regex: {regex: "/v1/(versions|projects|organizations)/[^/]+/uploads"}}
+                                - match: {safe_regex: {regex: "/v1/((versions|projects|organizations)/[^/]+/uploads|versions/[^/]+/test-download)"}}
                                   route: {cluster: file, timeout: 30s}
                                 - match: {path_separated_prefix: /v1/uploads}
                                   route: {cluster: file, timeout: 30s}
@@ -482,6 +489,8 @@ services:
                                   route: {cluster: community, timeout: 30s}
                                 - match: {safe_regex: {regex: "/v1/me/notification(s|-preferences)(/.*)?"}}
                                   route: {cluster: notification, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/live}
+                                  route: {cluster: notification, timeout: 0s} # a stream without an end
                                 - match: {safe_regex: {regex: "/v1/projects/[^/]+/stats"}}
                                   route: {cluster: analytics, timeout: 30s}
                                 - match: {path_separated_prefix: /v1/me/revenue}

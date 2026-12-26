@@ -53,6 +53,12 @@ NOVU_JWT_SECRET=$(hex)
 NOVU_ENCRYPTION_KEY=$(hex 16)
 NOVU_SECRET_KEY=$(hex)
 
+# News on open pages over WebTransport (QUIC). Empty: the same news over HTTPS. To use it, open the UDP
+# port in the firewall and set LIVE_URL=https://$site:4433 and LIVE_BIND=0.0.0.0 (README.md, "WebTransport").
+LIVE_URL=
+LIVE_BIND=127.0.0.1
+LIVE_PORT=4433
+
 # Files, on this server (storage.yaml). For Cloudflare R2 leave storage.yaml out and set
 # S3_ENDPOINT=https://<account>.r2.cloudflarestorage.com, S3_PUBLIC_ENDPOINT= (empty),
 # S3_REGION=auto, PUBLIC_FILES_URL=https://<domain of the public bucket>, a key that reads and writes both

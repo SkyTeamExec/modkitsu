@@ -5,11 +5,13 @@ import {
 	agree,
 	clean,
 	createProject,
+	decide,
 	inspectBoth,
 	main,
 	moderator,
 	open,
 	person,
+	review,
 	signIn,
 	submitVersion,
 	test,
@@ -32,16 +34,13 @@ test('follow, comment, warn and forget', async ({ browser, page }, info) => {
 	const maker = page;
 	const mod = await moderator(browser, `judge${id}`);
 
-	/** Submits a version and lets the moderator pass it. */
+	/** Submits a version. The moderator passes the project with the first one. */
 	async function release(number: string, file: Buffer) {
 		await submitVersion(maker, slug, number, file);
-		await expect(async () => {
-			await open(mod, '/moderation');
-			await mod.getByRole('link', { name: title }).click({ timeout: 2000 });
-		}).toPass({ intervals: [2000], timeout: 90_000 });
-		await mod.getByLabel('Reason').fill('Looks fine');
-		await mod.getByRole('button', { name: 'Approve and publish' }).click();
-		await expect(mod).toHaveURL('/moderation');
+		if (number === '1.0.0') {
+			await review(mod, title);
+			await decide(mod, 'Approve');
+		}
 		await expect(async () => {
 			await maker.reload();
 			await expect(main(maker).getByText('Published').first()).toBeVisible({ timeout: 1000 });
@@ -52,8 +51,7 @@ test('follow, comment, warn and forget', async ({ browser, page }, info) => {
 	await createProject(maker, slug, title);
 	await release('1.0.0', clean());
 	await open(maker, `/dashboard/${slug}`);
-	await maker.getByRole('button', { name: 'Make the project public' }).click();
-	await expect(maker.getByText('The project is public')).toBeVisible();
+	await expect(main(maker).getByText('Public', { exact: true })).toBeVisible();
 
 	// Two readers: one wants to hear about new versions, one has turned that off.
 	const fan = await person(browser, `fan${id}`, `/projects/${slug}`);

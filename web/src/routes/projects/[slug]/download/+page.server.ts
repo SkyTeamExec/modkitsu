@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
-import { newestFirst } from '#lib/content.ts';
+import { bestVersion, newestFirst } from '#lib/content.ts';
 import { markdown } from '#lib/server/markdown.ts';
-import { allVersions, bestVersion } from '#lib/server/projects.ts';
+import { allVersions } from '#lib/server/projects.ts';
 
 export async function load(event) {
 	const { project } = await event.parent();

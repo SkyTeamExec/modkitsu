@@ -498,6 +498,51 @@ func TestHideRemovesOrphans(t *testing.T) {
 	}
 }
 
+// A moderator tries a file before anybody else can have it.
+func TestModeratorsTryQuarantinedFiles(t *testing.T) {
+	a := start(t)
+	r := a.begin(t, a.uploader, "try me.jar", "to be tested")
+	a.want(t, a.uploader, "POST", "/v1/uploads/"+r.S("id")+"/complete", "", 200, "")
+	path := "/v1/versions/" + a.catalog.version.String() + "/test-download?sha512="
+	mod := svctest.NewCaller(auth.RoleModerator)
+	a.want(t, nil, "GET", path+sum("to be tested"), "", 401, "")
+	a.want(t, a.maintainer, "GET", path+sum("to be tested"), "", 403, "")
+	a.want(t, &mod, "GET", path+sum("something else"), "", 404, "not_found")
+	a.want(t, &mod, "GET", "/v1/versions/"+uuid.NewString()+"/test-download?sha512="+sum("to be tested"), "", 404, "not_found")
+	to := a.want(t, &mod, "GET", path+sum("to be tested"), "", 302, "").Header.Get("Location")
+	code, body, h := get(t, to)
+	if code != 200 || body != "to be tested" || !strings.Contains(h.Get("Content-Disposition"), `attachment; filename="try me.jar"`) {
+		t.Errorf("test download = %d %q %q", code, body, h.Get("Content-Disposition"))
+	}
+	if code, _, _ := get(t, strings.Split(to, "?")[0]); code == 200 {
+		t.Error("the file is public")
+	}
+	a.Exec(t, "UPDATE blobs SET malicious_at = now()")
+	a.want(t, &mod, "GET", path+sum("to be tested"), "", 409, "malicious_file")
+}
+
+// A deleted project takes its pictures along, except those another project shows too.
+func TestDeletedProjectTakesItsPictures(t *testing.T) {
+	a := start(t)
+	other := uuid.New()
+	for sha, projects := range map[string][]uuid.UUID{"own": {a.catalog.project}, "shared": {a.catalog.project, other}} {
+		if _, err := a.store.client.PutObject(context.Background(), "public", "img/"+sha, strings.NewReader("x"), 1, minio.PutObjectOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range projects {
+			a.Exec(t, `INSERT INTO uploads (id, user_id, project_id, purpose, filename, size_bytes, sha512, status)
+				VALUES (gen_random_uuid(), gen_random_uuid(), $1, 'gallery', 'a.png', 1, $2, 'completed')`, p, sha)
+		}
+	}
+	a.send(t, projectDeleted, time.Now(), map[string]any{"project_id": a.catalog.project})
+	if code, _, _ := get(t, a.public("img/own")); code == 200 {
+		t.Error("the picture is still public")
+	}
+	if code, _, _ := get(t, a.public("img/shared")); code != 200 {
+		t.Errorf("a picture of another project = %d", code)
+	}
+}
+
 func TestOpenAPIDocumentsEveryRoute(t *testing.T) {
 	var patterns []string
 	for _, r := range (&api{}).routes() {

@@ -34,6 +34,8 @@ type versionData struct {
 	VersionID *uuid.UUID `json:"version_id"`
 	Restored  bool       `json:"restored"`
 	Decision  string     `json:"decision"`
+	// The approval of the project says it for all its versions.
+	WithProject bool `json:"with_project"`
 }
 
 // notice is what people are told: kind decides whose preference counts, key
@@ -100,14 +102,14 @@ func (n *notifier) onBlocked(ctx context.Context, tx pgx.Tx, e event.Envelope) e
 }
 
 var decisions = map[string]string{
-	"approved": "was approved", "rejected": "was rejected",
+	"approved": "was approved", "rejected": "was rejected", "returned": "needs changes before it can be published",
 	"hidden": "was hidden by moderators", "restored": "is visible again",
 }
 
 // onDecision tells the project's team what moderation decided.
 func (n *notifier) onDecision(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	d, err := decode[versionData](e)
-	if err != nil || decisions[d.Decision] == "" {
+	if err != nil || decisions[d.Decision] == "" || d.WithProject {
 		return err // in_review is not a decision
 	}
 	version := d.VersionID
@@ -161,6 +163,24 @@ func (n *notifier) onSettled(ctx context.Context, tx pgx.Tx, e event.Envelope) e
 	return n.tell(ctx, tx, notice{kindRevenue, "settled:" + d.Period, "Revenue for " + d.Period + " has been settled", "/revenue"}, d.UserIDs)
 }
 
+// onPayout tells somebody that their withdrawal was sent, or why it is back in their balance.
+func (n *notifier) onPayout(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
+	d, err := decode[struct {
+		PayoutID uuid.UUID `json:"payout_id"`
+		UserID   string    `json:"user_id"`
+		Decision string    `json:"decision"`
+		Amount   int64     `json:"amount_micros"`
+	}](e)
+	if err != nil {
+		return err
+	}
+	what := fmt.Sprintf("Your withdrawal of $%.2f was sent", float64(d.Amount)/1e6)
+	if d.Decision != "paid" {
+		what = fmt.Sprintf("Your withdrawal of $%.2f was not sent and is back in your balance", float64(d.Amount)/1e6)
+	}
+	return n.tell(ctx, tx, notice{kindRevenue, "payout:" + d.PayoutID.String(), what, "/revenue/transactions"}, []string{d.UserID})
+}
+
 // paged tells a long list of people, committing page by page: one transaction
 // for all of them would outlast the handler and tell nobody. A retry goes on
 // after the last page committed; tell makes a repeated page harmless.
@@ -205,7 +225,10 @@ func (n *notifier) tell(ctx context.Context, tx pgx.Tx, news notice, users []str
 			AND NOT EXISTS (SELECT 1 FROM deleted_users d WHERE d.user_id = u)
 		ON CONFLICT (user_id, channel, dedup_key) DO NOTHING`,
 		users, news.kind, news.key, news.message, news.link, n.novu != nil)
-	return err
+	if err != nil {
+		return err
+	}
+	return announce(ctx, tx, topicsOf("user", users)...)
 }
 
 func (n *notifier) eraseUser(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {

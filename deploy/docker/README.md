@@ -13,6 +13,7 @@ the job of the proxy in front.
 | `clamav.yaml` | virus scanner | yes |
 | `imgproxy.yaml` | resized images | yes |
 | `storage.yaml` | uploaded files on this server (RustFS) | unless you use Cloudflare R2 |
+| `novu.yaml` | notifications by email (900 MB of RAM) | no |
 | `observability.yaml` | Grafana, traces, metrics | no |
 | `app.yaml` | ModKitsu | yes, last |
 
@@ -29,9 +30,15 @@ Run this once, on any machine with `openssl`, and keep the result in a password 
 
     deploy/docker/env.sh example.com
 
-It prints one block with new secrets that every stack shares. Fill in at least one way to
-sign in: GitHub, Discord, Google, GitLab, Microsoft or Steam. Where to get the values is in the
-[production checklist](../../README.md#production-checklist); the callback URLs are in the block.
+It prints one block with new secrets. Each stack gets only the variables that its file names, so that
+one stack never holds the passwords of another. This prints them for `postgres`:
+
+    grep -oE '\$\{[A-Z0-9_]+' deploy/docker/postgres.yaml | cut -c3- | sort -u |
+      while read -r name; do grep "^$name=" .env; done
+
+Fill in at least one way to
+sign in: GitHub, Discord, Google, GitLab, Microsoft or Steam. [docs/sign-in.md](../../docs/sign-in.md)
+shows for each of them where to get the ID and the secret.
 
 Every image comes from the `latest` tag, which CI moves after it tested and scanned a change.
 To stay on one version set `TAG=<commit>`; CI builds only the services a commit changed, so pick
@@ -47,7 +54,7 @@ a commit that changed `platform/`, or leave it at `latest`.
    The second one has no way to the internet. The scanner, which opens files nobody has
    checked, lives there.
 2. Make a project. For each file of the table, in that order: **Create Service**, **Compose**,
-   provider **Raw**, paste the file, paste the whole environment block under **Environment**,
+   provider **Raw**, paste the file, paste its variables under **Environment**,
    **Deploy**. Leave "Isolated Deployment" off: the stacks find each other by service name on
    the network `modkitsu`.
 3. Add the domains (tab **Domains**), with HTTPS and a certificate, then deploy those stacks
@@ -76,6 +83,7 @@ a domain of their own instead, so that they may also move to another server:
 | qdrant | `qdrant` | 6333 | `QDRANT_URL` |
 | embedding | `embedding` | 8080 | `EMBED_URL` |
 | clickhouse | `clickhouse` | 8123 | `CLICKHOUSE_URL` |
+| novu | `novu-api` | 3000 | `NOVU_URL` |
 | storage | `rustfs` | 9000 | `S3_ENDPOINT` |
 | imgproxy | `imgproxy` | 8080 | `IMAGES_HOST`, in place of the domain on `envoy` |
 
@@ -134,6 +142,21 @@ Open the site and sign in, turn on two-factor in the settings, then make yoursel
 Check it from outside with `deploy/smoke-web.sh https://example.com`. Uploads wait for ClamAV,
 which takes a few minutes to load on the first start.
 
+## Email
+
+People who turn it on get their notifications by email too; a warning about a malicious file is on
+from the start. The address comes from the provider they sign in with.
+
+1. Get a mail server: [docs/sign-in.md](../../docs/sign-in.md#email) has three ways.
+2. Fill in `NOVU_URL` and the `SMTP_` values, and start `novu.yaml` like the other stacks (Compose:
+   `deploy/docker/up.sh storage novu`). An environment made before v0.2.0 also needs the `NOVU_`
+   secrets: take them from the output of `env.sh`.
+3. Deploy the app stack again. `docker logs "$(c notification)"` says `novu is ready`: the account,
+   the key, the workflows and the mail server were set up without you. Changed `SMTP_` values take
+   effect with the next deploy of the app.
+
+Whoever was signed in before v0.2.0 has no address stored until they sign in again.
+
 ## Cloudflare
 
 - **Files on this server**: Cloudflare's proxy refuses request bodies over 100 MB on the Free and
@@ -149,7 +172,7 @@ which takes a few minutes to load on the first start.
   server showed Cloudflare a certificate that is not valid for the domain.
 
 **R2** instead of `storage.yaml`: the comments in the environment block name the values, and
-"Production checklist" in the [main README](../../README.md) the buckets, keys and CORS rule. The
+"Production checklist" in the [k3s guide](../../docs/deploy-k3s.md) the buckets, keys and CORS rule. The
 scanner may then reach that one host, through its own proxy.
 
 ## Update

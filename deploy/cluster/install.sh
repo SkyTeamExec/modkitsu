@@ -77,7 +77,7 @@ helm upgrade --install nats nats --repo https://nats-io.github.io/k8s/helm/chart
 # Dashboard and alert rules; restart lgtm after changing them.
 kubectl -n "$NAMESPACE" create configmap observability --from-file=../observability --dry-run=client -o yaml |
   kubectl -n "$NAMESPACE" apply -f -
-# Public once the Cloudflare origin certificate is in the Secret "origin-tls" (README,
+# Public once the Cloudflare origin certificate is in the Secret "origin-tls" (docs/deploy-k3s.md,
 # "Production checklist"): a LoadBalancer with a TLS listener instead of ClusterIP.
 if kubectl -n "$NAMESPACE" get secret origin-tls >/dev/null 2>&1; then
   refs='{name: origin-tls}'

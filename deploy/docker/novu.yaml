@@ -1,0 +1,127 @@
+# Email, through a self-hosted Novu with a MongoDB and Redis of its own. Optional: without it
+# notifications are only in the inbox of the site. notification signs in with NOVU_ACCOUNT and
+# sets up the workflows and the mail server (SMTP_*) itself. Uses about 900 MB of RAM.
+x-novu: &novu
+  image: ghcr.io/novuhq/novu/api:3.21.0
+  networks: [modkitsu, novu]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 700m
+  restart: unless-stopped
+  logging: &logging {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+x-env: &env
+  NODE_ENV: local # what Novu's own self-hosted setup uses
+  NODE_OPTIONS: --max-old-space-size=320
+  PORT: "3000"
+  API_ROOT_URL: ${NOVU_URL:-http://novu-api:3000}
+  FRONT_BASE_URL: https://${SITE_HOST:?see env.sh}
+  MONGO_URL: mongodb://novu:${NOVU_MONGO_PASSWORD:?see env.sh}@novu-mongo:27017/novu-db?authSource=admin
+  MONGO_MIN_POOL_SIZE: "1"
+  MONGO_MAX_POOL_SIZE: "20"
+  MONGO_AUTO_CREATE_INDEXES: "true"
+  REDIS_HOST: novu-redis
+  REDIS_PORT: "6379"
+  REDIS_DB_INDEX: "2"
+  REDIS_CACHE_SERVICE_HOST: novu-redis
+  REDIS_CACHE_SERVICE_PORT: "6379"
+  # Attachments only, which are not used: nothing listens here.
+  S3_LOCAL_STACK: http://localhost:4566
+  S3_BUCKET_NAME: unused
+  S3_REGION: us-east-1
+  AWS_ACCESS_KEY_ID: unused
+  AWS_SECRET_ACCESS_KEY: unused
+  JWT_SECRET: ${NOVU_JWT_SECRET:?see env.sh}
+  STORE_ENCRYPTION_KEY: ${NOVU_ENCRYPTION_KEY:?see env.sh}
+  NOVU_SECRET_KEY: ${NOVU_SECRET_KEY:?see env.sh}
+  SUBSCRIBER_WIDGET_JWT_EXPIRATION_TIME: 15d
+  # A retried trigger must not send twice.
+  IS_API_IDEMPOTENCY_ENABLED: "true"
+  IS_SELF_HOSTED: "true"
+  IS_V2_ENABLED: "true"
+  NEW_RELIC_ENABLED: "false"
+  # With a domain anybody can reach the API, so only "account" below may register.
+  DISABLE_USER_REGISTRATION: "true"
+
+services:
+  novu-mongo:
+    image: mongo:8.0.17
+    command: [mongod, --wiredTigerCacheSizeGB, "0.25"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: novu
+      MONGO_INITDB_ROOT_PASSWORD: ${NOVU_MONGO_PASSWORD:?see env.sh}
+    volumes: ["novu-mongo:/data/db"]
+    networks: [novu]
+    healthcheck:
+      test: [CMD, mongosh, --quiet, --eval, "db.adminCommand('ping').ok"]
+      interval: 10s
+      retries: 30
+    mem_limit: 512m
+    restart: unless-stopped
+    logging: *logging
+  # Its own: these queues must not be evicted, the cache of the site may be.
+  novu-redis:
+    image: redis:8-alpine
+    command: [redis-server, --save, "", --appendonly, "yes", --maxmemory-policy, noeviction]
+    volumes: ["novu-redis:/data"]
+    networks: [novu]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      retries: 30
+    mem_limit: 128m
+    restart: unless-stopped
+    logging: *logging
+  # Runs the API out of reach for a moment to register the one account, then ends.
+  account:
+    <<: *novu
+    networks: [novu]
+    environment:
+      <<: *env
+      DISABLE_USER_REGISTRATION: "false"
+      ACCOUNT: novu@${SITE_HOST}
+      PASSWORD: ${NOVU_PASSWORD:?see env.sh}
+    # The image has an entrypoint that would ignore a command.
+    entrypoint:
+      - sh
+      - -euc
+      - |
+        node dist/main.js &
+        for i in $$(seq 90); do wget -q --spider http://127.0.0.1:3000/v1/health-check && break; sleep 1; done
+        exec node -e '
+          const { ACCOUNT: email, PASSWORD: password } = process.env;
+          const body = { email, password, firstName: "Mod", lastName: "Kitsu", organizationName: "ModKitsu" };
+          fetch("http://127.0.0.1:3000/v1/auth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+            .then(async (r) => {
+              const said = (await r.json()).message;
+              const done = r.ok || said === "User already exists";
+              console.log(done ? "account is there" : said);
+              process.exit(done ? 0 : 1);
+            });'
+    restart: "no"
+    depends_on:
+      novu-mongo: {condition: service_healthy}
+      novu-redis: {condition: service_healthy}
+  novu-api:
+    <<: *novu
+    environment: *env
+    healthcheck:
+      test: [CMD, wget, -q, --spider, "http://127.0.0.1:3000/v1/health-check"]
+      interval: 10s
+      retries: 60
+    depends_on:
+      account: {condition: service_completed_successfully}
+  novu-worker:
+    <<: *novu
+    image: ghcr.io/novuhq/novu/worker:3.21.0
+    networks: [novu]
+    environment:
+      <<: *env
+      PORT: "3004"
+    depends_on:
+      account: {condition: service_completed_successfully}
+networks:
+  modkitsu: {external: true}
+  novu:
+volumes:
+  novu-mongo:
+  novu-redis:

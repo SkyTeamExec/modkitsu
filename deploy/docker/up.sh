@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Starts or updates ModKitsu with plain Docker Compose: a project per file, the app last.
 # Needs deploy/docker/.env, from env.sh. Safe to run again.
-# usage: deploy/docker/up.sh [optional stack: storage or observability]...
+# usage: deploy/docker/up.sh [optional stack: storage, novu or observability]...
 set -euo pipefail
 cd "$(dirname "$0")"
 [ -f .env ] || { echo "make .env first: ./env.sh example.com >.env" >&2; exit 1; }

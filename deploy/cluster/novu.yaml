@@ -2,7 +2,7 @@
 # it the site has its inbox and sends no email. Before applying, create the Secret
 # "novu-env" with MONGO_URL, JWT_SECRET, STORE_ENCRYPTION_KEY (32 characters) and
 # NOVU_SECRET_KEY, and "novu-mongo" with MONGO_INITDB_ROOT_USERNAME and
-# MONGO_INITDB_ROOT_PASSWORD (the same pair as in MONGO_URL); see the README.
+# MONGO_INITDB_ROOT_PASSWORD (the same pair as in MONGO_URL); see docs/development.md.
 # Its own MongoDB and Redis: queues must not be evicted. No backups yet.
 ---
 apiVersion: v1

@@ -334,6 +334,15 @@ services:
       DATABASE_RUNTIME_ROLE: notification_app
       COMMUNITY_ADDR: community:9090
       WEB_URL: https://${SITE_HOST}
+      # With novu.yaml. Without these there is the inbox and no email.
+      NOVU_URL: ${NOVU_URL:-}
+      NOVU_ACCOUNT: novu@${SITE_HOST}
+      NOVU_PASSWORD: ${NOVU_PASSWORD:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
     volumes: [{type: volume, source: certs, target: /tls, read_only: true, volume: {subpath: notification}}]
     depends_on:
       certs: {condition: service_completed_successfully}

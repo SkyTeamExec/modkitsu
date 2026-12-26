@@ -20,7 +20,8 @@ FILES_HOST=files.$site
 CLIENT_IP_HEADER=X-Real-IP
 
 # Sign-in. Callback URL: https://$site/v1/auth/<provider>/callback, provider being github,
-# discord, google, gitlab or microsoft. What stays empty is not offered.
+# discord, google, gitlab or microsoft. What stays empty is not offered. How to get
+# each of them, step by step: docs/sign-in.md
 GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
 DISCORD_CLIENT_ID=
@@ -33,6 +34,21 @@ MICROSOFT_CLIENT_ID=
 MICROSOFT_CLIENT_SECRET=
 # From https://steamcommunity.com/dev/apikey; Steam has no callback URL.
 STEAM_API_KEY=
+
+# Email, only with novu.yaml: set NOVU_URL=http://novu-api:3000 and a mail server that
+# speaks TLS, from docs/sign-in.md. SMTP_FROM is the address people see.
+NOVU_URL=
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASSWORD=
+SMTP_FROM=no-reply@$site
+# Made for Novu's first start; it keeps them, so do not change them later.
+NOVU_PASSWORD=Aa1-$(hex)
+NOVU_MONGO_PASSWORD=$(hex)
+NOVU_JWT_SECRET=$(hex)
+NOVU_ENCRYPTION_KEY=$(hex 16)
+NOVU_SECRET_KEY=$(hex)
 
 # Files, on this server (storage.yaml). For Cloudflare R2 leave storage.yaml out and set
 # S3_ENDPOINT=https://<account>.r2.cloudflarestorage.com, S3_PUBLIC_ENDPOINT= (empty),

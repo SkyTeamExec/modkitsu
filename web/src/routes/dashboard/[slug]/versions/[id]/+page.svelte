@@ -1,19 +1,13 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
+	import Side from '#lib/components/Side.svelte';
+	import Loaders from '#lib/components/Loaders.svelte';
 	import Decisions from '#lib/components/Decisions.svelte';
 	import Dependencies from '#lib/components/Dependencies.svelte';
 	import Problem from '#lib/components/Problem.svelte';
 	import Upload from '#lib/components/Upload.svelte';
-	import {
-		atLeast,
-		formatBytes,
-		loaderName,
-		newestFirst,
-		SIDES,
-		STATUSES,
-		versionSays
-	} from '#lib/content.ts';
+	import { atLeast, formatBytes, newestFirst, STATUSES, versionSays } from '#lib/content.ts';
 	import { submit } from '#lib/form.ts';
 	import { poll } from '#lib/poll.ts';
 
@@ -143,11 +137,11 @@
 				</div>
 				<div>
 					<dt>Loaders</dt>
-					<dd>{v.loaders.map(loaderName).join(', ')}</dd>
+					<dd><Loaders ids={v.loaders} /></dd>
 				</div>
 				<div>
 					<dt>Runs on</dt>
-					<dd>{SIDES[v.side]}</dd>
+					<dd><Side side={v.side} /></dd>
 				</div>
 			</dl>
 		</aside>

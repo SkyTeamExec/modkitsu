@@ -3,12 +3,16 @@
 	import { page } from '$app/state';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Band from '#lib/components/Band.svelte';
+	import Loaders from '#lib/components/Loaders.svelte';
 	import Copy from '#lib/components/Copy.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProjectIcon from '#lib/components/ProjectIcon.svelte';
+	import Side from '#lib/components/Side.svelte';
 	import Tabs from '#lib/components/Tabs.svelte';
-	import { formatCount, formatDate, loaderName, shorten, SIDES, TYPES } from '#lib/content.ts';
+	import Few from '#lib/components/Few.svelte';
+	import { formatCount, formatDate, TYPES } from '#lib/content.ts';
+	import { categoryName, loaderName } from '#lib/tags.ts';
 	import { submit } from '#lib/form.ts';
 	import { menu } from '#lib/popup.ts';
 
@@ -45,9 +49,14 @@
 			<div class="what">
 				<h1>{p.title}</h1>
 				<p>{p.summary}</p>
-				{#if data.authors.length}
+				{#if data.authors.length || data.organization}
 					<p class="authors">
 						<span class="muted">By</span>
+						{#if data.organization}
+							<a class="title" href="/organizations/{data.organization.slug}">
+								<ProjectIcon icon={data.organization.icon} type="organization" />{data.organization.name}
+							</a>
+						{/if}
 						{#each data.authors as person (person.id)}
 							<a class="title" href="/users/{person.username}">
 								<Avatar name={person.name} src={person.avatar_url} />{person.name}
@@ -67,7 +76,17 @@
 					{#if data.fits?.gameVersions.length}
 						<div>
 							<dt class="visually-hidden">Runs on</dt>
-							<dd><Icon name="check" />{shorten(data.fits.loaders.map(loaderName), 2)}</dd>
+							<dd><Loaders ids={data.fits.loaders} keep={2} /></dd>
+						</div>
+					{/if}
+					{#if data.disclosures.length}
+						<div>
+							<dt class="visually-hidden">Content disclosures</dt>
+							<dd>
+								<Icon name="info" /><a href="#disclosures">
+									{data.disclosures.map((d) => d.name).join(', ')}
+								</a>
+							</dd>
 						</div>
 					{/if}
 				</dl>
@@ -111,20 +130,54 @@
 		<div class="page">{@render children()}</div>
 
 		<aside class="panel" aria-label="About this project">
+			{#if data.disclosures.length}
+				<section id="disclosures">
+					<h2>Content disclosures</h2>
+					<ul class="says">
+						{#each data.disclosures as d (d.id)}
+							<li>
+								<Icon name="info" />
+								<div>
+									<h3>{d.name}</h3>
+									<p>{d.note || d.about}</p>
+								</div>
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
+			{#if data.fits?.needs.length}
+				<section>
+					<h2>Needs</h2>
+					<ul class="says">
+						{#each data.fits.needs as need, n (n)}
+							<li>
+								<Icon name="link" />
+								{#if need.project_slug}<a class="title" href="/projects/{need.project_slug}{chosen}">
+										{need.project_title}
+									</a>
+								{:else}<span class="muted">A project that is not public</span>{/if}
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
 			{#if data.fits}
 				<section>
 					<h2>Minecraft</h2>
 					{#if data.fits.gameVersions.length}
 						<div class="chips">
-							{#each data.fits.gameVersions as version (version)}
-								<a
-									class="button"
-									href="{base}/download?game_version={version}"
-									data-tip="Get it for {version}"
-								>
-									{version}
-								</a>
-							{/each}
+							<Few items={data.fits.gameVersions} keep={8} label="Minecraft versions" key={(v) => v}>
+								{#snippet each(version)}
+									<a
+										class="button"
+										href="{base}/download?game_version={version}"
+										data-tip="Get it for {version}"
+									>
+										{version}
+									</a>
+								{/snippet}
+							</Few>
 						</div>
 					{:else}<p class="muted">No version is out yet.</p>{/if}
 				</section>
@@ -132,18 +185,34 @@
 					<section>
 						<h2>Loaders</h2>
 						<div class="chips">
-							{#each data.fits.loaders as loader (loader)}
-								<a
-									class="button"
-									href="{base}/download?loader={loader}"
-									data-tip="Get it for {loaderName(loader)}"
-								>
-									{loaderName(loader)}
-								</a>
-							{/each}
+							<Few items={data.fits.loaders} keep={6} label="loaders" key={(v) => v}>
+								{#snippet each(loader)}
+									<a
+										class="button"
+										href="{base}/download?loader={loader}"
+										data-tip="Get it for {loaderName(loader)}"
+									>
+										<Loaders ids={[loader]} />
+									</a>
+								{/snippet}
+							</Few>
 						</div>
 					</section>
 				{/if}
+			{/if}
+			{#if p.categories.length}
+				<section>
+					<h2>Categories</h2>
+					<div class="chips">
+						<Few items={p.categories} keep={6} label="categories" key={(v) => v}>
+							{#snippet each(category)}
+								<a class="button" href="/search?type={p.type}&category={category}">
+									{categoryName(category)}
+								</a>
+							{/snippet}
+						</Few>
+					</div>
+				</section>
 			{/if}
 			<section>
 				<h2>Details</h2>
@@ -151,7 +220,7 @@
 					{#if data.fits?.side}
 						<div>
 							<dt>Runs on</dt>
-							<dd>{SIDES[data.fits.side]}</dd>
+							<dd><Side side={data.fits.side} /></dd>
 						</div>
 					{/if}
 					<div>
@@ -179,7 +248,7 @@
 		overflow: hidden;
 		border: 1px solid var(--line);
 		border-radius: 1.25rem;
-		background: var(--surface);
+		background: var(--panel);
 		overflow-wrap: anywhere;
 	}
 	.head {
@@ -220,6 +289,7 @@
 	}
 	.authors {
 		--face: 1.75rem;
+		--size: 1.75rem;
 	}
 	.actions {
 		display: flex;
@@ -261,9 +331,32 @@
 		letter-spacing: 0;
 	}
 	.chips {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem;
+		display: grid;
+	}
+	.says {
+		display: grid;
+		gap: 0.75rem;
+		padding: 0;
+		list-style: none;
+		overflow-wrap: anywhere;
+	}
+	.says li {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 0.6rem;
+	}
+	.says li > :global(svg) {
+		margin-top: 0.3rem;
+		color: var(--ink-2);
+	}
+	h3 {
+		font-size: 1rem;
+		font-weight: 500;
+		letter-spacing: 0;
+	}
+	.says p {
+		color: var(--ink-2);
+		font-size: var(--small);
 	}
 	.chips .button {
 		min-height: 2rem;

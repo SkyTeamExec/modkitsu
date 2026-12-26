@@ -1,7 +1,7 @@
 image:
   repository: ghcr.io/skyteamexec/modkitsu/catalog
   tag: dev
-paths: [/v1/projects, /v1/versions, /v1/files, /v1/tags, /v1/organizations, /v1/me/projects, /v1/me/organizations, /v1/me/invitations]
+paths: [/v1/projects, /v1/versions, /v1/files, /v1/tags, /v1/season, /v1/organizations, /v1/me/projects, /v1/me/organizations, /v1/me/invitations]
 grpcPort: 9090
 tls: true
 env:

@@ -35,6 +35,8 @@ export const actions = {
 				params: { header: csrf, path: { id: project.id, user_id: id! } }
 			})
 		);
+		if (problem?.status === 404 && project.organization)
+			problem.detail = `You are here through ${project.organization.name}. Leave the organization instead.`;
 		if (problem) return fail(problem.status, { leave: problem });
 		redirect(303, '/dashboard');
 	},

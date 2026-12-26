@@ -16,6 +16,7 @@
 		...(atLeast(data.role, 'maintainer')
 			? ([
 					[`${base}/details`, 'Details'],
+					[`${base}/tags`, 'Tags'],
 					[`${base}/images`, 'Images']
 				] as [string, string][])
 			: []),
@@ -73,7 +74,7 @@
 		overflow: hidden;
 		border: 1px solid var(--line);
 		border-radius: 1.25rem;
-		background: var(--surface);
+		background: var(--panel);
 		overflow-wrap: anywhere;
 	}
 	.head {

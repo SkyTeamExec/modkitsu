@@ -18,6 +18,8 @@
 	import { switchTheme } from '#lib/theme.ts';
 	import { travel } from '#lib/travel.ts';
 	import { TYPES } from '#lib/content.ts';
+	import { drift } from '#lib/drift.svelte.ts';
+	import { SEASONS } from '#lib/season.ts';
 
 	let { data, children } = $props();
 	const browse: Entry[] = [
@@ -35,6 +37,7 @@
 			? [
 					{ href: '/library', label: 'Library', icon: 'library' },
 					{ href: '/dashboard', label: 'Your projects', icon: 'dashboard' },
+					{ href: '/organizations', label: 'Organizations', icon: 'organization' },
 					{ href: '/revenue', label: 'Revenue', icon: 'revenue' }
 				]
 			: []
@@ -47,6 +50,8 @@
 		...(data.user?.role === 'admin'
 			? ([
 					{ href: '/admin/users', label: 'People', icon: 'people' },
+					{ href: '/admin/tags', label: 'Lists', icon: 'tag' },
+					{ href: '/admin/seasons', label: 'Seasons', icon: 'leaf' },
 					{ href: '/admin/revenue', label: 'Share rates', icon: 'settings' }
 				] as const)
 			: [])
@@ -144,7 +149,7 @@
 
 <svelte:window onresize={look} />
 <a class="skip button" href="#main">Skip to content</a>
-<Sky />
+<Sky season={data.season} />
 
 <header class="top">
 	<div class="bar">
@@ -212,6 +217,18 @@
 		{#if staff.length}{@render links(staff)}{/if}
 	</div>
 	<div class="foot">
+		{#if data.season !== 'none'}
+			{let { drift: name, icon } = $derived(SEASONS[data.season])}
+			<button
+				type="button"
+				class="needs-js quiet foxes"
+				aria-pressed={drift.on}
+				data-tip={name}
+				onclick={() => drift.toggle()}
+			>
+				<Icon name={icon} /><span class="label">{name}</span>
+			</button>
+		{/if}
 		<button
 			type="button"
 			class="needs-js quiet foxes"
@@ -301,14 +318,14 @@
 		border: 1px solid var(--line);
 		border-width: 1px 0 0;
 		border-radius: 1.5rem 1.5rem 0 0;
-		background: var(--surface);
+		background: var(--panel);
 		color: inherit;
 	}
 	#nav:popover-open {
 		display: flex;
 	}
 	#nav::backdrop {
-		background: rgb(8 12 22 / 0.55);
+		background: rgb(var(--veil) / 0.55);
 	}
 	/* A panel that floats like the sidebar. Above it nothing of the page shows through. */
 	.top {
@@ -327,7 +344,7 @@
 		padding-inline: 0.25rem 0.35rem;
 		border: 1px solid var(--line);
 		border-radius: 1.1rem;
-		background: var(--surface);
+		background: var(--panel);
 	}
 	.end {
 		display: flex;
@@ -402,7 +419,7 @@
 		z-index: -1;
 		inset: 0;
 		border-radius: 0.7rem;
-		background: light-dark(#ffe1cf, #45302c);
+		background: var(--marker);
 		transform-origin: 0 0;
 	}
 	.inbox {
@@ -556,7 +573,7 @@
 		padding: 0.3rem;
 		border: 1px solid var(--line);
 		border-radius: 1.1rem;
-		background: var(--surface);
+		background: var(--panel);
 		box-shadow: var(--shadow);
 	}
 	.dock > * {

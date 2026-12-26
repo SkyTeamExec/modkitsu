@@ -1,6 +1,15 @@
 <script lang="ts" module>
 	// Drawn for ModKitsu on a 16-unit grid with square joins, like the blocks they stand for.
 	const icons = {
+		client: 'M2 2.5h12v8.5H2ZM5.5 13.5h5M8 11v2.5',
+		server: 'M2.5 2.5h11V7h-11ZM2.5 9h11v4.5h-11ZM4.7 4.75h1M4.7 11.25h1M8.5 4.75h2.8M8.5 11.25h2.8',
+		both: 'M1.5 3.5h8v6h-8ZM3.5 12h4M5.5 9.5V12M11.5 3.5h3V12h-3ZM12.7 5.7h.6',
+		flower: 'M6.5 2h3v4.5H14v3H9.5V14h-3V9.5H2v-3h4.5ZM8 7.8v.4',
+		leaf: 'M13.5 2.5v5l-5 5h-5v-5l5-5ZM2 14l7-7',
+		snow: 'M8 1.5v13M1.5 8h13M3.5 3.5l9 9M12.5 3.5l-9 9M6 2.5l2 2 2-2M6 13.5l2-2 2 2',
+		tag: 'M2.5 2.5H8L13.5 8 8 13.5 2.5 8ZM5 5.3h.7',
+		organization: 'M2.5 13.5v-11h6v11ZM8.5 6.5h5v7h-5M5 5.3h1M5 8h1M5 10.7h1M10.7 9h.7M10.7 11.2h.7',
+		info: 'M2.5 2.5h11v11h-11ZM8 7.3V11M8 4.6v.8',
 		home: 'M2 7 8 2l6 5v7H2ZM6.5 14v-4h3v4',
 		search: 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9ZM10.3 10.3 14 14',
 		mod: 'M2.5 5.5H6V4a2 2 0 0 1 4 0v1.5h3.5V9H12a2 2 0 0 0 0 4h1.5v.5h-11Z',

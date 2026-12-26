@@ -27,6 +27,8 @@ export function submit(done = '', { reset = false } = {}): SubmitFunction {
 				return;
 			}
 			await update({ reset });
+			// SvelteKit leaves the form as it is after a redirect, even one to the same page.
+			if (reset && result.type === 'redirect') formElement.reset();
 			if (result.type === 'failure') {
 				await tick();
 				formElement.querySelector<HTMLElement>('[aria-invalid]')?.focus();

@@ -36,7 +36,7 @@
 		padding: 0.4rem 0;
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
-		background: var(--surface);
+		background: var(--panel);
 		list-style: none;
 	}
 	li {

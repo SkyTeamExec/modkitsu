@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
+	import Loaders from '#lib/components/Loaders.svelte';
 	import Decisions from '#lib/components/Decisions.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import Problem from '#lib/components/Problem.svelte';
 	import Pages from '#lib/components/Pages.svelte';
 	import Table from '#lib/components/Table.svelte';
-	import { formatDate, loaderName, newestFirst, shorten, STATUSES } from '#lib/content.ts';
+	import { formatDate, newestFirst, shorten, STATUSES } from '#lib/content.ts';
 	import { submit } from '#lib/form.ts';
 
 	let { data, form } = $props();
@@ -58,7 +59,7 @@
 				<td><a href="{base}/versions/{v.id}">{v.version_number}</a></td>
 				<td><Badge tone={STATUSES[v.status]?.tone}>{STATUSES[v.status]?.label ?? v.status}</Badge></td>
 				<td>{shorten(newestFirst(v.game_versions), 3)}</td>
-				<td>{v.loaders.map(loaderName).join(', ')}</td>
+				<td><Loaders ids={v.loaders} /></td>
 				<td>{v.files.length}</td>
 				<td>
 					{#if v.published_at}<time datetime={v.published_at}>{formatDate(v.published_at)}</time>{:else}<span

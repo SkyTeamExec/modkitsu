@@ -3,15 +3,20 @@
 	import { enhance } from '$app/forms';
 	import Field from '#lib/components/Field.svelte';
 	import Problem from '#lib/components/Problem.svelte';
-	import { GAME_VERSIONS, LOADERS, loaderName, SIDES } from '#lib/content.ts';
+	import Picks from '#lib/components/Picks.svelte';
+	import Suggest from '#lib/components/Suggest.svelte';
+	import { SIDES } from '#lib/content.ts';
+	import { findProjects } from '#lib/find.ts';
+	import { offered } from '#lib/tags.ts';
 	import { at, submit } from '#lib/form.ts';
 
 	let { data, form } = $props();
 	let problem = $derived(form && 'problem' in form ? form.problem : undefined);
 	let values = $derived(form?.values);
 	let dependencies = $derived(values?.dependencies ?? [{ project: '', kind: 'required' }]);
-	let badLoaders = $derived(at(problem, 'invalid_loaders'));
-	let badVersions = $derived(at(problem, 'invalid_game_versions'));
+	let loaders = $derived(
+		offered(data.loaders, data.project.type).map(({ id, name, icon }) => ({ id, name, svg: icon }))
+	);
 	let badDependency = $derived(at(problem, 'invalid_dependency'));
 	const options = (names: Record<string, string>) =>
 		Object.entries(names).map(([value, label]) => ({ value, label }));
@@ -73,50 +78,22 @@
 		</div>
 
 		<div class="panel stack">
-			<fieldset aria-describedby={badLoaders && 'loaders-error'}>
-				<legend>Loaders</legend>
-				<div class="choices">
-					{#each LOADERS as loader (loader)}
-						<label class="choice">
-							<input
-								type="checkbox"
-								name="loader"
-								value={loader}
-								checked={values?.loaders.includes(loader)}
-								aria-invalid={badLoaders ? true : undefined}
-							/>
-							{loaderName(loader)}
-						</label>
-					{/each}
-				</div>
-				{#if badLoaders}<p class="error" id="loaders-error">Choose at least one.</p>{/if}
-			</fieldset>
-
-			<fieldset aria-describedby={badVersions && 'versions-error'}>
-				<legend>Minecraft versions</legend>
-				<div class="choices">
-					{#each GAME_VERSIONS as version (version)}
-						<label class="choice">
-							<input
-								type="checkbox"
-								name="game_version"
-								value={version}
-								checked={values?.game_versions.includes(version)}
-								aria-invalid={badVersions ? true : undefined}
-							/>
-							{version}
-						</label>
-					{/each}
-				</div>
-				{#if badVersions}<p class="error" id="versions-error">
-						Choose or write at least one valid version.
-					</p>{/if}
-			</fieldset>
-			<Field label="Other Minecraft versions" hint="Separate them with commas, for example 1.20.2, 24w14a">
-				{#snippet control(attrs)}
-					<input name="other_versions" autocomplete="off" value={values?.other_versions ?? ''} {...attrs} />
-				{/snippet}
-			</Field>
+			<Picks
+				name="loader"
+				legend="Loaders"
+				options={loaders}
+				on={values?.loaders}
+				keep={8}
+				error={at(problem, 'invalid_loaders') && 'Choose at least one loader.'}
+			/>
+			<Picks
+				name="game_version"
+				legend="Minecraft versions"
+				options={data.versions}
+				on={values?.game_versions}
+				keep={14}
+				error={at(problem, 'invalid_game_versions') && 'Choose at least one version.'}
+			/>
 		</div>
 
 		<fieldset
@@ -124,15 +101,14 @@
 			aria-describedby="dependencies-hint {badDependency ? 'dependencies-error' : ''}"
 		>
 			<legend>Other projects it needs or works with</legend>
-			<p class="muted" id="dependencies-hint">
-				The address of a project here, such as deep-caves, or its link.
-			</p>
+			<p class="muted" id="dependencies-hint">Type a name and choose the project, or paste its link.</p>
 			{#each dependencies as dependency, n (n)}
 				<div class="pair">
-					<input
+					<Suggest
 						name="dependency"
+						label="Projects"
+						find={findProjects}
 						aria-label="Project {n + 1}"
-						autocomplete="off"
 						autocapitalize="none"
 						spellcheck="false"
 						value={dependency.project}
@@ -182,25 +158,5 @@
 		float: inline-start;
 		width: 100%;
 		margin-bottom: 0;
-	}
-	.choices {
-		grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
-		gap: 0.5rem;
-	}
-	.choices .choice {
-		min-height: 2.75rem;
-		padding: 0 0.8rem;
-		border: 1px solid var(--line);
-		border-radius: var(--radius);
-		cursor: pointer;
-	}
-	.choices .choice:hover {
-		background: var(--hover);
-	}
-	.choices .choice:has(:checked) {
-		border-color: var(--accent);
-	}
-	.choices + .error {
-		margin-top: 0.5rem;
 	}
 </style>

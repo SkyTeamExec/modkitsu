@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Select from '#lib/components/Select.svelte';
 	import Badge from '#lib/components/Badge.svelte';
+	import Loaders from '#lib/components/Loaders.svelte';
 	import Copy from '#lib/components/Copy.svelte';
 	import Dependencies from '#lib/components/Dependencies.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
@@ -8,7 +9,9 @@
 	import Fox from '#lib/components/Fox.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { fox } from '#lib/fox/home.svelte.ts';
-	import { formatBytes, formatDate, loaderName, newestFirst, SIDES } from '#lib/content.ts';
+	import Side from '#lib/components/Side.svelte';
+	import { formatBytes, formatDate, newestFirst } from '#lib/content.ts';
+	import { loaderName } from '#lib/tags.ts';
 
 	let { data } = $props();
 	let v = $derived(data.version);
@@ -59,7 +62,7 @@
 						value={data.chosen.loader}
 						options={[
 							any,
-							...withChosen(data.loaders, data.chosen.loader).map((value) => ({
+							...withChosen(data.offers, data.chosen.loader).map((value) => ({
 								value,
 								label: loaderName(value)
 							}))
@@ -86,11 +89,11 @@
 				</div>
 				<div>
 					<dt>Loaders</dt>
-					<dd>{v.loaders.map(loaderName).join(', ')}</dd>
+					<dd><Loaders ids={v.loaders} /></dd>
 				</div>
 				<div>
 					<dt>Runs on</dt>
-					<dd>{SIDES[v.side]}</dd>
+					<dd><Side side={v.side} /></dd>
 				</div>
 				{#if v.published_at}
 					<div>
@@ -183,7 +186,7 @@
 	article {
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
-		background: var(--surface);
+		background: var(--panel);
 		overflow-wrap: anywhere;
 	}
 	article > * {

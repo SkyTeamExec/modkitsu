@@ -2,6 +2,8 @@
 import { createHash } from 'node:crypto';
 import type { components, paths } from '../src/lib/api/schema.d.ts';
 
+import { sampleTags } from './tags.ts';
+
 type Schemas = components['schemas'];
 type Items<P extends keyof paths> = paths[P] extends {
 	get: { responses: { 200: { content: { 'application/json': { items: (infer T)[] } } } } };
@@ -47,7 +49,12 @@ export function sampleData() {
 	const users = [kitsune, player, momiji, tanuki, maple, rowan];
 
 	type Member = { user_id: string; role: Role; share_bps: number; accepted: boolean };
-	type Project = Omit<Schemas['project'], 'member_role' | 'authors'> & { members: Member[]; week: number };
+	type Organization = Schemas['organization'] & { members: Schemas['organizationMember'][] };
+	type Project = Omit<Schemas['project'], 'member_role' | 'authors' | 'organization'> & {
+		members: Member[];
+		week: number;
+		organization: Organization | null;
+	};
 	const projects: Project[] = [];
 	const versions: Schemas['version'][] = [];
 
@@ -65,6 +72,7 @@ export function sampleData() {
 			body_md: `${summary}.\n\n## How to use it\n\n1. Download the file for your version of the game.\n2. Put it in the right folder.\n3. Start the game.`,
 			icon: hash(slug),
 			gallery: [],
+			...{ categories: [], featured_categories: [], disclosures: [], organization: null },
 			// Falls off from the first to the last, as downloads do; the week follows another order.
 			downloads: Math.round(184_000 / (age + 1) ** 1.3) + ((age * 7919) % 613),
 			week: (age * 1237) % 4001,
@@ -366,9 +374,62 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 		...{ amount_micros: s.net_micros / 5, currency: 'USD', created_at: s.created_at }
 	}));
 
+	const tagged: Record<string, string> = {
+		'deep-dread': 'adventure mobs cursed',
+		'cavern-lib': 'library',
+		'harvest-helper': 'utility food',
+		'chest-sorter': 'storage utility',
+		'lantern-trails': 'building utility',
+		'slow-rivers': 'transportation world-generation',
+		'copper-post': 'technology transportation',
+		'quiet-nights': 'management game-mechanics',
+		'claim-stakes': 'management social',
+		'town-ledger': 'economy social',
+		'first-winter': 'adventure',
+		'rail-and-ruin': 'adventure technology',
+		'plain-paper': 'simple',
+		'mossy-stone': 'themed',
+		'clear-ores': 'simple interface',
+		'three-hearts': 'game-mechanics',
+		'fair-trades': 'economy',
+		'night-market': 'economy adventure'
+	};
+	for (const [slug, categories] of Object.entries(tagged)) of(slug).categories = categories.split(' ');
+	dread.featured_categories = ['adventure', 'mobs'];
+	dread.disclosures = [
+		{ id: 'intense', note: 'Sudden noises and flickering light, both can be turned down.' }
+	];
+	of('town-ledger').disclosures = [{ id: 'data-collection', note: '' }];
+
+	const organization = (
+		slug: string,
+		name: string,
+		summary: string,
+		members: [who: { id: string }, role: Role, accepted?: boolean][]
+	): Organization => ({
+		...{ id: newId(), slug, name, summary, icon: hash(slug), created_at: ago(200) },
+		members: members.map(([{ id }, role, accepted = true]) => ({ user_id: id, role, accepted }))
+	});
+	const organizations = [
+		organization('cave-club', 'Cave Club', 'We make the underground worth a second look.', [
+			[kitsune, 'owner'],
+			[maple, 'maintainer'],
+			[rowan, 'uploader', false]
+		]),
+		organization('maple-works', 'Maple Works', 'Small helpers for farms and towns.', [
+			[maple, 'owner'],
+			[kitsune, 'uploader', false]
+		])
+	];
+	dread.organization = library.organization = organizations[0]!;
+	of('harvest-helper').organization = organizations[1]!;
+
 	const linked = new Map<string, Set<Schemas['provider']>>();
 
 	return {
+		tags: sampleTags(),
+		season: 'none' as Schemas['season']['season'],
+		organizations,
 		...{ users, projects, versions, items, reports, decisions, appeals, settlements, ledger },
 		comments: [
 			comment(dread, rowan, 'The echoes got me. I sealed the tunnel and moved house.', 1),
@@ -419,7 +480,7 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 			string,
 			{
 				target: string;
-				kind: 'file' | 'icon' | 'gallery';
+				kind: 'file' | 'icon' | 'gallery' | 'organization';
 				filename: string;
 				primary: boolean;
 				data?: Uint8Array;

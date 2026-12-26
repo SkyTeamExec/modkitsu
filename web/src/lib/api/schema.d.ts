@@ -2210,6 +2210,77 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/season': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** What the pages are dressed as */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the season, or none */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['season'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		/** Turn a season on, or all of them off (administrators, session only) */
+		put: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': components['schemas']['season'];
+				};
+			};
+			responses: {
+				/** @description changed */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['season'];
+					};
+				};
+				/** @description invalid input */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/tags/{kind}/{tag_id}': {
 		parameters: {
 			query?: never;
@@ -4713,6 +4784,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
+		season: {
+			/** @enum {unknown} */
+			season: 'none' | 'snow' | 'spring' | 'summer' | 'autumn';
+		};
 		tag: {
 			/** @enum {unknown} */
 			kind: 'loader' | 'game_version' | 'category' | 'disclosure';

@@ -23,6 +23,7 @@ const { bestVersion, runsOn } = await import('./projects.ts');
 const { actions } = await import('../../routes/signin/+page.server.ts');
 const { people, named } = await import('./names.ts');
 const { recordView } = await import('./views.ts');
+const { forgetTags, tags } = await import('./tags.ts');
 const { admin } = await import('./session.ts');
 const { load: review } = await import('../../routes/moderation/items/[id]/+page.server.ts');
 
@@ -73,6 +74,9 @@ test('routes like the gateway', () => {
 	expect(upstream('/v1/reports')).toBe('http://moderation');
 	expect(upstream('/v1/users/x')).toBe('http://identity');
 	expect(upstream('/v1/me/invitations')).toBe('http://catalog');
+	expect(upstream('/v1/me/organizations')).toBe('http://catalog');
+	expect(upstream('/v1/organizations/x')).toBe('http://catalog');
+	expect(upstream('/v1/organizations/x/uploads')).toBe('http://file');
 	expect(upstream('/v1/me/follows')).toBe('http://community');
 	expect(upstream('/v1/projects/x/follow')).toBe('http://community');
 	expect(upstream('/v1/projects/x/comments')).toBe('http://community');
@@ -83,6 +87,35 @@ test('routes like the gateway', () => {
 	expect(upstream('/v1/me/revenue')).toBe('http://revenue');
 	expect(upstream('/v1/me/payouts')).toBe('http://revenue');
 	expect(upstream('/v1/admin/revenue/rates')).toBe('http://revenue');
+});
+
+test('the lists people choose from are kept, in order, and outlive an outage', async () => {
+	const tag = (kind: string, id: string, position = 0) => ({ kind, id, position });
+	let items = [
+		tag('loader', 'fabric'),
+		...['1.20.1', '1.21', '1.9', '26.1'].map((v) => tag('game_version', v))
+	];
+	let up = true;
+	const asked = spyOn(globalThis, 'fetch').mockImplementation((async () => {
+		if (!up) throw new TypeError('connection refused');
+		return Response.json({ items });
+	}) as unknown as typeof fetch);
+	spyOn(console, 'error').mockImplementation(() => {});
+	const event = { cookies: { get: () => undefined }, getClientAddress: () => '192.0.2.1' } as never;
+	const versions = async () => (await tags(event, 'game_version')).map(({ id }) => id);
+	forgetTags();
+	expect(await versions()).toEqual(['26.1', '1.21', '1.20.1', '1.9']);
+	expect((await tags(event, 'loader')).map(({ id }) => id)).toEqual(['fabric']);
+	expect(asked).toHaveBeenCalledTimes(1);
+	// An administrator's order comes first.
+	items = [tag('game_version', '26.1', 5), tag('game_version', '1.8')];
+	forgetTags();
+	expect(await versions()).toEqual(['1.8', '26.1']);
+	up = false;
+	forgetTags();
+	expect(await versions()).toEqual(['1.8', '26.1']);
+	expect(await versions()).toEqual(['1.8', '26.1']);
+	expect(asked).toHaveBeenCalledTimes(3);
 });
 
 test('only returns to paths of this site', () => {
@@ -231,7 +264,15 @@ test('says deleted only for what is gone', async () => {
 
 test('nothing is approved that could not be read', async () => {
 	const item = { id: 'i', kind: 'version', project_id: 'p', version_id: 'v', files: [], submitted_by: null };
-	const project = { id: 'p', slug: 'p', title: 'P', summary: '', body_md: '' };
+	const project = {
+		id: 'p',
+		slug: 'p',
+		title: 'P',
+		summary: '',
+		body_md: '',
+		categories: [],
+		disclosures: []
+	};
 	const version = { id: 'v', changelog_md: '' };
 	const event = {
 		...visitor,

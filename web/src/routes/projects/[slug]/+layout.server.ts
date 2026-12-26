@@ -3,6 +3,7 @@ import { picture } from '#lib/server/images.ts';
 import { people } from '#lib/server/names.ts';
 import { published, project } from '#lib/server/projects.ts';
 import { me } from '#lib/server/session.ts';
+import { tags } from '#lib/server/tags.ts';
 import { recordView } from '#lib/server/views.ts';
 
 export async function load(event) {
@@ -20,8 +21,17 @@ export async function load(event) {
 					.GET('/v1/projects/{id}/follow', { params: { path: { id: found.id } } })
 					.catch(() => undefined)
 			: undefined;
+	const known = found.disclosures.length ? await tags(event, 'disclosure') : [];
 	return {
 		project: found,
+		organization: found.organization && {
+			...found.organization,
+			icon: picture(found.organization.icon, 'icon')
+		},
+		disclosures: found.disclosures.map(({ id, note }) => {
+			const tag = known.find((t) => t.id === id);
+			return { id, note, name: tag?.name ?? id, about: tag?.description ?? '' };
+		}),
 		authors: Object.values(await names).flatMap((person) =>
 			person ? [{ ...person, name: person.display_name || person.username }] : []
 		),

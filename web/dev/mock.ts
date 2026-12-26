@@ -76,8 +76,13 @@ function person(name: string) {
 	if (!user) throw missing();
 	return user;
 }
+type Organization = Data['organizations'][number];
+/** A person's own role in a project, or the one they have through its organization if that is higher. */
 const roleOf = (p: Data['projects'][number], user?: { id: string }) =>
-	p.members.find((m) => m.user_id === user?.id && m.accepted)?.role;
+	[...p.members, ...(p.organization?.members ?? [])]
+		.filter((m) => m.user_id === user?.id && m.accepted)
+		.map((m) => m.role)
+		.sort((a, b) => ranks.indexOf(b) - ranks.indexOf(a))[0];
 
 /** The project if the caller may see it, or if their role is at least `need`. */
 function project(call: Pick<Call, 'viewer' | 'ids' | 'user'>, need?: Role, key = call.ids[0]) {
@@ -93,8 +98,14 @@ function project(call: Pick<Call, 'viewer' | 'ids' | 'user'>, need?: Role, key =
 }
 function shown(p: Data['projects'][number], viewer?: { id: string }): Schemas['project'] {
 	const role = roleOf(p, viewer);
+	const { id, slug, name, icon } = p.organization ?? {};
+	const organization = p.organization && ({ id, slug, name, icon } as Schemas['project']['organization']);
 	// What JSON leaves out is not sent.
-	return { ...p, ...{ members: undefined, week: undefined }, ...(role && { member_role: role }) };
+	return {
+		...p,
+		...{ members: undefined, week: undefined, organization },
+		...(role && { member_role: role })
+	};
 }
 /** What everybody may know about a person. */
 const profile = ({ id, username, display_name, avatar, created_at }: Data['users'][number]) => ({
@@ -266,6 +277,28 @@ function checkProject(body: Partial<Record<'title' | 'summary' | 'license' | 'bo
 	check(/^[\w.+-]+$/.test(license), 'invalid_license', 'license must be an SPDX identifier');
 	check(body_md.length <= 65_536, 'invalid_body');
 }
+const listedTag = (kind: Schemas['tag']['kind']) => (id: string) =>
+	db.tags.some((t) => t.kind === kind && t.id === id);
+/** Checks what changes, and puts the featured categories first, as catalog does. */
+function checkTags(p: Data['projects'][number], body: Asked<'/v1/projects/{id}', 'PATCH'>) {
+	const { categories = p.categories, disclosures = [] } = body;
+	const featured = (body.featured_categories ?? p.featured_categories).filter(
+		(id) => body.featured_categories || categories.includes(id)
+	);
+	check(categories.every(listedTag('category')), 'invalid_categories', 'there is no such category');
+	check(
+		featured.length <= 3 && featured.every((id) => categories.includes(id)),
+		'invalid_featured',
+		"feature at most 3 of the project's categories"
+	);
+	check(
+		disclosures.every((d) => listedTag('disclosure')(d.id)),
+		'invalid_disclosures',
+		'there is no such disclosure'
+	);
+	if (body.categories) body.categories = [...featured, ...categories.filter((id) => !featured.includes(id))];
+	body.featured_categories = featured;
+}
 on('GET', '/v1/projects/{slug}', (call) => {
 	const found = project(call);
 	const authors = found.members
@@ -276,11 +309,21 @@ on('GET', '/v1/projects/{slug}', (call) => {
 });
 on('GET', '/v1/projects', ({ query, viewer }) => {
 	const [type, member] = [query.get('type'), query.get('member')];
+	const [organization, target] = [query.get('organization'), query.get('depends_on')];
+	const uses = (id: string) =>
+		db.versions.some(
+			(v) =>
+				v.project_id === id &&
+				v.status === 'published' &&
+				v.dependencies.some((d) => d.project_id === target && d.kind !== 'incompatible')
+		);
 	const open = db.projects.filter(
 		(p) =>
 			p.visibility === 'public' &&
 			(!type || p.type === type) &&
-			(!member || roleOf(p, { id: member }) !== undefined)
+			(!member || roleOf(p, { id: member }) !== undefined) &&
+			(!organization || p.organization?.id === organization) &&
+			(!target || uses(p.id))
 	);
 	if (query.get('sort') !== 'trending')
 		return page(
@@ -301,6 +344,7 @@ on('POST', '/v1/projects', (call) => {
 	check(!db.projects.some((p) => p.slug === slug), 'slug_taken', undefined, 409);
 	const made: Data['projects'][number] = {
 		...{ id: newId(), type, slug, title, summary: summary ?? '', license, body_md, visibility: 'draft' },
+		...{ categories: [], featured_categories: [], disclosures: [], organization: null },
 		...{ icon: '', gallery: [], downloads: 0, week: 0, created_at: now(), updated_at: now() },
 		members: [{ user_id: owner.id, role: 'owner', share_bps: 10_000, accepted: true }]
 	};
@@ -316,6 +360,7 @@ on('PATCH', '/v1/projects/{id}', (call) => {
 		const ready = db.versions.some((v) => v.project_id === found.id && v.status === 'published');
 		check(visibility === 'draft' || ready, 'no_published_version', undefined, 409);
 	}
+	checkTags(found, call.body);
 	Object.assign(found, call.body, { updated_at: now() });
 	return shown(found, call.viewer);
 });
@@ -387,9 +432,9 @@ on('GET', '/v1/projects/{id}/stats', (call) => {
 function found(p: Data['projects'][number]): Schemas['searchResults']['items'][number] {
 	const published = db.versions.filter((v) => v.project_id === p.id && v.status === 'published');
 	const all = (key: 'game_versions' | 'loaders') => [...new Set(published.flatMap((v) => v[key]))];
-	const { id, slug, type, title, summary, icon, downloads, updated_at } = p;
+	const { id, slug, type, title, summary, icon, categories, downloads, updated_at } = p;
 	return {
-		...{ id, slug, type, title, summary, icon, downloads, updated_at },
+		...{ id, slug, type, title, summary, icon, categories, downloads, updated_at },
 		...{ game_versions: all('game_versions'), loaders: all('loaders') },
 		sides: [...new Set(published.map((v) => v.side))]
 	};
@@ -403,7 +448,8 @@ on('GET', '/v1/search', ({ query }) => {
 	};
 	check(
 		query.getAll('game_version').every((v) => /^[\w.-]{0,32}$/.test(v)),
-		'invalid_game_version'
+		'invalid_game_version',
+		'not a game version, or more than 100'
 	);
 	const words = is('q').toLowerCase().split(/\W+/).filter(Boolean);
 	const score = (i: ReturnType<typeof found>) =>
@@ -414,7 +460,8 @@ on('GET', '/v1/search', ({ query }) => {
 			(!is('type') || i.type === is('type')) &&
 			any('game_version', i.game_versions) &&
 			any('loader', i.loaders) &&
-			any('side', i.sides)
+			any('side', i.sides) &&
+			any('category', i.categories)
 	);
 	if (is('sort') === 'downloads') items.sort((a, b) => b.downloads - a.downloads);
 	else if (is('sort') === 'updated' || !words.length)
@@ -450,8 +497,12 @@ on('POST', '/v1/projects/{id}/versions', (call) => {
 	const { version_number, channel = 'release', side = 'both', changelog_md = '' } = call.body;
 	const { loaders, game_versions, dependencies = [] } = call.body;
 	check(/^[A-Za-z0-9][\w.+-]{0,63}$/.test(version_number), 'invalid_version_number');
-	check(loaders?.length, 'invalid_loaders', 'name 1 to 20 loaders');
-	check(game_versions?.length, 'invalid_game_versions', 'name 1 to 100 game versions');
+	check(loaders?.length && loaders.every(listedTag('loader')), 'invalid_loaders', 'name 1 to 20 loaders');
+	check(
+		game_versions?.length && game_versions.every(listedTag('game_version')),
+		'invalid_game_versions',
+		'name 1 to 100 game versions'
+	);
 	const taken = db.versions.some((v) => v.project_id === project_id && v.version_number === version_number);
 	check(!taken, 'version_exists', 'this project already has that version number', 409);
 	const made: Schemas['version'] = {
@@ -504,6 +555,7 @@ on('POST', '/v1/uploads/{id}/complete', (call) => {
 			is_primary: primary || !version(target).files.length,
 			verdict: 'pending'
 		});
+	else if (kind === 'organization') organization(call, 'maintainer', target).icon = sha512;
 	else {
 		const found = project(call, 'maintainer', target);
 		if (kind === 'icon') found.icon = sha512;
@@ -540,6 +592,189 @@ on('POST', '/v1/versions/{id}/submit', (call) => {
 		process.env.NODE_ENV === 'test' ? 5 : 4000
 	).unref();
 	return { ...sent };
+});
+
+// The lists administrators manage
+
+on('GET', '/v1/tags', () => {
+	const items = db.tags.toSorted(
+		(a, b) => a.kind.localeCompare(b.kind) || a.position - b.position || a.name.localeCompare(b.name)
+	);
+	return { items, next_cursor: null };
+});
+function checkTag(tag: Schemas['tag'], was?: Schemas['tag']) {
+	const id = tag.kind === 'game_version' ? /^[A-Za-z0-9][\w.-]{0,31}$/ : /^[a-z0-9][a-z0-9-]{0,31}$/;
+	check(id.test(tag.id), 'invalid_id', 'the id must be 1 to 32 small letters, digits and hyphens');
+	check(tag.name.length >= 1 && tag.name.length <= 50, 'invalid_name', 'name must be 1 to 50 characters');
+	check(tag.position <= 10_000, 'invalid_position', 'position must be 0 to 10000');
+	check(
+		!tag.icon || /^<svg [^>]*viewBox/.test(tag.icon),
+		'invalid_icon',
+		'the icon must be an SVG of plain shapes with a viewBox, at most 32 KiB'
+	);
+	// Catalog rebuilds the icon from its shapes; here only an administrator of the sample data sees it.
+	check(!/<script|on\w+=/i.test(tag.icon), 'invalid_icon');
+	const taken = db.tags.some((t) => t !== was && t.kind === tag.kind && t.id === tag.id);
+	check(!taken, 'tag_exists', 'the list already has this id', 409);
+	return tag;
+}
+on('POST', '/v1/tags', (call) => {
+	staff(call, 'admin');
+	const { kind, id, name, description = '', icon = '', types = [], position = 0 } = call.body;
+	const made = checkTag({ kind, id, name, description, icon, types, position });
+	db.tags.push(made);
+	return made;
+});
+function tag(ids: string[]) {
+	const found = db.tags.find((t) => t.kind === ids[0] && t.id === ids[1]);
+	if (!found) throw missing();
+	return found;
+}
+on('PATCH', '/v1/tags/{kind}/{tag_id}', (call) => {
+	staff(call, 'admin');
+	const found = tag(call.ids);
+	const from = found.id;
+	Object.assign(found, checkTag({ ...found, ...call.body }, found));
+	const follow = (ids: string[]) => ids.map((id) => (id === from ? found.id : id));
+	const { kind } = found;
+	for (const v of db.versions) {
+		if (kind === 'loader') v.loaders = follow(v.loaders);
+		if (kind === 'game_version') v.game_versions = follow(v.game_versions);
+	}
+	for (const p of db.projects) {
+		if (kind === 'category')
+			[p.categories, p.featured_categories] = [follow(p.categories), follow(p.featured_categories)];
+		if (kind === 'disclosure') for (const d of p.disclosures) if (d.id === from) d.id = found.id;
+	}
+	return found;
+});
+on('DELETE', '/v1/tags/{kind}/{tag_id}', (call) => {
+	staff(call, 'admin');
+	const { kind, id } = tag(call.ids);
+	db.tags = db.tags.filter((t) => t.kind !== kind || t.id !== id);
+	for (const p of db.projects) {
+		if (kind === 'category') {
+			p.categories = p.categories.filter((c) => c !== id);
+			p.featured_categories = p.featured_categories.filter((c) => c !== id);
+		}
+		if (kind === 'disclosure') p.disclosures = p.disclosures.filter((d) => d.id !== id);
+	}
+});
+
+on('GET', '/v1/season', () => ({ season: db.season }));
+on('PUT', '/v1/season', (call) => {
+	staff(call, 'admin');
+	const { season } = call.body;
+	check(['none', 'snow', 'spring', 'summer', 'autumn'].includes(season), 'invalid_season');
+	db.season = season;
+	return { season };
+});
+
+// Organizations
+
+/** The organization, if the caller's role in it is at least `need`. */
+function organization(call: Pick<Call, 'viewer' | 'ids' | 'user'>, need?: Role, key = call.ids[0]) {
+	const found = db.organizations.find((o) => o.id === key || o.slug === key);
+	if (!found) throw missing();
+	if (!need) return found;
+	const { id } = call.user();
+	const role = found.members.find((m) => m.user_id === id && m.accepted)?.role;
+	check(role && ranks.indexOf(role) >= ranks.indexOf(need), 'forbidden', 'your role is too low', 403);
+	return found;
+}
+const face = ({ id, slug, name, summary, icon, created_at }: Organization) => ({
+	...{ id, slug, name, summary, icon, created_at }
+});
+function checkOrganization({ name, summary }: { name: string; summary: string }) {
+	check(name.length >= 1 && name.length <= 64, 'invalid_name', 'name must be 1 to 64 characters');
+	check(summary.length <= 300, 'invalid_summary', 'summary must be at most 300 characters');
+}
+const keepOwner = (members: Organization['members']) =>
+	check(
+		members.some((m) => m.role === 'owner' && m.accepted),
+		'last_owner',
+		'make someone else an owner first',
+		409
+	);
+on('POST', '/v1/organizations', (call) => {
+	const { slug, name, summary = '' } = call.body;
+	const { id } = call.user();
+	const good = /^[a-z0-9-]{3,64}$/.test(slug) && slug !== 'new';
+	check(good, 'invalid_slug', 'slug must be 3 to 64 of a-z, 0-9 and -');
+	checkOrganization({ name, summary });
+	check(!db.organizations.some((o) => o.slug === slug), 'slug_taken', undefined, 409);
+	const made: Organization = {
+		...{ id: newId(), slug, name, summary, icon: '', created_at: now() },
+		members: [{ user_id: id, role: 'owner', accepted: true }]
+	};
+	db.organizations.push(made);
+	return face(made);
+});
+on('GET', '/v1/organizations/{slug}', (call) => {
+	const found = organization(call);
+	const role = found.members.find((m) => m.user_id === call.viewer?.id && m.accepted)?.role;
+	const members = found.members.filter((m) => m.accepted || role === 'owner');
+	return { ...face(found), members, ...(role && { member_role: role }) };
+});
+on('PATCH', '/v1/organizations/{id}', (call) => {
+	const found = organization(call, 'maintainer');
+	checkOrganization({ ...found, ...call.body });
+	Object.assign(found, call.body);
+	return face(found);
+});
+on('DELETE', '/v1/organizations/{id}', (call) => {
+	const found = organization(call, isStaff(call.viewer) ? undefined : 'owner');
+	for (const p of db.projects) if (p.organization === found) p.organization = null;
+	db.organizations = db.organizations.filter((o) => o !== found);
+});
+on('POST', '/v1/organizations/{id}/uploads', (call) =>
+	begin(call, {
+		...{ target: organization(call, 'maintainer').id, kind: 'organization' },
+		...{ filename: call.body.filename, primary: false }
+	})
+);
+on('PUT', '/v1/organizations/{id}/members', (call) => {
+	const found = organization(call, 'owner');
+	const members = call.body.members.map(({ user_id, role }) => ({
+		...{ user_id, role },
+		accepted: found.members.find((m) => m.user_id === user_id)?.accepted ?? false
+	}));
+	keepOwner(members);
+	found.members = members;
+	return { items: members, next_cursor: null };
+});
+on('POST', '/v1/organizations/{id}/members/accept', (call) => {
+	const invited = organization(call).members.find((m) => m.user_id === call.user().id);
+	if (!invited) throw missing();
+	invited.accepted = true;
+});
+on('DELETE', '/v1/organizations/{id}/members/{user_id}', (call) => {
+	const found = organization(call, call.ids[1] === call.user().id ? undefined : 'owner');
+	const members = found.members.filter((m) => m.user_id !== call.ids[1]);
+	if (members.length === found.members.length) throw missing();
+	keepOwner(members);
+	found.members = members;
+});
+on('PUT', '/v1/organizations/{id}/projects/{project_id}', (call) => {
+	const found = organization(call, 'maintainer');
+	const brought = project(call, 'owner', call.ids[1]);
+	check(
+		!brought.organization || brought.organization === found,
+		'in_organization',
+		'the project belongs to another organization',
+		409
+	);
+	brought.organization = found;
+});
+on('DELETE', '/v1/organizations/{id}/projects/{project_id}', (call) => {
+	project(call, 'owner', call.ids[1]).organization = null;
+});
+on('GET', '/v1/me/organizations', (call) => {
+	const { id } = call.user();
+	const items = db.organizations.flatMap((o) =>
+		o.members.filter((m) => m.user_id === id).map(({ role, accepted }) => ({ ...face(o), role, accepted }))
+	);
+	return { items, next_cursor: null };
 });
 
 // Community

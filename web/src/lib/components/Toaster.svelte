@@ -20,7 +20,7 @@
 	p {
 		padding: 0.6rem 1rem;
 		border-radius: 99rem;
-		background: var(--ink);
+		background: var(--cap), var(--ink);
 		color: var(--ground);
 		transition:
 			opacity 0.2s,

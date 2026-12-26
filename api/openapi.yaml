@@ -714,6 +714,35 @@ paths:
         "409": {description: "the list has this id"}
         "422": {description: "invalid input"}
         default: {$ref: "#/components/responses/problem"}
+  /v1/season:
+    get:
+      summary: What the pages are dressed as
+      security: []
+      responses:
+        "200":
+          description: "the season, or none"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/season"}
+        default: {$ref: "#/components/responses/problem"}
+    put:
+      summary: Turn a season on, or all of them off (administrators, session only)
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/season"}
+      responses:
+        "200":
+          description: "changed"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/season"}
+        "422": {description: "invalid input"}
+        default: {$ref: "#/components/responses/problem"}
   /v1/tags/{kind}/{tag_id}:
     parameters:
       - {name: kind, in: path, required: true, schema: {type: string}}
@@ -1431,6 +1460,11 @@ paths:
         default: {$ref: "#/components/responses/problem"}
 components:
   schemas:
+    season:
+      type: object
+      required: [season]
+      properties:
+        season: {enum: [none, snow, spring, summer, autumn]}
     tag:
       type: object
       required: [kind, id, name, description, icon, types, position]

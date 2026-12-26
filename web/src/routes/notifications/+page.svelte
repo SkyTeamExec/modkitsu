@@ -105,8 +105,8 @@
 		color: var(--ink-2);
 	}
 	.unread .mark {
-		background: var(--ink);
-		color: var(--ground);
+		background: var(--chosen);
+		color: var(--on-chosen);
 	}
 	a:not(.button) {
 		color: var(--ink-2);

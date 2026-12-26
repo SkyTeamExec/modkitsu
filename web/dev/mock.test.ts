@@ -122,3 +122,60 @@ test('pictures come for sample and uploaded hashes', async () => {
 	const picture = await handle(new Request(`${site}/signature/rs:fill:96:96/plain/${icon}@avif`));
 	expect(picture.headers.get('content-type')).toBe('image/svg+xml');
 });
+
+test('administrators manage the lists, and what uses an entry follows', async () => {
+	const entry = { kind: 'loader', id: 'new-loader', name: 'New Loader' };
+	expect((await as('kitsune', 'POST', '/v1/tags', entry)).status).toBe(403);
+	expect((await as('tanuki', 'POST', '/v1/tags', entry)).status).toBe(200);
+	expect((await as('tanuki', 'POST', '/v1/tags', entry)).body.code).toBe('tag_exists');
+	await as('tanuki', 'PATCH', '/v1/tags/category/mobs', { id: 'creatures', name: 'Creatures' });
+	const { categories, featured_categories } = await find('', 'deep-dread');
+	expect(categories).toEqual(['adventure', 'creatures', 'cursed']);
+	expect(featured_categories).toEqual(['adventure', 'creatures']);
+	await as('tanuki', 'DELETE', '/v1/tags/category/creatures');
+	expect((await find('', 'deep-dread')).categories).toEqual(['adventure', 'cursed']);
+	const ids = (await as('', 'GET', '/v1/tags')).body.items.map((t: { id: string }) => t.id);
+	expect(ids).toContain('new-loader');
+	expect(ids).not.toContain('mobs');
+});
+
+test('categories filter the search, and at most three are featured', async () => {
+	const { id } = await find('kitsune', 'deep-dread');
+	const change = (body: object) => as('kitsune', 'PATCH', `/v1/projects/${id}`, body);
+	expect((await change({ categories: ['nothing'] })).body.code).toBe('invalid_categories');
+	const four = ['food', 'magic', 'mobs', 'social'];
+	expect((await change({ categories: four, featured_categories: four })).body.code).toBe('invalid_featured');
+	expect((await change({ categories: four, featured_categories: ['social'] })).body.categories).toEqual([
+		...['social', 'food', 'magic', 'mobs']
+	]);
+	const slugs = (await as('', 'GET', '/v1/search?category=magic')).body.items.map(
+		(i: { slug: string }) => i.slug
+	);
+	expect(slugs).toEqual(['deep-dread']);
+	const library = await find('', 'cavern-lib');
+	const users = await as('', 'GET', `/v1/projects?depends_on=${library.id}`);
+	expect(users.body.items.map((p: { slug: string }) => p.slug)).toEqual(['deep-dread']);
+});
+
+test('an organization gives its members their role in its projects', async () => {
+	const { id, members } = (await as('kitsune', 'GET', '/v1/organizations/cave-club')).body;
+	expect(members).toHaveLength(3);
+	expect((await as('', 'GET', '/v1/organizations/cave-club')).body.members).toHaveLength(2);
+	expect((await find('rowan', 'cavern-lib')).member_role).toBeUndefined();
+	await as('rowan', 'POST', `/v1/organizations/${id}/members/accept`);
+	expect((await find('rowan', 'cavern-lib')).member_role).toBe('uploader');
+	const mine = (await as('kitsune', 'GET', '/v1/me')).body.id;
+	const alone = await as('kitsune', 'DELETE', `/v1/organizations/${id}/members/${mine}`);
+	expect(alone.body.code).toBe('last_owner');
+	expect((await as('maple', 'DELETE', `/v1/organizations/${id}`)).status).toBe(403);
+	expect((await as('momiji', 'DELETE', `/v1/organizations/${id}`)).status).toBe(204);
+	expect((await find('', 'cavern-lib')).organization).toBeNull();
+});
+
+test('one season is on at a time, by an administrator', async () => {
+	expect((await as('', 'GET', '/v1/season')).body).toEqual({ season: 'none' });
+	expect((await as('momiji', 'PUT', '/v1/season', { season: 'snow' })).status).toBe(403);
+	expect((await as('tanuki', 'PUT', '/v1/season', { season: 'rain' })).body.code).toBe('invalid_season');
+	await as('tanuki', 'PUT', '/v1/season', { season: 'snow' });
+	expect((await as('', 'GET', '/v1/season')).body).toEqual({ season: 'snow' });
+});

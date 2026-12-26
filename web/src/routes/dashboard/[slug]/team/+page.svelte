@@ -110,6 +110,61 @@
 	</form>
 </section>
 
+<section class="panel invite">
+	<div class="stack">
+		<h2>Organization</h2>
+		<p>
+			Everybody in the organization gets their role there in this project too, and its owners own the project.
+			Shares stay with the team above.
+		</p>
+	</div>
+	<div class="stack">
+		{#if data.project.organization}
+			{let o = $derived(data.project.organization)}
+			<p>This project belongs to <a href="/organizations/{o.slug}">{o.name}</a>.</p>
+			<form method="POST" action="?/part" {@attach enhance(submit('The project stands alone again'))}>
+				<button
+					data-confirm="Take this project out of {o.name}? Its members lose their roles in it."
+					data-action="Take out"
+				>
+					Take out of {o.name}
+				</button>
+			</form>
+		{:else if data.organizations.length}
+			<form
+				method="POST"
+				action="?/join"
+				class="stack"
+				{@attach enhance(submit('The project belongs to the organization'))}
+			>
+				<Field label="Organization">
+					{#snippet control(attrs)}
+						<Select
+							name="organization"
+							label="Organization"
+							value={data.organizations[0]!.value}
+							options={data.organizations}
+							{...attrs}
+						/>
+					{/snippet}
+				</Field>
+				<div>
+					<button
+						data-confirm="Bring this project into the organization? Its owners will own the project."
+						data-action="Bring in"
+					>
+						Bring into the organization
+					</button>
+				</div>
+			</form>
+		{:else}
+			<p class="muted">You are not an owner or maintainer of an organization.</p>
+			<div><a class="button" href="/organizations">Organizations</a></div>
+		{/if}
+		<Problem problem={form && 'organization' in form ? form.organization : undefined} />
+	</div>
+</section>
+
 <style>
 	#remove {
 		display: none;

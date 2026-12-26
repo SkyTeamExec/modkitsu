@@ -77,7 +77,7 @@
 		padding: 0.25rem;
 		border: 1px solid var(--line);
 		border-radius: 0.9rem;
-		background: var(--surface);
+		background: var(--panel);
 	}
 	nav a {
 		position: relative;

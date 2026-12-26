@@ -4,35 +4,23 @@
 	import Field from '#lib/components/Field.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import Picks from '#lib/components/Picks.svelte';
 	import ProjectList from '#lib/components/ProjectList.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import Types from '#lib/components/Types.svelte';
 	import { fox } from '#lib/fox/home.svelte.ts';
-	import {
-		GAME_VERSIONS,
-		LOADERS,
-		loaderName,
-		newestFirst,
-		SIDES,
-		TYPES,
-		type ProjectType
-	} from '#lib/content.ts';
+	import { SIDES, TYPES, type ProjectType } from '#lib/content.ts';
+	import { categoryName, loaderName, offered } from '#lib/tags.ts';
 	import type { Listed } from '#lib/server/projects.ts';
 
 	let { data } = $props();
 	let f = $derived(data.filters);
 	let title = $derived(TYPES[f.type as ProjectType]?.many ?? 'Explore');
 
-	// Catalog takes the same versions.
-	const valid = (version: string) => /^[A-Za-z0-9][\w.-]{0,31}$/.test(version);
-	let versionError = $derived(
-		data.problem?.code === 'invalid_game_version' ? 'Write a version such as 1.21.4' : undefined
-	);
-	// What was typed and is wrong stays in the field; what is right has become a choice above it.
-	let typed = $derived(data.filters.game_version.find((version) => !valid(version)) ?? '');
-	// One this page does not list can still be typed, or come from a link.
-	let versions = $derived(newestFirst([...new Set([...GAME_VERSIONS, ...f.game_version.filter(valid)])]));
-	let loaders = $derived([...new Set([...LOADERS, ...f.loader])]);
+	let versionName = $derived((id: string) => data.versions.find((v) => v.id === id)?.name ?? id);
+	const sides = (['client', 'server', 'both'] as const).map((id) => ({ id, name: SIDES[id], icon: id }));
+	const marked = (list: typeof data.loaders) =>
+		offered(list, f.type).map(({ id, name, icon }) => ({ id, name, svg: icon }));
 
 	type Change = Partial<Record<keyof typeof data.filters, string | string[]>> & { cursor?: string };
 	const query = (change: Change = {}) =>
@@ -45,25 +33,26 @@
 		const asked = query(change);
 		return asked ? `${path}?${asked}` : path;
 	};
-	const without = (name: 'game_version' | 'loader' | 'side', value: string) =>
+	const without = (name: 'game_version' | 'loader' | 'side' | 'category', value: string) =>
 		link('/search', { [name]: f[name].filter((v) => v !== value) });
 	let chips = $derived([
 		...(f.q ? [{ label: `“${f.q}”`, off: link('/search', { q: '' }) }] : []),
-		...f.game_version.map((v) => ({ label: v, off: without('game_version', v) })),
+		...f.game_version.map((v) => ({ label: versionName(v), off: without('game_version', v) })),
 		...f.loader.map((v) => ({ label: loaderName(v), off: without('loader', v) })),
-		...f.side.map((v) => ({ label: SIDES[v as keyof typeof SIDES] ?? v, off: without('side', v) }))
+		...f.side.map((v) => ({ label: SIDES[v as keyof typeof SIDES] ?? v, off: without('side', v) })),
+		...f.category.map((v) => ({ label: categoryName(v), off: without('category', v) }))
 	]);
-	let chosen = $derived(f.game_version.length + f.loader.length + f.side.length);
+	let chosen = $derived(f.game_version.length + f.loader.length + f.side.length + f.category.length);
 	// A download page is about one version and one loader.
 	const only = (values: string[]) => (values.length === 1 ? values : []);
 	let onward = $derived(
 		link('', {
-			...{ q: '', type: '', side: '', sort: '' },
+			...{ q: '', type: '', side: '', category: '', sort: '' },
 			...{ game_version: only(f.game_version), loader: only(f.loader) }
 		})
 	);
 	// On a phone the filters open on demand.
-	let shown = $derived(!!versionError);
+	let shown = $state(false);
 
 	// The fox noticed too.
 	$effect(() => {
@@ -140,25 +129,6 @@
 	/>
 </svelte:head>
 
-{#snippet picks(
-	name: string,
-	legend: string,
-	options: string[],
-	label: (value: string) => string,
-	on: string[]
-)}
-	<fieldset>
-		<legend>{legend}</legend>
-		<div class="picks">
-			{#each options as value (value)}
-				<label>
-					<input type="checkbox" {name} {value} checked={on.includes(value)} />{label(value)}
-				</label>
-			{/each}
-		</div>
-	</fieldset>
-{/snippet}
-
 <div class="page">
 	<h1>{title}</h1>
 
@@ -217,23 +187,16 @@
 					/>
 				{/snippet}
 			</Field>
-			{@render picks('loader', 'Loader', loaders, loaderName, f.loader)}
-			{@render picks('side', 'Runs on', Object.keys(SIDES), (v) => SIDES[v as keyof typeof SIDES], f.side)}
-			<div class="versions">
-				{@render picks('game_version', 'Minecraft version', versions, (v) => v, f.game_version)}
-				<Field label="Another version" error={versionError}>
-					{#snippet control(attrs)}
-						<input
-							name="game_version"
-							maxlength="32"
-							autocomplete="off"
-							placeholder="Such as 24w14a"
-							bind:value={typed}
-							{...attrs}
-						/>
-					{/snippet}
-				</Field>
-			</div>
+			<Picks name="loader" legend="Loader" options={marked(data.loaders)} on={f.loader} keep={4} />
+			<Picks name="side" legend="Runs on" options={sides} on={f.side} />
+			<Picks
+				name="game_version"
+				legend="Minecraft version"
+				options={data.versions}
+				on={f.game_version}
+				keep={8}
+			/>
+			<Picks name="category" legend="Category" options={marked(data.categories)} on={f.category} />
 		</div>
 	</form>
 
@@ -249,7 +212,7 @@
 				{:else if items.length}
 					More projects
 				{:else}
-					{versionError ?? data.problem?.detail ?? 'No projects'}
+					{data.problem?.detail ?? 'No projects'}
 				{/if}
 			</p>
 			{#each chips as { label, off } (off)}
@@ -262,7 +225,7 @@
 			{/if}
 		</div>
 		{#if data.problem}
-			{#if !versionError}<Notice><p>{data.problem.detail}</p></Notice>{/if}
+			<Notice><p>{data.problem.detail}</p></Notice>
 		{:else if items.length}
 			<ProjectList {items} query={onward} cards />
 		{:else}
@@ -348,13 +311,6 @@
 		align-content: start;
 		padding: 1.25rem;
 		border-radius: 1.25rem;
-	}
-	.versions {
-		display: grid;
-		gap: 0.9rem;
-	}
-	legend {
-		margin-bottom: 0.5rem;
 	}
 	.results {
 		gap: 1rem;

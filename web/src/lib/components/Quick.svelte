@@ -6,8 +6,8 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { onNavigate } from '$app/navigation';
-	import type { components } from '#lib/api/schema.d.ts';
 	import { TYPES, type ProjectType } from '#lib/content.ts';
+	import { search } from '#lib/find.ts';
 	import { play } from '#lib/motion.ts';
 	import Icon from './Icon.svelte';
 	// Goes anywhere from the keyboard: pages by name, projects through the search service.
@@ -63,16 +63,8 @@
 		if (!open || !to) return;
 		const stop = new AbortController();
 		const timer = setTimeout(async () => {
-			type Found = components['schemas']['searchResults']['items'];
-			let found: Found = [];
-			try {
-				const response = await fetch(`/v1/search?limit=6&q=${encodeURIComponent(to)}`, {
-					signal: stop.signal
-				});
-				if (response.ok) found = (await response.json()).items;
-			} catch {
-				// The last entry still leads to the search page, which says what is wrong.
-			}
+			// If this fails, the last entry still leads to the search page, which says what is wrong.
+			const found = await search(to, stop.signal);
 			if (stop.signal.aborted) return;
 			answer = {
 				to,
@@ -244,7 +236,7 @@
 		overflow: hidden;
 		border: 1px solid var(--line);
 		border-radius: 1.1rem;
-		background: var(--surface);
+		background: var(--panel);
 		box-shadow: var(--shadow);
 		color: inherit;
 	}
@@ -253,7 +245,7 @@
 		flex-direction: column;
 	}
 	dialog::backdrop {
-		background: rgb(8 12 22 / 0.55);
+		background: rgb(var(--veil) / 0.55);
 	}
 	.field {
 		display: flex;

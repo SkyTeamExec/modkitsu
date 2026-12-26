@@ -36,11 +36,11 @@
 		padding: 1rem;
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
-		background: var(--surface);
+		background: var(--panel);
 		color: inherit;
 	}
 	dialog::backdrop {
-		background: rgb(8 12 22 / 0.7);
+		background: rgb(var(--veil) / 0.7);
 	}
 	header {
 		display: flex;

@@ -61,12 +61,25 @@ export async function choose(page: Page, name: string, option: string) {
 
 /** Turns one of the filters of the search page on or off. On a phone they open on demand. */
 export async function filter(page: Page, name: string) {
-	const box = page.getByRole('checkbox', { name, exact: true });
 	const toggle = page.getByRole('button', { name: /^Filters/ });
+	const group = groupOf(page, name);
 	// The address changes before the page does.
-	await expect(box.or(toggle).first()).toBeVisible();
-	if (!(await box.isVisible())) await toggle.click();
-	await box.click();
+	await expect(group.or(toggle).first()).toBeVisible();
+	if (!(await group.isVisible())) await toggle.click();
+	await (await reveal(page, name)).click();
+}
+
+const groupOf = (page: Page, name: string) =>
+	page.getByRole('group').filter({
+		has: page.getByRole('checkbox', { name, exact: true, includeHidden: true })
+	});
+
+/** One of many choices. A long list shows only its first ones until "More" is pressed. */
+export async function reveal(page: Page, name: string) {
+	const box = page.getByRole('checkbox', { name, exact: true });
+	await expect(groupOf(page, name)).toBeVisible();
+	if (!(await box.isVisible())) await groupOf(page, name).getByRole('button', { name: /^More/ }).click();
+	return box;
 }
 
 /** Presses the button of the question that opened, which is named after what it does. */
@@ -149,9 +162,9 @@ export async function enrol(page: Page) {
 	return secret;
 }
 
-export async function moderator(browser: Browser, name: string) {
+export async function moderator(browser: Browser, name: string, role = 'moderator') {
 	const page = await person(browser, name);
-	await promote(page, name, 'moderator');
+	await promote(page, name, role);
 	await page.goto('/moderation');
 	await expect(page).toHaveURL('/settings/security');
 	await enrol(page);
@@ -172,8 +185,8 @@ export async function createProject(page: Page, slug: string, title: string) {
 export async function submitVersion(page: Page, slug: string, number: string, file: Buffer) {
 	await open(page, `/dashboard/${slug}/versions/new`);
 	await page.getByLabel('Version number').fill(number);
-	await page.getByRole('checkbox', { name: 'Fabric' }).check();
-	await page.getByRole('checkbox', { name: '1.21.4' }).check();
+	await (await reveal(page, 'Fabric')).check();
+	await (await reveal(page, '1.21.4')).check();
 	await page.getByRole('button', { name: 'Continue to the file' }).click();
 	await expect(page.getByRole('heading', { name: `Version ${number}` })).toBeVisible();
 	await page.getByLabel('File', { exact: true }).setInputFiles({

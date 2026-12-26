@@ -18,7 +18,7 @@
 		padding: 2.5rem 2rem;
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
-		background: var(--surface);
+		background: var(--panel);
 	}
 	h2 {
 		margin-top: 0.5rem;

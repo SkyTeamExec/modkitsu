@@ -43,14 +43,14 @@
 		background: var(--hover);
 	}
 	a[aria-current] {
-		color: var(--ground);
+		color: var(--on-chosen);
 	}
 	span {
 		position: absolute;
 		z-index: -1;
 		inset: 0;
 		border-radius: 0.8rem;
-		background: var(--ink);
+		background: var(--chosen);
 		transform-origin: 0 0;
 	}
 </style>

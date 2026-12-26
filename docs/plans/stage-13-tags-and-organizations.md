@@ -24,12 +24,18 @@ Asked for by the user on 2026-12-26. Branch `stage-13-tags-and-organizations`, o
   role in every project of the organization, or their own role there if that is higher (view `project_team`).
   Revenue shares stay with the members of each project. Only an owner of the project can bring it in.
 - **Its picture** goes through the file service like a project's, with the purpose `organization_icon`.
+- **Seasons** (asked for on the same day): one row in catalog, `GET`/`PUT /v1/season`. One season is on at a
+  time and an administrator turns it on and off by hand; nothing follows the calendar. It dresses the whole
+  site: scenery, panels, dialogs, menus, buttons, the mark, the home page and the fox (`FoxBody.svelte`).
+  Brand marks of sign-in providers and the icon of the browser tab stay. The colours are variables in `app.css`, `season.test.ts` holds text on them to 4.5:1. What falls can be stopped by each
+  visitor, and does not move for those who ask their device for less motion.
 
 ## Tasks
 
-- [ ] A catalog: tags, categories, disclosures, `depends_on`
-- [ ] B catalog and file: organizations and their pictures
-- [ ] C search: categories
-- [ ] D web: `/admin/tags`, filters with "More", icons, tags and disclosures, relations
-- [ ] E web: organizations
-- [ ] F sample data, tests, docs
+- [x] A catalog: tags, categories, disclosures, `depends_on`
+- [x] B catalog and file: organizations and their pictures
+- [x] C search: categories
+- [x] D web: `/admin/tags`, filters with "More", icons, tags and disclosures, relations
+- [x] E web: organizations
+- [x] G seasons
+- [x] F sample data, tests, docs

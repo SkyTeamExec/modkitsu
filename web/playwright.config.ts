@@ -21,7 +21,18 @@ export default defineConfig({
 		}
 	},
 	projects: [
-		{ name: 'desktop', use: { viewport: { width: 1440, height: 900 } } },
-		{ name: 'mobile', use: { viewport: { width: 375, height: 812 }, hasTouch: true } }
+		{ name: 'desktop', testIgnore: 'season.spec.ts', use: { viewport: { width: 1440, height: 900 } } },
+		{
+			name: 'mobile',
+			testIgnore: 'season.spec.ts',
+			use: { viewport: { width: 375, height: 812 }, hasTouch: true }
+		},
+		// A season dresses every page, so it waits until no other test looks at one.
+		{
+			name: 'season',
+			testMatch: 'season.spec.ts',
+			dependencies: ['desktop', 'mobile'],
+			use: { viewport: { width: 1440, height: 900 } }
+		}
 	]
 });

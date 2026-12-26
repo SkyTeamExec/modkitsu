@@ -20,7 +20,8 @@ export function read(params: URLSearchParams) {
 	];
 	return {
 		...{ q: one('q'), type: one('type'), sort: one('sort') },
-		...{ game_version: many('game_version'), loader: many('loader'), side: many('side') }
+		...{ game_version: many('game_version'), loader: many('loader'), side: many('side') },
+		category: many('category')
 	};
 }
 export type Filters = ReturnType<typeof read>;

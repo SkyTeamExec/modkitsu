@@ -50,12 +50,12 @@
 		padding: 1.5rem;
 		border: 1px solid var(--line);
 		border-radius: 1.25rem;
-		background: var(--surface);
+		background: var(--panel);
 		box-shadow: var(--shadow);
 		color: inherit;
 	}
 	dialog::backdrop {
-		background: rgb(8 12 22 / 0.55);
+		background: rgb(var(--veil) / 0.55);
 	}
 	h2 {
 		font-size: 1.1875rem;

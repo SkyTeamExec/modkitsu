@@ -44,7 +44,7 @@
 	dl {
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
-		background: var(--surface);
+		background: var(--panel);
 	}
 	div {
 		padding: 0.75rem 0.9rem;

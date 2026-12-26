@@ -104,7 +104,7 @@
 		padding: 0.75rem 1.1rem;
 		border: 2px dashed var(--line-strong);
 		border-radius: var(--radius-lg);
-		background: var(--surface);
+		background: var(--panel);
 		color: var(--ink-2);
 		overflow-wrap: anywhere;
 	}

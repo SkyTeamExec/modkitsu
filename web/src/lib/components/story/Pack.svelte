@@ -48,7 +48,7 @@
 			{/if}
 		</g>
 	{/each}
-	<g class="straps" fill="none" stroke="#f2701d" stroke-width="3">
+	<g class="straps" fill="none" stroke="var(--strap)" stroke-width="3">
 		<path d="M{point(0, 2, 2)}L{point(2, 2, 2)}L{point(2, 0, 2)}M{point(0, 2)}L{point(2, 2)}L{point(2, 0)}" />
 		<path d="M{point(0, 2)}L{point(0, 2, 2)}M{point(2, 2)}L{point(2, 2, 2)}M{point(2, 0)}L{point(2, 0, 2)}" />
 	</g>

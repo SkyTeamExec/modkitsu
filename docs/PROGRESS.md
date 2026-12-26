@@ -14,6 +14,7 @@
 | 10. Hardening | stage-10-hardening | done in the sandbox: every service runs on real k3s, load targets met; no VPS, domain or real accounts yet |
 | 11. New look, Compose and Dokploy | stage-11-look-and-compose | done in the sandbox (Playwright; the stacks as Dokploy rewrites them, behind Traefik); not run on a real Dokploy |
 | 12. Side navigation, themes, own controls, the fox | stage-12-fox-and-controls | done in the sandbox (Go tests, Playwright with axe in light and dark); the new sign-in providers only against a stand-in |
+| 13. Managed lists, tags, relations, organizations | stage-13-tags-and-organizations | done in the sandbox (Go tests, Playwright with axe in light and dark) |
 
 Since stage 10 every service, the web app and their engines also run on a real k3s in the sandbox
 (`deploy/e2e/cluster.sh`).
@@ -115,7 +116,20 @@ Lighthouse 12, simulated slow phone and desktop, compose stack in the sandbox:
 - [x] J identity: several providers for one account
 - [x] K web: new dashboard, revenue, inbox and settings; `/news`, `/changelog`, `/legal` with seven drafts
 
+## Stage 13 tasks
+
+- [x] Lists of loaders, Minecraft versions, categories and disclosures, managed at `/admin/tags`
+- [x] Categories, featured categories and disclosures of a project; category filter
+- [x] What a project needs and what depends on it
+- [x] Organizations with members, projects and a picture
+- [x] Long lists of choices open in a small box that scrolls
+- [x] Seasons: snow, spring, summer and autumn, turned on and off at `/admin/seasons`
+- [x] A new animation for lists and menus
+
 ## Decisions
+
+- Stage 13: the reasons are in `docs/plans/stage-13-tags-and-organizations.md`. The web server keeps the lists for 30 seconds, so with several replicas a change shows on the others that much later.
+- Stage 13: the loader icons are our own drawings, not the official logos. An administrator can put those in, if their owners allow it.
 
 - Stage 12: SvelteKit 3.7 puts a page on the screen even when a newer navigation overtook it during `onNavigate`. `web/src/lib/travel.ts` never resolves an overtaken one. Found by going back at once in a test.
 - Stage 12: before the legal pages apply, somebody has to fill what they mark as open: operator, law, minimum age, contact addresses for notices, privacy and security.
@@ -217,6 +231,8 @@ see `git log` of `main`.
 - The `latest` tags: CI makes them on the first push to `main` after stage 11.
 
 ## Known gaps
+
+- Nobody is notified of an invitation to an organization: it is on their dashboard and organizations page.
 
 - Closing a day makes search reindex every project downloaded that day, embedding included, one at a time. That is minutes for thousands of projects and hours for 165,000; send only the changed count before growing that far.
 - Query embedding limits search: 35 searches a second take about 4.7 of 8 cores (`deploy/load/README.md`).

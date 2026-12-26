@@ -50,11 +50,9 @@ test('search with filters, open the project, download the matching file', async 
 	await filter(page, 'Fabric');
 	await page.waitForURL(/loader=fabric/);
 	await expect(page.getByRole('checkbox', { name: 'Fabric' })).toBeFocused();
-	await page.getByLabel('Another version').fill('1.21.4');
-	await page.getByLabel('Another version').press('Enter');
+	await filter(page, '1.21.4');
 	await page.waitForURL(/game_version=1\.21\.4/);
 	await expect(page.getByRole('checkbox', { name: '1.21.4', exact: true })).toBeChecked();
-	await expect(page.getByLabel('Another version')).toHaveValue('');
 	await page.locator(`a[href^="${project}?"]`).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deep Dread');
 	await page.getByRole('link', { name: 'Download' }).click();
@@ -95,13 +93,33 @@ test('a filter can be taken off, and a project says what it runs on', async ({ p
 });
 
 test('a wrong version is announced', async ({ page }) => {
+	await open(page, '/search?game_version=!');
+	await expect(page.getByRole('main').getByRole('status')).toHaveText(/not a game version/);
+});
+
+test('a long list of filters shows its first entries, and the rest in a box that scrolls', async ({
+	page
+}) => {
 	await open(page, '/search');
 	const toggle = page.getByRole('button', { name: /^Filters/ });
 	if (await toggle.isVisible()) await toggle.click();
-	await page.getByLabel('Another version').fill('!');
-	await page.getByLabel('Another version').press('Enter');
-	await page.waitForURL(/game_version=/);
-	await expect(page.getByRole('main').getByRole('status')).toHaveText('Write a version such as 1.21.4');
+	const versions = page.getByRole('group', { name: 'Minecraft version' });
+	const boxes = versions.getByRole('checkbox');
+	const few = await boxes.count();
+	expect(few).toBeLessThan(12);
+	await versions.getByRole('button', { name: 'More of Minecraft version' }).click();
+	expect(await boxes.count()).toBeGreaterThan(40);
+	const box = versions.locator('.few');
+	await expect.poll(() => box.evaluate((b) => b.style.height)).toBe('');
+	const [seen, all] = await box.evaluate((b) => [b.clientHeight, b.scrollHeight]);
+	expect(seen).toBeLessThan(230);
+	expect(all).toBeGreaterThan(seen!);
+	// What is chosen stays in sight when the box closes.
+	await filter(page, '1.19.2');
+	await page.waitForURL(/game_version=1\.19\.2/);
+	await versions.getByRole('button', { name: 'Less of Minecraft version' }).click();
+	await expect(boxes).toHaveCount(few + 1);
+	await expect(page.getByRole('checkbox', { name: '1.19.2', exact: true })).toBeChecked();
 });
 
 test('any number of versions and loaders at once', async ({ page }) => {

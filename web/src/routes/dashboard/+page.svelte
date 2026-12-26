@@ -104,6 +104,25 @@
 					<a class="button" href="/notifications">Open inbox</a>
 				</section>
 			{/if}
+			<section class="panel">
+				<div class="row head">
+					<h2>Organizations</h2>
+					{#if data.invited}<Badge tone="warn">
+							{data.invited}
+							{data.invited === 1 ? 'invitation' : 'invitations'}
+						</Badge>{/if}
+				</div>
+				{#if data.organizations.length}
+					<ul>
+						{#each data.organizations as o (o.slug)}
+							<li><Icon name="organization" /><a href="/organizations/{o.slug}">{o.name}</a></li>
+						{/each}
+					</ul>
+				{:else}
+					<p class="muted">Keep the projects of a group together.</p>
+				{/if}
+				<a class="button" href="/organizations">{data.invited ? 'See invitations' : 'Open organizations'}</a>
+			</section>
 			{#if data.balance !== null}
 				<section class="panel">
 					<h2>Balance</h2>
@@ -143,7 +162,7 @@
 		overflow: hidden;
 		border: 1px solid var(--line);
 		border-radius: 1.1rem;
-		background: var(--surface);
+		background: var(--panel);
 		overflow-wrap: anywhere;
 		transition: border-color 0.15s;
 	}

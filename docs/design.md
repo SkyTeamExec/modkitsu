@@ -63,9 +63,11 @@ Semua fitur web tersedia sejak rilis pertama.
 | User | Follow, komentar, melapor |
 | Creator | Mengelola proyek dan timnya |
 | Moderator | Meninjau, menyembunyikan, memutuskan laporan |
-| Admin | Mengelola peran, tarif bagi hasil, dan sistem |
+| Admin | Mengelola peran, tarif bagi hasil, daftar loader, versi Minecraft, kategori dan disclosure, tema musim, dan sistem |
 
 Hak di dalam proyek terpisah dari peran global: `owner`, `maintainer`, `uploader`, dan `viewer`. Moderator tidak boleh memutuskan banding atas keputusannya sendiri.
+
+Sebuah proyek boleh berada di satu organisasi. Anggota organisasi mendapat perannya di semua proyek organisasi itu; peran sendiri di proyek berlaku jika lebih tinggi. Bagi hasil tetap milik tim proyek.
 
 ### Alur utama
 
@@ -349,7 +351,12 @@ API publik memakai REST di `/v1` dengan OpenAPI sebagai kontrak. gRPC hanya dipa
 | `GET /v1/versions/{id}/download` | Publik | Redirect ke file |
 | `POST /v1/files/lookup` | Publik | Cek banyak SHA-512 sekaligus |
 | `POST /v1/projects` | Login | Buat proyek |
-| `PATCH /v1/projects/{id}` | Maintainer | Ubah proyek |
+| `PATCH /v1/projects/{id}` | Maintainer | Ubah proyek, kategori, dan disclosure |
+| `GET /v1/tags` | Publik | Daftar loader, versi, kategori, disclosure |
+| `POST /v1/tags`, `PATCH` dan `DELETE /v1/tags/{kind}/{tag_id}` | Admin | Kelola daftar itu |
+| `GET /v1/season`, `PUT /v1/season` | Publik, Admin | Tema musim: none, snow, spring, summer, autumn |
+| `POST /v1/organizations` | Login | Buat organisasi |
+| `PUT /v1/organizations/{id}/projects/{project_id}` | Owner proyek dan maintainer organisasi | Masukkan proyek |
 | `POST /v1/projects/{id}/versions` | Uploader | Buat versi draft |
 | `POST /v1/versions/{id}/uploads` | Uploader | Minta presigned URL |
 | `POST /v1/versions/{id}/submit` | Uploader | Kirim untuk scan |

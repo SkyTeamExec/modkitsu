@@ -8,9 +8,10 @@ import { signedIn } from '#lib/server/session.ts';
 export async function load(event) {
 	await signedIn(event);
 	const cursor = event.url.searchParams.get('cursor') ?? undefined;
-	const [{ items, next_cursor }, invitations, inbox, revenue] = await Promise.all([
+	const [{ items, next_cursor }, invitations, organizations, inbox, revenue] = await Promise.all([
 		ok(api(event).GET('/v1/me/projects', { params: { query: { cursor } } })),
 		ok(api(event).GET('/v1/me/invitations')),
+		ok(api(event).GET('/v1/me/organizations')),
 		// Beside the projects, so the page does without them while their service is down.
 		part('notification', api(event).GET('/v1/me/notifications', { params: { query: { limit: 4 } } })),
 		part('revenue', api(event).GET('/v1/me/revenue'))
@@ -22,6 +23,8 @@ export async function load(event) {
 			icon: picture(icon, 'icon')
 		})),
 		next: next_cursor,
+		organizations: organizations.items.filter((o) => o.accepted).map(({ slug, name }) => ({ slug, name })),
+		invited: organizations.items.filter((o) => !o.accepted).length,
 		inbox: inbox && { items: inbox.items, unread: inbox.unread },
 		balance: revenue && revenue.balance_micros
 	};

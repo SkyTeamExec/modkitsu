@@ -17,6 +17,7 @@ import {
 	open,
 	person,
 	promote,
+	reveal,
 	signIn,
 	submitVersion,
 	test,
@@ -81,19 +82,29 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 	await open(page, `/dashboard/${slug}/versions/new`);
 	await page.getByLabel('Version number').fill('1.0.0');
 	await page.getByRole('button', { name: 'Continue to the file' }).click();
-	await expect(page.getByText('Choose or write at least one valid version.')).toBeVisible();
+	await expect(page.getByText('Choose at least one version.')).toBeVisible();
 	await page.getByRole('checkbox', { name: '1.21.4' }).check();
-	await page.getByLabel('Other Minecraft versions').fill('1.21.3');
+	// One from the box that opens.
+	await (await reveal(page, '1.19.2')).check();
 	await page.getByRole('button', { name: 'Continue to the file' }).click();
-	await expect(page.getByText('Choose at least one.')).toBeVisible();
+	await expect(page.getByText('Choose at least one loader.')).toBeVisible();
 	await page.getByRole('checkbox', { name: 'Fabric' }).check();
-	await page.getByRole('textbox', { name: 'Project 1' }).fill('no-such-project-here');
+	const needed = combo(page, 'Project 1');
+	await needed.fill('no-such-project-here');
+	await needed.press('Tab');
 	await page.getByRole('button', { name: 'Continue to the file' }).click();
 	await expect(page.getByText('There is no project "no-such-project-here".')).toBeVisible();
-	await page.getByRole('textbox', { name: 'Project 1' }).fill(`http://localhost:8080/projects/${SLUG}`);
+	// By its name, chosen from what the search finds; then by its link.
+	await needed.fill('Deep Dread');
+	// Which one comes first is up to the search: earlier runs may have left others of this name.
+	const found = page.getByRole('option', { name: /^Deep Dread \(/ }).first();
+	const address = (await found.textContent())!.trim().slice('Deep Dread ('.length, -1);
+	await found.click();
+	await expect(needed).toHaveValue(address);
+	await needed.fill(`http://localhost:8080/projects/${SLUG}`);
 	await page.getByRole('button', { name: 'Add another project' }).click();
-	await expect(page.getByRole('textbox', { name: 'Project 2' })).toBeVisible();
-	await expect(page.getByRole('textbox', { name: 'Project 1' })).toHaveValue(/projects/);
+	await expect(combo(page, 'Project 2')).toBeVisible();
+	await expect(needed).toHaveValue(/projects/);
 	await shot(page, 'version-new');
 	await page.getByRole('button', { name: 'Continue to the file' }).click();
 	await expect(page.getByRole('heading', { name: 'Version 1.0.0' })).toBeVisible();
@@ -157,6 +168,13 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 	await visitor.getByRole('link', { name: 'Download flow.jar' }).click();
 	const got = await readFile(await (await started).path());
 	expect(createHash('sha512').update(got).digest('hex')).toBe(sha512);
+
+	// Each of the two projects leads to the other.
+	await open(visitor, `/projects/${slug}`);
+	await visitor.getByRole('complementary').getByRole('link', { name: 'Deep Dread' }).click();
+	await visitor.waitForURL(new RegExp(`/projects/${SLUG}`));
+	await visitor.getByRole('link', { name: 'Dependencies' }).click();
+	await expect(main(visitor).getByRole('link', { name: title })).toBeVisible();
 
 	// Malware is rejected without a person, and the page says why.
 	await submitVersion(page, slug, '1.0.1', jar({ 'eicar.com': eicar, nonce: unique() }));

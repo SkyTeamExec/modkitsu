@@ -173,12 +173,12 @@
 	form button {
 		position: absolute;
 		inset: 0.4rem 0.4rem 0.4rem auto;
-		border-color: #1a0d05;
-		background: #1a0d05;
-		color: #fffaf5;
+		border-color: var(--act);
+		background: var(--cap), var(--act);
+		color: var(--on-act);
 	}
 	form button:hover {
-		background: #3a2415;
+		background: var(--cap), var(--act-hover);
 	}
 	form + a {
 		border-color: #1a0d05;
@@ -186,7 +186,7 @@
 		color: inherit;
 	}
 	form + a:hover {
-		background: #ff8644;
+		background: var(--blaze-2);
 	}
 	h2 {
 		font-size: clamp(1.75rem, 1.2rem + 2vw, 2.75rem);

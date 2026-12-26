@@ -1,5 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
-import { ROLES, type Role } from '#lib/content.ts';
+import { atLeast, ROLES, type Role } from '#lib/content.ts';
 import { api, attempt, ok, type Member } from '#lib/server/api.ts';
 import { read } from '#lib/server/form.ts';
 import { named, people } from '#lib/server/names.ts';
@@ -12,11 +12,18 @@ export async function load(event) {
 	const { items } = await ok(
 		api(event).GET('/v1/projects/{id}/members', { params: { path: { id: project.id } } })
 	);
-	const names = await people(
-		event,
-		items.map((m) => m.user_id)
-	);
+	const [names, mine] = await Promise.all([
+		people(
+			event,
+			items.map((m) => m.user_id)
+		),
+		ok(api(event).GET('/v1/me/organizations'))
+	]);
 	return {
+		/** Those this person may bring the project into. */
+		organizations: mine.items
+			.filter((o) => o.accepted && atLeast(o.role, 'maintainer'))
+			.map(({ id, name }) => ({ value: id, label: name })),
 		members: items.map((m) => ({
 			...m,
 			id: m.user_id,
@@ -77,6 +84,26 @@ export const actions = {
 			})
 		);
 		if (problem) return fail(problem.status, { problem });
+	},
+	join: async (event) => {
+		const { csrf, project } = await managed(event);
+		const { organization } = read(await event.request.formData(), 'organization');
+		const { problem } = await attempt(
+			api(event).PUT('/v1/organizations/{id}/projects/{project_id}', {
+				params: { header: csrf, path: { id: organization, project_id: project.id } }
+			})
+		);
+		if (problem) return fail(problem.status, { organization: problem });
+	},
+	part: async (event) => {
+		const { csrf, project } = await managed(event);
+		if (!project.organization) return;
+		const { problem } = await attempt(
+			api(event).DELETE('/v1/organizations/{id}/projects/{project_id}', {
+				params: { header: csrf, path: { id: project.organization.id, project_id: project.id } }
+			})
+		);
+		if (problem) return fail(problem.status, { organization: problem });
 	},
 	remove: async (event) => {
 		const { csrf, project } = await managed(event);

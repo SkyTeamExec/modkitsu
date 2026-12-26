@@ -1,16 +1,10 @@
 <script lang="ts">
-	import {
-		formatCount,
-		formatDate,
-		loaderName,
-		newestFirst,
-		shorten,
-		TYPES,
-		type ProjectType
-	} from '#lib/content.ts';
+	import { formatCount, formatDate, newestFirst, shorten, TYPES, type ProjectType } from '#lib/content.ts';
 	import { play } from '#lib/motion.ts';
+	import { categoryName } from '#lib/tags.ts';
 	import type { Listed } from '#lib/server/projects.ts';
 	import Icon from './Icon.svelte';
+	import Loaders from './Loaders.svelte';
 	import Band from './Band.svelte';
 	import ProjectIcon from './ProjectIcon.svelte';
 	// `query` keeps the chosen version and loader on the way to a download.
@@ -57,14 +51,22 @@
 					<dt class="visually-hidden">Type</dt>
 					<dd>{TYPES[item.type as ProjectType]?.one ?? item.type}</dd>
 				</div>
-				<div class="loaders">
-					<dt class="visually-hidden">Loaders</dt>
-					<dd>{shorten(item.loaders.map(loaderName), 2)}</dd>
-				</div>
+				{#if item.loaders.length}
+					<div class="loaders">
+						<dt class="visually-hidden">Loaders</dt>
+						<dd><Loaders ids={item.loaders} keep={2} /></dd>
+					</div>
+				{/if}
 				<div class="versions">
 					<dt class="visually-hidden">Minecraft versions</dt>
 					<dd>{shorten(newestFirst(item.game_versions), 2)}</dd>
 				</div>
+				{#if item.categories.length}
+					<div class="categories">
+						<dt><Icon name="tag" /><span class="visually-hidden">Categories</span></dt>
+						<dd>{shorten(item.categories.map(categoryName), 3)}</dd>
+					</div>
+				{/if}
 				<div>
 					<dt class="visually-hidden">Updated</dt>
 					<dd><time datetime={item.updated_at}>{formatDate(item.updated_at)}</time></dd>
@@ -81,7 +83,7 @@
 		overflow: hidden;
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
-		background: var(--surface);
+		background: var(--panel);
 		list-style: none;
 	}
 	li {
@@ -145,15 +147,17 @@
 		color: var(--ink-2);
 		font-size: var(--small);
 	}
-	dl .count {
+	dl :is(.count, .categories) {
 		display: flex;
 		align-items: center;
 		gap: 0.35rem;
+	}
+	dl .count {
 		color: var(--ink);
 		font-weight: 500;
 		font-variant-numeric: tabular-nums;
 	}
-	.count dt {
+	:is(.count, .categories) dt {
 		display: flex;
 	}
 	.loaders {
@@ -161,9 +165,6 @@
 		border: 1px solid var(--line);
 		border-radius: 99rem;
 		color: var(--ink);
-	}
-	.loaders:not(:has(dd:not(:empty))) {
-		display: none;
 	}
 	@container (min-width: 44rem) {
 		ul:not(.cards) dl div:last-child {
@@ -189,7 +190,7 @@
 		overflow: hidden;
 		border: 1px solid var(--line);
 		border-radius: 1.1rem;
-		background: var(--surface);
+		background: var(--panel);
 		transition: border-color 0.15s;
 	}
 	.cards li:hover {
@@ -213,6 +214,10 @@
 	}
 	.cards .versions {
 		order: -2;
+	}
+	.cards .categories {
+		flex-basis: 100%;
+		order: -1;
 	}
 	/* The end of the first line. */
 	.cards dl::before {

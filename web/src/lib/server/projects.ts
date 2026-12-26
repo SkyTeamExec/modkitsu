@@ -11,12 +11,14 @@ type Row = Pick<SearchItem, 'id' | 'slug' | 'title' | 'summary' | 'icon' | 'down
 	/** Only search knows these. */
 	loaders?: string[];
 	game_versions?: string[];
+	categories: string[];
 };
 /** What a list shows of a project, from search or from catalog. */
 export const listed = (item: Row) => ({
 	...{ id: item.id, slug: item.slug, type: item.type as ProjectType, title: item.title },
 	...{ summary: item.summary, downloads: item.downloads, updated_at: item.updated_at },
 	...{ loaders: item.loaders ?? [], game_versions: item.game_versions ?? [] },
+	categories: item.categories,
 	picture: picture(item.icon, 'icon')
 });
 export type Listed = ReturnType<typeof listed>;
@@ -96,7 +98,14 @@ export async function published(event: Event, id: string) {
 		'catalog',
 		api(event).GET('/v1/projects/{id}/versions', { params: { path: { id }, query: { limit: 100 } } })
 	);
-	return data && runsOn(data.items.filter((v) => v.status === 'published'));
+	if (!data) return null;
+	const out = data.items.filter((v) => v.status === 'published');
+	const newest = bestVersion(out, '', '');
+	return {
+		...runsOn(out),
+		/** The projects that the newest release does not work without. */
+		needs: newest?.dependencies.filter((d) => d.kind === 'required') ?? []
+	};
 }
 export function runsOn(versions: Pick<Version, 'game_versions' | 'loaders' | 'side'>[]) {
 	const sides = new Set(versions.map((v) => v.side));

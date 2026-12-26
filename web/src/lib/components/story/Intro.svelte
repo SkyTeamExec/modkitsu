@@ -46,7 +46,7 @@
 		overflow: hidden;
 		border: 1px solid var(--line);
 		border-radius: 1.25rem;
-		background: var(--surface);
+		background: var(--panel);
 	}
 	.art :global(svg) {
 		width: 100%;

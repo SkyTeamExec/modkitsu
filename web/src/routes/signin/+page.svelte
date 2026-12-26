@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Fox from '#lib/components/Fox.svelte';
+	import Land from '#lib/components/Land.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProviderMark from '#lib/components/ProviderMark.svelte';
 	import { providerName } from '#lib/providers.ts';
@@ -38,7 +39,10 @@
 			address. See the <a href="/legal/terms">terms</a> and <a href="/legal/privacy">privacy</a> drafts.
 		</p>
 	</div>
-	<div class="fox-side"><Fox pose="hello" /></div>
+	<div class="fox-side" aria-hidden="true">
+		{#if data.season !== 'none'}<div class="land"><Land season={data.season} /></div>{/if}
+		<Fox pose="hello" />
+	</div>
 </div>
 
 <style>
@@ -49,7 +53,7 @@
 		overflow: hidden;
 		border: 1px solid var(--line);
 		border-radius: 1.5rem;
-		background: var(--surface);
+		background: var(--panel);
 		box-shadow: var(--shadow);
 	}
 	.stack {
@@ -76,14 +80,22 @@
 		.page {
 			grid-template-columns: 1fr 1fr;
 		}
+		.land {
+			position: absolute;
+			inset: auto 0 0;
+			height: 75%;
+		}
 		.fox-side {
+			position: relative;
+			isolation: isolate;
 			display: grid;
 			align-items: end;
 			justify-items: center;
 			padding: 2rem 2rem 0;
-			background: linear-gradient(light-dark(#bfe3f1, #18203a) 60%, var(--hill-2) 60%);
+			background: linear-gradient(var(--air) 60%, var(--hill-2) 60%);
 		}
 		.fox-side > :global(svg) {
+			z-index: 1;
 			width: 22rem;
 		}
 	}

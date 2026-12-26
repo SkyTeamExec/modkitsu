@@ -10,6 +10,12 @@
 - News, this changelog, and more legal pages.
 - Installing with Docker Compose, also behind Dokploy.
 - Sample data for working on the web app without any server.
+- Categories for projects, up to three of them featured, and a filter for them in the search.
+- Content disclosures: what people should know before they download.
+- Organizations, which own projects together.
+- A project shows what it needs and which projects build on it.
+- Four seasons, snow at Christmas among them, that dress the whole site and the fox. Administrators turn them on and off.
+- Administrators manage the lists of loaders, Minecraft versions, categories and disclosures.
 
 ### Changed
 
@@ -17,6 +23,7 @@
 - Search takes any number of versions, loaders and sides, and goes on as you scroll.
 - New pages for projects, your projects, revenue, the inbox and the settings.
 - Long lists have numbered pages.
+- Loaders have icons, and long filters open in a small box that scrolls.
 
 ### Fixed
 

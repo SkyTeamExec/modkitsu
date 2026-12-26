@@ -46,7 +46,7 @@
 		padding: 0.35rem 0.7rem;
 		border: 0;
 		border-radius: 0.5rem;
-		background: var(--ink);
+		background: var(--cap), var(--ink);
 		color: var(--ground);
 		font-size: var(--small);
 		pointer-events: none;

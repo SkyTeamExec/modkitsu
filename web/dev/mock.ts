@@ -1,0 +1,850 @@
+// `bun run dev` without a .env: answers like the services, from data that lives in the dev
+// server's memory. vite.config.ts starts it; no build contains it. The types come from the API's
+// description, so `bun run check` fails when an answer no longer has the right shape.
+// shortcut: one set of data for everybody on this dev server, keep one per session if people ever share it.
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { Readable } from 'node:stream';
+import type { components, paths } from '../src/lib/api/schema.d.ts';
+import { hash, newId, sampleData, type Data } from './data.ts';
+
+type Schemas = components['schemas'];
+type Role = Schemas['member']['role'];
+
+let db: Data = sampleData();
+/** Back to how it began. */
+export const reset = () => void (db = sampleData());
+
+class Refusal extends Error {
+	constructor(
+		readonly status: number,
+		readonly code: string,
+		detail = code.replaceAll('_', ' ')
+	) {
+		super(detail);
+	}
+}
+const missing = () => new Refusal(404, 'not_found');
+function check(good: unknown, code: string, detail?: string, status = 422): asserts good {
+	if (!good) throw new Refusal(status, code, detail);
+}
+
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+type Operation<P extends keyof paths, M extends Method> = paths[P][Lowercase<M> & keyof paths[P]];
+type Json<T> = T extends { content: { 'application/json': infer Body } } ? Body : never;
+type Answer<P extends keyof paths, M extends Method> =
+	Operation<P, M> extends { responses: infer R } ? Json<R[keyof R & (200 | 201)]> : never;
+type Asked<P extends keyof paths, M extends Method> =
+	Operation<P, M> extends { requestBody?: infer B } ? Json<NonNullable<B>> : undefined;
+
+type Call<Body = unknown> = {
+	query: URLSearchParams;
+	/** Path parameters in order. */
+	ids: string[];
+	body: Body;
+	origin: string;
+	/** Who asks, or a refusal. */
+	user: () => Data['users'][number];
+	/** Who asks, or nothing. */
+	viewer?: Data['users'][number];
+	/** The session waits for a second step. */
+	owesCode: boolean;
+	setSession: (value: string) => void;
+};
+
+export const routes: Record<string, (call: Call) => unknown> = {};
+function on<M extends Method, P extends keyof paths>(
+	method: M,
+	path: P,
+	answer: (call: Call<Asked<P, M>>) => [Answer<P, M>] extends [never] ? void : Answer<P, M>
+) {
+	routes[`${method} ${path}`] = answer as (call: Call) => unknown;
+}
+
+function page<T>(items: T[], query: URLSearchParams) {
+	const from = Number(query.get('cursor') ?? 0);
+	const to = from + Number(query.get('limit') ?? 20);
+	return { items: items.slice(from, to), next_cursor: to < items.length ? String(to) : null };
+}
+const now = () => new Date().toISOString();
+const isStaff = (user?: { role: string }) => user?.role === 'moderator' || user?.role === 'admin';
+const ranks: Role[] = ['viewer', 'uploader', 'maintainer', 'owner'];
+
+function person(name: string) {
+	const user = db.users.find((u) => u.id === name || u.username === name);
+	if (!user) throw missing();
+	return user;
+}
+const roleOf = (p: Data['projects'][number], user?: { id: string }) =>
+	p.members.find((m) => m.user_id === user?.id && m.accepted)?.role;
+
+/** The project if the caller may see it, or if their role is at least `need`. */
+function project(call: Pick<Call, 'viewer' | 'ids' | 'user'>, need?: Role, key = call.ids[0]) {
+	const found = db.projects.find((p) => p.id === key || p.slug === key);
+	const role = found && roleOf(found, call.viewer);
+	const open = found?.visibility === 'public' || found?.visibility === 'unlisted';
+	if (!found || (!open && !role && !isStaff(call.viewer))) throw missing();
+	if (need) {
+		call.user();
+		check(role && ranks.indexOf(role) >= ranks.indexOf(need), 'forbidden', 'your role is too low', 403);
+	}
+	return found;
+}
+function shown({ members, ...rest }: Data['projects'][number], viewer?: { id: string }): Schemas['project'] {
+	const role = roleOf({ members, ...rest }, viewer);
+	return role ? { ...rest, member_role: role } : rest;
+}
+function version(id = '') {
+	const found = db.versions.find((v) => v.id === id);
+	if (!found) throw missing();
+	return found;
+}
+function staff(call: Call<never> | Call, role?: 'admin') {
+	const user = call.user();
+	check(user.mfa && (role ? user.role === role : isStaff(user)), 'forbidden', 'not for you', 403);
+	return user;
+}
+function tell(users: string[], kind: Data['notifications'][number]['kind'], message: string, link: string) {
+	for (const user_id of users)
+		db.notifications.unshift({ user_id, id: newId(), kind, message, link, created_at: now(), read: false });
+}
+const team = (p: Data['projects'][number]) => p.members.filter((m) => m.accepted).map((m) => m.user_id);
+const totalShare = (members: { share_bps: number }[]) => members.reduce((sum, m) => sum + m.share_bps, 0);
+
+// Accounts
+
+on('GET', '/v1/me', (call) => {
+	if (call.owesCode) return { mfa_required: true as const, csrf_token: 'sample' };
+	const { mfa, ...user } = call.user();
+	return { ...user, avatar_url: '', csrf_token: 'sample', mfa_enabled: mfa, mfa_passed: mfa };
+});
+on('DELETE', '/v1/me', (call) => {
+	const { id } = call.user();
+	db.users = db.users.filter((u) => u.id !== id);
+	call.setSession('');
+});
+on('POST', '/v1/auth/logout', ({ setSession }) => setSession(''));
+on('POST', '/v1/auth/mfa', (call) => {
+	check(call.body.code !== '000000', 'invalid_code');
+	call.setSession(call.viewer!.username);
+	return undefined as never;
+});
+on('GET', '/v1/users/{user}', ({ ids }) => {
+	const { id, username, display_name } = person(ids[0]!);
+	return { id, username, display_name };
+});
+on('POST', '/v1/me/mfa/totp', (call) => {
+	const secret = 'JBSWY3DPEHPK3PXP';
+	const url = `otpauth://totp/ModKitsu:${call.user().username}?secret=${secret}&issuer=ModKitsu`;
+	return { secret, otpauth_url: url };
+});
+// Any six digits do, except 000000, which shows the error.
+on('POST', '/v1/me/mfa/totp/confirm', (call) => {
+	check(call.body.code !== '000000', 'invalid_code');
+	call.user().mfa = true;
+	return undefined as never;
+});
+on('DELETE', '/v1/me/mfa/totp', (call) => {
+	check(call.body.code !== '000000', 'invalid_code');
+	call.user().mfa = false;
+	return undefined as never;
+});
+on('GET', '/v1/me/tokens', (call) => {
+	const { id } = call.user();
+	return page(
+		db.tokens.filter((t) => t.user_id === id),
+		call.query
+	);
+});
+on('POST', '/v1/me/tokens', (call) => {
+	const { name, scopes, expires_in_days: days = 90 } = call.body;
+	check(name && name.length <= 100, 'invalid_name', 'name must be 1 to 100 characters');
+	check(scopes.length, 'invalid_scopes', 'choose at least one scope');
+	check(days >= 1 && days <= 365, 'invalid_expiry', 'expiry must be 1 to 365 days');
+	const expires_at = new Date(Date.now() + days * 86_400_000).toISOString();
+	const token = { id: newId(), name, scopes: [...scopes], created_at: now(), expires_at, last_used_at: null };
+	db.tokens.unshift({ user_id: call.user().id, ...token } as unknown as Data['tokens'][number]);
+	return { ...token, token: 'mk_sample_this_is_not_a_real_token' };
+});
+on('DELETE', '/v1/me/tokens/{id}', ({ ids }) => {
+	db.tokens = db.tokens.filter((t) => t.id !== ids[0]);
+});
+
+// Notifications
+
+on('GET', '/v1/me/notifications', (call) => {
+	const { id } = call.user();
+	const mine = db.notifications.filter((n) => n.user_id === id);
+	return { ...page(mine, call.query), unread: mine.filter((n) => !n.read).length };
+});
+on('POST', '/v1/me/notifications/read', (call) => {
+	const { id } = call.user();
+	const { ids } = call.body;
+	for (const n of db.notifications) if (n.user_id === id && (!ids || ids.includes(n.id))) n.read = true;
+});
+on('GET', '/v1/me/notification-preferences', (call) => ({
+	items:
+		db.preferences.get(call.user().id) ??
+		(['new_version', 'comment', 'decision', 'security', 'revenue'] as const).map((kind) => ({
+			...{ kind, inbox: true, email: kind === 'security' }
+		}))
+}));
+on('PUT', '/v1/me/notification-preferences', (call) => {
+	db.preferences.set(call.user().id, call.body.items);
+});
+
+// Projects and teams
+
+function checkProject(body: Partial<Record<'title' | 'summary' | 'license' | 'body_md', string>>) {
+	const { title = 'x', summary = 'x', license = 'x', body_md = '' } = body;
+	check(title.length >= 1 && title.length <= 100, 'invalid_title', 'title must be 1 to 100 characters');
+	check(
+		summary.length >= 1 && summary.length <= 300,
+		'invalid_summary',
+		'summary must be 1 to 300 characters'
+	);
+	check(/^[\w.+-]+$/.test(license), 'invalid_license', 'license must be an SPDX identifier');
+	check(body_md.length <= 65_536, 'invalid_body');
+}
+on('GET', '/v1/projects/{slug}', (call) => shown(project(call), call.viewer));
+on('POST', '/v1/projects', (call) => {
+	const { type, slug, title, summary, license = '', body_md = '' } = call.body;
+	const owner = call.user();
+	check(/^[a-z0-9-]{3,64}$/.test(slug), 'invalid_slug', 'slug must be 3 to 64 of a-z, 0-9 and -');
+	checkProject({ title, summary: summary ?? '', license, body_md });
+	check(!db.projects.some((p) => p.slug === slug), 'slug_taken', undefined, 409);
+	const made: Data['projects'][number] = {
+		...{ id: newId(), type, slug, title, summary: summary ?? '', license, body_md, visibility: 'draft' },
+		...{ icon: '', gallery: [], downloads: 0, created_at: now(), updated_at: now() },
+		members: [{ user_id: owner.id, role: 'owner', share_bps: 10_000, accepted: true }]
+	};
+	db.projects.unshift(made);
+	return shown(made, owner);
+});
+on('PATCH', '/v1/projects/{id}', (call) => {
+	const found = project(call, 'maintainer');
+	const { visibility } = call.body;
+	checkProject(call.body);
+	if (visibility) {
+		check(found.visibility !== 'hidden', 'hidden', 'moderators have hidden this project', 409);
+		const ready = db.versions.some((v) => v.project_id === found.id && v.status === 'published');
+		check(visibility === 'draft' || ready, 'no_published_version', undefined, 409);
+	}
+	Object.assign(found, call.body, { updated_at: now() });
+	return shown(found, call.viewer);
+});
+on('GET', '/v1/me/projects', (call) => {
+	const user = call.user();
+	const mine = db.projects.filter((p) => roleOf(p, user));
+	return page(
+		mine.map((p) => shown(p, user)),
+		call.query
+	);
+});
+on('GET', '/v1/me/invitations', (call) => {
+	const { id } = call.user();
+	const items = db.projects.flatMap((p) =>
+		p.members
+			.filter((m) => m.user_id === id && !m.accepted)
+			.map(({ role }) => ({ project_id: p.id, slug: p.slug, title: p.title, role }))
+	);
+	return { items, next_cursor: null };
+});
+on('POST', '/v1/projects/{id}/members/accept', (call) => {
+	const invited = project(call).members.find((m) => m.user_id === call.user().id);
+	if (!invited) throw missing();
+	invited.accepted = true;
+});
+on('GET', '/v1/projects/{id}/members', (call) => page(project(call, 'owner').members, call.query));
+on('PUT', '/v1/projects/{id}/members', (call) => {
+	const found = project(call, 'owner');
+	const before = found.members;
+	const members = call.body.members.map((m) => {
+		const accepted = before.find((b) => b.user_id === m.user_id)?.accepted ?? false;
+		return { ...m, accepted };
+	});
+	check(totalShare(members) === 10_000, 'invalid_shares');
+	check(
+		members.every((m) => m.accepted || !m.share_bps),
+		'invalid_members',
+		'a share can only go to somebody who accepted the invitation'
+	);
+	const owned = members.some((m) => m.role === 'owner' && m.accepted);
+	check(owned, 'invalid_members', 'a project needs an owner who accepted');
+	found.members = members;
+	return { items: members, next_cursor: null };
+});
+on('DELETE', '/v1/projects/{id}/members/{user_id}', (call) => {
+	const found = project(call);
+	const leaving = found.members.find((m) => m.user_id === call.ids[1]);
+	if (!leaving) throw missing();
+	if (leaving.user_id !== call.user().id) project(call, 'owner');
+	const heir = found.members.find((m) => m !== leaving && m.role === 'owner' && m.accepted);
+	check(heir, 'last_owner', 'a project needs an owner', 409);
+	heir.share_bps += leaving.share_bps;
+	found.members = found.members.filter((m) => m !== leaving);
+});
+on('GET', '/v1/projects/{id}/stats', (call) => {
+	const found = project(call, 'viewer');
+	const quiet = !db.versions.some((v) => v.project_id === found.id && v.status === 'published');
+	const items = Array.from({ length: quiet ? 0 : 30 }, (_, n) => {
+		const day = new Date(Date.now() - (n + 1) * 86_400_000).toISOString().slice(0, 10);
+		const views = Math.round(60 + 30 * Math.sin(n / 2) + ((n * 37) % 23));
+		return { day, views, downloads: Math.round(views / 3) };
+	});
+	const sum = (key: 'views' | 'downloads') => items.reduce((total, d) => total + d[key], 0);
+	return { items, totals: { views: sum('views'), downloads: sum('downloads') }, next_cursor: null };
+});
+
+// Search
+
+function found(p: Data['projects'][number]): Schemas['searchResults']['items'][number] {
+	const published = db.versions.filter((v) => v.project_id === p.id && v.status === 'published');
+	const all = (key: 'game_versions' | 'loaders') => [...new Set(published.flatMap((v) => v[key]))];
+	const { id, slug, type, title, summary, icon, downloads, updated_at } = p;
+	return {
+		...{ id, slug, type, title, summary, icon, downloads, updated_at },
+		...{ game_versions: all('game_versions'), loaders: all('loaders') },
+		sides: [...new Set(published.map((v) => v.side))]
+	};
+}
+const listed = () => db.projects.filter((p) => p.visibility === 'public').map(found);
+on('GET', '/v1/search', ({ query }) => {
+	const is = (name: string) => query.get(name) ?? '';
+	check(!is('game_version') || /^[\w.-]{1,32}$/.test(is('game_version')), 'invalid_game_version');
+	const words = is('q').toLowerCase().split(/\W+/).filter(Boolean);
+	const score = (i: ReturnType<typeof found>) =>
+		words.filter((word) => `${i.title} ${i.summary}`.toLowerCase().includes(word)).length;
+	const items = listed().filter(
+		(i) =>
+			(!words.length || score(i)) &&
+			(!is('type') || i.type === is('type')) &&
+			(!is('game_version') || i.game_versions.includes(is('game_version'))) &&
+			(!is('loader') || i.loaders.includes(is('loader'))) &&
+			(!is('side') || i.sides.includes(is('side')))
+	);
+	if (is('sort') === 'downloads') items.sort((a, b) => b.downloads - a.downloads);
+	else if (is('sort') === 'updated' || !words.length)
+		items.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+	else items.sort((a, b) => score(b) - score(a));
+	return page(items, query);
+});
+on('GET', '/v1/projects/{id}/similar', (call) => {
+	const { id, type } = project(call);
+	const others = listed().filter((i) => i.id !== id);
+	return page(
+		[...others.filter((i) => i.type === type), ...others.filter((i) => i.type !== type)],
+		call.query
+	);
+});
+
+// Versions and files
+
+on('GET', '/v1/projects/{id}/versions', (call) => {
+	const { id, members } = project(call);
+	const all = isStaff(call.viewer) || members.some((m) => m.user_id === call.viewer?.id && m.accepted);
+	return page(
+		db.versions.filter((v) => v.project_id === id && (all || v.status === 'published')),
+		call.query
+	);
+});
+on('POST', '/v1/projects/{id}/versions', (call) => {
+	const { id: project_id } = project(call, 'uploader');
+	const { version_number, channel = 'release', side = 'both', changelog_md = '' } = call.body;
+	const { loaders, game_versions, dependencies = [] } = call.body;
+	check(/^[A-Za-z0-9][\w.+-]{0,63}$/.test(version_number), 'invalid_version_number');
+	check(loaders?.length, 'invalid_loaders', 'name 1 to 20 loaders');
+	check(game_versions?.length, 'invalid_game_versions', 'name 1 to 100 game versions');
+	const taken = db.versions.some((v) => v.project_id === project_id && v.version_number === version_number);
+	check(!taken, 'version_exists', 'this project already has that version number', 409);
+	const made: Schemas['version'] = {
+		...{ id: newId(), project_id, version_number, channel, side, changelog_md, loaders, game_versions },
+		...{ status: 'draft', published_at: null, files: [] },
+		dependencies: dependencies.map((d) => {
+			const target = project(call, undefined, d.project_id);
+			return { ...d, kind: d.kind ?? 'required', project_slug: target.slug, project_title: target.title };
+		})
+	};
+	db.versions.unshift(made);
+	return made;
+});
+function begin(call: Pick<Call, 'origin'>, upload: Data['uploads'] extends Map<string, infer U> ? U : never) {
+	const id = newId();
+	db.uploads.set(id, upload);
+	const expires_at = new Date(Date.now() + 3_600_000).toISOString();
+	return { id, url: `${call.origin}/uploads/${id}`, headers: {}, expires_at };
+}
+on('POST', '/v1/versions/{id}/uploads', (call) => {
+	const { filename, primary = false } = call.body;
+	const target = version(call.ids[0]);
+	project(call, 'uploader', target.project_id);
+	check(target.status === 'draft', 'not_draft', 'the version was submitted already', 409);
+	check(
+		/\.(jar|zip|mrpack)$/i.test(filename),
+		'invalid_filename',
+		'the name must end in .jar, .zip or .mrpack'
+	);
+	return begin(call, { target: target.id, kind: 'file', filename, primary });
+});
+on('POST', '/v1/projects/{id}/uploads', (call) => {
+	const { filename, purpose } = call.body;
+	return begin(call, { target: project(call, 'maintainer').id, kind: purpose, filename, primary: false });
+});
+on('POST', '/v1/uploads/{id}/complete', (call) => {
+	const upload = db.uploads.get(call.ids[0]!);
+	if (!upload) throw missing();
+	check(upload.data, 'not_uploaded', undefined, 409);
+	const { data, target, kind, filename, primary } = upload;
+	const sha512 = hash(data);
+	db.blobs.set(sha512, data);
+	db.uploads.delete(call.ids[0]!);
+	const size_bytes = data.length;
+	if (kind === 'file')
+		version(target).files.push({
+			sha512,
+			filename,
+			size_bytes,
+			is_primary: primary || !version(target).files.length,
+			verdict: 'pending'
+		});
+	else {
+		const found = project(call, 'maintainer', target);
+		if (kind === 'icon') found.icon = sha512;
+		else if (!found.gallery.includes(sha512)) found.gallery.push(sha512);
+	}
+	return { id: call.ids[0]!, status: 'stored', sha512, size_bytes };
+});
+on('DELETE', '/v1/projects/{id}/images/{sha512}', (call) => {
+	const found = project(call, 'maintainer');
+	if (found.icon === call.ids[1]) found.icon = '';
+	found.gallery = found.gallery.filter((sha) => sha !== call.ids[1]);
+});
+on('POST', '/v1/versions/{id}/submit', (call) => {
+	const sent = version(call.ids[0]);
+	const { id: project_id } = project(call, 'uploader', sent.project_id);
+	check(sent.status === 'draft' && sent.files.length, 'not_ready', 'add a file first', 409);
+	sent.status = 'scanning';
+	const files = sent.files.map(({ sha512, filename, size_bytes, is_primary }) => ({
+		...{ sha512, filename, size_bytes, is_primary }
+	}));
+	const item: Schemas['reviewItem'] = {
+		...{ id: newId(), kind: 'version', project_id, version_id: sent.id, submitted_by: call.user().id },
+		...{ new_creator: true, files, status: 'scanning', outcome: null, findings: {}, report: null },
+		diff: { added: files, removed: [] }
+	};
+	db.items.push(item);
+	// Long enough to see the page of a running scan.
+	setTimeout(
+		() => {
+			sent.status = 'in_review';
+			item.status = 'open';
+			for (const file of sent.files) file.verdict = 'clean';
+		},
+		process.env.NODE_ENV === 'test' ? 5 : 4000
+	).unref();
+	return { ...sent };
+});
+
+// Community
+
+on('GET', '/v1/projects/{id}/follow', (call) => ({
+	following: db.follows.has(`${call.user().id} ${project(call).id}`)
+}));
+on('PUT', '/v1/projects/{id}/follow', (call) => {
+	db.follows.add(`${call.user().id} ${project(call).id}`);
+});
+on('DELETE', '/v1/projects/{id}/follow', (call) => {
+	db.follows.delete(`${call.user().id} ${project(call).id}`);
+});
+on('GET', '/v1/projects/{id}/comments', (call) => {
+	const { id } = project(call);
+	return page(
+		db.comments.filter((c) => c.project_id === id),
+		call.query
+	);
+});
+on('POST', '/v1/projects/{id}/comments', (call) => {
+	const { body_md } = call.body;
+	const [found, author] = [project(call), call.user()];
+	check(body_md && body_md.length <= 10_000, 'invalid_body', 'write something first');
+	const made = {
+		...{ id: newId(), project_id: found.id, author_id: author.id, author_name: author.display_name },
+		...{ body_md, created_at: now() }
+	};
+	db.comments.unshift(made);
+	const others = team(found).filter((id) => id !== author.id);
+	const link = `/projects/${found.slug}/comments`;
+	tell(others, 'comment', `${author.display_name} commented on ${found.title}`, link);
+	return made;
+});
+on('DELETE', '/v1/comments/{id}', (call) => {
+	call.user();
+	db.comments = db.comments.filter((c) => c.id !== call.ids[0]);
+});
+
+// Moderation
+
+on('GET', '/v1/moderation/queue', (call) => {
+	staff(call);
+	return page(
+		db.items.filter((i) => i.status === 'open'),
+		call.query
+	);
+});
+on('GET', '/v1/moderation/items/{id}', (call) => {
+	staff(call);
+	const item = db.items.find((i) => i.id === call.ids[0]);
+	if (!item) throw missing();
+	return item;
+});
+/** Carries a decision out and tells the team. */
+function settle(
+	p: Data['projects'][number],
+	v: Schemas['version'] | undefined,
+	to: Schemas['decision']['decision']
+) {
+	if (to === 'hidden') p.visibility = 'hidden';
+	if (to === 'restored') p.visibility = 'public';
+	if (v && to === 'rejected') v.status = 'rejected';
+	if (v && to === 'approved') {
+		v.status = 'published';
+		v.published_at = p.updated_at = now();
+		if (p.visibility === 'public')
+			tell(
+				[...db.follows].filter((f) => f.endsWith(` ${p.id}`)).map((f) => f.split(' ')[0]!),
+				'new_version',
+				`${p.title} ${v.version_number} is out`,
+				`/projects/${p.slug}/versions`
+			);
+	}
+	const about = v && to !== 'hidden' && to !== 'restored' ? v : undefined;
+	const link = `/dashboard/${p.slug}${about ? `/versions/${about.id}` : ''}`;
+	tell(team(p), 'decision', `${p.title}${about ? ` ${about.version_number}` : ''} was ${to}`, link);
+}
+on('POST', '/v1/moderation/items/{id}/decision', (call) => {
+	const { id: me } = staff(call);
+	const { decision: said, reason } = call.body;
+	const item = db.items.find((i) => i.id === call.ids[0]);
+	if (!item) throw missing();
+	check(item.status === 'open', 'not_open', 'somebody decided this already', 409);
+	check(item.submitted_by !== me, 'forbidden', 'this is your own', 403);
+	check(reason, 'invalid_reason', 'say why');
+	const target = project(call, undefined, item.project_id);
+	const about = db.versions.find((v) => v.id === item.version_id);
+	const words = { approve: 'approved', reject: 'rejected', hide: 'hidden' } as const;
+	const decision = item.kind === 'report' && said !== 'hide' ? 'dismissed' : words[said];
+	Object.assign(item, { status: 'closed', outcome: decision });
+	for (const report of db.reports) if (report.item_id === item.id) report.status = 'closed';
+	db.decisions.unshift({
+		...{ id: newId(), project_id: target.id, version_id: item.version_id, decision, reason },
+		...{ created_at: now(), appeal: null, appeal_reason: null }
+	});
+	if (decision !== 'dismissed') settle(target, about, decision);
+	return undefined as never;
+});
+on('GET', '/v1/moderation/projects/{id}/decisions', (call) => {
+	const { id } = project(call, 'maintainer');
+	return page(
+		db.decisions.filter((d) => d.project_id === id),
+		call.query
+	);
+});
+on('GET', '/v1/moderation/versions/{id}/decisions', (call) => {
+	project(call, 'uploader', version(call.ids[0]).project_id);
+	return page(
+		db.decisions.filter((d) => d.version_id === call.ids[0]),
+		call.query
+	);
+});
+on('POST', '/v1/moderation/decisions/{id}/appeal', (call) => {
+	const about = db.decisions.find((d) => d.id === call.ids[0]);
+	if (!about) throw missing();
+	const { id: project_id } = project(call, 'uploader', about.project_id);
+	const { decision, version_id, reason: decision_reason } = about;
+	check(
+		(decision === 'rejected' || decision === 'hidden') && !about.appeal,
+		'not_appealable',
+		undefined,
+		409
+	);
+	check(call.body.reason, 'invalid_reason', 'say why');
+	about.appeal = 'open';
+	const id = newId();
+	db.appeals.unshift({
+		...{
+			id,
+			decision_id: about.id,
+			user_id: call.user().id,
+			reason: call.body.reason,
+			project_id,
+			version_id
+		},
+		...{ decision, decision_reason, created_at: now() }
+	});
+	return { id };
+});
+on('GET', '/v1/moderation/appeals', (call) => {
+	staff(call);
+	return page(db.appeals, call.query);
+});
+on('POST', '/v1/moderation/appeals/{id}/decision', (call) => {
+	staff(call);
+	const appeal = db.appeals.find((a) => a.id === call.ids[0]);
+	if (!appeal) throw missing();
+	check(call.body.reason, 'invalid_reason', 'say why');
+	const accepted = call.body.decision === 'accept';
+	const about = db.decisions.find((d) => d.id === appeal.decision_id)!;
+	Object.assign(about, { appeal: accepted ? 'accepted' : 'denied', appeal_reason: call.body.reason });
+	db.appeals = db.appeals.filter((a) => a !== appeal);
+	if (accepted) {
+		const decision = appeal.decision === 'hidden' ? 'restored' : 'approved';
+		db.decisions.unshift({
+			...{ id: newId(), project_id: appeal.project_id, version_id: appeal.version_id, decision },
+			...{ reason: call.body.reason, created_at: now(), appeal: null, appeal_reason: null }
+		});
+		const about = db.versions.find((v) => v.id === appeal.version_id);
+		settle(project(call, undefined, appeal.project_id), about, decision);
+	}
+	return undefined as never;
+});
+on('POST', '/v1/reports', (call) => {
+	const { project_id, version_id = null, reason } = call.body;
+	const reporter = call.user();
+	project(call, undefined, project_id);
+	check(reason, 'invalid_reason', 'say what is wrong');
+	const [id, item_id] = [newId(), newId()];
+	db.items.push({
+		...{ id: item_id, kind: 'report', project_id, version_id, submitted_by: reporter.id, new_creator: false },
+		...{ files: [], status: 'open', outcome: null, findings: {}, diff: null, report: reason }
+	});
+	db.reports.unshift({
+		...{ id, reporter_id: reporter.id, project_id, version_id, reason, item_id, status: 'open' },
+		created_at: now()
+	});
+	return { id };
+});
+on('GET', '/v1/moderation/reports', (call) => {
+	staff(call);
+	return page(db.reports, call.query);
+});
+
+// Revenue
+
+on('GET', '/v1/me/revenue', (call) => {
+	const { id } = call.user();
+	const mine = db.ledger.filter((l) => l.user_id === id);
+	const balance_micros = mine.reduce((sum, l) => sum + l.amount_micros, 0);
+	return { balance_micros, currency: 'USD', payouts_enabled: false, ...page(mine, call.query) };
+});
+on('GET', '/v1/admin/revenue/rates', (call) => {
+	staff(call, 'admin');
+	return { items: db.rates.toSorted((a, b) => b.period.localeCompare(a.period)), next_cursor: null };
+});
+on('POST', '/v1/admin/revenue/rates', (call) => {
+	staff(call, 'admin');
+	const { period, creator_bps } = call.body;
+	check(period > now().slice(0, 7), 'not_future', 'choose a coming month', 409);
+	check(creator_bps <= 10_000, 'invalid_rate', 'the share must be 0 to 100');
+	db.rates = [...db.rates.filter((r) => r.period !== period), { period, creator_bps }];
+});
+on('GET', '/v1/admin/revenue/settlements', (call) => {
+	staff(call, 'admin');
+	return { items: db.settlements, next_cursor: null };
+});
+on('POST', '/v1/admin/revenue/settlements', (call) => {
+	staff(call, 'admin');
+	const { period, net_micros } = call.body;
+	check(/^\d{4}-\d\d$/.test(period), 'invalid_period', 'choose a month');
+	check(period < now().slice(0, 7), 'period_open', 'that month is not over', 409);
+	const open = db.settlements.some((s) => s.period === period && !s.reversal_id);
+	check(!open, 'already_settled', 'that month is settled', 409);
+	const rate = db.rates.filter((r) => r.period <= period).sort((a, b) => b.period.localeCompare(a.period))[0];
+	const made: Schemas['settlement'] = {
+		...{ period, net_micros, creator_bps: rate?.creator_bps ?? 8000, transaction_id: newId() },
+		...{ reversal_id: null, created_at: now() }
+	};
+	db.settlements.unshift(made);
+	return made;
+});
+on('POST', '/v1/admin/revenue/transactions/{id}/reversal', (call) => {
+	staff(call, 'admin');
+	const undone = db.settlements.find((s) => s.transaction_id === call.ids[0]);
+	if (!undone) throw missing();
+	undone.reversal_id ??= newId();
+	return { transaction_id: undone.reversal_id };
+});
+
+// Everything that is not JSON: signing in, files and pictures.
+
+const accounts = [
+	['kitsune', 'Creator', 'has projects, versions, invitations, statistics and revenue'],
+	['player', 'New player', 'has nothing yet: shows the empty pages'],
+	['momiji', 'Moderator', 'also sees the review queue, reports and appeals'],
+	['tanuki', 'Administrator', 'also sets and settles revenue'],
+	['kitsune.mfa', 'Creator, with a two-factor code to enter', 'any six digits; 000000 shows the error']
+];
+const cookie = (value: string) =>
+	`__Host-session=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${value ? 2_592_000 : 0}`;
+const html = (body: string) =>
+	new Response(
+		`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Sample accounts</title>
+<style>:root{color-scheme:light dark}body{max-width:34rem;margin:4rem auto;padding:0 1rem;font:1rem/1.6 system-ui}li{margin:.75rem 0}</style>${body}`,
+		{ headers: { 'content-type': 'text/html; charset=utf-8' } }
+	);
+
+/** A picture that is always the same for the same hash. */
+function drawing(sha512: string, wide: boolean) {
+	const at = (n: number) => parseInt(sha512.slice(n * 2, n * 2 + 2), 16);
+	const hue = Math.round((at(0) * 360) / 256);
+	const [width, height] = wide ? [64, 36] : [8, 8];
+	const cells = wide
+		? Array.from({ length: 16 }, (_, x) => {
+				const top = 12 + (at(x + 1) % 14);
+				return `<path fill="hsl(${hue} 35% ${22 + (at(x) % 12)}%)" d="M${x * 4} ${top}h4v${36 - top}h-4z"/>`;
+			})
+		: Array.from({ length: 32 }, (_, n) => {
+				const [x, y] = [n % 4, Math.floor(n / 4)];
+				const fill = `hsl(${hue + (at(n) % 3) * 25} 45% ${30 + (at(n + 1) % 4) * 14}%)`;
+				return `<path fill="${fill}" d="M${x} ${y}h1v1h-1zM${7 - x} ${y}h1v1h-1z"/>`;
+			});
+	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width * 25}" height="${height * 25}" shape-rendering="crispEdges"><path fill="hsl(${hue} 45% 70%)" d="M0 0h${width}v${height}H0z"/>${cells.join('')}</svg>`;
+}
+
+async function other(
+	request: Request,
+	url: URL,
+	viewer?: { username: string }
+): Promise<Response | undefined> {
+	const { pathname, searchParams } = url;
+	const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' };
+	if (/^\/v1\/auth\/(github|discord)\/start$/.test(pathname)) {
+		const to = encodeURIComponent(searchParams.get('redirect') ?? '/');
+		const links = accounts.map(
+			([name, who, what]) =>
+				`<li><a href="/v1/auth/sample?as=${name}&amp;redirect=${to}">${who}</a>: ${what}</li>`
+		);
+		return html(`<h1>Sign in to the sample data as</h1><ul>${links.join('')}</ul>`);
+	}
+	if (pathname === '/v1/auth/sample') {
+		const to = searchParams.get('redirect') ?? '';
+		return new Response(null, {
+			status: 303,
+			headers: {
+				location: /^\/(?![/\\])/.test(to) ? to : '/',
+				'set-cookie': cookie((searchParams.get('as') ?? '').replace(/[^a-z.]/g, ''))
+			}
+		});
+	}
+	const upload = /^\/uploads\/([^/]+)$/.exec(pathname);
+	if (upload) {
+		if (request.method === 'OPTIONS')
+			return new Response(null, { status: 204, headers: { ...cors, 'access-control-allow-methods': 'PUT' } });
+		const to = db.uploads.get(upload[1]!);
+		if (to) to.data = new Uint8Array(await request.arrayBuffer());
+		return new Response(null, { status: to ? 200 : 404, headers: cors });
+	}
+	const picture = /^\/[^/]+\/([^/]+)\/plain\/([0-9a-f]{128})@/.exec(pathname);
+	if (picture) {
+		const blob = db.blobs.get(picture[2]!);
+		return blob
+			? new Response(blob as Uint8Array<ArrayBuffer>)
+			: new Response(drawing(picture[2]!, !picture[1]!.includes(':96:')), {
+					headers: { 'content-type': 'image/svg+xml' }
+				});
+	}
+	const download = /^\/v1\/versions\/([^/]+)\/download$/.exec(pathname);
+	if (download) {
+		const { files, status } = version(download[1]);
+		const wanted = searchParams.get('sha512');
+		const file = files.find((f) => (wanted ? f.sha512 === wanted : f.is_primary));
+		if (!file || status !== 'published') throw missing();
+		const name = encodeURIComponent(file.filename);
+		return new Response(
+			(db.blobs.get(file.sha512) as Uint8Array<ArrayBuffer> | undefined) ?? 'Sample file of bun run dev.\n',
+			{ headers: { 'content-disposition': `attachment; filename*=UTF-8''${name}` } }
+		);
+	}
+	if (pathname === '/v1/me/export')
+		return Response.json(viewer ?? null, {
+			headers: { 'content-disposition': 'attachment; filename="export.json"' }
+		});
+	if (pathname === '/v1/views') return new Response(null, { status: 204 });
+}
+
+// "{slug}" and "{id}" match anything, so the paths with the fewest of them go first.
+const holes = (path: string) => path.split('{').length;
+let table: [string, RegExp, (call: Call) => unknown][] | undefined;
+
+export async function handle(request: Request): Promise<Response> {
+	const url = new URL(request.url);
+	const session = /(?:^|;\s*)__Host-session=([^;]*)/.exec(request.headers.get('cookie') ?? '')?.[1] ?? '';
+	const [username, step] = session.split('.');
+	const viewer = db.users.find((u) => u.username === username);
+	const headers = new Headers();
+	try {
+		const special = await other(request, url, viewer);
+		if (special) return special;
+		table ??= Object.entries(routes)
+			.sort(([a], [b]) => holes(a) - holes(b))
+			.map(([route, answer]) => {
+				const [method, path] = route.split(' ') as [string, string];
+				return [method, new RegExp(`^${path.replace(/\{[^}]+\}/g, '([^/]+)')}$`), answer];
+			});
+		for (const [method, path, answer] of table) {
+			const match = method === request.method && path.exec(url.pathname);
+			if (!match) continue;
+			const text = await request.text();
+			const result = answer({
+				...{ query: url.searchParams, ids: match.slice(1).map(decodeURIComponent), origin: url.origin },
+				body: text ? JSON.parse(text) : undefined,
+				viewer: step ? undefined : viewer,
+				owesCode: !!step && !!viewer,
+				...(step && url.pathname === '/v1/auth/mfa' && { viewer }),
+				setSession: (value) => headers.append('set-cookie', cookie(value)),
+				user: () => {
+					check(viewer && !step, 'unauthenticated', 'sign in first', 401);
+					return viewer;
+				}
+			});
+			if (result === undefined) return new Response(null, { status: 204, headers });
+			return Response.json(result, { headers });
+		}
+		throw missing();
+	} catch (cause) {
+		if (!(cause instanceof Refusal)) throw cause;
+		const { status, code, message } = cause;
+		return Response.json(
+			{ title: code, status, code, detail: message },
+			{ status, headers: { 'content-type': 'application/problem+json' } }
+		);
+	}
+}
+
+/** Listens on a free port of this computer only. */
+export async function start() {
+	const server = createServer(async (req, res) => {
+		try {
+			const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : Readable.toWeb(req);
+			const init = {
+				method: req.method,
+				headers: req.headers as Record<string, string>,
+				body,
+				duplex: 'half'
+			};
+			const response = await handle(new Request(`${origin}${req.url}`, init as RequestInit));
+			res.writeHead(response.status, Object.fromEntries(response.headers));
+			res.end(Buffer.from(await response.arrayBuffer()));
+		} catch (cause) {
+			console.error('sample data', cause);
+			res.writeHead(500).end();
+		}
+	});
+	await new Promise<void>((resolve, reject) => {
+		server.once('error', reject);
+		server.listen(0, '127.0.0.1', resolve);
+	});
+	// Vite decides how long the process lives.
+	server.unref();
+	const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	return { origin, stop: () => server.close() };
+}

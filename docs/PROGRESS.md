@@ -106,6 +106,7 @@ Lighthouse 12, simulated slow phone and desktop, compose stack in the sandbox:
 - Stage 11: the scenes no longer hold still while scrolling; they play as they pass, so scrolling is never held up.
 - Stage 11: Dokploy's raw files cannot mount files, and Docker refuses inline `configs` in a read-only container, so Envoy and the scanner's proxy get their configuration through `command`.
 - Stage 11: Envoy finds services as `<name>.modkitsu`, because Dokploy also joins it to a network where another app may have a service of the same name.
+- Stage 11: `bun run dev` without a `.env` runs on sample data (`web/dev`). It lives in the dev server, not in the browser's storage: pages are rendered on the server, which cannot read that. Its types come from the API description, so `bun run check` fails when the two differ.
 - Stage 11: Novu is not part of `deploy/docker`: no email addresses are collected yet.
 
 - Stage 10: a public project without a published version keeps its visibility and is only filtered out of listings and search, so it returns by itself.

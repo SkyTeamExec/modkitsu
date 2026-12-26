@@ -378,7 +378,7 @@
 			display: none !important;
 		}
 	}
-	@media (min-width: 60rem) {
+	@media (min-width: 68rem) {
 		.shell {
 			--gutter: 2rem;
 		}
@@ -440,7 +440,7 @@
 		}
 	}
 	/* Between the two widths Explore is the way to search. */
-	@media (min-width: 60rem) and (max-width: 77.99rem) {
+	@media (min-width: 68rem) and (max-width: 77.99rem) {
 		header [role='search'] + .account {
 			margin-inline-start: auto;
 		}

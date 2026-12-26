@@ -493,69 +493,82 @@ services:
                                   direct_response: {status: 404}
                                 - match: {prefix: /}
                                   route: {cluster: web, timeout: 30s}
+          # IPv4 only: asked for IPv6 as well, Envoy follows the search domain of the host, and with
+          # a wildcard DNS record "web.modkitsu" becomes "web.modkitsu.<domain>" on the internet.
           clusters:
             - name: identity
               type: STRICT_DNS
+              dns_lookup_family: V4_ONLY
               connect_timeout: 2s
               load_assignment:
                 cluster_name: identity
                 endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: identity.modkitsu, port_value: 8080}}}}]}]
             - name: catalog
               type: STRICT_DNS
+              dns_lookup_family: V4_ONLY
               connect_timeout: 2s
               load_assignment:
                 cluster_name: catalog
                 endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: catalog.modkitsu, port_value: 8080}}}}]}]
             - name: file
               type: STRICT_DNS
+              dns_lookup_family: V4_ONLY
               connect_timeout: 2s
               load_assignment:
                 cluster_name: file
                 endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: file.modkitsu, port_value: 8080}}}}]}]
             - name: moderation
               type: STRICT_DNS
+              dns_lookup_family: V4_ONLY
               connect_timeout: 2s
               load_assignment:
                 cluster_name: moderation
                 endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: moderation.modkitsu, port_value: 8080}}}}]}]
             - name: search
               type: STRICT_DNS
+              dns_lookup_family: V4_ONLY
               connect_timeout: 2s
               load_assignment:
                 cluster_name: search
                 endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: search.modkitsu, port_value: 8080}}}}]}]
             - name: community
               type: STRICT_DNS
+              dns_lookup_family: V4_ONLY
               connect_timeout: 2s
               load_assignment:
                 cluster_name: community
                 endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: community.modkitsu, port_value: 8080}}}}]}]
             - name: notification
               type: STRICT_DNS
+              dns_lookup_family: V4_ONLY
               connect_timeout: 2s
               load_assignment:
                 cluster_name: notification
                 endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: notification.modkitsu, port_value: 8080}}}}]}]
             - name: analytics
               type: STRICT_DNS
+              dns_lookup_family: V4_ONLY
               connect_timeout: 2s
               load_assignment:
                 cluster_name: analytics
                 endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: analytics.modkitsu, port_value: 8080}}}}]}]
             - name: revenue
               type: STRICT_DNS
+              dns_lookup_family: V4_ONLY
               connect_timeout: 2s
               load_assignment:
                 cluster_name: revenue
                 endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: revenue.modkitsu, port_value: 8080}}}}]}]
             - name: web
               type: STRICT_DNS
+              dns_lookup_family: V4_ONLY
               connect_timeout: 2s
               load_assignment:
                 cluster_name: web
                 endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: web.modkitsu, port_value: 8080}}}}]}]
             - name: imgproxy
               type: STRICT_DNS
+              dns_lookup_family: V4_ONLY
               connect_timeout: 2s
               load_assignment:
                 cluster_name: imgproxy

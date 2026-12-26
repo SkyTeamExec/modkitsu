@@ -84,6 +84,11 @@ stack again. Then anyone can reach their doors, and only the keys and passwords 
 keep them shut. PostgreSQL, Redis, NATS and ClamAV do not speak HTTP and stay on the network.
 Cloudflare's free certificate covers one level: `img-mods.example.com`, not `img.mods.example.com`.
 
+Make the DNS records before the domains. A server that asked for a name too early remembers for up
+to 30 minutes that it does not exist, and Let's Encrypt is only asked again when the container
+restarts. Until then the services log `no such host` or `network is unreachable`; they go on by
+themselves once the name resolves.
+
 An environment made before December 2026 lacks `QDRANT_KEY` and `EMBED_KEY`: add both, each with
 the output of `openssl rand -hex 24`, and deploy `qdrant`, `embedding` and the app again.
 

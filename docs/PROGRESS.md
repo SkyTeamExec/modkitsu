@@ -12,7 +12,7 @@
 | 8. Analytics and revenue | stage-08-analytics-revenue | done in the sandbox (compose, real ClickHouse, `deploy/e2e/revenue.sh`); no ad network, payouts off |
 | 9. Landing page | stage-09-landing | done in the sandbox (compose, Playwright, Lighthouse); GSAP's licence next to AGPL-3.0 needs a lawyer |
 | 10. Hardening | stage-10-hardening | done in the sandbox: every service runs on real k3s, load targets met; no VPS, domain or real accounts yet |
-| 11. New look, Compose and Dokploy | stage-11-look-and-compose | done in the sandbox (Playwright; the stacks as Dokploy rewrites them, behind Traefik); not run on a real Dokploy |
+| 11. New look, Compose and Dokploy | stage-11-look-and-compose | done in the sandbox (Playwright; the stacks as Dokploy rewrites them, behind Traefik); runs on a real Dokploy at modkitsu.my.id since 2026-12-26 (v0.1.0), sign-in and uploads untested there |
 | 12. Side navigation, themes, own controls, the fox | stage-12-fox-and-controls | done in the sandbox (Go tests, Playwright with axe in light and dark); the new sign-in providers only against a stand-in |
 | 13. Managed lists, tags, relations, organizations | stage-13-tags-and-organizations | done in the sandbox (Go tests, Playwright with axe in light and dark) |
 
@@ -227,7 +227,7 @@ see `git log` of `main`.
 - Detection of real malware beyond EICAR and the test samples; freshclam updates over time.
 - Novu sending real email; the visitor salt's expiry across a real midnight; certificate renewal after 60 days.
 
-- `deploy/docker` on a real Dokploy, with real certificates, R2 or Cloudflare. `deploy/e2e/docker.sh` imitates what Dokploy does to a raw file.
+- On the real Dokploy: sign-in, an upload from start to download, a virus scan, R2. The site, the certificates, Cloudflare in front and the engines over HTTPS do work there.
 - The `latest` tags: CI makes them on the first push to `main` after stage 11.
 
 ## Known gaps

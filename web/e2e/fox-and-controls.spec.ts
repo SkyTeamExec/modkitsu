@@ -163,6 +163,7 @@ for (const [provider, named] of [
 	['Microsoft', false],
 	['Steam', true],
 	['GitLab', true],
+	['Modrinth', true],
 	['Discord', true]
 ] as const)
 	test(`sign in with ${provider}`, async ({ page }) => {

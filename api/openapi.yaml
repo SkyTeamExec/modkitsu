@@ -684,6 +684,66 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/projects"}
         default: {$ref: "#/components/responses/problem"}
+  /v1/me/modrinth/projects:
+    get:
+      summary: Projects the caller owns at Modrinth and can copy (session only)
+      description: The caller must have linked their Modrinth account. Only projects they own there, themselves or through an organization, and only of a type there is here.
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "projects"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, slug, title, summary, type, copied_to]
+                      properties:
+                        id: {type: string, description: "at Modrinth"}
+                        slug: {type: string, description: "a proposal; the caller chooses"}
+                        title: {type: string}
+                        summary: {type: string}
+                        type: {enum: [mod, plugin, modpack, resourcepack, datapack]}
+                        copied_to: {type: string, description: "slug of the copy, or empty"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/modrinth/projects/{modrinth_id}/copy:
+    post:
+      summary: Copy a project the caller owns at Modrinth (session only)
+      description: >-
+        Makes a draft with the texts, pictures and up to 50 of the newest versions, each a draft too.
+        The files arrive a little later and pass the same scan and review as an upload. Once per project.
+      security: [{session: []}]
+      parameters:
+        - {name: modrinth_id, in: path, required: true, schema: {type: string}}
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slug]
+              properties:
+                slug: {type: string, pattern: "^[a-z0-9-]{3,64}$"}
+      responses:
+        "201":
+          description: "copied"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [project, versions, left_out, unknown_game_versions]
+                properties:
+                  project: {$ref: "#/components/schemas/project"}
+                  versions: {type: integer, description: "how many were copied"}
+                  left_out: {type: integer, description: "how many were not"}
+                  unknown_game_versions: {type: array, items: {type: string}, description: "Minecraft versions an administrator has not added"}
+        default: {$ref: "#/components/responses/problem"}
   /v1/tags:
     get:
       summary: "The loaders, Minecraft versions, categories and disclosures there are to choose from"
@@ -1686,7 +1746,7 @@ components:
       required: [id]
       properties:
         id: {type: string, format: uuid}
-    provider: {enum: [github, discord, google, gitlab, microsoft, steam]}
+    provider: {enum: [github, discord, google, gitlab, microsoft, modrinth, steam]}
     person:
       type: object
       required: [id, username, display_name, avatar_url, created_at]

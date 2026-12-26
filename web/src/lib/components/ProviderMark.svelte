@@ -41,6 +41,10 @@
 		<path fill="#7fba00" d="M12.5 2H22v9.5h-9.5Z" />
 		<path fill="#00a4ef" d="M2 12.5h9.5V22H2Z" />
 		<path fill="#ffb900" d="M12.5 12.5H22V22h-9.5Z" />
+	{:else if of === 'modrinth'}
+		<!-- A letter of ours: their mark is not ours to draw. -->
+		<circle cx="12" cy="12" r="10.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+		<path fill="none" stroke="currentColor" stroke-width="2" d="M7.5 16.5v-9L12 13l4.5-5.5v9" />
 	{:else if of === 'steam'}
 		<circle cx="12" cy="12" r="11" fill="#1b2838" />
 		<path fill="none" stroke="#fff" stroke-width="3" d="m1.8 13.8 6.4 2.7 4.6-5" />

@@ -21,9 +21,12 @@
 <div class="stack">
 	<div class="row head">
 		<h1>Your projects</h1>
-		{#if data.projects.length}<a class="button primary" href="/dashboard/new">
-				<Icon name="plus" />New project
-			</a>{/if}
+		{#if data.projects.length}
+			<div class="row">
+				{#if data.modrinth}<a class="button" href="/dashboard/modrinth">Copy from Modrinth</a>{/if}
+				<a class="button primary" href="/dashboard/new"><Icon name="plus" />New project</a>
+			</div>
+		{/if}
 	</div>
 	<Problem problem={form?.problem} />
 	{#if data.invitations.length}
@@ -79,6 +82,7 @@
 						Create one, upload a version, and it appears on ModKitsu once it has passed the scan and review.
 					</p>
 					<a class="button primary" href="/dashboard/new">New project</a>
+					{#if data.modrinth}<a class="button" href="/dashboard/modrinth">Copy from Modrinth</a>{/if}
 				</EmptyState>
 			{/if}
 			<Pages next={data.next} />

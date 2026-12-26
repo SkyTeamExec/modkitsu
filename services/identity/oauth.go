@@ -39,7 +39,7 @@ type providerConfig struct {
 }
 
 // providerOrder is how the sign-in page shows them.
-var providerOrder = []string{"github", "discord", "google", "gitlab", "microsoft", steam}
+var providerOrder = []string{"github", "discord", "google", "gitlab", "microsoft", modrinth, steam}
 
 // Requested are the identity and the address for notifications. From providers that
 // know real names we take nothing but those two.
@@ -55,6 +55,8 @@ var providerDefaults = map[string]providerConfig{
 	"microsoft": {AuthURL: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
 		TokenURL: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
 		UserURL:  "https://graph.microsoft.com/oidc/userinfo", scopes: []string{"openid", "email"}, realNames: true},
+	modrinth: {AuthURL: "https://modrinth.com/auth/authorize", TokenURL: "https://api.modrinth.com/_internal/oauth/token",
+		UserURL: "https://api.modrinth.com/v2/user", scopes: []string{"USER_READ", "USER_READ_EMAIL"}},
 	steam: {AuthURL: "https://steamcommunity.com/openid/login", TokenURL: "https://steamcommunity.com/openid/login",
 		UserURL: "https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/"},
 }
@@ -66,6 +68,18 @@ type flow struct {
 	Expires                             time.Time
 	// Link is who asked to add this provider to their account; nil when signing in.
 	Link uuid.UUID
+}
+
+// modrinth is not only for signing in: catalog copies the projects of whoever links it.
+const modrinth = "modrinth"
+
+// secretHeader puts the client secret where Modrinth wants it, next to the usual place.
+type secretHeader string
+
+func (s secretHeader) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", string(s))
+	return http.DefaultTransport.RoundTrip(r)
 }
 
 type profile struct{ id, username, name, avatar, email string }
@@ -252,7 +266,11 @@ func (a *api) fetchProfile(ctx context.Context, name string, p providerConfig, c
 	if code == "" {
 		return profile{}, errors.New("no code")
 	}
-	ctx, cancel := context.WithTimeout(context.WithValue(ctx, oauth2.HTTPClient, providerClient), 15*time.Second)
+	exchange := providerClient
+	if name == modrinth {
+		exchange = &http.Client{Timeout: providerClient.Timeout, Transport: secretHeader(p.ClientSecret)}
+	}
+	ctx, cancel := context.WithTimeout(context.WithValue(ctx, oauth2.HTTPClient, exchange), 15*time.Second)
 	defer cancel()
 	token, err := a.oauthConfig(name, p).Exchange(ctx, code, oauth2.VerifierOption(verifier))
 	if err != nil {
@@ -313,7 +331,7 @@ func (a *api) fetchProfile(ctx context.Context, name string, p providerConfig, c
 		}
 	case name == "microsoft":
 		prof.email = microsoftEmail(token.Extra("id_token"))
-	case name == "discord" && u.Verified, name == "google" && u.EmailVerified, name == "gitlab" && u.ConfirmedAt != "":
+	case name == "discord" && u.Verified, (name == "google" || name == modrinth) && u.EmailVerified, name == "gitlab" && u.ConfirmedAt != "":
 		prof.email = u.Email
 	}
 	prof.email = cleanEmail(prof.email)

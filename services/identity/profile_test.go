@@ -38,7 +38,7 @@ func picture(t *testing.T, w, h int) string {
 func TestProvidersAreListed(t *testing.T) {
 	a := start(t, func(s *settings) { delete(s.Providers, "google") })
 	r := a.client().want(t, "GET", "/v1/auth/providers", "", 200, "")
-	if r.raw = strings.TrimSpace(r.raw); r.raw != `{"items":["github","discord","gitlab","microsoft","steam"]}` {
+	if r.raw = strings.TrimSpace(r.raw); r.raw != `{"items":["github","discord","gitlab","microsoft","modrinth","steam"]}` {
 		t.Errorf("providers = %s", r.raw)
 	}
 }

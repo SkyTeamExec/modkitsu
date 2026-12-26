@@ -105,6 +105,11 @@ services:
       MICROSOFT_AUTH_URL: http://localhost:9096/authorize
       MICROSOFT_TOKEN_URL: http://fakeoauth:9096/token
       MICROSOFT_USER_URL: http://fakeoauth:9096/microsoft/user
+      MODRINTH_CLIENT_ID: fake-client
+      MODRINTH_CLIENT_SECRET: fake-secret
+      MODRINTH_AUTH_URL: http://localhost:9096/authorize
+      MODRINTH_TOKEN_URL: http://fakeoauth:9096/token
+      MODRINTH_USER_URL: http://fakeoauth:9096/modrinth/user
       STEAM_API_KEY: fake-secret
       STEAM_AUTH_URL: http://localhost:9096/steam/openid/login
       STEAM_TOKEN_URL: http://fakeoauth:9096/steam/openid/login
@@ -155,6 +160,7 @@ services:
       TRUSTED_PROXY_HOPS: "1"
       IDENTITY_ADDR: identity:9090
       PUBLIC_FILES_URL: http://localhost:9000/modkitsu-public
+      MODRINTH_API_URL: http://fakeoauth:9096
     ports: ["127.0.0.1:8082:8080"]
     volumes: ["certs:/certs:ro"]
     depends_on:
@@ -233,6 +239,7 @@ services:
       TRUSTED_PROXY_HOPS: "1"
       IDENTITY_ADDR: identity:9090
       CATALOG_ADDR: catalog:9090
+      MODRINTH_FILES_URL: http://fakeoauth:9096
     ports: ["127.0.0.1:8083:8080"]
     volumes: ["certs:/certs:ro"]
     depends_on:

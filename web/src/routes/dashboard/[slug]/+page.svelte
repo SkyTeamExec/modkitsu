@@ -50,6 +50,18 @@
 
 <section class="stack">
 	<h2 class="visually-hidden">Versions</h2>
+	{#if data.drafts > 1}
+		<form method="POST" action="?/submit" class="stack" {@attach enhance(submit('Drafts submitted'))}>
+			{#if !data.ready}<Problem {problem} />{/if}
+			<div>
+				<button
+					data-confirm="Submit every draft that has a file? They are scanned and reviewed, then published."
+				>
+					Submit all drafts
+				</button>
+			</div>
+		</form>
+	{/if}
 	{#if data.versions.length}
 		<Table
 			caption="Versions"

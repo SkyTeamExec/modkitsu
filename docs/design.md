@@ -46,7 +46,7 @@ Semua fitur web tersedia sejak rilis pertama.
 
 | Area | Fitur |
 | --- | --- |
-| Akun | Login GitHub, Discord, Google, GitLab, Microsoft, dan Steam, foto profil, 2FA, sesi, API token |
+| Akun | Login GitHub, Discord, Google, GitLab, Microsoft, Modrinth, dan Steam, foto profil, 2FA, sesi, API token |
 | Proyek | Mod, plugin Paper dan Spigot, modpack, resource pack, datapack; versi, dependency, changelog, galeri |
 | Penemuan | Pencarian, filter versi dan loader, proyek serupa |
 | Komunitas | Follow, komentar, notifikasi |
@@ -395,6 +395,7 @@ API publik memakai REST di `/v1` dengan OpenAPI sebagai kontrak. gRPC hanya dipa
 | `catalog.version.published.v1` | catalog | search, notification |
 | `catalog.project.changed.v1` | catalog | search |
 | `catalog.project.hidden.v1` | catalog | search, file |
+| `catalog.fetch.requested.v1` | catalog | file |
 | `community.comment.created.v1` | community | notification |
 | `analytics.daily.closed.v1` | analytics | catalog, revenue |
 | `revenue.period.settled.v1` | revenue | notification |
@@ -460,7 +461,7 @@ R_{p} = N \times 0{,}80 \times \frac{V_{p}}{V_{total}}
 
 ## Keamanan
 
-- **Login:** OAuth dengan PKCE (GitHub, Discord, Google, GitLab, Microsoft) dan OpenID 2.0 (Steam). Moderator dan admin wajib memakai passkey atau TOTP.
+- **Login:** OAuth dengan PKCE (GitHub, Discord, Google, GitLab, Microsoft, Modrinth) dan OpenID 2.0 (Steam). Moderator dan admin wajib memakai passkey atau TOTP.
 - **Sesi:** cookie `HttpOnly`, `Secure`, `SameSite=Lax`, ditambah proteksi CSRF.
 - **API token:** disimpan sebagai hash, punya scope dan masa berlaku.
 - **Antarservice:** mTLS dan NetworkPolicy; database tidak punya port publik.

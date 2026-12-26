@@ -37,7 +37,7 @@ one stack never holds the passwords of another. This prints them for `postgres`:
       while read -r name; do grep "^$name=" .env; done
 
 Fill in at least one way to
-sign in: GitHub, Discord, Google, GitLab, Microsoft or Steam. [docs/sign-in.md](../../docs/sign-in.md)
+sign in: GitHub, Discord, Google, GitLab, Microsoft, Modrinth or Steam. [docs/sign-in.md](../../docs/sign-in.md)
 shows for each of them where to get the ID and the secret.
 
 Every image comes from the `latest` tag, which CI moves after it tested and scanned a change.

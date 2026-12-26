@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -14,6 +15,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	catalogv1 "github.com/UnknowUser0/modkitsu/api/proto/catalog/v1"
+	"github.com/UnknowUser0/modkitsu/deploy/dev/fakeoauth/fake"
 	"github.com/UnknowUser0/modkitsu/platform/auth"
 	"github.com/UnknowUser0/modkitsu/platform/event"
 	"github.com/UnknowUser0/modkitsu/platform/testkit"
@@ -25,9 +27,12 @@ type app struct{ svctest.Running }
 func start(t *testing.T) app {
 	t.Helper()
 	redisURL, _ := testkit.Redis(t)
+	modrinth := httptest.NewServer(fake.Handler())
+	t.Cleanup(modrinth.Close)
 	def, err := newService(settings{
 		Env:            auth.Env{IdentityAddr: svctest.Identity(t), RedisURL: redisURL, PerIP: 100000, PerCaller: 100000},
 		PublicFilesURL: "https://files.example.test",
+		ModrinthURL:    modrinth.URL,
 	})
 	if err != nil {
 		t.Fatal(err)

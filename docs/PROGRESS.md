@@ -15,6 +15,7 @@
 | 11. New look, Compose and Dokploy | stage-11-look-and-compose | done in the sandbox (Playwright; the stacks as Dokploy rewrites them, behind Traefik); runs on a real Dokploy at modkitsu.my.id since 2026-12-26 (v0.1.0); the owner signed in there, uploads untested |
 | 12. Side navigation, themes, own controls, the fox | stage-12-fox-and-controls | done in the sandbox (Go tests, Playwright with axe in light and dark); the new sign-in providers only against a stand-in |
 | 13. Managed lists, tags, relations, organizations | stage-13-tags-and-organizations | done in the sandbox (Go tests, Playwright with axe in light and dark) |
+| 14. Copy projects from Modrinth | main | done in the sandbox against a stand-in for Modrinth (Go tests, Playwright); its real API was only read, never with a real account |
 
 Since stage 10 every service, the web app and their engines also run on a real k3s in the sandbox
 (`deploy/e2e/cluster.sh`).
@@ -221,7 +222,7 @@ see `git log` of `main`.
 ## Not verified
 
 - On a VPS: `install.sh` with k3s under systemd, deploy over SSH, the provider's firewall, and NetworkPolicy blocking (the sandbox kernel cannot enforce it).
-- With real accounts: sign-in with GitHub, Discord, Google, GitLab, Microsoft and Steam, Cloudflare in front, R2 (signed uploads, browser CORS, backups), Infisical.
+- With real accounts: sign-in with GitHub, Discord, Google, GitLab, Microsoft, Modrinth and Steam, copying a project from Modrinth, Cloudflare in front, R2 (signed uploads, browser CORS, backups), Infisical.
 - The deploy workflow on GitHub (it needs a VPS). CI passes there and publishes the 12 images, signed.
 - The real-restore runbook with `DB_HOST` (the drill into a throwaway cluster is verified).
 - Load on writes and on pages of the web server, load through Kubernetes and mTLS, and search and reads under each other's load at full size.

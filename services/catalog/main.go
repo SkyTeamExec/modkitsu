@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"embed"
 	"errors"
 	"fmt"
@@ -10,13 +11,16 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
 
 	catalogv1 "github.com/UnknowUser0/modkitsu/api/proto/catalog/v1"
+	identityv1 "github.com/UnknowUser0/modkitsu/api/proto/identity/v1"
 	"github.com/UnknowUser0/modkitsu/platform/auth"
 	"github.com/UnknowUser0/modkitsu/platform/event"
+	"github.com/UnknowUser0/modkitsu/platform/mtls"
 	"github.com/UnknowUser0/modkitsu/platform/service"
 	"github.com/UnknowUser0/modkitsu/platform/visitor"
 )
@@ -41,11 +45,14 @@ const (
 	// Said to analytics for every download, and heard from it for every day.
 	downloadRecorded = "analytics.download.recorded.v1"
 	dayClosed        = "analytics.daily.closed.v1"
+	// Asks file to fetch something from Modrinth.
+	fetchRequested = "catalog.fetch.requested.v1"
 )
 
 type settings struct {
 	auth.Env
 	PublicFilesURL string // base URL of the public bucket
+	ModrinthURL    string // base URL of its API
 }
 
 func main() {
@@ -68,7 +75,8 @@ func main() {
 
 func loadSettings() (settings, error) {
 	env, err := auth.LoadEnv()
-	s := settings{Env: env, PublicFilesURL: strings.TrimSuffix(os.Getenv("PUBLIC_FILES_URL"), "/")}
+	s := settings{Env: env, PublicFilesURL: strings.TrimSuffix(os.Getenv("PUBLIC_FILES_URL"), "/"),
+		ModrinthURL: strings.TrimSuffix(cmp.Or(os.Getenv("MODRINTH_API_URL"), "https://api.modrinth.com"), "/")}
 	if u, uerr := url.Parse(s.PublicFilesURL); uerr != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		err = errors.Join(err, fmt.Errorf("PUBLIC_FILES_URL must be an http(s) URL"))
 	}
@@ -86,15 +94,28 @@ func newService(s settings) (service.Service, error) {
 			return service.Service{}, err
 		}
 	}
+	var identity identityv1.IdentityServiceClient
+	if s.IdentityAddr != "" {
+		creds, err := mtls.Client(s.IdentityAddr)
+		if err != nil {
+			return service.Service{}, fmt.Errorf("identity client: %w", err)
+		}
+		conn, err := grpc.NewClient(s.IdentityAddr, grpc.WithTransportCredentials(creds))
+		if err != nil {
+			return service.Service{}, fmt.Errorf("identity client: %w", err)
+		}
+		identity = identityv1.NewIdentityServiceClient(conn)
+	}
 	return service.Service{
 		Name:       "catalog",
 		Migrations: migrations,
-		Publishes:  []string{projectChanged, projectHidden, versionPublished, reviewRequested, versionBlocked, downloadRecorded},
+		Publishes:  []string{projectChanged, projectHidden, versionPublished, reviewRequested, versionBlocked, downloadRecorded, fetchRequested},
 		Consumes: map[string]event.Handler{fileUploaded: attachFile, imageUploaded: attachImage,
 			scanCompleted: recordScan, decisionMade: applyDecision, hashUnblocked: forgetVerdict,
 			dayClosed: addDownloads, event.UserDeleted: event.Erase(eraseUser)},
 		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
-			(&api{pool: pool, filesURL: s.PublicFilesURL, visitors: visitors, clientIP: m.ClientIP}).register(mux, m)
+			(&api{pool: pool, filesURL: s.PublicFilesURL, visitors: visitors, clientIP: m.ClientIP,
+				identity: identity, modrinth: modrinthClient{s.ModrinthURL, &http.Client{Timeout: 15 * time.Second}}}).register(mux, m)
 		},
 		GRPCCallers: []string{"analytics", "community", "file", "moderation", "notification", "revenue", "search"},
 		GRPC: func(g *grpc.Server, pool *pgxpool.Pool) {

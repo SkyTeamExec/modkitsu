@@ -21,8 +21,9 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	IdentityService_Introspect_FullMethodName = "/identity.v1.IdentityService/Introspect"
-	IdentityService_GetEmail_FullMethodName   = "/identity.v1.IdentityService/GetEmail"
+	IdentityService_Introspect_FullMethodName    = "/identity.v1.IdentityService/Introspect"
+	IdentityService_GetEmail_FullMethodName      = "/identity.v1.IdentityService/GetEmail"
+	IdentityService_GetModrinthID_FullMethodName = "/identity.v1.IdentityService/GetModrinthID"
 )
 
 // IdentityServiceClient is the client API for IdentityService service.
@@ -35,6 +36,8 @@ type IdentityServiceClient interface {
 	Introspect(ctx context.Context, in *IntrospectRequest, opts ...grpc.CallOption) (*IntrospectResponse, error)
 	// GetEmail tells where to write to a person, for notification alone. Empty: nowhere.
 	GetEmail(ctx context.Context, in *GetEmailRequest, opts ...grpc.CallOption) (*GetEmailResponse, error)
+	// GetModrinthID tells who a person is at Modrinth, for catalog alone. Empty: not linked.
+	GetModrinthID(ctx context.Context, in *GetModrinthIDRequest, opts ...grpc.CallOption) (*GetModrinthIDResponse, error)
 }
 
 type identityServiceClient struct {
@@ -65,6 +68,16 @@ func (c *identityServiceClient) GetEmail(ctx context.Context, in *GetEmailReques
 	return out, nil
 }
 
+func (c *identityServiceClient) GetModrinthID(ctx context.Context, in *GetModrinthIDRequest, opts ...grpc.CallOption) (*GetModrinthIDResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetModrinthIDResponse)
+	err := c.cc.Invoke(ctx, IdentityService_GetModrinthID_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // IdentityServiceServer is the server API for IdentityService service.
 // All implementations must embed UnimplementedIdentityServiceServer
 // for forward compatibility.
@@ -75,6 +88,8 @@ type IdentityServiceServer interface {
 	Introspect(context.Context, *IntrospectRequest) (*IntrospectResponse, error)
 	// GetEmail tells where to write to a person, for notification alone. Empty: nowhere.
 	GetEmail(context.Context, *GetEmailRequest) (*GetEmailResponse, error)
+	// GetModrinthID tells who a person is at Modrinth, for catalog alone. Empty: not linked.
+	GetModrinthID(context.Context, *GetModrinthIDRequest) (*GetModrinthIDResponse, error)
 	mustEmbedUnimplementedIdentityServiceServer()
 }
 
@@ -90,6 +105,9 @@ func (UnimplementedIdentityServiceServer) Introspect(context.Context, *Introspec
 }
 func (UnimplementedIdentityServiceServer) GetEmail(context.Context, *GetEmailRequest) (*GetEmailResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetEmail not implemented")
+}
+func (UnimplementedIdentityServiceServer) GetModrinthID(context.Context, *GetModrinthIDRequest) (*GetModrinthIDResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetModrinthID not implemented")
 }
 func (UnimplementedIdentityServiceServer) mustEmbedUnimplementedIdentityServiceServer() {}
 func (UnimplementedIdentityServiceServer) testEmbeddedByValue()                         {}
@@ -148,6 +166,24 @@ func _IdentityService_GetEmail_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IdentityService_GetModrinthID_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetModrinthIDRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).GetModrinthID(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_GetModrinthID_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).GetModrinthID(ctx, req.(*GetModrinthIDRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // IdentityService_ServiceDesc is the grpc.ServiceDesc for IdentityService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -162,6 +198,10 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetEmail",
 			Handler:    _IdentityService_GetEmail_Handler,
+		},
+		{
+			MethodName: "GetModrinthID",
+			Handler:    _IdentityService_GetModrinthID_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

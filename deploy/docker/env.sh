@@ -20,7 +20,7 @@ FILES_HOST=files.$site
 CLIENT_IP_HEADER=X-Real-IP
 
 # Sign-in. Callback URL: https://$site/v1/auth/<provider>/callback, provider being github,
-# discord, google, gitlab or microsoft. What stays empty is not offered. How to get
+# discord, google, gitlab, microsoft or modrinth. What stays empty is not offered. How to get
 # each of them, step by step: docs/sign-in.md
 GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
@@ -32,6 +32,9 @@ GITLAB_CLIENT_ID=
 GITLAB_CLIENT_SECRET=
 MICROSOFT_CLIENT_ID=
 MICROSOFT_CLIENT_SECRET=
+# Also lets people copy their projects from there.
+MODRINTH_CLIENT_ID=
+MODRINTH_CLIENT_SECRET=
 # From https://steamcommunity.com/dev/apikey; Steam has no callback URL.
 STEAM_API_KEY=
 

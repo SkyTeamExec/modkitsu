@@ -52,6 +52,8 @@ static_resources:
                           route: {cluster: catalog, timeout: 30s}
                         - match: {path_separated_prefix: /v1/me/projects}
                           route: {cluster: catalog, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/me/modrinth}
+                          route: {cluster: catalog, timeout: 30s}
                         - match: {safe_regex: {regex: "/v1/(auth|me|users)(/.*)?"}}
                           route: {cluster: identity, timeout: 30s}
                         - match: {safe_regex: {regex: "/v1/(projects|versions|files|tags|season|organizations)(/.*)?"}}

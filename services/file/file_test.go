@@ -14,6 +14,7 @@ import (
 	"image/png"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -26,6 +27,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	catalogv1 "github.com/UnknowUser0/modkitsu/api/proto/catalog/v1"
+	"github.com/UnknowUser0/modkitsu/deploy/dev/fakeoauth/fake"
 	"github.com/UnknowUser0/modkitsu/platform/auth"
 	"github.com/UnknowUser0/modkitsu/platform/event"
 	"github.com/UnknowUser0/modkitsu/platform/testkit"
@@ -71,6 +73,8 @@ type app struct {
 	catalog *fakeCatalog
 	store   *store
 
+	modrinth string // address of the fake one
+
 	viewer, uploader, maintainer *svctest.Caller
 }
 
@@ -78,7 +82,9 @@ func start(t *testing.T) app {
 	t.Helper()
 	redisURL, _ := testkit.Redis(t)
 	cat := &fakeCatalog{project: uuid.New(), version: uuid.New(), organization: uuid.New(), roles: map[string]string{}, open: true}
-	a := app{catalog: cat}
+	modrinth := httptest.NewServer(fake.Handler())
+	t.Cleanup(modrinth.Close)
+	a := app{catalog: cat, modrinth: modrinth.URL}
 	for role, dst := range map[string]**svctest.Caller{"viewer": &a.viewer, "uploader": &a.uploader, "maintainer": &a.maintainer} {
 		c := svctest.NewCaller(auth.RoleUser)
 		*dst, cat.roles[c.ID.String()] = &c, role
@@ -87,6 +93,7 @@ func start(t *testing.T) app {
 		Env:         auth.Env{IdentityAddr: svctest.Identity(t), RedisURL: redisURL, PerIP: 100000, PerCaller: 100000},
 		CatalogAddr: svctest.GRPC(t, func(g *grpc.Server) { catalogv1.RegisterCatalogServiceServer(g, cat) }),
 		MaxUpload:   limit,
+		ModrinthURL: modrinth.URL,
 		S3: s3Settings{Endpoint: testkit.S3(t), AccessKey: testkit.S3AccessKey, SecretKey: testkit.S3SecretKey,
 			Quarantine: "quarantine", Public: "public", WebOrigin: "https://web.example"},
 	}

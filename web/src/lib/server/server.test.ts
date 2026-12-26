@@ -61,6 +61,7 @@ test('signing out never pretends', async () => {
 test('routes like the gateway', () => {
 	expect(upstream('/v1/me')).toBe('http://identity');
 	expect(upstream('/v1/me/projects')).toBe('http://catalog');
+	expect(upstream('/v1/me/modrinth/projects')).toBe('http://catalog');
 	expect(upstream('/v1/auth/mfa')).toBe('http://identity');
 	expect(upstream('/v1/projects/x/similar')).toBe('http://search');
 	expect(upstream('/v1/projects/similar')).toBe('http://catalog');

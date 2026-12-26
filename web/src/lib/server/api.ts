@@ -33,7 +33,7 @@ export function upstream(path: string): string {
 	if (/^\/v1\/(comments\/|me\/follows$|projects\/[^/]+\/(follow|comments)$)/.test(path)) return COMMUNITY_URL;
 	if (/^\/v1\/me\/notification(s|-preferences)(\/|$)/.test(path)) return NOTIFICATION_URL;
 	// Under /v1/me, but about projects.
-	if (/^\/v1\/me\/(projects|invitations|organizations)$/.test(path)) return CATALOG_URL;
+	if (/^\/v1\/me\/(projects|modrinth\/.+|invitations|organizations)$/.test(path)) return CATALOG_URL;
 	if (/^\/v1\/(auth|me|users)(\/|$)/.test(path)) return IDENTITY_URL;
 	return CATALOG_URL;
 }

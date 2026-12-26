@@ -137,6 +137,8 @@ services:
       GITLAB_CLIENT_SECRET: ${GITLAB_CLIENT_SECRET:-}
       MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
       MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      MODRINTH_CLIENT_ID: ${MODRINTH_CLIENT_ID:-}
+      MODRINTH_CLIENT_SECRET: ${MODRINTH_CLIENT_SECRET:-}
       STEAM_API_KEY: ${STEAM_API_KEY:-}
     volumes: [{type: volume, source: certs, target: /tls, read_only: true, volume: {subpath: identity}}]
     depends_on:
@@ -493,6 +495,8 @@ services:
                                 - match: {path_separated_prefix: /v1/me/organizations}
                                   route: {cluster: catalog, timeout: 30s}
                                 - match: {path_separated_prefix: /v1/me/projects}
+                                  route: {cluster: catalog, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/me/modrinth}
                                   route: {cluster: catalog, timeout: 30s}
                                 - match: {safe_regex: {regex: "/v1/(auth|me|users)(/.*)?"}}
                                   route: {cluster: identity, timeout: 30s}

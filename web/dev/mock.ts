@@ -138,7 +138,7 @@ on('GET', '/v1/me', (call) => {
 	return { ...profile(call.user()), email, role, csrf_token: 'sample', mfa_enabled: mfa, mfa_passed: mfa };
 });
 on('GET', '/v1/auth/providers', () => ({
-	items: [...(['github', 'discord', 'google', 'gitlab', 'microsoft', 'steam'] as const)]
+	items: [...(['github', 'discord', 'google', 'gitlab', 'microsoft', 'modrinth', 'steam'] as const)]
 }));
 on('PATCH', '/v1/me', (call) => {
 	const me = call.user();
@@ -337,9 +337,8 @@ on('GET', '/v1/projects', ({ query, viewer }) => {
 		.slice(0, Number(query.get('limit') ?? 20));
 	return { items: items.map((p) => ({ ...shown(p, viewer), downloads_week: p.week })), next_cursor: null };
 });
-on('POST', '/v1/projects', (call) => {
-	const { type, slug, title, summary, license = '', body_md = '' } = call.body;
-	const owner = call.user();
+function createProject(owner: Data['users'][number], body: Asked<'/v1/projects', 'POST'>) {
+	const { type, slug, title, summary, license = '', body_md = '' } = body;
 	check(/^[a-z0-9-]{3,64}$/.test(slug), 'invalid_slug', 'slug must be 3 to 64 of a-z, 0-9 and -');
 	checkProject({ title, summary: summary ?? '', license, body_md });
 	check(!db.projects.some((p) => p.slug === slug), 'slug_taken', undefined, 409);
@@ -351,7 +350,8 @@ on('POST', '/v1/projects', (call) => {
 	};
 	db.projects.unshift(made);
 	return shown(made, owner);
-});
+}
+on('POST', '/v1/projects', (call) => createProject(call.user(), call.body));
 on('PATCH', '/v1/projects/{id}', (call) => {
 	const found = project(call, 'maintainer');
 	const { visibility } = call.body;
@@ -372,6 +372,22 @@ on('GET', '/v1/me/projects', (call) => {
 		mine.map((p) => shown(p, user)),
 		call.query
 	);
+});
+const atModrinth = [
+	{ id: 'AABBCCDD', slug: 'lantern-paths', title: 'Lantern Paths', type: 'mod' as const },
+	{ id: 'EEFFGGHH', slug: 'quiet-rain', title: 'Quiet Rain', type: 'resourcepack' as const }
+].map((p) => ({ ...p, summary: 'A project that exists in this demo only.', copied_to: '' }));
+on('GET', '/v1/me/modrinth/projects', (call) => {
+	call.user();
+	return { items: atModrinth };
+});
+on('POST', '/v1/me/modrinth/projects/{modrinth_id}/copy', (call) => {
+	const from = atModrinth.find((p) => p.id === call.ids[0]);
+	check(from, 'not_found', 'no such resource', 404);
+	check(!from.copied_to, 'already_copied', 'this project was copied before', 409);
+	const project = createProject(call.user(), { ...from, slug: call.body.slug, license: 'MIT' });
+	from.copied_to = project.slug;
+	return { project, versions: 0, left_out: 0, unknown_game_versions: [] };
 });
 on('GET', '/v1/me/invitations', (call) => {
 	const { id } = call.user();
@@ -1081,7 +1097,7 @@ async function other(
 ): Promise<Response | undefined> {
 	const { pathname, searchParams } = url;
 	const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' };
-	if (/^\/v1\/auth\/(github|discord|google|gitlab|microsoft|steam)\/start$/.test(pathname)) {
+	if (/^\/v1\/auth\/(github|discord|google|gitlab|microsoft|modrinth|steam)\/start$/.test(pathname)) {
 		const to = encodeURIComponent(searchParams.get('redirect') ?? '/');
 		const links = accounts.map(
 			([name, who, what]) =>

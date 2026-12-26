@@ -1,7 +1,7 @@
 # Sign-in providers and email
 
-ModKitsu has no passwords of its own. People sign in with GitHub, Discord, Google, GitLab, Microsoft or
-Steam, and each of those wants to know your site first: you register it there and get an **ID** and a
+ModKitsu has no passwords of its own. People sign in with GitHub, Discord, Google, GitLab, Microsoft,
+Modrinth or Steam, and each of those wants to know your site first: you register it there and get an **ID** and a
 **secret**. One provider is enough to start; those you leave empty are not offered.
 
 In every example, replace `example.com` with your own domain.
@@ -13,6 +13,7 @@ In every example, replace `example.com` with your own domain.
 | [Google](#google) | `https://example.com/v1/auth/google/callback` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | yes |
 | [GitLab](#gitlab) | `https://example.com/v1/auth/gitlab/callback` | `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET` | yes |
 | [Microsoft](#microsoft) | `https://example.com/v1/auth/microsoft/callback` | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | personal accounts only |
+| [Modrinth](#modrinth) | `https://example.com/v1/auth/modrinth/callback` | `MODRINTH_CLIENT_ID`, `MODRINTH_CLIENT_SECRET` | yes |
 | [Steam](#steam) | none | `STEAM_API_KEY` | no |
 
 **Where to put the values**
@@ -84,6 +85,18 @@ No bot, no scopes and no installation link are needed: ModKitsu asks for `identi
 The administrator of a company or school can write any address into its accounts, so ModKitsu takes the
 address of personal accounts only.
 
+## Modrinth
+
+Besides signing in, this lets people [copy the projects they own there](#copying-projects-from-modrinth).
+
+1. Open [Settings, Applications](https://modrinth.com/settings/applications) and choose **New application**.
+2. **Name**: `ModKitsu`. **Scopes**: tick reading your user data (`USER_READ`) and your email address
+   (`USER_READ_EMAIL`), nothing else. ModKitsu asks for exactly these two, and Modrinth refuses the
+   sign-in when one is missing here.
+3. **Redirect URIs**: `https://example.com/v1/auth/modrinth/callback`. Create the application.
+4. The **client ID** is `MODRINTH_CLIENT_ID`. The **client secret** is shown only now:
+   `MODRINTH_CLIENT_SECRET`.
+
 ## Steam
 
 1. Open [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey). Steam gives keys only to
@@ -91,6 +104,20 @@ address of personal accounts only.
 2. **Domain name**: `example.com`. The key is `STEAM_API_KEY`.
 
 Steam needs no callback URL and tells nobody an email address.
+
+## Copying projects from Modrinth
+
+Offered as soon as Modrinth is set up. Somebody links their Modrinth account in Settings, Accounts, or signs
+in with it, and then finds **Copy from Modrinth** on the dashboard. ModKitsu compares the account Modrinth
+confirmed with the owner of each project and offers only what is theirs, also through an organization.
+
+- Copied are the texts, pictures, categories, and the 50 newest versions with their files. The copy is a
+  draft, and every file passes the scan and review like an upload.
+- Not copied are downloads, followers, the team, links, shaders, and later changes.
+- A version is left out when ModKitsu knows none of its Minecraft versions or loaders. Add them first, as
+  an administrator, in Administration, Tags.
+- The files are fetched by your server and stored in your bucket: a project of 50 versions of 5 MB takes
+  250 MB.
 
 ## Email
 

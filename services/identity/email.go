@@ -94,8 +94,8 @@ func registerGRPC(s *grpc.Server, pool *pgxpool.Pool) {
 	identityv1.RegisterIdentityServiceServer(s, grpcServer{auth.NewServer(store{pool}), pool})
 }
 
-// mayReadEmail narrows down GRPCCallers: the others only introspect.
-func mayReadEmail(ctx context.Context) bool {
+// calledBy narrows down GRPCCallers: the others only introspect.
+func calledBy(ctx context.Context, name string) bool {
 	p, ok := peer.FromContext(ctx)
 	if !ok {
 		return false
@@ -104,11 +104,11 @@ func mayReadEmail(ctx context.Context) bool {
 	if !ok {
 		return true // plaintext, which mtls allows on loopback alone
 	}
-	return len(info.State.PeerCertificates) > 0 && info.State.PeerCertificates[0].VerifyHostname("notification") == nil
+	return len(info.State.PeerCertificates) > 0 && info.State.PeerCertificates[0].VerifyHostname(name) == nil
 }
 
 func (s grpcServer) GetEmail(ctx context.Context, r *identityv1.GetEmailRequest) (*identityv1.GetEmailResponse, error) {
-	if !mayReadEmail(ctx) {
+	if !calledBy(ctx, "notification") {
 		return nil, status.Error(codes.PermissionDenied, "only for notification")
 	}
 	id, err := uuid.Parse(r.UserId)
@@ -120,6 +120,23 @@ func (s grpcServer) GetEmail(ctx context.Context, r *identityv1.GetEmailRequest)
 		return nil, status.Error(codes.Internal, "lookup failed")
 	}
 	return &identityv1.GetEmailResponse{Email: email}, nil
+}
+
+// GetModrinthID tells who somebody is at Modrinth, as Modrinth confirmed when they linked it.
+func (s grpcServer) GetModrinthID(ctx context.Context, r *identityv1.GetModrinthIDRequest) (*identityv1.GetModrinthIDResponse, error) {
+	if !calledBy(ctx, "catalog") {
+		return nil, status.Error(codes.PermissionDenied, "only for catalog")
+	}
+	user, err := uuid.Parse(r.UserId)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "bad user id")
+	}
+	var id string
+	err = s.pool.QueryRow(ctx, "SELECT provider_user_id FROM oauth_accounts WHERE user_id = $1 AND provider = $2", user, modrinth).Scan(&id)
+	if err != nil && !isNoRows(err) {
+		return nil, status.Error(codes.Internal, "lookup failed")
+	}
+	return &identityv1.GetModrinthIDResponse{ModrinthId: id}, nil
 }
 
 func contact(ctx context.Context, pool *pgxpool.Pool, user uuid.UUID) (string, error) {

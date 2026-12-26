@@ -2,6 +2,8 @@
 
 ### Added
 
+- Copy the projects you own at Modrinth, with their versions and files, and sign in with Modrinth.
+- Submit all drafts of a project at once.
 - Link several sign-in providers to one account.
 - Sign in with Google, GitLab, Microsoft and Steam, next to GitHub and Discord.
 - A picture and a public profile for every account.
@@ -30,6 +32,7 @@
 ### Fixed
 
 - A menu that was opened a second time flashed before it unrolled.
+- Leaving a page while a long filter was opening no longer causes an error.
 - Going back while a page was still opening could leave the wrong page on the screen.
 
 ## 2026-12-25

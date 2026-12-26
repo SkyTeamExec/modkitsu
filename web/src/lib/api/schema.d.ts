@@ -2122,6 +2122,117 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/me/modrinth/projects': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Projects the caller owns at Modrinth and can copy (session only)
+		 * @description The caller must have linked their Modrinth account. Only projects they own there, themselves or through an organization, and only of a type there is here.
+		 */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description projects */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: {
+								/** @description at Modrinth */
+								id: string;
+								/** @description a proposal; the caller chooses */
+								slug: string;
+								title: string;
+								summary: string;
+								/** @enum {unknown} */
+								type: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack';
+								/** @description slug of the copy, or empty */
+								copied_to: string;
+							}[];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/modrinth/projects/{modrinth_id}/copy': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Copy a project the caller owns at Modrinth (session only)
+		 * @description Makes a draft with the texts, pictures and up to 50 of the newest versions, each a draft too. The files arrive a little later and pass the same scan and review as an upload. Once per project.
+		 */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					modrinth_id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						slug: string;
+					};
+				};
+			};
+			responses: {
+				/** @description copied */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							project: components['schemas']['project'];
+							/** @description how many were copied */
+							versions: number;
+							/** @description how many were not */
+							left_out: number;
+							/** @description Minecraft versions an administrator has not added */
+							unknown_game_versions: string[];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/tags': {
 		parameters: {
 			query?: never;
@@ -5061,7 +5172,7 @@ export interface components {
 			id: string;
 		};
 		/** @enum {unknown} */
-		provider: 'github' | 'discord' | 'google' | 'gitlab' | 'microsoft' | 'steam';
+		provider: 'github' | 'discord' | 'google' | 'gitlab' | 'microsoft' | 'modrinth' | 'steam';
 		person: {
 			/** @description a path on this host, or empty */
 			avatar_url: string;

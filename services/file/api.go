@@ -333,30 +333,11 @@ func (a *api) complete(w http.ResponseWriter, r *http.Request) error {
 		if u.Status != "pending" {
 			return nil // a concurrent call finished first
 		}
-		if err := tx.QueryRow(ctx, `INSERT INTO blobs (sha512, size_bytes) VALUES ($1, $2)
-			ON CONFLICT (sha512) DO UPDATE SET sha512 = EXCLUDED.sha512 RETURNING blocked`, sum, u.Size).Scan(&blocked); err != nil {
-			return err
-		}
-		u.Status, u.SHA512 = "completed", &sum
+		u.SHA512 = &sum
+		blocked, err = a.store.keep(ctx, tx, u, staging, sum, contentType)
+		u.Status = "completed"
 		if blocked {
 			u.Status = "rejected"
-		}
-		if _, err := tx.Exec(ctx, "UPDATE uploads SET status = $2, sha512 = $3 WHERE id = $1", id, u.Status, sum); err != nil {
-			return err
-		}
-		switch {
-		case blocked:
-			return nil
-		case u.Purpose == "file":
-			_, err = event.Enqueue(ctx, tx, fileUploaded, uploadedData{id, u.VersionID, u.ProjectID, u.UserID, sum, u.Filename, u.Size, u.Primary})
-		default:
-			// Images are not executable content, so they skip the scanner. "img/" keeps
-			// them apart from version files, whose removal would otherwise take them.
-			// ponytail: never removed, also not when the project is hidden.
-			if err := a.store.copy(ctx, staging, a.store.bucket, "img/"+sum, map[string]string{"Content-Type": contentType}); err != nil {
-				return err
-			}
-			_, err = event.Enqueue(ctx, tx, imageUploaded, imageData{id, u.ProjectID, u.UserID, sum, u.Purpose})
 		}
 		return err
 	})
@@ -374,6 +355,32 @@ func (a *api) complete(w http.ResponseWriter, r *http.Request) error {
 	}
 	writeUpload(w, u)
 	return nil
+}
+
+// keep records the staged file of a pending upload, which is among the blobs already, and
+// tells the others about it. It reports whether the file is blocked.
+func (s *store) keep(ctx context.Context, tx pgx.Tx, u upload, staging, sum, contentType string) (blocked bool, err error) {
+	if err := tx.QueryRow(ctx, `INSERT INTO blobs (sha512, size_bytes) VALUES ($1, $2)
+		ON CONFLICT (sha512) DO UPDATE SET sha512 = EXCLUDED.sha512 RETURNING blocked`, sum, u.Size).Scan(&blocked); err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(ctx, "UPDATE uploads SET status = CASE WHEN $2 THEN 'rejected' ELSE 'completed' END, sha512 = $3 WHERE id = $1", u.ID, blocked, sum); err != nil {
+		return false, err
+	}
+	switch {
+	case blocked:
+	case u.Purpose == "file":
+		_, err = event.Enqueue(ctx, tx, fileUploaded, uploadedData{u.ID, u.VersionID, u.ProjectID, u.UserID, sum, u.Filename, u.Size, u.Primary})
+	default:
+		// Images are not executable content, so they skip the scanner. "img/" keeps
+		// them apart from version files, whose removal would otherwise take them.
+		// ponytail: never removed, also not when the project is hidden.
+		if err := s.copy(ctx, staging, s.bucket, "img/"+sum, map[string]string{"Content-Type": contentType}); err != nil {
+			return false, err
+		}
+		_, err = event.Enqueue(ctx, tx, imageUploaded, imageData{u.ID, u.ProjectID, u.UserID, sum, u.Purpose})
+	}
+	return blocked, err
 }
 
 // reject closes an upload for good and returns why.

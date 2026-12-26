@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	identityv1 "github.com/UnknowUser0/modkitsu/api/proto/identity/v1"
 	"github.com/UnknowUser0/modkitsu/platform/auth"
 	"github.com/UnknowUser0/modkitsu/platform/db"
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
@@ -22,6 +23,8 @@ type api struct {
 	filesURL string
 	visitors *visitor.Hasher
 	clientIP func(*http.Request) string
+	identity identityv1.IdentityServiceClient
+	modrinth modrinthClient
 }
 
 // Project roles, which are separate from the global ones.
@@ -67,6 +70,8 @@ func (a *api) routes() []route {
 		{pattern: "GET /v1/versions/{id}/download", optional: auth.ScopeProjectRead, handle: a.download},
 		{pattern: "POST /v1/files/lookup", handle: a.lookup},
 		{pattern: "GET /v1/me/projects", rule: read, handle: a.myProjects},
+		{pattern: "GET /v1/me/modrinth/projects", rule: session, handle: a.listModrinth},
+		{pattern: "POST /v1/me/modrinth/projects/{modrinth_id}/copy", rule: session, handle: a.copyModrinth},
 		{pattern: "GET /v1/tags", handle: a.listTags},
 		{pattern: "POST /v1/tags", rule: admin, handle: a.createTag},
 		{pattern: "PATCH /v1/tags/{kind}/{tag_id}", rule: admin, handle: a.patchTag},

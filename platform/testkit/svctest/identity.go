@@ -71,6 +71,14 @@ func (addresses) GetEmail(_ context.Context, r *identityv1.GetEmailRequest) (*id
 	return &identityv1.GetEmailResponse{Email: r.UserId + "@example.test"}, nil
 }
 
+// GetModrinthID links everybody but NoEmail, whose only account is elsewhere.
+func (addresses) GetModrinthID(_ context.Context, r *identityv1.GetModrinthIDRequest) (*identityv1.GetModrinthIDResponse, error) {
+	if r.UserId == NoEmail.String() {
+		return &identityv1.GetModrinthIDResponse{}, nil
+	}
+	return &identityv1.GetModrinthIDResponse{ModrinthId: r.UserId}, nil
+}
+
 // GRPC serves the registered services on a local port and returns its address.
 func GRPC(t *testing.T, register func(*grpc.Server)) string {
 	t.Helper()

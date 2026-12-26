@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
@@ -25,8 +27,8 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-// Events. catalog publishes the first two, scan and moderation the next two,
-// file the rest.
+// Events. catalog publishes the first two and the last, scan and moderation the next
+// three, file the rest.
 const (
 	versionPublished = "catalog.version.published.v1"
 	projectHidden    = "catalog.project.hidden.v1"
@@ -35,6 +37,7 @@ const (
 	decisionMade     = "moderation.decision.made.v1"
 	fileUploaded     = "file.upload.completed.v1"
 	imageUploaded    = "file.image.uploaded.v1"
+	fetchRequested   = "catalog.fetch.requested.v1"
 )
 
 const defaultMaxUpload = 250 << 20
@@ -42,6 +45,7 @@ const defaultMaxUpload = 250 << 20
 type settings struct {
 	auth.Env
 	CatalogAddr string
+	ModrinthURL string // where its files are
 	MaxUpload   int64
 	S3          s3Settings
 }
@@ -67,16 +71,17 @@ func main() {
 }
 
 func loadSettings(cmd string) (settings, error) {
-	s := settings{CatalogAddr: os.Getenv("CATALOG_ADDR"), MaxUpload: defaultMaxUpload, S3: s3Settings{
-		Endpoint:       os.Getenv("S3_ENDPOINT"),
-		PublicEndpoint: os.Getenv("S3_PUBLIC_ENDPOINT"),
-		Region:         os.Getenv("S3_REGION"),
-		AccessKey:      os.Getenv("S3_ACCESS_KEY"),
-		SecretKey:      os.Getenv("S3_SECRET_KEY"),
-		Quarantine:     os.Getenv("S3_QUARANTINE_BUCKET"),
-		Public:         os.Getenv("S3_PUBLIC_BUCKET"),
-		WebOrigin:      os.Getenv("S3_CORS_ORIGIN"),
-	}}
+	s := settings{CatalogAddr: os.Getenv("CATALOG_ADDR"),
+		ModrinthURL: strings.TrimSuffix(cmp.Or(os.Getenv("MODRINTH_FILES_URL"), "https://cdn.modrinth.com"), "/"), MaxUpload: defaultMaxUpload, S3: s3Settings{
+			Endpoint:       os.Getenv("S3_ENDPOINT"),
+			PublicEndpoint: os.Getenv("S3_PUBLIC_ENDPOINT"),
+			Region:         os.Getenv("S3_REGION"),
+			AccessKey:      os.Getenv("S3_ACCESS_KEY"),
+			SecretKey:      os.Getenv("S3_SECRET_KEY"),
+			Quarantine:     os.Getenv("S3_QUARANTINE_BUCKET"),
+			Public:         os.Getenv("S3_PUBLIC_BUCKET"),
+			WebOrigin:      os.Getenv("S3_CORS_ORIGIN"),
+		}}
 	var errs []error
 	for name, v := range map[string]string{"S3_ENDPOINT": s.S3.Endpoint, "S3_ACCESS_KEY": s.S3.AccessKey,
 		"S3_SECRET_KEY": s.S3.SecretKey, "S3_QUARANTINE_BUCKET": s.S3.Quarantine, "S3_PUBLIC_BUCKET": s.S3.Public} {
@@ -134,7 +139,9 @@ func newService(s settings) (service.Service, error) {
 		Publishes:  []string{fileUploaded, imageUploaded},
 		Consumes: map[string]event.Handler{versionPublished: st.publish, projectHidden: st.hide,
 			scanCompleted: st.block, decisionMade: st.withdraw, hashUnblocked: st.unblock,
+			fetchRequested:    newFetcher(st, s.ModrinthURL, s.MaxUpload).fetch,
 			event.UserDeleted: event.Erase(eraseUser)},
+		HandlerTimeout: fetchTimeout,
 		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
 			(&api{pool: pool, store: st, catalog: catalog, maxUpload: s.MaxUpload}).register(mux, m)
 		},

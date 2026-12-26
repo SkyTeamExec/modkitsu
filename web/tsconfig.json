@@ -4,5 +4,5 @@
 		"strict": true,
 		"types": ["$app/types", "bun"]
 	},
-	"include": ["src", "e2e", "*.ts"]
+	"include": ["src", "e2e", "dev", "*.ts"]
 }

@@ -140,11 +140,21 @@ off. `deploy/e2e/revenue.sh` runs the whole way from a download to a reversal.
 ## Web
 
 `web/` is SvelteKit on Bun, rendered on the server. It calls the services directly and passes
-the visitor's address on, so rate limits count visitors, not the web app. To work on it with
-the compose stack running:
+the visitor's address on, so rate limits count visitors, not the web app. To work on it, nothing
+else has to run:
 
-    cd web && bun install && cp .env.example .env
-    bun run dev        # http://localhost:5173; sign in on port 8080, the cookie is shared
+    cd web && bun install
+    bun run dev        # http://localhost:5173, with sample data
+
+"Sign in", then "Continue with GitHub", offers sample accounts: a creator, a new player, a
+moderator and an administrator. Uploads, reviews, comments and every other change work and stay
+until a hard refresh (Ctrl+F5, or any refresh with the cache disabled in the developer tools) or a
+restart. The data is in `web/dev/data.ts`; `web/dev/mock.ts` answers like the services, but does not
+check everything they do.
+
+To use the compose stack instead, `cp .env.example .env`; sign in on port 8080, the cookie is
+shared. Remove `.env` to go back to the sample data.
+
     bun run check && bun run lint && bun run test
     bun run api        # after changing api/openapi.yaml: regenerates the client's types
 
@@ -165,6 +175,14 @@ Without local Docker, `scripts/sbx.sh 'go test -race ./...'` runs them in a Dock
 ## New service
 
 Copy `services/ping`, then change the name, routes, events and migrations.
+
+## Deploy
+
+Two ways, with the same images:
+
+- **Docker Compose or Dokploy**: one server, a stack per engine and one for ModKitsu, plain HTTP
+  on port 80 behind your proxy. Steps: [deploy/docker/README.md](deploy/docker/README.md).
+- **k3s**, below: rolling updates, continuous database backups and alert rules.
 
 ## Deploy (k3s)
 

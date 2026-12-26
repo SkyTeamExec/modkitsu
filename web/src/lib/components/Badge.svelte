@@ -9,9 +9,9 @@
 <style>
 	span {
 		display: inline-block;
-		padding: 0 0.4rem;
+		padding: 0.05rem 0.6rem;
 		border: 1px solid var(--tone-line, var(--line));
-		border-radius: var(--radius);
+		border-radius: 99rem;
 		background: var(--tone-ground, var(--ground));
 		color: var(--tone-ink, var(--ink-2));
 		font-size: var(--small);

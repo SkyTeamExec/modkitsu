@@ -3,6 +3,8 @@
 	import Field from '#lib/components/Field.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProjectList from '#lib/components/ProjectList.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+	import { glide } from '#lib/motion.ts';
 	import { GAME_VERSIONS, LOADERS, loaderName, SIDES, TYPES, type ProjectType } from '#lib/content.ts';
 
 	let { data } = $props();
@@ -18,6 +20,7 @@
 		const pairs = Object.entries({ ...data.filters, cursor: '', ...change }).filter(([, value]) => value);
 		return pairs.length ? `${path}?${new URLSearchParams(pairs)}` : path;
 	};
+	const slide = glide();
 	let onward = $derived(link('', { q: '', type: '', side: '', sort: '' }));
 </script>
 
@@ -32,6 +35,19 @@
 <div class="stack">
 	<h1>{title}</h1>
 
+	<nav class="types" aria-label="Type">
+		{#each [['', 'Everything'], ...Object.entries(TYPES).map( ([type, { many }]) => [type, many] )] as [type, label] (type)}
+			<a
+				href={link('/search', { type: type! })}
+				aria-current={f.type === type ? 'true' : undefined}
+				data-sveltekit-noscroll
+			>
+				{#if f.type === type}<span {@attach slide}></span>{/if}
+				{#if type}<Icon name={type as ProjectType} />{/if}{label}
+			</a>
+		{/each}
+	</nav>
+
 	<form
 		role="search"
 		data-sveltekit-keepfocus
@@ -42,6 +58,7 @@
 			for (const [name, value] of [...formData]) if (!value) formData.delete(name);
 		}}
 	>
+		{#if f.type}<input type="hidden" name="type" value={f.type} />{/if}
 		<div class="query">
 			<input
 				type="search"
@@ -54,14 +71,6 @@
 			<button>Search</button>
 		</div>
 		<div class="filters">
-			<Field label="Type">
-				{#snippet control(attrs)}
-					<select name="type" value={f.type} {...attrs}>
-						<option value="">Any</option>
-						{#each Object.entries(TYPES) as [value, { many }] (value)}<option {value}>{many}</option>{/each}
-					</select>
-				{/snippet}
-			</Field>
 			<Field label="Minecraft version" error={versionError}>
 				{#snippet control(attrs)}
 					<input
@@ -105,52 +114,110 @@
 		</datalist>
 	</form>
 
-	<h2 class="visually-hidden">Results</h2>
-	<p role="status" class={data.items.length ? 'muted' : 'visually-hidden'}>
-		{#if data.items.length}
-			{data.items.length} {data.items.length === 1 ? 'project' : 'projects'} on this page
+	<div class="results stack">
+		<h2 class="visually-hidden">Results</h2>
+		<p role="status" class={data.items.length ? 'muted' : 'visually-hidden'}>
+			{#if data.items.length}
+				{data.items.length} {data.items.length === 1 ? 'project' : 'projects'} on this page
+			{:else}
+				{versionError ?? data.problem?.detail ?? 'No projects'}
+			{/if}
+		</p>
+		{#if data.problem}
+			{#if !versionError}<Notice><p>{data.problem.detail}</p></Notice>{/if}
+		{:else if data.items.length}
+			<ProjectList items={data.items} query={onward} />
 		{:else}
-			{versionError ?? data.problem?.detail ?? 'No projects'}
+			<EmptyState title="No project matches">
+				<p>Try fewer filters or other words. You can also describe what you want the mod to do.</p>
+				<a class="button" href="/search">Clear search and filters</a>
+			</EmptyState>
 		{/if}
-	</p>
-	{#if data.problem}
-		{#if !versionError}<Notice><p>{data.problem.detail}</p></Notice>{/if}
-	{:else if data.items.length}
-		<ProjectList items={data.items} query={onward} />
-	{:else}
-		<EmptyState title="No project matches">
-			<p>Try fewer filters or other words. You can also describe what you want the mod to do.</p>
-			<a class="button" href="/search">Clear search and filters</a>
-		</EmptyState>
-	{/if}
 
-	{#if f.cursor || data.next}
-		<nav aria-label="Pages">
-			{#if f.cursor}<a class="button" href={link('/search', {})}>First page</a>{/if}
-			{#if data.next}<a class="button" rel="next" href={link('/search', { cursor: data.next })}>
-					Next page
-				</a>{/if}
-		</nav>
-	{/if}
+		{#if f.cursor || data.next}
+			<nav class="row" aria-label="Pages">
+				{#if f.cursor}<a class="button" href={link('/search', {})}>First page</a>{/if}
+				{#if data.next}<a class="button" rel="next" href={link('/search', { cursor: data.next })}>
+						Next page
+					</a>{/if}
+			</nav>
+		{/if}
+	</div>
 </div>
 
 <style>
-	form {
+	.types {
+		display: flex;
+		gap: 0.25rem;
+		margin-inline: -1rem;
+		padding: 0.25rem 1rem;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.types a {
+		position: relative;
+		isolation: isolate;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex: none;
+		min-height: 2.75rem;
+		padding: 0 1.1rem;
+		border-radius: 99rem;
+		color: var(--ink-2);
+		text-decoration: none;
+	}
+	.types a:hover {
+		color: var(--ink);
+	}
+	.types a[aria-current] {
+		color: var(--ground);
+	}
+	.types span {
+		position: absolute;
+		z-index: -1;
+		inset: 0;
+		border-radius: 99rem;
+		background: var(--ink);
+		transform-origin: left;
+	}
+	form,
+	.filters {
 		display: grid;
 		gap: 1rem;
-		padding: 1rem;
-		border: 1px solid var(--line);
-		border-radius: var(--radius);
-		background: var(--surface);
 	}
-	.query,
-	nav {
+	.query {
 		display: flex;
 		gap: 0.5rem;
 	}
 	.filters {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
-		gap: 0.75rem;
+		grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+	}
+	.results {
+		gap: 1rem;
+	}
+	/* Filters stay at hand beside the results; the search box spans both. */
+	@media (min-width: 64rem) {
+		.stack:not(.results) {
+			grid-template-columns: 15rem minmax(0, 1fr);
+			column-gap: 2.5rem;
+		}
+		h1,
+		.types,
+		.query {
+			grid-column: 1 / -1;
+		}
+		form {
+			display: contents;
+		}
+		.query {
+			max-width: none;
+		}
+		.filters {
+			position: sticky;
+			top: 5.75rem;
+			grid-template-columns: 1fr;
+			align-self: start;
+		}
 	}
 </style>

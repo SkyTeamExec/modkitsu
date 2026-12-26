@@ -71,7 +71,7 @@
 	aside h2 {
 		padding-bottom: 0.5rem;
 		border-bottom: 1px solid var(--line);
-		font-size: 1rem;
+		font-size: 1.125rem;
 	}
 	dl div {
 		display: flex;
@@ -101,9 +101,9 @@
 	li p {
 		font-size: var(--small);
 	}
-	@media (min-width: 72rem) {
+	@media (min-width: 64rem) {
 		.columns {
-			grid-template-columns: minmax(0, 1fr) 17rem;
+			grid-template-columns: minmax(0, 1fr) 20rem;
 			gap: 3rem;
 		}
 	}

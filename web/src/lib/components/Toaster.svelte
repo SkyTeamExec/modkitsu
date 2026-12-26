@@ -16,7 +16,7 @@
 	}
 	p {
 		padding: 0.6rem 1rem;
-		border-radius: var(--radius);
+		border-radius: 99rem;
 		background: var(--ink);
 		color: var(--ground);
 		transition:

@@ -12,6 +12,7 @@
 | 8. Analytics and revenue | stage-08-analytics-revenue | done in the sandbox (compose, real ClickHouse, `deploy/e2e/revenue.sh`); no ad network, payouts off |
 | 9. Landing page | stage-09-landing | done in the sandbox (compose, Playwright, Lighthouse); GSAP's licence next to AGPL-3.0 needs a lawyer |
 | 10. Hardening | stage-10-hardening | done in the sandbox: every service runs on real k3s, load targets met; no VPS, domain or real accounts yet |
+| 11. New look, Compose and Dokploy | stage-11-look-and-compose | done in the sandbox (Playwright; the stacks as Dokploy rewrites them, behind Traefik); not run on a real Dokploy |
 
 Since stage 10 every service, the web app and their engines also run on a real k3s in the sandbox
 (`deploy/e2e/cluster.sh`).
@@ -94,7 +95,19 @@ Lighthouse 12, simulated slow phone and desktop, compose stack in the sandbox:
 - [x] k3s from an empty cluster following README: install, secrets, all services, smoke scripts, both main flows, rolling restart (561 requests) and a bad release (8921 requests) without a 5xx, point-in-time restore in 99 s, mTLS refusing wrong certificates (`deploy/e2e/cluster.sh`)
 - [x] review of stage 9 and 10 and of the whole repository; findings fixed or listed under Known gaps
 
+## Stage 11 tasks
+
+- [x] A web: warm theme, top navigation, hero, Host Grotesk; GSAP for the story, Motion for small interactions
+- [x] B `deploy/docker`: a stack per engine, one for ModKitsu with Envoy on port 80, no TLS
+- [x] C `deploy/e2e/docker.sh`, guide, `latest` images from CI
+
 ## Decisions
+
+- Stage 11: the scenes no longer hold still while scrolling; they play as they pass, so scrolling is never held up.
+- Stage 11: Dokploy's raw files cannot mount files, and Docker refuses inline `configs` in a read-only container, so Envoy and the scanner's proxy get their configuration through `command`.
+- Stage 11: Envoy finds services as `<name>.modkitsu`, because Dokploy also joins it to a network where another app may have a service of the same name.
+- Stage 11: `bun run dev` without a `.env` runs on sample data (`web/dev`). It lives in the dev server, not in the browser's storage: pages are rendered on the server, which cannot read that. Its types come from the API description, so `bun run check` fails when the two differ.
+- Stage 11: Novu is not part of `deploy/docker`: no email addresses are collected yet.
 
 - Stage 10: a public project without a published version keeps its visibility and is only filtered out of listings and search, so it returns by itself.
 - Stage 10: there is no flag to turn mTLS off. Without certificates gRPC works on loopback addresses only; compose uses real certificates from `deploy/dev/certs`.
@@ -181,6 +194,9 @@ see `git log` of `main`.
 - Safari, Firefox, real phones and field INP; screen readers by ear; uploads near 250 MiB through a browser.
 - Detection of real malware beyond EICAR and the test samples; freshclam updates over time.
 - Novu sending real email; the visitor salt's expiry across a real midnight; certificate renewal after 60 days.
+
+- `deploy/docker` on a real Dokploy, with real certificates, R2 or Cloudflare. `deploy/e2e/docker.sh` imitates what Dokploy does to a raw file.
+- The `latest` tags: CI makes them on the first push to `main` after stage 11.
 
 ## Known gaps
 

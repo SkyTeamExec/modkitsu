@@ -75,7 +75,7 @@ Hak di dalam proyek terpisah dari peran global: `owner`, `maintainer`, `uploader
 
 ## Identitas dan UI/UX
 
-Rubah menjadi logo dan maskot. Tampilannya terinspirasi dashboard Cloudflare: latar netral, border tipis, sidebar, tabel padat, dan aksen oranye.
+Rubah menjadi logo dan maskot. Tampilannya terinspirasi situs Cloudflare terbaru: latar hangat, garis bantu putus-putus, tombol pil, panel oranye, dan tekstur piksel.
 
 ### Identitas
 
@@ -464,7 +464,7 @@ R_{p} = N \times 0{,}80 \times \frac{V_{p}}{V_{total}}
 
 ## Infrastruktur dan testing
 
-Pengembangan berjalan di satu VPS dengan k3s. Docker Compose dipakai di komputer lokal. Perkiraan kebutuhan VPS untuk seluruh stack adalah 8–12 vCPU, RAM 32 GB, dan NVMe 300 GB.
+Pengembangan berjalan di satu VPS dengan k3s. Docker Compose dipakai di komputer lokal, dan juga tersedia untuk produksi satu server lewat Compose atau Dokploy (`deploy/docker`). Perkiraan kebutuhan VPS untuk seluruh stack adalah 8–12 vCPU, RAM 32 GB, dan NVMe 300 GB.
 
 Novu saja meminta 4 vCPU dan 8 GB RAM untuk service-nya, ditambah masing-masing 2 GB untuk MongoDB dan Redis ([dokumentasi Novu](https://docs.novu.co/community/self-hosting-novu/overview)). Jika RAM terbatas, Novu adalah kandidat pertama untuk dipindah ke node lain.
 

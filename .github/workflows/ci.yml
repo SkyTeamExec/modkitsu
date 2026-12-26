@@ -117,13 +117,15 @@ jobs:
               docker push "$2" &&
               digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$2") &&
               cosign sign --yes "$digest" &&
-              cosign attest --yes --type cyclonedx --predicate "sbom/$1.cdx.json" "$digest"
+              cosign attest --yes --type cyclonedx --predicate "sbom/$1.cdx.json" "$digest" &&
+              # What deploy/docker runs unless TAG is set; unchanged services keep theirs.
+              docker tag "$2" "${2%:*}:latest" && docker push "${2%:*}:latest"
           }
           # One bad image does not keep the others from being published.
           failed=
           # Shared code changed, or no previous commit to compare with: build everything.
           if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null ||
-            ! git diff --quiet "$BEFORE" HEAD -- api platform go.mod Dockerfile; then
+            ! git diff --quiet "$BEFORE" HEAD -- api platform go.mod Dockerfile .github/workflows/ci.yml; then
             services=$(ls services)
           else
             services=$(git diff --name-only "$BEFORE" HEAD -- services | cut -d/ -f2 | sort -u)
@@ -135,7 +137,7 @@ jobs:
             [ ! -f "services/$s/Dockerfile" ] || file=services/$s/Dockerfile
             { docker build -f "$file" --build-arg SERVICE="$s" -t "$image" . && publish "$s" "$image"; } || failed="$failed $s"
           done
-          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null || ! git diff --quiet "$BEFORE" HEAD -- web; then
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null || ! git diff --quiet "$BEFORE" HEAD -- web .github/workflows/ci.yml; then
             image=ghcr.io/${GITHUB_REPOSITORY,,}/web:$GITHUB_SHA
             { docker build -t "$image" web && publish web "$image"; } || failed="$failed web"
           fi

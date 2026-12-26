@@ -1,0 +1,377 @@
+// What `bun run dev` starts with when there is no .env. All of it is made up.
+import { createHash } from 'node:crypto';
+import type { components, paths } from '../src/lib/api/schema.d.ts';
+
+type Schemas = components['schemas'];
+type Items<P extends keyof paths> = paths[P] extends {
+	get: { responses: { 200: { content: { 'application/json': { items: (infer T)[] } } } } };
+}
+	? T
+	: never;
+type Role = Schemas['member']['role'];
+
+export const hash = (value: string | Uint8Array) => createHash('sha512').update(value).digest('hex');
+let made = 0;
+/** Ids in the shape of the real ones, the same after every reset. */
+export const newId = () => `00000000-0000-7000-8000-${String(++made).padStart(12, '0')}`;
+
+export function sampleData() {
+	made = 0;
+	const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+	const month = (back: number) => {
+		const now = new Date();
+		return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1)).toISOString().slice(0, 7);
+	};
+
+	const person = (
+		username: string,
+		display_name: string,
+		role: 'user' | 'creator' | 'moderator' | 'admin' = 'creator'
+	) => ({
+		id: newId(),
+		username,
+		display_name,
+		role,
+		// Staff pages need two-factor.
+		mfa: role === 'moderator' || role === 'admin'
+	});
+	const kitsune = person('kitsune', 'Kitsune');
+	const player = person('player', 'New Player', 'user');
+	const momiji = person('momiji', 'Momiji', 'moderator');
+	const tanuki = person('tanuki', 'Tanuki', 'admin');
+	const maple = person('maple', 'Maple');
+	const rowan = person('rowan', 'Rowan');
+	const users = [kitsune, player, momiji, tanuki, maple, rowan];
+
+	type Member = { user_id: string; role: Role; share_bps: number; accepted: boolean };
+	type Project = Omit<Schemas['project'], 'member_role'> & { members: Member[] };
+	const projects: Project[] = [];
+	const versions: Schemas['version'][] = [];
+
+	const project = (
+		owner: { id: string },
+		slug: string,
+		type: Project['type'],
+		title: string,
+		summary: string,
+		more: Partial<Project> = {}
+	) => {
+		const age = projects.length;
+		const made: Project = {
+			...{ id: newId(), slug, type, title, summary, license: 'MIT', visibility: 'public' },
+			body_md: `${summary}.\n\n## How to use it\n\n1. Download the file for your version of the game.\n2. Put it in the right folder.\n3. Start the game.`,
+			icon: hash(slug),
+			gallery: [],
+			downloads: 0,
+			created_at: ago(90 + age),
+			updated_at: ago(age),
+			members: [{ user_id: owner.id, role: 'owner', share_bps: 10_000, accepted: true }],
+			...more
+		};
+		projects.push(made);
+		return made;
+	};
+	const version = (
+		of: Project,
+		version_number: string,
+		loaders: string,
+		game_versions: string,
+		more: Partial<Schemas['version']> = {}
+	) => {
+		const status = more.status ?? 'published';
+		const made: Schemas['version'] = {
+			...{ id: newId(), project_id: of.id, version_number, channel: 'release', side: 'both', status },
+			changelog_md: '',
+			published_at: status === 'published' ? of.updated_at : null,
+			game_versions: game_versions.split(' '),
+			loaders: loaders.split(' '),
+			dependencies: [],
+			files: [
+				{
+					sha512: hash(`${of.slug} ${version_number}`),
+					filename: `${of.slug}-${version_number}.${of.type === 'mod' || of.type === 'plugin' ? 'jar' : 'zip'}`,
+					size_bytes: 180_000 + 41_357 * versions.length,
+					is_primary: true,
+					verdict: status === 'draft' ? 'pending' : 'clean'
+				}
+			],
+			...more
+		};
+		// The API lists the newest first.
+		versions.unshift(made);
+		return made;
+	};
+
+	const dread = project(
+		kitsune,
+		'deep-dread',
+		'mod',
+		'Deep Dread',
+		'Underground caverns turn pitch black and terrifying, with eerie noises and lurking monsters',
+		{
+			gallery: [hash('scene 1'), hash('scene 2'), hash('scene 3')],
+			body_md: `Caves are too friendly. **Deep Dread** makes the dark below Y=0 worth fearing again, without adding a single new block.
+
+## What it does
+
+- Light falls off faster underground, and torches flicker.
+- Footsteps, dripping water and *something else* echo from tunnels you have not opened.
+- Mobs keep their distance until your light runs out.
+
+## Settings
+
+| Setting | Default | What it changes |
+| --- | --- | --- |
+| \`darkness\` | \`0.7\` | How quickly light fades |
+| \`echoes\` | \`true\` | Sounds from unexplored tunnels |
+
+\`\`\`toml
+[dread]
+darkness = 0.7
+echoes = true
+\`\`\`
+
+> Works on servers. Players without the mod can still join.
+
+[Source code](https://example.com/deep-dread)`,
+			members: [
+				{ user_id: kitsune.id, role: 'owner', share_bps: 7000, accepted: true },
+				{ user_id: maple.id, role: 'maintainer', share_bps: 3000, accepted: true },
+				{ user_id: rowan.id, role: 'uploader', share_bps: 0, accepted: false }
+			]
+		}
+	);
+	const library = project(maple, 'cavern-lib', 'mod', 'Cavern Lib', 'Shared code for mods that change caves');
+	const depends = [
+		{
+			project_id: library.id,
+			project_slug: library.slug,
+			project_title: library.title,
+			kind: 'required' as const
+		}
+	];
+	version(library, '2.1.0', 'fabric quilt', '1.21.4 1.21.1');
+	version(dread, '0.9.0', 'forge', '1.20.1');
+	version(dread, '1.1.0-beta.1', 'fabric', '1.21.11', { channel: 'beta' });
+	version(dread, '1.0.0', 'fabric quilt', '1.21.4 1.21.1', {
+		changelog_md: '- Torches flicker less in rain\n- Fixed echoes on servers',
+		dependencies: depends
+	});
+	const waiting = version(dread, '1.2.0', 'fabric', '1.21.11', {
+		status: 'in_review',
+		changelog_md: 'Echoes now follow the shape of the cave.',
+		dependencies: depends
+	});
+	const rejected = version(dread, '1.1.0', 'fabric', '1.21.10', { status: 'rejected' });
+	version(dread, '1.3.0', 'fabric', '26.1', { status: 'draft', files: [] });
+
+	for (const line of `harvest-helper|mod|Harvest Helper|Replants wheat and carrots for you after picking them|fabric|1.21.4 1.21.1 1.20.1
+chest-sorter|mod|Chest Sorter|Tidies your storage boxes with one click|neoforge|1.21.1
+lantern-trails|mod|Lantern Trails|Leaves a faint path of light where you have walked|fabric|1.21.11 1.21.10
+slow-rivers|mod|Slow Rivers|Boats drift with the current and water sounds change with depth|quilt|1.20.1
+copper-post|mod|Copper Post|Send items between villages through copper pipes|forge|1.20.1 1.19.2
+quiet-nights|plugin|Quiet Nights|One sleeping player is enough to skip the night on a server|paper|1.21.4
+claim-stakes|plugin|Claim Stakes|Protect a base by placing four fence posts around it|spigot|1.21.4 1.20.6
+town-ledger|plugin|Town Ledger|Shared bank books for towns, written on real lecterns|paper|1.21.1
+door-bells|plugin|Door Bells|Ring before you enter a claimed house|paper|1.20.4
+first-winter|modpack|First Winter|A survival pack about one long cold season|fabric|1.20.1
+rail-and-ruin|modpack|Rail and Ruin|Rebuild an old railway across a ruined map|neoforge|1.21.1
+small-steps|modpack|Small Steps|A light pack for old laptops and new players|fabric|1.21.4
+plain-paper|resourcepack|Plain Paper|Flat colours and thin outlines at 16 by 16|vanilla|1.21.4 1.21.1
+mossy-stone|resourcepack|Mossy Stone|Older, greener stone textures for overgrown builds|vanilla|1.21.4
+clear-ores|resourcepack|Clear Ores|Ore textures that colour-blind players can tell apart|vanilla|1.21.11 1.21.4
+three-hearts|datapack|Three Hearts|Everyone starts with three hearts and earns the rest|vanilla|1.21.4
+fair-trades|datapack|Fair Trades|Villager prices follow what the village lacks|vanilla|1.21.1
+night-market|datapack|Night Market|A trader camp appears on every full moon|vanilla|1.21.4
+kite-season|mod|Kite Season|Fly kites that show the direction of the weather|fabric|1.21.4
+map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.split('\n')) {
+		const [slug, type, title, summary, loader, games] = line.split('|') as [
+			string,
+			Project['type'],
+			...string[]
+		];
+		version(project(maple, slug, type, title!, summary!), '1.0.0', loader!, games!);
+	}
+	const of = (slug: string) => projects.find((p) => p.slug === slug)!;
+	of('lantern-trails').members = [
+		{ user_id: maple.id, role: 'owner', share_bps: 10_000, accepted: true },
+		{ user_id: kitsune.id, role: 'uploader', share_bps: 0, accepted: false }
+	];
+	project(kitsune, 'still-secret', 'plugin', 'Still Secret', 'Nobody outside the team sees this yet', {
+		visibility: 'draft',
+		icon: ''
+	});
+	const hidden = project(kitsune, 'borrowed-name', 'mod', 'Borrowed Name', 'Hidden after a report', {
+		visibility: 'hidden'
+	});
+	version(hidden, '1.0.0', 'fabric', '1.21.4');
+	const strange = version(of('door-bells'), '1.1.0', 'paper', '1.21.4', { status: 'in_review' });
+	strange.files[0]!.verdict = 'suspicious';
+
+	const reviewFiles = (v: Schemas['version']) =>
+		v.files.map(({ sha512, filename, size_bytes, is_primary }) => ({
+			sha512,
+			filename,
+			size_bytes,
+			is_primary
+		}));
+	const review = (of: Project, v: Schemas['version'] | null, more: Partial<Schemas['reviewItem']>) => ({
+		...{ id: newId(), kind: 'version' as const, project_id: of.id, version_id: v?.id ?? null },
+		...{ submitted_by: of.members[0]!.user_id, new_creator: false, files: v ? reviewFiles(v) : [] },
+		...{ status: 'open' as const, outcome: null, findings: {}, report: null },
+		diff: v && { added: reviewFiles(v), removed: [] },
+		...more
+	});
+	const items: Schemas['reviewItem'][] = [
+		review(dread, waiting, { new_creator: true }),
+		review(of('door-bells'), strange, {
+			findings: {
+				[strange.files[0]!.sha512]: [
+					{ engine: 'yara', rule: 'runtime_exec', severity: 'suspicious', detail: 'starts another program' },
+					{
+						engine: 'classfile',
+						rule: 'url_class_loader',
+						severity: 'suspicious',
+						detail: 'loads code from the network'
+					}
+				]
+			}
+		}),
+		review(of('kite-season'), null, {
+			kind: 'report',
+			submitted_by: rowan.id,
+			report: 'The kite texture is taken from my resource pack.'
+		})
+	];
+	const reports: Schemas['report'][] = [
+		{
+			...{ id: newId(), reporter_id: rowan.id, project_id: of('kite-season').id, version_id: null },
+			...{ reason: items[2]!.report!, item_id: items[2]!.id, status: 'open', created_at: ago(1) }
+		},
+		{
+			...{ id: newId(), reporter_id: player.id, project_id: hidden.id, version_id: null },
+			...{
+				reason: 'It uses the name of another mod.',
+				item_id: newId(),
+				status: 'closed',
+				created_at: ago(6)
+			}
+		}
+	];
+	type Decision = Schemas['decision'] & { project_id: string };
+	const decision = (of: Project, v: Schemas['version'] | null, more: Partial<Decision>): Decision => ({
+		...{
+			id: newId(),
+			project_id: of.id,
+			version_id: v?.id ?? null,
+			decision: 'rejected' as const,
+			reason: ''
+		},
+		...{ created_at: ago(4), appeal: null, appeal_reason: null, ...more }
+	});
+	const decisions = [
+		decision(dread, rejected, { reason: 'The archive holds a second mod that the page does not mention.' }),
+		decision(hidden, null, { decision: 'hidden', reason: 'The name belongs to another mod.', appeal: 'open' })
+	];
+	const appeals: Schemas['appeal'][] = [
+		{
+			...{
+				id: newId(),
+				decision_id: decisions[1]!.id,
+				user_id: kitsune.id,
+				project_id: hidden.id,
+				version_id: null
+			},
+			...{
+				reason: 'I asked its author, who agreed.',
+				decision: 'hidden',
+				decision_reason: decisions[1]!.reason
+			},
+			created_at: ago(2)
+		}
+	];
+
+	const comment = (
+		of: Project,
+		author: typeof kitsune,
+		body_md: string,
+		days: number
+	): Schemas['comment'] => ({
+		...{ id: newId(), project_id: of.id, author_id: author.id, author_name: author.display_name },
+		...{ body_md, created_at: ago(days) }
+	});
+	const notice = (
+		to: typeof kitsune,
+		kind: Items<'/v1/me/notifications'>['kind'],
+		message: string,
+		link: string,
+		days: number
+	) => ({ ...{ user_id: to.id, id: newId(), kind, message, link }, created_at: ago(days), read: days > 3 });
+
+	const settlement = (back: number, net_micros: number): Schemas['settlement'] => ({
+		...{ period: month(back), net_micros, creator_bps: 8000, transaction_id: newId(), reversal_id: null },
+		created_at: ago(30 * back - 25)
+	});
+	const settlements = [settlement(1, 184_250_000), settlement(2, 96_500_000)];
+	const ledger: (Items<'/v1/me/revenue'> & { user_id: string })[] = settlements.map((s) => ({
+		...{
+			user_id: kitsune.id,
+			id: newId(),
+			transaction_id: s.transaction_id,
+			kind: 'ad_revenue',
+			period: s.period
+		},
+		...{ amount_micros: s.net_micros / 5, currency: 'USD', created_at: s.created_at }
+	}));
+
+	return {
+		...{ users, projects, versions, items, reports, decisions, appeals, settlements, ledger },
+		comments: [
+			comment(dread, rowan, 'The echoes got me. I sealed the tunnel and moved house.', 1),
+			comment(dread, maple, 'Runs fine next to **Lantern Trails**.', 5)
+		],
+		/** "user project" */
+		follows: new Set([`${kitsune.id} ${of('lantern-trails').id}`, `${player.id} ${dread.id}`]),
+		notifications: [
+			notice(kitsune, 'comment', 'Rowan commented on Deep Dread', '/projects/deep-dread/comments', 1),
+			notice(kitsune, 'new_version', 'Lantern Trails 1.0.0 is out', '/projects/lantern-trails/versions', 2),
+			notice(
+				kitsune,
+				'decision',
+				'Deep Dread 1.1.0 was rejected',
+				`/dashboard/deep-dread/versions/${rejected.id}`,
+				4
+			),
+			notice(tanuki, 'security', 'Two-factor authentication was turned on', '/settings/security', 2)
+		],
+		preferences: new Map<string, Schemas['preference'][]>(),
+		tokens: [
+			{
+				...{
+					user_id: kitsune.id,
+					id: newId(),
+					name: 'Gradle on the build server',
+					scopes: ['version:write']
+				},
+				...{ created_at: ago(20), expires_at: ago(-70), last_used_at: ago(1) }
+			}
+		],
+		rates: [
+			{ period: month(3), creator_bps: 8000 },
+			{ period: month(-1), creator_bps: 8250 }
+		],
+		uploads: new Map<
+			string,
+			{
+				target: string;
+				kind: 'file' | 'icon' | 'gallery';
+				filename: string;
+				primary: boolean;
+				data?: Uint8Array;
+			}
+		>(),
+		/** Bytes people uploaded, by SHA-512. */
+		blobs: new Map<string, Uint8Array>()
+	};
+}
+export type Data = ReturnType<typeof sampleData>;

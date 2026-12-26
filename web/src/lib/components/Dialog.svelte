@@ -28,7 +28,7 @@
 		margin: auto;
 		padding: 1rem;
 		border: 1px solid var(--line);
-		border-radius: var(--radius);
+		border-radius: var(--radius-lg);
 		background: var(--surface);
 		color: inherit;
 		transition:

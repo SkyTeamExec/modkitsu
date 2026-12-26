@@ -1,14 +1,23 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProjectList from '#lib/components/ProjectList.svelte';
-	import Find, { find } from '#lib/components/story/Find.svelte';
-	import Intro from '#lib/components/story/Intro.svelte';
+	import Hero from '#lib/components/story/Hero.svelte';
 	import Pack, { pack } from '#lib/components/story/Pack.svelte';
 	import Play, { open } from '#lib/components/story/Play.svelte';
 	import Scan, { scan } from '#lib/components/story/Scan.svelte';
 	import Scene from '#lib/components/story/Scene.svelte';
+	import { TYPES, type ProjectType } from '#lib/content.ts';
+	import { settle } from '#lib/motion.ts';
 
 	let { data } = $props();
+	const about: Record<ProjectType, string> = {
+		mod: 'Change how the game plays, with Fabric, NeoForge, Forge or Quilt.',
+		plugin: 'Add features to a server. Players join without installing anything.',
+		modpack: 'Mods picked to be played together, down to the exact file.',
+		resourcepack: 'New textures, sounds and fonts for the game you know.',
+		datapack: 'New recipes, loot and worlds, without a mod loader.'
+	};
 </script>
 
 <svelte:head>
@@ -19,76 +28,224 @@
 	/>
 </svelte:head>
 
-<Intro title="Find mods, plugins and packs for Minecraft: Java Edition" build={find}>
-	<p>Somewhere in the pile is the one you want. Search by name, or say what it should do.</p>
-	<form action="/search" role="search">
-		<input
-			type="search"
-			name="q"
-			maxlength="200"
-			aria-label="Search projects"
-			placeholder="Try “make caves scarier”"
-		/>
-		<button>Search</button>
-	</form>
-	<a class="button primary" href="/search">Explore mods</a>
-	{#snippet art()}<Find />{/snippet}
-</Intro>
+<div class="home">
+	<Hero title="Find mods, plugins and packs for Minecraft: Java Edition">
+		<form action="/search" role="search">
+			<Icon name="search" />
+			<input
+				type="search"
+				name="q"
+				maxlength="200"
+				aria-label="Search projects"
+				placeholder="Try “make caves scarier”"
+			/>
+			<button>Search</button>
+		</form>
+		<a class="button" href="/search">Explore mods</a>
+	</Hero>
 
-<Scene title="Every file is scanned first" build={scan}>
-	<p>
-		Nothing can be downloaded before it has been checked for known malware, and for code that a mod has no
-		business with, such as reading your saved sign-ins.
-	</p>
-	<p>
-		A clean file is marked “No known threats found”. That is all a scan can tell, so we do not call any file
-		100% safe.
-	</p>
-	<p><a href="/about">What happens to a file</a></p>
-	{#snippet art()}<Scan />{/snippet}
-</Scene>
+	<section aria-labelledby="types">
+		<h2 id="types">What are you looking for?</h2>
+		<ul {@attach settle}>
+			{#each Object.entries(TYPES) as [type, { many }] (type)}
+				<li>
+					<Icon name={type as ProjectType} />
+					<h3><a href="/search?type={type}">{many}</a></h3>
+					<p>{about[type as ProjectType]}</p>
+				</li>
+			{/each}
+		</ul>
+	</section>
 
-<Scene title="Mods stack into a modpack" build={pack}>
-	<p>
-		A modpack names every mod it needs, down to the exact file, for one Minecraft version and one loader.
-		Everybody who plays the pack plays with the same files.
-	</p>
-	<p><a href="/search?type=modpack">Browse modpacks</a></p>
-	{#snippet art()}<Pack />{/snippet}
-</Scene>
+	<section aria-labelledby="recent">
+		<div class="row head">
+			<h2 id="recent">Recently updated</h2>
+			{#if data.recent?.length}<a class="button" href="/search?sort=updated">All recent updates</a>{/if}
+		</div>
+		{#if data.recent === null}
+			<Notice><p>The list cannot be loaded right now. Try again in a few minutes.</p></Notice>
+		{:else if data.recent.length === 0}
+			<p class="muted">Nothing has been published yet.</p>
+		{:else}
+			<ProjectList items={data.recent} cards />
+		{/if}
+	</section>
 
-<Scene title="Open it on your server and play together" build={open}>
-	<p>
-		Every version says whether it runs on the server, on the players’ computers or on both. Set it up, invite
-		your friends and lift the lid.
-	</p>
-	<p>ModKitsu does not host game servers: you bring your own.</p>
-	<p><a href="/search?type=plugin">Browse plugins for servers</a></p>
-	{#snippet art()}<Play />{/snippet}
-</Scene>
+	<Scene title="Every file is scanned first" build={scan}>
+		<p>
+			Nothing can be downloaded before it has been checked for known malware, and for code that a mod has no
+			business with, such as reading your saved sign-ins.
+		</p>
+		<p>
+			A clean file is marked “No known threats found”. That is all a scan can tell, so we do not call any file
+			100% safe.
+		</p>
+		<p><a href="/about">What happens to a file</a></p>
+		{#snippet art()}<Scan />{/snippet}
+	</Scene>
 
-<section class="stack">
-	<h2>Recently updated</h2>
-	{#if data.recent === null}
-		<Notice><p>The list cannot be loaded right now. Try again in a few minutes.</p></Notice>
-	{:else if data.recent.length === 0}
-		<p class="muted">Nothing has been published yet.</p>
-	{:else}
-		<ProjectList items={data.recent} />
-		<p><a href="/search?sort=updated">All recent updates</a></p>
-	{/if}
-	<p>Do you make mods? <a href="/creators">Publish them on ModKitsu</a></p>
-</section>
+	<Scene title="Mods stack into a modpack" build={pack} flip>
+		<p>
+			A modpack names every mod it needs, down to the exact file, for one Minecraft version and one loader.
+			Everybody who plays the pack plays with the same files.
+		</p>
+		<p><a href="/search?type=modpack">Browse modpacks</a></p>
+		{#snippet art()}<Pack />{/snippet}
+	</Scene>
+
+	<Scene title="Open it on your server and play together" build={open}>
+		<p>
+			Every version says whether it runs on the server, on the players’ computers or on both. Set it up,
+			invite your friends and lift the lid.
+		</p>
+		<p>ModKitsu does not host game servers: you bring your own.</p>
+		<p><a href="/search?type=plugin">Browse plugins for servers</a></p>
+		{#snippet art()}<Play />{/snippet}
+	</Scene>
+
+	<section class="makers">
+		<h2>Do you make mods?</h2>
+		<p>Your work stays yours, under the license you choose. Teams, statistics and an API are included.</p>
+		<a class="button primary" href="/creators">Publish them on ModKitsu</a>
+	</section>
+</div>
 
 <style>
-	form {
-		display: flex;
-		gap: 0.5rem;
-		width: 100%;
+	.home {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: clamp(3rem, 7vw, 6rem);
 	}
-	input,
+	form {
+		position: relative;
+		display: flex;
+		width: min(38rem, 100%);
+		font-size: 1.125rem;
+	}
+	form > :global(svg) {
+		position: absolute;
+		top: 1.2rem;
+		left: 1.3rem;
+		width: 1.35rem;
+		height: 1.35rem;
+		color: #655b55;
+		pointer-events: none;
+	}
+	input {
+		height: 3.75rem;
+		padding: 0 7.5rem 0 3.4rem;
+		border: 0;
+		border-radius: 99rem;
+		background: #fffaf5;
+		color: #1d1917;
+	}
+	input::placeholder {
+		color: #655b55;
+	}
 	form button {
-		height: 3rem;
-		font-size: 1rem;
+		position: absolute;
+		inset: 0.4rem 0.4rem 0.4rem auto;
+		border-color: #1a0d05;
+		background: #1a0d05;
+		color: #fffaf5;
+	}
+	form button:hover {
+		background: #3a2415;
+	}
+	form + a {
+		border-color: #1a0d05;
+		background: none;
+		color: inherit;
+	}
+	form + a:hover {
+		background: #ff8644;
+	}
+	h2 {
+		font-size: clamp(1.75rem, 1.2rem + 2vw, 2.75rem);
+		letter-spacing: -0.035em;
+	}
+	section {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1.75rem;
+	}
+	.head {
+		justify-content: space-between;
+	}
+	ul {
+		display: grid;
+		gap: 1px;
+		padding: 0;
+		overflow: hidden;
+		border: 1px solid var(--line);
+		border-radius: 1.25rem;
+		list-style: none;
+	}
+	li {
+		position: relative;
+		display: grid;
+		align-content: start;
+		gap: 0.5rem;
+		padding: 1.5rem;
+		background: var(--ground);
+		box-shadow: 0 0 0 1px var(--line);
+	}
+	li:hover {
+		background: var(--hover);
+	}
+	li > :global(svg) {
+		width: 2rem;
+		height: 2rem;
+		margin-bottom: 1.75rem;
+		color: var(--link);
+		stroke-width: 1;
+	}
+	li p {
+		color: var(--ink-2);
+		font-size: var(--small);
+	}
+	h3 {
+		font-size: 1.1875rem;
+		font-weight: 500;
+	}
+	h3 a {
+		color: inherit;
+		text-decoration: none;
+	}
+	h3 a::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+	}
+	h3 a:focus-visible {
+		outline: none;
+	}
+	h3 a:focus-visible::after {
+		outline: var(--focus);
+		outline-offset: -3px;
+	}
+	@media (min-width: 40rem) and (max-width: 63.99rem) {
+		ul {
+			grid-template-columns: 1fr 1fr;
+		}
+		li:last-child {
+			grid-column: 1 / -1;
+		}
+	}
+	@media (min-width: 64rem) {
+		ul {
+			grid-template-columns: repeat(5, 1fr);
+		}
+	}
+	.makers {
+		justify-items: center;
+		gap: 1rem;
+		padding: clamp(2rem, 6vw, 5rem) 0 clamp(1rem, 3vw, 3rem);
+		text-align: center;
+	}
+	.makers p {
+		max-width: 34rem;
+		color: var(--ink-2);
+		font-size: 1.125rem;
 	}
 </style>

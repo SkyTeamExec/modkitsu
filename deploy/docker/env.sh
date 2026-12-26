@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Prints the environment of every stack in this directory, with new secrets. Keep the
+# output in a password manager: running this again makes other secrets, and without
+# IDENTITY_KEY and POSTGRES_PASSWORD the database cannot be used.
+# usage: deploy/docker/env.sh example.com >deploy/docker/.env
+set -euo pipefail
+site=${1:?usage: env.sh <site host, as in example.com>}
+[[ $site =~ ^[a-z0-9.-]+$ ]] || { echo "only the host: no https://, no path" >&2; exit 1; }
+hex() { openssl rand -hex "${1:-24}"; }
+key=$(hex 10) secret=$(hex)
+
+cat <<ENV
+# Three domains, all to this server.
+SITE_HOST=$site
+IMAGES_HOST=img.$site
+FILES_HOST=files.$site
+# Who the visitor is, for rate limits. The proxy in front must set this header itself:
+# Dokploy's Traefik does. Behind Cloudflare's proxy: CF-Connecting-IP, and then only
+# Cloudflare may reach this server, or anyone can name themselves.
+CLIENT_IP_HEADER=X-Real-IP
+
+# Sign-in. Callback URLs: https://$site/v1/auth/github/callback and .../discord/callback
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+DISCORD_CLIENT_ID=
+DISCORD_CLIENT_SECRET=
+
+# Files, on this server (storage.yaml). For Cloudflare R2 leave storage.yaml out and set
+# S3_ENDPOINT=https://<account>.r2.cloudflarestorage.com, S3_PUBLIC_ENDPOINT= (empty),
+# S3_REGION=auto, PUBLIC_FILES_URL=https://<domain of the public bucket>, a key that reads and writes both
+# buckets, and as SCAN_ key one that only reads the quarantine bucket.
+S3_ENDPOINT=http://rustfs:9000
+S3_PUBLIC_ENDPOINT=https://files.$site
+PUBLIC_FILES_URL=https://files.$site/modkitsu-public
+S3_REGION=us-east-1
+S3_ACCESS_KEY=$key
+S3_SECRET_KEY=$secret
+SCAN_S3_ACCESS_KEY=$key
+SCAN_S3_SECRET_KEY=$secret
+S3_QUARANTINE_BUCKET=modkitsu-quarantine
+S3_PUBLIC_BUCKET=modkitsu-public
+
+# Losing it disables every enrolled two-factor.
+IDENTITY_KEY=$(openssl rand -base64 32)
+POSTGRES_PASSWORD=$(hex)
+$(for name in IDENTITY CATALOG FILE SCAN MODERATION SEARCH COMMUNITY NOTIFICATION ANALYTICS REVENUE; do
+  echo "${name}_DB_PASSWORD=$(hex)"
+done)
+CLICKHOUSE_PASSWORD=$(hex)
+MEILI_KEY=$(hex)
+INGEST_TOKEN=$(hex)
+IMGPROXY_KEY=$(hex 32)
+IMGPROXY_SALT=$(hex 32)
+GRAFANA_PASSWORD=$(hex)
+
+# Only with observability.yaml: http://lgtm:4318
+OTEL_ENDPOINT=
+ENV

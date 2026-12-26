@@ -6,7 +6,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const response = await resolve(event, {
 		// The rest of the font files load only for the alphabets a page uses.
 		preload: ({ type, path }) =>
-			type === 'js' || type === 'css' || (type === 'font' && path.includes('rubik-latin-wght-normal'))
+			type === 'js' || type === 'css' || (type === 'font' && path.includes('host-grotesk-latin-wght-normal'))
 	});
 	const { headers } = response;
 	const csp = headers.get('content-security-policy');

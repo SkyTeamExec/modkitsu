@@ -690,5 +690,6 @@ func TestQdrantSlowOrStopped(t *testing.T) {
 }
 
 func TestOpenAPIDocumentsEveryRoute(t *testing.T) {
-	svctest.Documented(t, "GET /v1/search", "GET /v1/projects/{id}/similar")
+	svctest.Documented(t, "GET /v1/search", "GET /v1/projects/{id}/similar", "GET /v1/content/search", "GET /v1/content/{source}/projects/{id}",
+		"GET /v1/content/{source}/projects/{id}/versions", "GET /v1/content/{source}/versions/{id}", "POST /v1/content/updates", "POST /v1/content/lookup")
 }

@@ -1,0 +1,26 @@
+{
+	"compilerOptions": {
+		"strict": true,
+		"noEmit": true,
+		"allowJs": true,
+		"target": "ES2022",
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"allowImportingTsExtensions": true,
+		"verbatimModuleSyntax": true,
+		"isolatedModules": true,
+		"skipLibCheck": true,
+		"noUncheckedIndexedAccess": true,
+		"lib": ["ES2023", "DOM", "DOM.Iterable"],
+		"types": ["svelte", "vite/client", "bun"],
+		"paths": {
+			"#web/*": ["../../web/src/*"],
+			"$app/*": ["./src/kit/*"],
+			"motion": ["./node_modules/motion"],
+			"motion/mini": ["./node_modules/motion/dist/mini.d.ts"],
+			"marked": ["./node_modules/marked"],
+			"sanitize-html": ["./node_modules/@types/sanitize-html"]
+		}
+	},
+	"include": ["src", "*.ts"]
+}

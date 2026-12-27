@@ -68,6 +68,7 @@
 			: []
 	);
 	const more: Entry[] = [
+		{ href: '/launcher', label: 'Launcher', icon: 'play' },
 		{ href: '/about', label: 'About', icon: 'fox' },
 		{ href: '/news', label: 'News', icon: 'flag' },
 		{ href: '/changelog', label: 'Changelog', icon: 'calendar' },
@@ -80,6 +81,7 @@
 		[
 			'ModKitsu',
 			[
+				['/launcher', 'Launcher'],
 				['/about', 'About'],
 				['/news', 'News'],
 				['/changelog', 'Changelog'],

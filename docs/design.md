@@ -345,6 +345,7 @@ API publik memakai REST di `/v1` dengan OpenAPI sebagai kontrak. gRPC hanya dipa
 | Method dan path | Akses | Fungsi |
 | --- | --- | --- |
 | `GET /v1/search` | Publik | Cari dan filter proyek |
+| `/v1/content/...` | Publik | Untuk launcher: ModKitsu, Modrinth, dan CurseForge sekaligus, satu mod satu kartu |
 | `GET /v1/projects/{slug}` | Publik | Detail proyek |
 | `GET /v1/projects/{id}/similar` | Publik | Proyek serupa |
 | `GET /v1/projects/{id}/versions` | Publik | Daftar versi |
@@ -548,6 +549,7 @@ Kerjakan satu tahap sampai kriterianya lolos sebelum lanjut. Setiap tahap mencak
 2. **Cache mod global:** file disimpan menurut SHA-512. Instance baru menyalin file yang sudah ada dan hanya mengunduh yang belum ada.
 3. **ModKitsu Relay:** server terhubung tanpa buka port atau mengatur IP.
 4. **One-click join:** aplikasi menyiapkan versi, loader, dan mod, lalu menambahkan server ke daftar.
+5. **ModKitsu Verify:** mod dan plugin yang memastikan pemain di server dengan `online-mode=false` adalah pemilik akun ModKitsu-nya. Catatan: [tahap 21](plans/stage-21-launcher.md), bagian 14.
 
 Tiga hal sudah disiapkan sejak rilis pertama: hash setiap file, penanda `client`, `server`, atau `both`, dan format manifest modpack.
 

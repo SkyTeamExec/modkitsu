@@ -93,8 +93,8 @@
 			<div class="names">
 				<Field
 					label="User name"
-					hint="The address of your profile. Others can take your old name once you change it."
-					error={at(profile?.problem, 'invalid_username', 'username_taken')}
+					hint="The address of your profile, and nobody else can have it. Once you change it, your old name is kept for you for 30 days, and you can change it again after that."
+					error={at(profile?.problem, 'invalid_username', 'username_taken', 'renamed_recently')}
 				>
 					{#snippet control(attrs)}
 						<input
@@ -128,7 +128,7 @@
 			</div>
 			<Problem
 				problem={profile?.problem}
-				fields={['invalid_username', 'username_taken', 'invalid_display_name']}
+				fields={['invalid_username', 'username_taken', 'renamed_recently', 'invalid_display_name']}
 			/>
 			<div class="row">
 				<button class="primary">Save profile</button>
@@ -140,7 +140,9 @@
 <section class="panel setting">
 	<div class="about">
 		<h2>Your data</h2>
-		<p>A JSON file with what your account holds: profile, sign-in providers, sessions and API tokens.</p>
+		<p>
+			A JSON file with what your account holds: profile, skins, sign-in providers, sessions and API tokens.
+		</p>
 	</div>
 	<p>
 		<a class="button" href="/v1/me/export" data-sveltekit-reload>
@@ -153,7 +155,7 @@
 	title="Delete account"
 	lead="This cannot be undone."
 	points={[
-		'You are signed out everywhere, and your names, sign-in providers, two-factor key and API tokens are removed.',
+		'You are signed out everywhere, and your names, skins, sign-in providers, two-factor key and API tokens are removed.',
 		'An open withdrawal is cancelled, and what is left in your balance can no longer be withdrawn.',
 		'Your projects stay online. Make somebody else an owner first if they should be looked after.'
 	]}

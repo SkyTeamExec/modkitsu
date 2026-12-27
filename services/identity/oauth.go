@@ -346,7 +346,7 @@ func cleanUsername(s string) string {
 		}
 		return -1
 	}, strings.ToLower(s))
-	if len(s) < 3 || strings.HasPrefix(s, "deleted-") {
+	if len(s) < 3 || strings.HasPrefix(s, "deleted-") || slices.Contains(reservedNames, s) {
 		s = "user-" + s
 	}
 	return s[:min(len(s), 32)]
@@ -390,7 +390,8 @@ func (a *api) findOrCreate(ctx context.Context, provider string, p profile) (id 
 			}
 			for attempt := 0; ; attempt++ {
 				tag, err := tx.Exec(ctx, `INSERT INTO users (id, username, display_name)
-					VALUES ($1, $2, $3) ON CONFLICT ((lower(username))) DO NOTHING`,
+					SELECT $1, $2, $3 WHERE NOT EXISTS (SELECT 1 FROM former_names WHERE name = $2 AND held_until > now())
+					ON CONFLICT ((lower(username))) DO NOTHING`,
 					id, username, cleanName(p.name))
 				if err != nil {
 					return err

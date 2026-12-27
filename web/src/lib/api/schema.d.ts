@@ -414,7 +414,7 @@ export interface paths {
 						'application/json': components['schemas']['person'];
 					};
 				};
-				/** @description username_taken */
+				/** @description username_taken, or renamed_recently: a name that was given up is held for 30 days */
 				409: {
 					headers: {
 						[name: string]: unknown;
@@ -867,7 +867,7 @@ export interface paths {
 				content: {
 					'application/json': {
 						name: string;
-						scopes: ('profile:read' | 'project:read' | 'project:write' | 'version:write')[];
+						scopes: ('profile:read' | 'project:read' | 'project:write' | 'version:write' | 'skin:write')[];
 						/** @default 90 */
 						expires_in_days?: number;
 					};
@@ -1136,6 +1136,428 @@ export interface paths {
 				};
 				/** @description invalid parameter */
 				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/auth/launcher': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Allow the launcher to sign in as the caller; returns a code that is good for two minutes */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** @description SHA-256 of the verifier in base64url */
+						challenge: string;
+					};
+				};
+			};
+			responses: {
+				/** @description code for POST /v1/auth/launcher/token */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							code: string;
+						};
+					};
+				};
+				/** @description invalid input */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/auth/launcher/token': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Trade the code for an API token with the scopes profile:read and skin:write */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						code: string;
+						verifier: string;
+						/** @enum {unknown} */
+						system: 'Windows' | 'Linux' | 'macOS';
+					};
+				};
+			};
+			responses: {
+				/** @description created */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							token: string;
+						};
+					};
+				};
+				/** @description too many tokens */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description unknown or expired code */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		/** End the API token this is called with */
+		delete: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ended */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/skins': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The caller's skins, newest first (scope skin:write) */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description skins */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['skin'][];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		/** Add a skin; at most 30 are kept (scope skin:write) */
+		post: {
+			parameters: {
+				query: {
+					name: string;
+					/** @description arms of three pixels instead of four */
+					slim: boolean;
+				};
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'image/png': string;
+				};
+			};
+			responses: {
+				/** @description added */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['skin'];
+					};
+				};
+				/** @description too many skins */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description too large */
+				413: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not a skin */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/skins/active': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		/** Wear one of the caller's skins (scope skin:write) */
+		put: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** Format: uuid */
+						id: string;
+					};
+				};
+			};
+			responses: {
+				/** @description worn */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/skins/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: components['parameters']['id'];
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Delete one of the caller's skins (scope skin:write) */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: components['parameters']['id'];
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description deleted */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/users/{user}/skin': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The skin a person wears, by id */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					user: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the skin */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							slim: boolean;
+							url: string;
+						};
+					};
+				};
+				/** @description they wear none */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/users/{user}/skins/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The picture of a skin; it never changes */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					user: string;
+					id: components['parameters']['id'];
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description a PNG */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'image/png': string;
+					};
+				};
+				/** @description not found */
+				404: {
 					headers: {
 						[name: string]: unknown;
 					};
@@ -2256,6 +2678,356 @@ export interface paths {
 		};
 		put?: never;
 		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/content/search': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Search ModKitsu, Modrinth and CurseForge at once, for the launcher
+		 * @description A project that several sites have is one item, with all of them in sources: same name, and an author
+		 *     or the account of its code in common. A site that does not answer within 5 seconds is named in away.
+		 */
+		get: {
+			parameters: {
+				query: {
+					type: 'mod' | 'modpack' | 'resourcepack' | 'shader';
+					q?: string;
+					/** @description only this one */
+					source?: components['schemas']['contentSource'];
+					game_version?: string;
+					loader?: string[];
+					sort?: 'relevance' | 'downloads' | 'updated';
+					page?: number;
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description up to 20 of each site */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['contentProject'][];
+							more: boolean;
+							away: components['schemas']['contentSource'][];
+						};
+					};
+				};
+				/** @description invalid parameter */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/content/{source}/projects/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				source: 'modrinth' | 'curseforge';
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** A project of another site */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					source: 'modrinth' | 'curseforge';
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the project; body_md may be HTML */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['contentProject'];
+					};
+				};
+				/** @description no such project */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description the site does not answer */
+				502: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/content/{source}/projects/{id}/versions': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				source: 'modrinth' | 'curseforge';
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** Versions of a project of another site, newest first: items */
+		get: {
+			parameters: {
+				query?: {
+					game_version?: string;
+				};
+				header?: never;
+				path: {
+					source: 'modrinth' | 'curseforge';
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description items, like versions here; a file has url, which is empty if its author lets nobody else hand it out */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description no such project */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description the site does not answer */
+				502: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/content/{source}/versions/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				source: 'modrinth' | 'curseforge';
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** One version of a project of another site */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					source: 'modrinth' | 'curseforge';
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the version */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description no such version */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description the site does not answer */
+				502: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/content/updates': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** The newest versions of files from other sites */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						game_version: string;
+						/** @description the best first; only mods need one */
+						loaders?: string[];
+						items: {
+							/** @enum {string} */
+							source: 'modrinth' | 'curseforge';
+							/** @enum {string} */
+							type: 'mod' | 'modpack' | 'resourcepack' | 'shader';
+							project_id: string;
+							sha512: string;
+						}[];
+					};
+				};
+			};
+			responses: {
+				/** @description items: source, project_id and version, also where it is the one they have */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description invalid items */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description a site does not answer */
+				502: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/content/lookup': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Identify files of Modrinth by SHA-512 */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						sha512s: string[];
+					};
+				};
+			};
+			responses: {
+				/** @description items: sha512, project and version */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description invalid hashes */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description the site does not answer */
+				502: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -5956,6 +6728,41 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
+		/** @enum {string} */
+		contentSource: 'modkitsu' | 'modrinth' | 'curseforge';
+		contentProject: {
+			id: string;
+			slug: string;
+			type: string;
+			title: string;
+			summary: string;
+			/** @description an address, or for ModKitsu a hash */
+			icon: string;
+			/** @description at the first of its sources */
+			downloads: number;
+			/** Format: date-time */
+			updated_at: string;
+			page?: string;
+			body_md?: string;
+			/** @description two projects that share one are the same */
+			marks: string[];
+			/** @description ModKitsu before Modrinth before CurseForge */
+			sources: {
+				source: components['schemas']['contentSource'];
+				id: string;
+			}[];
+		};
+		skin: {
+			/** Format: uuid */
+			id: string;
+			name: string;
+			slim: boolean;
+			active: boolean;
+			/** Format: date-time */
+			created_at: string;
+			/** @description path of its PNG */
+			url: string;
+		};
 		/** @enum {unknown} */
 		payoutMethodID: 'paypal' | 'usdc' | 'gift_card' | 'charity';
 		payoutMethod: {

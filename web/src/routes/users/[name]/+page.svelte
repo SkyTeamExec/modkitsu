@@ -6,6 +6,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Pages from '#lib/components/Pages.svelte';
 	import ProjectList from '#lib/components/ProjectList.svelte';
+	import Worn from '#lib/skin/Worn.svelte';
 	import { formatDate } from '#lib/content.ts';
 
 	let { data } = $props();
@@ -29,6 +30,7 @@
 				Here since <time datetime={person.created_at}>{formatDate(person.created_at)}</time>
 			</p>
 		</div>
+		{#if data.skin}{#key data.skin.url}<Worn {...data.skin} name={person.name} />{/key}{/if}
 		{#if data.own}<a class="button" href="/settings"><Icon name="settings" />Edit profile</a>{/if}
 	</header>
 	<h2>Projects</h2>

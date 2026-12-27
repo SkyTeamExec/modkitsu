@@ -38,6 +38,10 @@ MODRINTH_CLIENT_SECRET=
 # From https://steamcommunity.com/dev/apikey; Steam has no callback URL.
 STEAM_API_KEY=
 
+# From https://console.curseforge.com, to offer its mods in the launcher. In single quotes: it has
+# dollar signs. Empty: the launcher offers ModKitsu and Modrinth.
+CURSEFORGE_API_KEY=
+
 # Email, only with novu.yaml: set NOVU_URL=http://novu-api:3000 and a mail server that
 # speaks TLS, from docs/sign-in.md. SMTP_FROM is the address people see.
 NOVU_URL=

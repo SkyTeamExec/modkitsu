@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -90,6 +91,9 @@ func (a *api) export(w http.ResponseWriter, r *http.Request) {
 		'api_tokens', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'scopes', scopes,
 			'created_at', created_at, 'expires_at', expires_at, 'last_used_at', last_used_at)), '[]')
 			FROM api_tokens WHERE user_id = $1),
+		'skins', (SELECT coalesce(jsonb_agg(jsonb_build_object('name', name, 'slim', slim, 'active', active, 'created_at', created_at,
+			'png_base64', translate(encode(png, 'base64'), E'\\n', '')) ORDER BY id), '[]') FROM user_skins WHERE user_id = $1),
+		'former_name', (SELECT jsonb_build_object('name', name, 'held_until', held_until) FROM former_names WHERE user_id = $1),
 		'two_factor_enabled', EXISTS (SELECT 1 FROM mfa_credentials WHERE user_id = $1 AND confirmed_at IS NOT NULL),
 		'audit_log', (SELECT coalesce(jsonb_agg(jsonb_build_object('action', action, 'at', at, 'data', data) ORDER BY at), '[]')
 			FROM audit_log WHERE actor_id = $1 OR target_id = $1))`, caller(r).UserID).Scan(&out)
@@ -110,7 +114,7 @@ func (a *api) deleteMe(w http.ResponseWriter, r *http.Request) {
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}
-		for _, table := range []string{"oauth_accounts", "user_avatars", "sessions", "mfa_credentials", "api_tokens"} {
+		for _, table := range []string{"oauth_accounts", "user_avatars", "sessions", "mfa_credentials", "api_tokens", "former_names", "user_skins"} {
 			if _, err := tx.Exec(ctx, "DELETE FROM "+table+" WHERE user_id = $1", id); err != nil {
 				return fmt.Errorf("delete %s: %w", table, err)
 			}
@@ -209,8 +213,53 @@ func (a *api) listUsers(w http.ResponseWriter, r *http.Request) {
 
 var usernamePattern = regexp.MustCompile(`^[a-z0-9_-]{3,32}$`)
 
-// patchMe changes how a person is called. shortcut: a name that was given up can be
-// taken by somebody else at once; hold names back for a while if that is abused.
+// reservedNames would let a person pass for the site or for the makers of the game.
+var reservedNames = []string{"admin", "administrator", "mod", "moderator", "modkitsu", "minecraft", "mojang", "official", "root", "staff", "support", "system"}
+
+const (
+	nameHeld = 30 * 24 * time.Hour // how long a name that was given up stays with its owner
+	nameFree = 24 * time.Hour      // how long somebody new may look for a name
+)
+
+var (
+	errNameHeld     = errors.New("somebody else gave up this name a short time ago")
+	errNameReserved = errors.New("this name is reserved")
+)
+
+type renamedError struct{ until time.Time }
+
+func (e renamedError) Error() string { return "renamed until " + e.until.String() }
+
+// holdName keeps the old name of somebody for them. It runs after the change, so that
+// two people who want one name have waited for each other at the unique index.
+func holdName(ctx context.Context, tx pgx.Tx, user uuid.UUID, old, name string, created time.Time) error {
+	var held bool
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM former_names WHERE name = $1 AND user_id <> $2 AND held_until > now())", name, user).Scan(&held); err != nil {
+		return err
+	}
+	if held {
+		return errNameHeld
+	}
+	var mine string
+	var until time.Time
+	err := tx.QueryRow(ctx, "SELECT name, held_until FROM former_names WHERE user_id = $1 AND held_until > now()", user).Scan(&mine, &until)
+	switch {
+	case err == nil && mine == name:
+		_, err = tx.Exec(ctx, "DELETE FROM former_names WHERE user_id = $1", user)
+		return err
+	case err == nil:
+		return renamedError{until}
+	case !isNoRows(err):
+		return err
+	case time.Since(created) < nameFree:
+		return nil
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO former_names (user_id, name, held_until) VALUES ($1, $2, $3)
+		ON CONFLICT (user_id) DO UPDATE SET name = excluded.name, held_until = excluded.held_until`, user, old, time.Now().Add(nameHeld))
+	return err
+}
+
+// patchMe changes how a person is called.
 func (a *api) patchMe(w http.ResponseWriter, r *http.Request) {
 	in, ok := httpx.DecodeJSON[struct {
 		Username    *string `json:"username"`
@@ -234,10 +283,33 @@ func (a *api) patchMe(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	rows, _ := a.pool.Query(r.Context(), `UPDATE users SET username = coalesce($2, username), display_name = coalesce($3, display_name)
-		WHERE id = $1 RETURNING id, username, display_name, avatar_url, created_at`, caller(r).UserID, in.Username, in.DisplayName)
-	changed, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[person])
-	if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.Code == "23505" {
+	ctx, user := r.Context(), caller(r).UserID
+	var changed person
+	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+		var old string
+		if err := tx.QueryRow(ctx, "SELECT username FROM users WHERE id = $1 FOR UPDATE", user).Scan(&old); err != nil {
+			return err
+		}
+		rows, _ := tx.Query(ctx, `UPDATE users SET username = coalesce($2, username), display_name = coalesce($3, display_name)
+			WHERE id = $1 RETURNING id, username, display_name, avatar_url, created_at`, user, in.Username, in.DisplayName)
+		var err error
+		if changed, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[person]); err != nil || changed.Username == old {
+			return err
+		}
+		if slices.Contains(reservedNames, changed.Username) {
+			return errNameReserved
+		}
+		return holdName(ctx, tx, user, old, changed.Username, changed.CreatedAt)
+	})
+	if errors.Is(err, errNameReserved) {
+		invalid(w, "invalid_username", err.Error())
+		return
+	}
+	if e, ok := errors.AsType[renamedError](err); ok {
+		httpx.WriteProblem(w, http.StatusConflict, "renamed_recently", "you can take another name from "+e.until.UTC().Format("2 January 2006")+" on, or your old one now")
+		return
+	}
+	if e, ok := errors.AsType[*pgconn.PgError](err); errors.Is(err, errNameHeld) || ok && e.Code == "23505" {
 		httpx.WriteProblem(w, http.StatusConflict, "username_taken", "somebody else has this name")
 		return
 	}

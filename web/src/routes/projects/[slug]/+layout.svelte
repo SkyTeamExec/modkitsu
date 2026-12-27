@@ -166,6 +166,11 @@
 					<Icon name="more" />
 				</button>
 				<div id="more" popover="auto" class="pop menu" ontoggle={menu}>
+					{#if data.open}
+						<!-- Whoever has no launcher sees nothing happen, so the page about it is named too. -->
+						<a class="button" href="modkitsu://project/{p.slug}"><Icon name="play" />Open in the launcher</a>
+						<a class="button" href="/launcher"><Icon name="help" />What is the launcher?</a>
+					{/if}
 					<Copy text={page.url.origin + base} what="Link" label="Copy link" />
 					<Copy text={p.id} what="ID" label="Copy ID" />
 					{#if p.member_role}

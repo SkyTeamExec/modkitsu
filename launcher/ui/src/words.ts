@@ -1,0 +1,89 @@
+import type { Instance, Item, Kind, Loader, Project, Source, Version } from './api.ts';
+
+export const KINDS = [
+	['release', 'Releases'],
+	['snapshot', 'Snapshots'],
+	['old_beta', 'Beta'],
+	['old_alpha', 'Alpha']
+] as const;
+export const LOADERS: Record<Loader, string> = {
+	vanilla: 'None',
+	fabric: 'Fabric',
+	neoforge: 'NeoForge',
+	forge: 'Forge',
+	quilt: 'Quilt'
+};
+export const SITES: Record<Source, string> = {
+	modkitsu: 'ModKitsu',
+	modrinth: 'Modrinth',
+	curseforge: 'CurseForge'
+};
+export const CONTENT: Record<Kind, { one: string; many: string }> = {
+	mod: { one: 'Mod', many: 'Mods' },
+	modpack: { one: 'Modpack', many: 'Modpacks' },
+	resourcepack: { one: 'Resource pack', many: 'Resource packs' },
+	shader: { one: 'Shader', many: 'Shaders' }
+};
+
+export const what = (i: Pick<Instance, 'game' | 'loader'>) =>
+	i.loader === 'vanilla' ? `Minecraft ${i.game}` : `${LOADERS[i.loader]} ${i.game}`;
+
+export const ofKind = (versions: Version[], kind: string) => versions.filter((v) => v.kind === kind);
+
+/** "3 h 20 min". */
+export function duration(seconds: number): string {
+	const minutes = Math.floor(seconds / 60);
+	if (minutes < 1) return 'less than a minute';
+	const hours = Math.floor(minutes / 60);
+	return [hours && `${hours} h`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(' ');
+}
+
+export type Sample = { at: number; done: number };
+/** Bytes a second over the last samples, or 0 while that is not known. */
+export function speed(samples: Sample[]): number {
+	const [first, last] = [samples[0], samples.at(-1)];
+	if (!first || !last || last.at - first.at < 900) return 0;
+	return Math.max(0, ((last.done - first.done) / (last.at - first.at)) * 1000);
+}
+/** "about 2 min left", rounded so that it does not flicker. */
+export function left(bytes: number, speed: number): string {
+	if (!speed || bytes <= 0) return '';
+	const seconds = bytes / speed;
+	return seconds < 60
+		? `about ${Math.max(5, Math.ceil(seconds / 5) * 5)} s left`
+		: `about ${Math.ceil(seconds / 60)} min left`;
+}
+
+const shares = (a: { marks: string[] }, b: { marks: string[] }) => a.marks.some((m) => b.marks.includes(m));
+
+/** More results after those shown. What a later page has from another site joins the card it belongs to. */
+export function join(shown: Project[], more: Project[]): Project[] {
+	const all = [...shown];
+	for (const p of more) {
+		const at = all.findIndex(
+			(q) =>
+				p.sources.every((a) => q.sources.some((b) => b.source === a.source && b.id === a.id)) ||
+				(shares(p, q) && !p.sources.some((a) => q.sources.some((b) => b.source === a.source)))
+		);
+		if (at < 0) all.push(p);
+		else {
+			const { sources, marks } = all[at]!;
+			const fresh = p.sources.filter((a) => !sources.some((b) => b.source === a.source));
+			all[at] = {
+				...all[at]!,
+				sources: [...sources, ...fresh],
+				marks: [...new Set([...marks, ...p.marks])]
+			};
+		}
+	}
+	return all;
+}
+
+/** The item of an instance that is this project, from whichever site it came. */
+export const there = (items: Item[], p: Pick<Project, 'sources' | 'marks'>) =>
+	items.find((i) => p.sources.some((s) => s.id === i.project) || shares(i, p));
+
+/** The project a `modkitsu://project/<name>` link means. A link only ever opens a page. */
+export function linked(link: string): string | undefined {
+	return /^modkitsu:\/\/project\/([\w-]{1,64})\/?$/i.exec(link)?.[1];
+}

@@ -2,6 +2,9 @@
 
 ### Added
 
+- ModKitsu Launcher, for Windows, macOS and Linux: play Minecraft: Java Edition with what you find here, at Modrinth and at CurseForge.
+- Skins: draw one on a player in 3D, or upload it, and show it on your profile.
+- Your user name stays yours for 30 days after you change it.
 - See where you are signed in, and sign out one device or all others, in the security settings.
 - Collections: keep projects together with the bookmark, and share them with a link or on your profile.
 - The number of followers, on projects and in every list.

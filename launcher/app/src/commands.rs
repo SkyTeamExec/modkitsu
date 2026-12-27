@@ -1,0 +1,800 @@
+//! Everything the page can ask for. Each command also has to be named in build.rs and in
+//! capabilities/main.json.
+
+use std::{
+    collections::HashSet,
+    fs,
+    path::PathBuf,
+    sync::{Arc, atomic::Ordering::Relaxed},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use modkitsu_core::{
+    self as core,
+    auth::{Account, Accounts},
+    content::{Found, Kind, Project, Query, Release, Source, Update},
+    download::{self, File, Progress},
+    instance::{Instance, Options, Pack, World, split},
+    launch::{Launch, Session, explain},
+    loader::{self, Build, Loader},
+    meta::{Platform, Shared},
+    modkitsu::{Me, Skin},
+    pack,
+    settings::Settings,
+    versions::{self, Versions},
+};
+use serde::Serialize;
+use tauri::{AppHandle, Manager, State, WebviewWindow, ipc::Response};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
+use tokio::sync::Notify;
+
+use crate::state::{Answer, Crash, Game, Job, Launcher, Problem, lock};
+
+type Of<'a> = State<'a, Launcher>;
+
+pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![
+        about,
+        newer,
+        renew,
+        set_settings,
+        status,
+        stop_job,
+        open_page,
+        open_bedrock,
+        versions_of_game,
+        builds,
+        instances,
+        instance,
+        create,
+        change,
+        delete,
+        move_to,
+        install,
+        play,
+        stop_game,
+        switch,
+        remove,
+        add,
+        add_files,
+        updates,
+        update,
+        search,
+        project,
+        releases,
+        install_pack,
+        import,
+        export,
+        worlds,
+        back_up,
+        logs,
+        log,
+        open_folder,
+        accounts,
+        sign_in,
+        choose_account,
+        forget_account,
+        wear_in_game,
+        skin_picture,
+        me,
+        modkitsu_sign_in,
+        modkitsu_sign_out,
+        skins,
+        add_skin,
+        wear,
+        delete_skin
+    ]
+}
+
+fn no<T>(words: impl Into<String>) -> Answer<T> {
+    Err(Problem(words.into()))
+}
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+#[derive(Serialize)]
+struct About {
+    version: String,
+    os: &'static str,
+    settings: Settings,
+}
+
+#[tauri::command]
+fn about(app: AppHandle, launcher: Of) -> About {
+    About {
+        version: app.package_info().version.to_string(),
+        os: Platform::here().os,
+        settings: lock(&launcher.settings).clone(),
+    }
+}
+
+/// The key that releases are signed with, given when the launcher is built: see launcher/README.md.
+const UPDATE_KEY: &str = match option_env!("MODKITSU_UPDATE_PUBKEY") {
+    Some(key) => key,
+    None => "",
+};
+
+#[derive(Serialize)]
+struct Newer {
+    version: String,
+    /// It can replace itself. Otherwise the person downloads it.
+    installs: bool,
+}
+
+async fn look_for_newer(app: &AppHandle) -> Answer<Option<tauri_plugin_updater::Update>> {
+    use tauri_plugin_updater::{Error, UpdaterExt};
+    let updater = app.updater_builder().pubkey(UPDATE_KEY).build()?;
+    match updater.check().await {
+        // Nothing was released yet, or not for this system.
+        Err(Error::ReleaseNotFound | Error::TargetNotFound(_) | Error::TargetsNotFound(_)) => Ok(None),
+        found => Ok(found?),
+    }
+}
+
+#[tauri::command]
+async fn newer(app: AppHandle) -> Answer<Option<Newer>> {
+    Ok(look_for_newer(&app).await?.map(|update| Newer {
+        version: update.version,
+        installs: !UPDATE_KEY.is_empty() && !update.signature.is_empty(),
+    }))
+}
+
+/// Replaces the launcher and starts it again. The signature is checked before anything is written.
+#[tauri::command]
+async fn renew(app: AppHandle, launcher: Of<'_>) -> Answer<()> {
+    let progress = Arc::<Progress>::default();
+    let work = async {
+        // Whoever plays would lose the count of their time, and what a crash says.
+        if !lock(&launcher.games).is_empty() {
+            return no("Close the game first.");
+        }
+        let Some(update) = look_for_newer(&app).await? else {
+            return no("This is the newest launcher.");
+        };
+        progress.at("Downloading");
+        let got = |bytes: usize, all: Option<u64>| {
+            progress.total.store(all.unwrap_or_default(), Relaxed);
+            progress.done.fetch_add(bytes as u64, Relaxed);
+        };
+        // On Windows this ends the launcher, and the installer starts the new one.
+        update.download_and_install(got, || ()).await?;
+        Ok(())
+    };
+    launcher
+        .job("Updating the launcher".into(), None, &progress, work)
+        .await?;
+    app.restart()
+}
+
+#[tauri::command(async)]
+fn set_settings(launcher: Of, settings: Settings) -> Answer<()> {
+    settings.save(&launcher.dir)?;
+    *lock(&launcher.settings) = settings;
+    Ok(())
+}
+
+#[derive(Serialize)]
+struct Status {
+    job: Option<Job>,
+    /// Instances whose game is on, and since when.
+    games: Vec<(String, u64)>,
+    /// These two are told once.
+    crash: Option<Crash>,
+    link: Option<String>,
+}
+
+#[tauri::command]
+fn status(launcher: Of) -> Status {
+    Status {
+        job: launcher.doing(),
+        games: lock(&launcher.games)
+            .iter()
+            .map(|(id, g)| (id.clone(), g.started))
+            .collect(),
+        crash: lock(&launcher.crash).take(),
+        link: lock(&launcher.link).take(),
+    }
+}
+
+#[tauri::command]
+fn stop_job(launcher: Of) {
+    launcher.stop();
+}
+
+/// Opens the browser, and nothing else: an address could also name a program.
+fn browse(app: &AppHandle, url: &str) -> core::Result<()> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return core::said("Only pages of the web can be opened.");
+    }
+    let opened = app.opener().open_url(url, None::<&str>);
+    opened.or_else(|cause| core::said(format!("The browser could not be opened: {cause}")))
+}
+
+#[tauri::command(async)]
+fn open_page(app: AppHandle, url: String) -> Answer<()> {
+    Ok(browse(&app, &url)?)
+}
+
+/// Minecraft for Windows is a program of the Microsoft Store, which has an address of its own.
+#[tauri::command(async)]
+fn open_bedrock(app: AppHandle) -> Answer<()> {
+    if Platform::here().os != "windows" {
+        return no("Minecraft for Windows only runs on Windows.");
+    }
+    Ok(app.opener().open_url("minecraft:", None::<&str>)?)
+}
+
+#[tauri::command]
+async fn versions_of_game(launcher: Of<'_>) -> Answer<Versions> {
+    Ok(versions::list(&launcher.client, versions::MANIFEST, &launcher.dir).await?)
+}
+
+#[tauri::command]
+async fn builds(launcher: Of<'_>, loader: Loader, game: String) -> Answer<Vec<Build>> {
+    Ok(loader::builds(&launcher.client, loader, &game).await?)
+}
+
+// Instances
+
+#[tauri::command(async)]
+fn instances(launcher: Of) -> Vec<Instance> {
+    launcher.instances.list()
+}
+
+#[tauri::command(async)]
+fn instance(launcher: Of, id: String) -> Answer<Instance> {
+    Ok(launcher.instances.look(&id)?)
+}
+
+/// Only makes it; `install` gets its files.
+#[tauri::command(async)]
+fn create(
+    launcher: Of,
+    name: String,
+    game: String,
+    loader: Loader,
+    build: Option<String>,
+) -> Answer<Instance> {
+    let instance = Instance {
+        name,
+        game,
+        loader,
+        build,
+        ..Instance::default()
+    };
+    Ok(launcher.instances.create(instance)?)
+}
+
+#[tauri::command(async)]
+fn change(launcher: Of, id: String, options: Options) -> Answer<Instance> {
+    Ok(launcher.instances.change(&id, options)?)
+}
+
+#[tauri::command]
+async fn delete(launcher: Of<'_>, id: String) -> Answer<()> {
+    launcher.idle(&id)?;
+    let progress = Arc::<Progress>::default();
+    let work = async { Ok(launcher.instances.delete(&id)?) };
+    launcher
+        .job("Deleting an instance".into(), Some(&id), &progress, work)
+        .await
+}
+
+#[tauri::command]
+async fn move_to(
+    launcher: Of<'_>,
+    id: String,
+    game: String,
+    loader: Loader,
+    build: Option<String>,
+) -> Answer<Instance> {
+    launcher.idle(&id)?;
+    let progress = Arc::<Progress>::default();
+    let title = format!("Changing the version of {}", launcher.instances.get(&id)?.name);
+    let work = async {
+        launcher.instances.move_to(&id, game, loader, build)?;
+        Ok(launcher.installer(&progress).install(&id, false).await?)
+    };
+    launcher.job(title, Some(&id), &progress, work).await
+}
+
+#[tauri::command]
+async fn install(launcher: Of<'_>, id: String, repair: bool) -> Answer<Instance> {
+    launcher.idle(&id)?;
+    let progress = Arc::<Progress>::default();
+    let does = if repair { "Repairing" } else { "Installing" };
+    let title = format!("{does} {}", launcher.instances.get(&id)?.name);
+    let work = async { Ok(launcher.installer(&progress).install(&id, repair).await?) };
+    launcher.job(title, Some(&id), &progress, work).await
+}
+
+#[tauri::command]
+async fn play(window: WebviewWindow, launcher: Of<'_>, id: String, world: Option<String>) -> Answer<()> {
+    launcher.idle(&id)?;
+    let progress = Arc::<Progress>::default();
+    let title = format!("Starting {}", launcher.instances.get(&id)?.name);
+    let work = async {
+        // Another click may have waited for its turn meanwhile.
+        launcher.idle(&id)?;
+        let player = launcher.auth.player().await?;
+        let installer = launcher.installer(&progress);
+        let mut instance = launcher.instances.get(&id)?;
+        if !instance.installed {
+            instance = installer.install(&id, false).await?;
+        }
+        let meta = launcher.instances.meta(&id)?;
+        let java = installer.java(&instance, &meta).await?;
+        progress.at("Starting the game");
+        let log = launcher.instances.log_file(&id)?;
+        let child = Launch {
+            meta: &meta,
+            shared: &Shared::of(&launcher.dir),
+            platform: Platform::here(),
+            java: &java,
+            game: &launcher.instances.game(&id)?,
+            natives: &launcher.instances.dir(&id)?.join("natives"),
+            memory: instance.memory(),
+            java_args: &split(&instance.java_args),
+            size: instance.size,
+            world: world.as_deref(),
+        }
+        .start(&Session::from(&player), log)?;
+        instance.played = Some(now());
+        launcher.instances.save(&instance)?;
+        let stop = Arc::new(Notify::new());
+        lock(&launcher.games).insert(
+            id.clone(),
+            Game {
+                started: now(),
+                stop: stop.clone(),
+            },
+        );
+        tauri::async_runtime::spawn(watch(window.app_handle().clone(), id.clone(), child, stop));
+        if lock(&launcher.settings).minimise {
+            let _ = window.minimize();
+        }
+        Ok(())
+    };
+    launcher.job(title, Some(&id), &progress, work).await
+}
+
+/// Waits for the end of a game and says why, if it was no good one.
+async fn watch(app: AppHandle, id: String, mut child: tokio::process::Child, stop: Arc<Notify>) {
+    let started = now();
+    let ended = tokio::select! {
+        ended = child.wait() => ended.ok(),
+        () = stop.notified() => {
+            let _ = child.kill().await;
+            None
+        }
+    };
+    let launcher = app.state::<Launcher>();
+    lock(&launcher.games).remove(&id);
+    let Ok(mut instance) = launcher.instances.get(&id) else {
+        return;
+    };
+    instance.played_seconds += now().saturating_sub(started);
+    let _ = launcher.instances.save(&instance);
+    if ended.is_some_and(|e| !e.success()) {
+        let log = launcher
+            .instances
+            .log(&id, "logs/launcher.log")
+            .unwrap_or_default();
+        *lock(&launcher.crash) = Some(Crash {
+            instance: id,
+            name: instance.name,
+            words: explain(&log),
+        });
+    }
+    if lock(&launcher.settings).minimise {
+        crate::show(&app);
+    }
+}
+
+#[tauri::command]
+fn stop_game(launcher: Of, id: String) {
+    if let Some(game) = lock(&launcher.games).get(&id) {
+        game.stop.notify_one();
+    }
+}
+
+// What is in them
+
+#[tauri::command(async)]
+fn switch(launcher: Of, id: String, kind: Kind, file: String, on: bool) -> Answer<Instance> {
+    launcher.idle(&id)?;
+    Ok(launcher.instances.switch(&id, kind, &file, on)?)
+}
+
+#[tauri::command(async)]
+fn remove(launcher: Of, id: String, kind: Kind, file: String) -> Answer<Instance> {
+    launcher.idle(&id)?;
+    Ok(launcher.instances.remove(&id, kind, &file)?)
+}
+
+#[tauri::command]
+async fn add(
+    launcher: Of<'_>,
+    id: String,
+    source: Source,
+    project: String,
+    release: Option<String>,
+) -> Answer<Instance> {
+    launcher.idle(&id)?;
+    let progress = Arc::<Progress>::default();
+    let title = format!("Adding to {}", launcher.instances.get(&id)?.name);
+    let work = async {
+        progress.at("Looking for what it needs");
+        let instance = launcher.instances.look(&id)?;
+        let plan = launcher
+            .sites
+            .plan(source, &project, release.as_deref(), &instance)
+            .await?;
+        Ok(launcher
+            .instances
+            .add(&launcher.client, &id, plan, &progress)
+            .await?)
+    };
+    launcher.job(title, Some(&id), &progress, work).await
+}
+
+/// Asks for files of the person's own. None if they changed their mind.
+#[tauri::command]
+async fn add_files(app: AppHandle, launcher: Of<'_>, id: String, kind: Kind) -> Answer<Option<Instance>> {
+    launcher.idle(&id)?;
+    let (name, extension) = if kind == Kind::Mod {
+        ("Mods", "jar")
+    } else {
+        ("Packs", "zip")
+    };
+    let (tell, chosen) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .add_filter(name, &[extension])
+        .pick_files(|files| {
+            let _ = tell.send(files);
+        });
+    let Some(files) = chosen.await? else {
+        return Ok(None);
+    };
+    let progress = Arc::<Progress>::default();
+    let title = format!("Adding to {}", launcher.instances.get(&id)?.name);
+    let work = async {
+        for file in files {
+            launcher.instances.take(&id, kind, &file.into_path()?)?;
+        }
+        let instance = launcher.instances.look(&id)?;
+        let unknown = instance.items.iter().filter(|i| i.source.is_none());
+        let sums: Vec<String> = unknown.map(|i| i.sha512.clone()).collect();
+        // They work as well without a name.
+        if let Ok(known) = launcher.sites.identify(&sums).await {
+            pack::name_items(&launcher.instances, &id, known)?;
+        }
+        Ok(Some(launcher.instances.look(&id)?))
+    };
+    launcher.job(title, Some(&id), &progress, work).await
+}
+
+#[tauri::command]
+async fn updates(launcher: Of<'_>, id: String) -> Answer<Vec<Update>> {
+    let instance = launcher.instances.look(&id)?;
+    Ok(launcher.sites.updates(&instance).await?)
+}
+
+/// Of the files named, or of all.
+#[tauri::command]
+async fn update(launcher: Of<'_>, id: String, files: Option<Vec<String>>) -> Answer<Instance> {
+    launcher.idle(&id)?;
+    let progress = Arc::<Progress>::default();
+    let title = format!("Updating {}", launcher.instances.get(&id)?.name);
+    let work = async {
+        progress.at("Looking for updates");
+        let instance = launcher.instances.look(&id)?;
+        let (mut wanted, mut seen) = (Vec::new(), HashSet::new());
+        for update in launcher.sites.updates(&instance).await? {
+            if files.as_ref().is_some_and(|f| !f.contains(&update.file)) {
+                continue;
+            }
+            let new = update.release;
+            // Again with what it needs: that can be more than before.
+            let plan = launcher
+                .sites
+                .plan(new.source, &new.project, Some(&new.id), &instance)
+                .await?;
+            wanted.extend(
+                plan.into_iter()
+                    .filter(|w| seen.insert(w.release.project.clone())),
+            );
+        }
+        Ok(launcher
+            .instances
+            .add(&launcher.client, &id, wanted, &progress)
+            .await?)
+    };
+    launcher.job(title, Some(&id), &progress, work).await
+}
+
+#[tauri::command]
+async fn search(launcher: Of<'_>, query: Query) -> Answer<Found> {
+    Ok(launcher.sites.search(&query).await?)
+}
+
+#[tauri::command]
+async fn project(launcher: Of<'_>, source: Source, id: String) -> Answer<Project> {
+    Ok(launcher.sites.project(source, &id).await?)
+}
+
+#[tauri::command]
+async fn releases(launcher: Of<'_>, source: Source, project: String) -> Answer<Vec<Release>> {
+    Ok(launcher.sites.releases(source, &project, None).await?)
+}
+
+// Modpacks
+
+#[tauri::command]
+async fn install_pack(
+    launcher: Of<'_>,
+    source: Source,
+    project: String,
+    release: Option<String>,
+) -> Answer<Instance> {
+    let progress = Arc::<Progress>::default();
+    let about = launcher.sites.project(source, &project).await?;
+    let work = async {
+        progress.at("Downloading the modpack");
+        let release = match release {
+            Some(id) => launcher.sites.release(source, &id).await?,
+            None => {
+                let all = launcher.sites.releases(source, &about.id, None).await?;
+                let newest = all
+                    .iter()
+                    .find(|r| r.channel == "release")
+                    .or(all.first())
+                    .cloned();
+                let Some(newest) = newest else {
+                    return no(format!("{} has no version yet.", about.title));
+                };
+                newest
+            }
+        };
+        let path = launcher
+            .dir
+            .join("cache")
+            .join(format!("{}.pack", release.file.sha512));
+        let file = File {
+            url: release.file.url.clone(),
+            path: path.clone(),
+            sum: release.file.sum(),
+            size: Some(release.file.size),
+            ..File::default()
+        };
+        download::fetch(&launcher.client, vec![file], &progress).await?;
+        let from = Pack {
+            source,
+            project: about.id,
+            release: release.id,
+            number: release.number,
+        };
+        let from = Some((from, about.icon));
+        let made = pack::import(&launcher.sites, &launcher.instances, &path, from, &progress).await;
+        let _ = fs::remove_file(path);
+        Ok(launcher.installer(&progress).install(&made?.id, false).await?)
+    };
+    launcher
+        .job(format!("Installing {}", about.title), None, &progress, work)
+        .await
+}
+
+/// Asks for a modpack on this computer. None if they changed their mind.
+#[tauri::command]
+async fn import(app: AppHandle, launcher: Of<'_>) -> Answer<Option<Instance>> {
+    let (tell, chosen) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .add_filter("Modpacks", &["mrpack", "zip"])
+        .pick_file(|file| {
+            let _ = tell.send(file);
+        });
+    let Some(file) = chosen.await? else {
+        return Ok(None);
+    };
+    let (file, progress) = (file.into_path()?, Arc::<Progress>::default());
+    let work = async {
+        let made = pack::import(&launcher.sites, &launcher.instances, &file, None, &progress).await?;
+        Ok(Some(
+            launcher.installer(&progress).install(&made.id, false).await?,
+        ))
+    };
+    launcher
+        .job("Installing a modpack".into(), None, &progress, work)
+        .await
+}
+
+/// Where it was saved. None if they changed their mind.
+#[tauri::command]
+async fn export(
+    app: AppHandle,
+    launcher: Of<'_>,
+    id: String,
+    source: Source,
+    version: String,
+) -> Answer<Option<PathBuf>> {
+    let extension = if source == Source::Modrinth {
+        "mrpack"
+    } else {
+        "zip"
+    };
+    let (tell, chosen) = tokio::sync::oneshot::channel();
+    let suggested = format!("{id}-{}.{extension}", version.trim());
+    app.dialog()
+        .file()
+        .set_file_name(suggested)
+        .add_filter("Modpack", &[extension])
+        .save_file(|file| {
+            let _ = tell.send(file);
+        });
+    let Some(file) = chosen.await? else {
+        return Ok(None);
+    };
+    let (file, progress) = (file.into_path()?, Arc::<Progress>::default());
+    let title = format!("Exporting {}", launcher.instances.get(&id)?.name);
+    let work = async {
+        progress.at("Writing the modpack");
+        pack::export(&launcher.sites, &launcher.instances, &id, source, &version, &file).await?;
+        Ok(Some(file))
+    };
+    launcher.job(title, Some(&id), &progress, work).await
+}
+
+// Worlds, logs and folders
+
+#[tauri::command(async)]
+fn worlds(launcher: Of, id: String) -> Answer<Vec<World>> {
+    Ok(launcher.instances.worlds(&id)?)
+}
+
+#[tauri::command]
+async fn back_up(launcher: Of<'_>, id: String) -> Answer<()> {
+    launcher.idle(&id)?;
+    let progress = Arc::<Progress>::default();
+    let title = format!("Copying the worlds of {}", launcher.instances.get(&id)?.name);
+    let work = async {
+        progress.at("Writing the copy");
+        let instances = launcher.instances.clone();
+        let id = id.clone();
+        let made = tauri::async_runtime::spawn_blocking(move || instances.back_up(&id)).await??;
+        if made.is_none() {
+            no("There are no worlds yet.")
+        } else {
+            Ok(())
+        }
+    };
+    launcher.job(title, Some(&id), &progress, work).await
+}
+
+#[tauri::command(async)]
+fn logs(launcher: Of, id: String) -> Answer<Vec<String>> {
+    Ok(launcher.instances.logs(&id)?)
+}
+
+#[tauri::command(async)]
+fn log(launcher: Of, id: String, name: String) -> Answer<String> {
+    Ok(launcher.instances.log(&id, &name)?)
+}
+
+#[tauri::command(async)]
+fn open_folder(app: AppHandle, launcher: Of, id: String, folder: String) -> Answer<()> {
+    let path = match folder.as_str() {
+        "backups" => launcher.instances.dir(&id)?.join("backups"),
+        "" => launcher.instances.game(&id)?,
+        "mods" | "resourcepacks" | "shaderpacks" | "saves" | "screenshots" | "logs" => {
+            launcher.instances.game(&id)?.join(folder)
+        }
+        _ => return no("There is no such folder."),
+    };
+    fs::create_dir_all(&path)?;
+    Ok(app.opener().open_path(path.to_string_lossy(), None::<&str>)?)
+}
+
+// The account of the game
+
+#[derive(Serialize)]
+struct Players {
+    /// Whether Microsoft knows this build of the launcher.
+    ready: bool,
+    #[serde(flatten)]
+    accounts: Accounts,
+}
+
+fn players(launcher: &Launcher) -> Players {
+    Players {
+        ready: launcher.auth.ready(),
+        accounts: launcher.auth.accounts(),
+    }
+}
+
+#[tauri::command(async)]
+fn accounts(launcher: Of) -> Players {
+    players(&launcher)
+}
+
+#[tauri::command]
+async fn sign_in(app: AppHandle, launcher: Of<'_>) -> Answer<Players> {
+    launcher.auth.sign_in(|url| browse(&app, url)).await?;
+    crate::show(&app);
+    Ok(players(&launcher))
+}
+
+#[tauri::command(async)]
+fn choose_account(launcher: Of, uuid: String) -> Answer<Players> {
+    launcher.auth.choose(&uuid)?;
+    Ok(players(&launcher))
+}
+
+#[tauri::command]
+async fn forget_account(launcher: Of<'_>, uuid: String) -> Answer<Players> {
+    launcher.auth.forget(&uuid).await?;
+    Ok(players(&launcher))
+}
+
+#[tauri::command]
+async fn wear_in_game(launcher: Of<'_>, png: Vec<u8>, slim: bool) -> Answer<Account> {
+    Ok(launcher.auth.wear(png, slim).await?)
+}
+
+/// The page may not read pictures of other sites, which drawing them on a model needs.
+#[tauri::command]
+async fn skin_picture(launcher: Of<'_>, url: String) -> Answer<Response> {
+    let ours = format!("{}/", launcher.modkitsu.site);
+    if !url.starts_with("https://textures.minecraft.net/") && !url.starts_with(&ours) {
+        return no("This is no address of a skin.");
+    }
+    let answer = launcher.client.get(url).send().await?.error_for_status()?;
+    if answer.content_length().is_none_or(|n| n > 1 << 20) {
+        return no("This is no picture of a skin.");
+    }
+    Ok(Response::new(answer.bytes().await?.to_vec()))
+}
+
+// The account of ModKitsu
+
+#[tauri::command]
+async fn me(launcher: Of<'_>) -> Answer<Option<Me>> {
+    Ok(launcher.modkitsu.me().await?)
+}
+
+#[tauri::command]
+async fn modkitsu_sign_in(app: AppHandle, launcher: Of<'_>) -> Answer<Me> {
+    let me = launcher.modkitsu.sign_in(|url| browse(&app, url)).await?;
+    crate::show(&app);
+    Ok(me)
+}
+
+#[tauri::command]
+async fn modkitsu_sign_out(launcher: Of<'_>) -> Answer<()> {
+    Ok(launcher.modkitsu.sign_out().await?)
+}
+
+#[tauri::command]
+async fn skins(launcher: Of<'_>) -> Answer<Vec<Skin>> {
+    Ok(launcher.modkitsu.skins().await?)
+}
+
+#[tauri::command]
+async fn add_skin(launcher: Of<'_>, name: String, slim: bool, png: Vec<u8>) -> Answer<()> {
+    Ok(launcher.modkitsu.add_skin(&name, slim, png).await?)
+}
+
+#[tauri::command]
+async fn wear(launcher: Of<'_>, id: String) -> Answer<()> {
+    Ok(launcher.modkitsu.wear(&id).await?)
+}
+
+#[tauri::command]
+async fn delete_skin(launcher: Of<'_>, id: String) -> Answer<()> {
+    Ok(launcher.modkitsu.delete_skin(&id).await?)
+}

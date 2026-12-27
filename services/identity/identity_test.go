@@ -607,6 +607,12 @@ func TestAccessMatrix(t *testing.T) {
 		"PUT /v1/me/avatar":                 people,
 		"DELETE /v1/me/avatar":              people,
 		"GET /v1/users":                     {"admin"},
+		"POST /v1/auth/launcher":            people,
+		"DELETE /v1/auth/launcher/token":    append(slices.Clone(people), "admin token"),
+		"GET /v1/me/skins":                  append(slices.Clone(people), "admin token"),
+		"POST /v1/me/skins":                 append(slices.Clone(people), "admin token"),
+		"PUT /v1/me/skins/active":           append(slices.Clone(people), "admin token"),
+		"DELETE /v1/me/skins/{id}":          append(slices.Clone(people), "admin token"),
 	}
 	_, victim := a.seed(t, auth.RoleUser, false)
 	protected := 0
@@ -630,7 +636,7 @@ func TestAccessMatrix(t *testing.T) {
 				c, _ = a.seed(t, k.role, k.mfa)
 			}
 			if k.token {
-				made := c.want(t, "POST", "/v1/me/tokens", `{"name":"x","scopes":["profile:read","project:read","project:write","version:write"]}`, 201, "")
+				made := c.want(t, "POST", "/v1/me/tokens", `{"name":"x","scopes":["profile:read","project:read","project:write","version:write","skin:write"]}`, 201, "")
 				c = a.client()
 				c.bearer = made.s("token")
 			}
@@ -695,14 +701,14 @@ func TestFindUser(t *testing.T) {
 
 func TestGrantAdmin(t *testing.T) {
 	a := start(t)
-	a.login(t, "github", "Root")
+	a.login(t, "github", "Owner")
 	if err := grantAdmin(t.Context(), a.pool, []string{"nobody"}); err == nil {
 		t.Error("unknown user accepted")
 	}
 	if err := grantAdmin(t.Context(), a.pool, nil); err == nil {
 		t.Error("missing argument accepted")
 	}
-	if err := grantAdmin(t.Context(), a.pool, []string{"root"}); err != nil {
+	if err := grantAdmin(t.Context(), a.pool, []string{"owner"}); err != nil {
 		t.Fatal(err)
 	}
 	if a.str(t, "SELECT role FROM users") != "admin" || a.str(t, "SELECT count(*)::text FROM audit_log") != "1" {

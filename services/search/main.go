@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"errors"
@@ -41,6 +42,8 @@ type settings struct {
 	RedisURL, CatalogAddr                    string
 	MeiliURL, MeiliKey                       string
 	QdrantURL, QdrantKey, EmbedURL, EmbedKey string
+	ModrinthURL, CurseforgeURL               string // base URLs of their APIs
+	CurseforgeKey                            string // without it, CurseForge is left out
 	TrustedHops, PerIP                       int
 }
 
@@ -67,6 +70,8 @@ func loadSettings() (settings, error) {
 		RedisURL: os.Getenv("REDIS_URL"), CatalogAddr: os.Getenv("CATALOG_ADDR"),
 		MeiliURL: os.Getenv("MEILI_URL"), MeiliKey: os.Getenv("MEILI_KEY"),
 		QdrantURL: os.Getenv("QDRANT_URL"), QdrantKey: os.Getenv("QDRANT_KEY"), EmbedURL: os.Getenv("EMBED_URL"), EmbedKey: os.Getenv("EMBED_KEY"),
+		ModrinthURL:   strings.TrimSuffix(cmp.Or(os.Getenv("MODRINTH_API_URL"), "https://api.modrinth.com"), "/"),
+		CurseforgeURL: strings.TrimSuffix(cmp.Or(os.Getenv("CURSEFORGE_API_URL"), "https://api.curseforge.com"), "/"), CurseforgeKey: os.Getenv("CURSEFORGE_API_KEY"),
 	}
 	var errs []error
 	for name, v := range map[string]string{"REDIS_URL": s.RedisURL, "CATALOG_ADDR": s.CatalogAddr} {
@@ -115,12 +120,17 @@ func newService(s settings) (service.Service, error) {
 		}
 		ix.catalog = catalogv1.NewCatalogServiceClient(conn)
 	}
+	outside := modrinth{client{base: s.ModrinthURL}}
+	sites := map[string]site{"modrinth": outside}
+	if s.CurseforgeKey != "" {
+		sites["curseforge"] = curseforge{client{base: s.CurseforgeURL, key: s.CurseforgeKey, keyHeader: "x-api-key"}}
+	}
 	return service.Service{
 		Name:       "search",
 		Migrations: migrations,
 		Consumes:   map[string]event.Handler{projectChanged: markStale, projectHidden: markStale, versionPublished: markStale},
 		Routes: func(mux *http.ServeMux, _ *pgxpool.Pool) {
-			(&api{ix}).register(mux, m)
+			(&api{ix, outside, sites}).register(mux, m)
 		},
 		Background: func(ctx context.Context, pool *pgxpool.Pool, _ jetstream.JetStream) { ix.run(ctx, pool) },
 		Commands:   map[string]func(context.Context, *pgxpool.Pool, []string) error{"reindex": ix.reindex},

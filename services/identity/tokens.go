@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strings"
@@ -68,37 +69,55 @@ func (a *api) createToken(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "invalid_expiry", "expires_in_days must be 1 to 365")
 		return
 	}
-	id, err := uuid.NewV7()
+	t, secret, err := a.newToken(r.Context(), caller(r).UserID, in.Name, scopes, days)
 	if err != nil {
-		internalError(w, r, err)
+		tokenProblem(w, r, err)
 		return
 	}
-	userID, secret := caller(r).UserID, tokenPrefix+newSecret()
-	var t apiToken
-	err = pgx.BeginFunc(r.Context(), a.pool, func(tx pgx.Tx) error {
+	// The only time the token is ever shown.
+	httpx.WriteJSON(w, http.StatusCreated, struct {
+		apiToken
+		Token string `json:"token"`
+	}{t, secret})
+}
+
+// newToken returns pgx.ErrNoRows for whoever has too many.
+func (a *api) newToken(ctx context.Context, user uuid.UUID, name string, scopes []string, days int) (t apiToken, secret string, err error) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return t, "", err
+	}
+	secret = tokenPrefix + newSecret()
+	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		// The lock makes the limit hold under concurrent requests.
-		if _, err := tx.Exec(r.Context(), "SELECT 1 FROM users WHERE id = $1 FOR UPDATE", userID); err != nil {
+		if err := lockUser(ctx, tx, user); err != nil {
 			return err
 		}
-		rows, _ := tx.Query(r.Context(), `INSERT INTO api_tokens (id, user_id, name, token_hash, scopes, expires_at)
+		rows, _ := tx.Query(ctx, `INSERT INTO api_tokens (id, user_id, name, token_hash, scopes, expires_at)
 			SELECT $1, $2, $3, $4, $5, now() + make_interval(days => $6)
 			WHERE (SELECT count(*) FROM api_tokens WHERE user_id = $2) < $7 RETURNING `+tokenColumns,
-			id, userID, in.Name, digest(secret), scopes, days, maxTokens)
+			id, user, name, digest(secret), scopes, days, maxTokens)
 		t, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[apiToken])
 		return err
 	})
-	switch {
-	case isNoRows(err):
+	return t, secret, err
+}
+
+func tokenProblem(w http.ResponseWriter, r *http.Request, err error) {
+	if isNoRows(err) {
 		httpx.WriteProblem(w, http.StatusConflict, "too_many_tokens", "delete a token before creating another")
-	case err != nil:
-		internalError(w, r, err)
-	default:
-		// The only time the token is ever shown.
-		httpx.WriteJSON(w, http.StatusCreated, struct {
-			apiToken
-			Token string `json:"token"`
-		}{t, secret})
+		return
 	}
+	internalError(w, r, err)
+}
+
+// lockUser keeps a limit per person, and a deletion of the account, from being passed by.
+func lockUser(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
+	tag, err := tx.Exec(ctx, "SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE", user)
+	if err == nil && tag.RowsAffected() == 0 {
+		return errNoUser
+	}
+	return err
 }
 
 func (a *api) deleteToken(w http.ResponseWriter, r *http.Request) {

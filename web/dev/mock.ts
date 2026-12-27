@@ -236,6 +236,50 @@ on('DELETE', '/v1/me/sessions', () => {
 on('DELETE', '/v1/me/sessions/{id}', ({ ids }) => {
 	db.sessions = db.sessions.filter((s) => s.id !== ids[0]);
 });
+on('POST', '/v1/auth/launcher', (call) => {
+	call.user();
+	check(/^[\w-]{43}$/.test(call.body.challenge), 'invalid_challenge');
+	return { code: 'sample' };
+});
+
+// Skins
+
+const skin = ({ user_id, ...rest }: Data['skins'][number]) => ({
+	...rest,
+	url: `/v1/users/${user_id}/skins/${rest.id}`
+});
+const skinsOf = (id: string) => db.skins.filter((s) => s.user_id === id);
+on('GET', '/v1/me/skins', (call) => ({ items: skinsOf(call.user().id).map(skin) }));
+on('POST', '/v1/me/skins', (call) => {
+	const data = call.body as unknown as Uint8Array;
+	const mine = skinsOf(call.user().id);
+	check(mine.length < 30, 'too_many_skins', 'you can keep 30 skins', 409);
+	// The size of a PNG is at a fixed place in it.
+	const [width, height] = [data[19], data[23]];
+	check(width === 64 && (height === 64 || height === 32), 'invalid_skin');
+	const made = {
+		...{ user_id: call.user().id, id: newId(), name: call.query.get('name') ?? '' },
+		...{ slim: call.query.get('slim') === 'true', active: false, created_at: now() }
+	};
+	db.blobs.set(made.id, data);
+	db.skins.unshift(made);
+	return skin(made);
+});
+on('PUT', '/v1/me/skins/active', (call) => {
+	const mine = skinsOf(call.user().id);
+	if (!mine.some((s) => s.id === call.body.id)) throw missing();
+	for (const s of mine) s.active = s.id === call.body.id;
+	return undefined as never;
+});
+on('DELETE', '/v1/me/skins/{id}', (call) => {
+	const { id } = call.user();
+	db.skins = db.skins.filter((s) => s.id !== call.ids[0] || s.user_id !== id);
+});
+on('GET', '/v1/users/{user}/skin', ({ ids }) => {
+	const worn = skinsOf(person(ids[0]!).id).find((s) => s.active);
+	if (!worn) throw missing();
+	return { slim: worn.slim, url: skin(worn).url };
+});
 on('GET', '/v1/me/tokens', (call) => {
 	const { id } = call.user();
 	return page(
@@ -1430,6 +1474,12 @@ async function other(
 		const blob = db.blobs.get(avatar);
 		if (blob) return new Response(blob as Uint8Array<ArrayBuffer>);
 		return new Response(drawing(avatar, false), { headers: { 'content-type': 'image/svg+xml' } });
+	}
+	const worn = /^\/v1\/users\/[^/]+\/skins\/([^/]+)$/.exec(pathname);
+	if (worn) {
+		const blob = db.blobs.get(worn[1]!);
+		if (!blob) throw missing();
+		return new Response(blob as Uint8Array<ArrayBuffer>, { headers: { 'content-type': 'image/png' } });
 	}
 	if (pathname === '/v1/me/export')
 		return Response.json(viewer ?? null, {

@@ -1,0 +1,70 @@
+{
+	"$schema": "https://schema.tauri.app/config/2",
+	"productName": "ModKitsu Launcher",
+	"identifier": "id.my.modkitsu.launcher",
+	"build": {
+		"beforeDevCommand": {
+			"script": "bun run dev",
+			"cwd": "../ui"
+		},
+		"beforeBuildCommand": {
+			"script": "bun ../licenses.ts && bun run build",
+			"cwd": "../ui"
+		},
+		"devUrl": "http://localhost:5174",
+		"frontendDist": "../ui/dist"
+	},
+	"app": {
+		"windows": [],
+		"security": {
+			"csp": {
+				"default-src": "'none'",
+				"script-src": "'self'",
+				"style-src": "'self'",
+				"font-src": "'self'",
+				"img-src": "'self' blob: https://modkitsu.my.id https://*.modkitsu.my.id https://cdn.modrinth.com https://media.forgecdn.net",
+				"connect-src": "'self' ipc: http://ipc.localhost",
+				"base-uri": "'none'",
+				"form-action": "'none'"
+			},
+			"devCsp": null
+		}
+	},
+	"bundle": {
+		"active": true,
+		"targets": [
+			"nsis",
+			"dmg",
+			"appimage",
+			"deb"
+		],
+		"icon": [
+			"icons/32x32.png",
+			"icons/128x128.png",
+			"icons/128x128@2x.png",
+			"icons/icon.icns",
+			"icons/icon.ico"
+		],
+		"category": "Game",
+		"license": "AGPL-3.0-only",
+		"licenseFile": "../../LICENSE",
+		"shortDescription": "Launcher for Minecraft: Java Edition content from ModKitsu",
+		"longDescription": "ModKitsu Launcher is not an official Minecraft product. It is not approved by or associated with Mojang or Microsoft."
+	},
+	"plugins": {
+		"updater": {
+			"endpoints": [
+				"https://github.com/SkyTeamExec/modkitsu/releases/latest/download/launcher.json"
+			],
+			"pubkey": "",
+			"requireSignedVersion": true
+		},
+		"deep-link": {
+			"desktop": {
+				"schemes": [
+					"modkitsu"
+				]
+			}
+		}
+	}
+}

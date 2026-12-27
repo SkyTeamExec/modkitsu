@@ -47,7 +47,11 @@ var (
 	sorts         = map[string][]string{"downloads": {"downloads:desc", "updated_at:desc"}, "updated": {"updated_at:desc", "downloads:desc"}}
 )
 
-type api struct{ ix *indexer }
+type api struct {
+	ix       *indexer
+	modrinth modrinth
+	sites    map[string]site // outside of ModKitsu, by source
+}
 
 type item struct {
 	ID           string    `json:"id"`
@@ -67,6 +71,7 @@ type item struct {
 func (a *api) register(mux *http.ServeMux, m *auth.Middleware) {
 	mux.Handle("GET /v1/search", m.Public(0, httpx.Handle(a.search)))
 	mux.Handle("GET /v1/projects/{id}/similar", m.Public(0, httpx.Handle(a.similar)))
+	a.registerContent(mux, m)
 }
 
 func write(w http.ResponseWriter, documents []document, next string, total int, counts *facets) {

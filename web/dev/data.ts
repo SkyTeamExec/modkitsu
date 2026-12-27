@@ -584,6 +584,14 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 			}
 		>(),
 		/** Bytes people uploaded, by SHA-512. */
+		skins: [] as {
+			user_id: string;
+			id: string;
+			name: string;
+			slim: boolean;
+			active: boolean;
+			created_at: string;
+		}[],
 		blobs: new Map<string, Uint8Array>()
 	};
 }

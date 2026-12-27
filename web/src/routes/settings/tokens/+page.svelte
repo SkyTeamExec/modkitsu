@@ -16,7 +16,8 @@
 		['profile:read', 'Read your profile'],
 		['project:read', 'Read your projects, also drafts'],
 		['project:write', 'Create and edit projects'],
-		['version:write', 'Upload and submit versions']
+		['version:write', 'Upload and submit versions'],
+		['skin:write', 'Add, wear and delete skins']
 	];
 	const here = ['invalid_name', 'invalid_scopes', 'invalid_expiry'];
 	let values = $derived(form && 'values' in form ? form.values : undefined);
@@ -30,8 +31,8 @@
 	<div class="about">
 		<h2>API tokens</h2>
 		<p>
-			A token lets a script or build server use the API as you. Tokens cannot change your account, teams or
-			moderation.
+			A token lets a script or build server use the API as you. The launcher makes one when you sign in there.
+			Tokens cannot change your account, teams or moderation.
 		</p>
 	</div>
 	<div class="stack">

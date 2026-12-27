@@ -3,7 +3,7 @@ import { deserialize } from '$app/forms';
 export type Progress = { text: string; percent?: number };
 
 /** Calls a form action of the current page. */
-async function action(name: string, fields: Record<string, string>) {
+export async function action(name: string, fields: Record<string, string | Blob>) {
 	const body = new FormData();
 	for (const [key, value] of Object.entries(fields)) body.set(key, value);
 	const response = await fetch(`?/${name}`, {
@@ -18,9 +18,7 @@ async function action(name: string, fields: Record<string, string>) {
 		);
 	} catch {
 		// A gateway's own error page.
-		throw new Error(
-			'The server took too long to answer. Press Upload again: what already arrived is not sent twice.'
-		);
+		throw new Error('The server took too long to answer. Try again: what already arrived is not sent twice.');
 	}
 	if (result.type === 'success') return result.data ?? {};
 	if (result.type === 'failure')

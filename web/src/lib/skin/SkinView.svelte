@@ -1,0 +1,230 @@
+<script lang="ts">
+	import { boxes, pick, rotation, SIZE, type Pixels, type Texel } from './skin.ts';
+	// A player in 3D. It draws only when something changed, so that it costs nothing to look at.
+	type Props = {
+		pixels: Pixels;
+		slim: boolean;
+		label: string;
+		/** Parts that are not shown. */
+		hidden?: ReadonlySet<string>;
+		outer?: boolean;
+		/** Shows where pixels begin and lets them be painted. */
+		layer?: 0 | 1;
+		onpaint?: (where: Texel, first: boolean) => void;
+		ondone?: () => void;
+	};
+	const nothing: ReadonlySet<string> = new Set();
+	let { pixels, slim, label, hidden = nothing, outer = true, layer = 0, onpaint, ondone }: Props = $props();
+
+	const HALF = 18; // of the height that is seen, in pixels of the model
+	const light = { top: 1, front: 0.96, back: 0.9, right: 0.84, left: 0.84, bottom: 0.66 };
+	let canvas: HTMLCanvasElement;
+	let yaw = $state(-0.5);
+	let pitch = $state(0.18);
+	let size = $state({ width: 0, height: 0 });
+	let failed = $state(false);
+	let gl = $state.raw<WebGLRenderingContext | null>(null);
+	let turn: WebGLUniformLocation | null;
+	let scale: WebGLUniformLocation | null;
+	let grid: WebGLUniformLocation | null;
+
+	function prepare() {
+		const made = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: false });
+		if (!made) return void (failed = true);
+		const program = made.createProgram();
+		for (const [type, code] of [
+			[
+				made.VERTEX_SHADER,
+				`attribute vec3 place; attribute vec3 look; uniform mat3 turn; uniform vec2 scale; varying vec3 at;
+				void main() { vec3 p = place * turn; gl_Position = vec4(p.xy * scale, -p.z / 60.0, 1.0); at = look; }`
+			],
+			[
+				made.FRAGMENT_SHADER,
+				`precision mediump float; uniform sampler2D skin; uniform float grid; varying vec3 at;
+				void main() { vec4 c = texture2D(skin, at.xy / 64.0); if (c.a < 0.02) discard;
+				float odd = mod(floor(at.x) + floor(at.y), 2.0);
+				gl_FragColor = vec4(mix(c.rgb, vec3(0.5), odd * grid) * at.z, c.a); }`
+			]
+		] as const) {
+			const shader = made.createShader(type)!;
+			made.shaderSource(shader, code);
+			made.compileShader(shader);
+			made.attachShader(program, shader);
+		}
+		made.linkProgram(program);
+		if (!made.getProgramParameter(program, made.LINK_STATUS)) return void (failed = !made.isContextLost());
+		made.useProgram(program);
+		made.bindBuffer(made.ARRAY_BUFFER, made.createBuffer());
+		for (const [n, name] of ['place', 'look'].entries()) {
+			const where = made.getAttribLocation(program, name);
+			made.enableVertexAttribArray(where);
+			made.vertexAttribPointer(where, 3, made.FLOAT, false, 24, n * 12);
+		}
+		made.bindTexture(made.TEXTURE_2D, made.createTexture());
+		for (const [name, value] of [
+			[made.TEXTURE_MIN_FILTER, made.NEAREST],
+			[made.TEXTURE_MAG_FILTER, made.NEAREST],
+			[made.TEXTURE_WRAP_S, made.CLAMP_TO_EDGE],
+			[made.TEXTURE_WRAP_T, made.CLAMP_TO_EDGE]
+		] as const)
+			made.texParameteri(made.TEXTURE_2D, name, value);
+		made.enable(made.DEPTH_TEST);
+		made.enable(made.BLEND);
+		made.blendFuncSeparate(made.SRC_ALPHA, made.ONE_MINUS_SRC_ALPHA, made.ONE, made.ONE_MINUS_SRC_ALPHA);
+		turn = made.getUniformLocation(program, 'turn');
+		scale = made.getUniformLocation(program, 'scale');
+		grid = made.getUniformLocation(program, 'grid');
+		gl = made;
+	}
+	$effect(() => {
+		prepare();
+		// Graphics drivers restart now and then.
+		const lost = (e: Event) => (e.preventDefault(), (gl = null));
+		canvas.addEventListener('webglcontextlost', lost);
+		canvas.addEventListener('webglcontextrestored', prepare);
+		const watch = new ResizeObserver(([entry]) => {
+			const { width, height } = entry!.contentRect;
+			size = { width, height };
+		});
+		watch.observe(canvas);
+		const old = canvas;
+		return () => {
+			watch.disconnect();
+			old.removeEventListener('webglcontextlost', lost);
+			old.removeEventListener('webglcontextrestored', prepare);
+			// A page may only have a few of these, and they are not given back by themselves.
+			gl?.getExtension('WEBGL_lose_context')?.loseContext();
+		};
+	});
+
+	let corners = $derived(
+		boxes(slim)
+			.filter((b) => !hidden.has(b.part) && (outer || !b.layer))
+			.flatMap(({ faces }) =>
+				faces.flatMap(({ from, across, down, u, v, w, h, side }) =>
+					(
+						[
+							[0, 0],
+							[1, 0],
+							[0, 1],
+							[0, 1],
+							[1, 0],
+							[1, 1]
+						] as const
+					).flatMap(([a, b]) => [
+						...from.map((n, i) => n + a * across[i]! + b * down[i]!),
+						...[u + a * w, v + b * h, light[side]]
+					])
+				)
+			)
+	);
+	$effect(() => {
+		if (!gl || !size.width) return;
+		const dense = Math.min(devicePixelRatio, 2);
+		canvas.width = size.width * dense;
+		canvas.height = size.height * dense;
+		gl.viewport(0, 0, canvas.width, canvas.height);
+		gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(corners), gl.DYNAMIC_DRAW);
+		gl.texImage2D(
+			gl.TEXTURE_2D,
+			0,
+			gl.RGBA,
+			SIZE,
+			SIZE,
+			0,
+			gl.RGBA,
+			gl.UNSIGNED_BYTE,
+			new Uint8Array(pixels)
+		);
+		// Columns of its transpose, which `place * turn` undoes.
+		gl.uniformMatrix3fv(turn, false, rotation(yaw, pitch).flat());
+		gl.uniform2f(scale, size.height / size.width / HALF, 1 / HALF);
+		gl.uniform1f(grid, onpaint ? 0.07 : 0);
+		gl.clearColor(0, 0, 0, 0);
+		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+		gl.drawArrays(gl.TRIANGLES, 0, corners.length / 6);
+	});
+
+	let action: 'paint' | 'turn' | null = null;
+	let last = { x: 0, y: 0 };
+	function under(e: PointerEvent) {
+		const { left, top, width, height } = canvas.getBoundingClientRect();
+		const unit = (2 * HALF) / height;
+		const x = (e.clientX - left - width / 2) * unit;
+		const y = (top + height / 2 - e.clientY) * unit;
+		return pick(boxes(slim), rotation(yaw, pitch), x, y, { hidden, layer });
+	}
+	function down(e: PointerEvent) {
+		if (action) return;
+		canvas.setPointerCapture(e.pointerId);
+		last = { x: e.clientX, y: e.clientY };
+		const where = onpaint && !e.button && under(e);
+		action = where ? 'paint' : 'turn';
+		if (where) onpaint!(where, true);
+	}
+	function move(e: PointerEvent) {
+		if (action === 'turn') tilt((e.clientX - last.x) / 100, (e.clientY - last.y) / 100);
+		if (action === 'paint') {
+			const where = under(e);
+			if (where) onpaint!(where, false);
+		}
+		last = { x: e.clientX, y: e.clientY };
+	}
+	function up() {
+		if (action === 'paint') ondone?.();
+		action = null;
+	}
+	function tilt(x: number, y: number) {
+		yaw += x;
+		pitch = Math.max(-1.5, Math.min(1.5, pitch + y));
+	}
+	function key(e: KeyboardEvent) {
+		const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+		if (!step) return;
+		e.preventDefault();
+		tilt(step[0]! / 5, step[1]! / 5);
+	}
+	/** Shows its other side. */
+	export function around() {
+		yaw += Math.PI;
+	}
+</script>
+
+<!-- Screen readers hand the arrow keys to an application. -->
+<!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
+<canvas
+	bind:this={canvas}
+	class={{ painting: !!onpaint }}
+	role="application"
+	aria-label="{label}. The arrow keys turn it."
+	tabindex="0"
+	onpointerdown={down}
+	onpointermove={move}
+	onpointerup={up}
+	onpointercancel={up}
+	oncontextmenu={(e) => onpaint && e.preventDefault()}
+	onkeydown={key}
+></canvas>
+{#if failed}<p class="muted">This browser cannot show it in 3D.</p>{/if}
+
+<style>
+	canvas {
+		display: block;
+		width: 100%;
+		height: var(--tall, 22rem);
+		border-radius: 0.75rem;
+		cursor: grab;
+		/* A finger turns it from side to side; up and down still scrolls the page. */
+		touch-action: pan-y;
+	}
+	canvas:active {
+		cursor: grabbing;
+	}
+	.painting {
+		cursor: crosshair;
+		touch-action: none;
+	}
+	.painting:active {
+		cursor: crosshair;
+	}
+</style>

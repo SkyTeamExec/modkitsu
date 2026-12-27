@@ -1,0 +1,29 @@
+[package]
+name = "modkitsu-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+getrandom = "0.4.4"
+keyring = "4.2.0"
+# The TLS of the system, so its certificates count and its updates reach us.
+reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "http2", "gzip", "system-proxy", "json", "query", "form", "multipart"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.11.0"
+sha2 = "0.11.3"
+thiserror = "2.0.24"
+tokio = { version = "1.55.0", features = ["process", "rt", "sync", "time", "net", "io-util"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread"] }

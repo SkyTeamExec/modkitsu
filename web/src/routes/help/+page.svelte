@@ -51,6 +51,14 @@
 					'In Settings, under Account. Others see your display name if you have one, and your user name otherwise.'
 				],
 				[
+					'What happens to my old user name when I change it?',
+					'It is kept for you for 30 days, so nobody can pretend to be you. After that anybody can take it. You can change your name again after those 30 days, or go back to the old one at any time before.'
+				],
+				[
+					'How do I change my skin?',
+					'In Settings, under Skins, draw one or upload a PNG. It shows on your profile. Choose it in the launcher to wear it in Minecraft: Java Edition.'
+				],
+				[
 					'Can I use several ways to sign in for one account?',
 					'Yes. In Settings, under Linked accounts, you can add one account of each provider. Do that before you sign in with another one, or it gets an account of its own.'
 				],

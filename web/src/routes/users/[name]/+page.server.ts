@@ -11,13 +11,23 @@ export async function load(event) {
 	// The API also finds an account by its id; the page has one address.
 	if (person.username !== name) redirect(301, `/users/${person.username}`);
 	const cursor = event.url.searchParams.get('cursor') ?? undefined;
-	const [projects, kept, viewer] = await Promise.all([
+	const [projects, kept, viewer, skin] = await Promise.all([
 		ok(api(event).GET('/v1/projects', { params: { query: { member: person.id, cursor } } })),
 		cursor ? null : collections(event, person.id),
-		me(event)
+		me(event),
+		// Most have none, and the page does without.
+		cursor
+			? null
+			: api(event)
+					.GET('/v1/users/{user}/skin', { params: { path: { user: person.id } } })
+					.then(
+						(answer) => answer.data,
+						() => null
+					)
 	]);
 	return {
 		person: { ...person, name: person.display_name || person.username },
+		skin: skin ?? null,
 		own: !!viewer && 'id' in viewer && viewer.id === person.id,
 		projects: await cards(event, projects.items),
 		// As others see it: the owner is sent the private ones too.

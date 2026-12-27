@@ -1,0 +1,383 @@
+mod common;
+
+use std::{fs, io::Write, path::Path};
+
+use common::{Request, ok, serve, status};
+use modkitsu_core::{
+    content::{Kind, Query, Sites, Source},
+    download::Progress,
+    instance::{Instance, Instances, split},
+    loader::Loader,
+    pack,
+};
+use sha1::Sha1;
+use sha2::{Digest, Sha512};
+
+fn hex(bytes: &[u8]) -> String {
+    Sha512::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn fabric(name: &str) -> Instance {
+    Instance {
+        name: name.into(),
+        game: "1.21.4".into(),
+        loader: Loader::Fabric,
+        ..Instance::default()
+    }
+}
+
+/// Our site with two others behind it: Modrinth with a mod that needs a library, each in two versions, and
+/// CurseForge with the same library and a mod that needs it.
+fn site(r: &Request, at: &str) -> common::Answer {
+    let version = |id: &str, project: &str, loader: &str, game: &str, day: u32, kind: &str, needs: &str| {
+        let sha = hex(id.as_bytes());
+        format!(
+            r#"{{"id":"{id}","project_id":"{project}","version_number":"{day}","channel":"{kind}","status":"published",
+            "published_at":"2026-01-0{day}","game_versions":["{game}"],"loaders":["{loader}"],"dependencies":[{needs}],
+            "files":[{{"url":"{at}/file/{id}","filename":"{id}.jar","is_primary":true,"size_bytes":{},"sha512":"{sha}"}}]}}"#,
+            id.len()
+        )
+    };
+    let need = r#"{"project_id":"lib","version_id":null,"kind":"required"}"#;
+    // CurseForge knows files by another sum.
+    let curse = |id: &str, project: &str, url: &str, needs: &str| {
+        let sha: String = Sha1::digest(id).iter().map(|b| format!("{b:02x}")).collect();
+        format!(
+            r#"{{"id":"{id}","project_id":"{project}","version_number":"1","channel":"release","status":"published",
+            "published_at":"2026-01-09","game_versions":["1.21.4"],"loaders":["fabric"],"dependencies":[{needs}],
+            "files":[{{"url":"{url}","filename":"{id}.jar","is_primary":true,"size_bytes":{},"sha1":"{sha}"}}]}}"#,
+            id.len()
+        )
+    };
+    let path = r.path.split('?').next().unwrap();
+    if let Some(path) = path.strip_prefix("/v1/content/curseforge/projects/") {
+        let need = r#"{"project_id":"7","version_id":null,"kind":"required"}"#;
+        return match path {
+            "7" => ok(r#"{"id":"7","title":"Lib","type":"mod","marks":["lib/ann"]}"#),
+            "8" => ok(r#"{"id":"8","title":"Other","type":"mod","marks":["other/bob"]}"#),
+            "9" => ok(r#"{"id":"9","title":"Closed","type":"mod","marks":[]}"#),
+            "7/versions" => ok(format!(
+                r#"{{"items":[{}]}}"#,
+                curse("lib-c", "7", &format!("{at}/file/lib-c"), "")
+            )),
+            "8/versions" => ok(format!(
+                r#"{{"items":[{}]}}"#,
+                curse("other", "8", &format!("{at}/file/other"), need)
+            )),
+            "9/versions" => ok(format!(r#"{{"items":[{}]}}"#, curse("closed", "9", "", ""))),
+            _ => status(404),
+        };
+    }
+    match path.strip_prefix("/v1/content").unwrap_or(path) {
+        "/modrinth/projects/main" | "/modrinth/projects/main-slug" => {
+            ok(r#"{"id":"main","slug":"main-slug","title":"Main","type":"mod","marks":["main/ann"]}"#)
+        }
+        "/modrinth/projects/lib" => {
+            ok(r#"{"id":"lib","slug":"lib","title":"Lib","type":"mod","marks":["lib/ann"]}"#)
+        }
+        "/modrinth/projects/main/versions" => ok(format!(
+            r#"{{"items":[{},{},{},{}]}}"#,
+            version("main-beta", "main", "fabric", "1.21.4", 4, "beta", need),
+            version("main-forge", "main", "forge", "1.21.4", 3, "release", ""),
+            version("main-2", "main", "fabric", "1.21.4", 2, "release", need),
+            version("main-old", "main", "fabric", "1.20", 1, "release", ""),
+        )),
+        "/modrinth/projects/lib/versions" => ok(format!(
+            r#"{{"items":[{}]}}"#,
+            version("lib-1", "lib", "fabric", "1.21.4", 1, "release", "")
+        )),
+        "/modrinth/versions/main-1" => ok(version("main-1", "main", "fabric", "1.21.4", 1, "release", "")),
+        "/updates" => ok(format!(
+            r#"{{"items":[{{"source":"modrinth","project_id":"main","version":{}}}]}}"#,
+            version("main-2", "main", "fabric", "1.21.4", 2, "release", need)
+        )),
+        _ => match path.strip_prefix("/file/") {
+            Some(name) => ok(name.as_bytes()),
+            None => status(404),
+        },
+    }
+}
+
+async fn sites() -> Sites {
+    let at = std::sync::Arc::new(std::sync::OnceLock::new());
+    let own = at.clone();
+    let (url, _) = serve(move |r| site(r, own.get().map_or("", String::as_str))).await;
+    at.set(url.clone()).unwrap();
+    Sites {
+        client: reqwest::Client::new(),
+        modkitsu: url,
+    }
+}
+
+#[tokio::test]
+async fn a_mod_comes_with_what_it_needs_and_is_updated() {
+    let dir = tempfile::tempdir().unwrap();
+    let (sites, instances, progress) = (sites().await, Instances::new(dir.path()), Progress::default());
+    let id = instances.create(fabric("One")).unwrap().id;
+    let add = async |release: Option<&str>| {
+        let plan = sites
+            .plan(
+                Source::Modrinth,
+                "main-slug",
+                release,
+                &instances.look(&id).unwrap(),
+            )
+            .await
+            .unwrap();
+        instances.add(&sites.client, &id, plan, &progress).await.unwrap()
+    };
+    let names = |i: &Instance| i.items.iter().map(|i| (i.file.clone(), i.on)).collect::<Vec<_>>();
+
+    // An old one, chosen by hand and switched off.
+    assert_eq!(names(&add(Some("main-1")).await), [("main-1.jar".into(), true)]);
+    let off = instances.switch(&id, Kind::Mod, "main-1.jar", false).unwrap();
+    assert_eq!(names(&off), [("main-1.jar".into(), false)]);
+    let updates = sites.updates(&off).await.unwrap();
+    assert_eq!(
+        (updates[0].file.as_str(), updates[0].release.id.as_str()),
+        ("main-1.jar", "main-2")
+    );
+
+    // Of the newest that fits, with its library; the old one is gone, and it is still off.
+    let after = add(None).await;
+    assert_eq!(
+        names(&after),
+        [("lib-1.jar".into(), true), ("main-2.jar".into(), false)]
+    );
+    assert!(sites.updates(&after).await.unwrap().is_empty());
+    let mods = instances.game(&id).unwrap().join("mods");
+    assert_eq!(fs::read(mods.join("main-2.jar.disabled")).unwrap(), b"main-2");
+
+    // Somebody puts a file there and deletes another.
+    fs::write(mods.join("own.jar"), "mine").unwrap();
+    fs::remove_file(mods.join("lib-1.jar")).unwrap();
+    let seen = instances.look(&id).unwrap();
+    assert_eq!(
+        names(&seen),
+        [("main-2.jar".into(), false), ("own.jar".into(), true)]
+    );
+    assert_eq!(seen.items[1].source, None);
+
+    let plain = Instance {
+        loader: Loader::Vanilla,
+        ..seen
+    };
+    let problem = sites
+        .plan(Source::Modrinth, "main", None, &plain)
+        .await
+        .unwrap_err();
+    assert!(problem.to_string().contains("no version for 1.21.4"), "{problem}");
+}
+
+#[tokio::test]
+async fn a_mod_of_two_sites_comes_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (sites, instances, progress) = (sites().await, Instances::new(dir.path()), Progress::default());
+    let id = instances.create(fabric("One")).unwrap().id;
+    let add = async |source: Source, project: &str| {
+        let plan = sites
+            .plan(source, project, None, &instances.look(&id).unwrap())
+            .await?;
+        instances.add(&sites.client, &id, plan, &progress).await
+    };
+    let files = |i: &Instance| i.items.iter().map(|i| i.file.clone()).collect::<Vec<_>>();
+
+    // Its library is there already, from the other site.
+    add(Source::Modrinth, "lib").await.unwrap();
+    let both = add(Source::CurseForge, "8").await.unwrap();
+    assert_eq!(files(&both), ["lib-1.jar", "other.jar"]);
+    // Its sum was not known before.
+    assert_eq!(both.items[1].sha512, hex(b"other"));
+
+    // Asked for from the other site, it takes the place.
+    let swapped = add(Source::CurseForge, "7").await.unwrap();
+    assert_eq!(files(&swapped), ["lib-c.jar", "other.jar"]);
+    assert!(!instances.game(&id).unwrap().join("mods/lib-1.jar").exists());
+
+    let closed = add(Source::CurseForge, "9").await.unwrap_err().to_string();
+    assert!(closed.contains("lets only CurseForge hand it out"), "{closed}");
+}
+
+#[tokio::test]
+async fn a_search_is_one_question_to_our_site() {
+    let answer = r#"{"items":[{"id":"u","slug":"fox","type":"mod","title":"Fox","icon":"ab","marks":["modrinth/fox"],
+        "sources":[{"source":"modkitsu","id":"u"},{"source":"curseforge","id":"3"}]}],"more":true,"away":["modrinth"]}"#;
+    let (at, asked) = serve(move |_| ok(answer)).await;
+    let sites = Sites {
+        client: reqwest::Client::new(),
+        modkitsu: at.clone(),
+    };
+    let query = Query {
+        words: "a&type=x#".into(),
+        source: Some(Source::CurseForge),
+        game: Some("1.21.4".into()),
+        loaders: vec!["fabric".into()],
+        ..Query::default()
+    };
+    let found = sites.search(&query).await.unwrap();
+    assert!(found.more && found.away == [Source::Modrinth] && found.items[0].sources.len() == 2);
+    assert_eq!(found.items[0].icon, format!("{at}/launcher/icon/ab"));
+    let asked = asked.lock().unwrap();
+    assert_eq!(asked.len(), 1);
+    assert!(asked[0].path.starts_with("/v1/content/search?type=mod&"));
+    assert!(asked[0].path.contains("q=a%26type%3Dx%23") && asked[0].path.contains("source=curseforge"));
+}
+
+fn archive(path: &Path, files: &[(&str, &str)]) {
+    let mut zip = zip::ZipWriter::new(fs::File::create(path).unwrap());
+    for (name, text) in files {
+        zip.start_file(*name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap();
+}
+
+const PACK: &str = r#"{"formatVersion":1,"game":"minecraft","versionId":"1","name":"Pack: ü","files":[FILES],
+    "dependencies":{"minecraft":"1.21.4","fabric-loader":"0.16.9"}}"#;
+
+#[tokio::test]
+async fn a_pack_becomes_an_instance_and_a_pack_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (sites, instances, progress) = (sites().await, Instances::new(dir.path()), Progress::default());
+    let file = dir.path().join("x.mrpack");
+    archive(
+        &file,
+        &[
+            ("modrinth.index.json", &PACK.replace("FILES", "")),
+            ("overrides/config/a.toml", "server"),
+            ("client-overrides/config/a.toml", "client"),
+            ("overrides/mods/own.jar", "jar"),
+            ("notes.txt", "not for the game"),
+        ],
+    );
+    let made = pack::import(&sites, &instances, &file, None, &progress)
+        .await
+        .unwrap();
+    assert_eq!(
+        (made.name.as_str(), made.id.as_str(), made.build.as_deref()),
+        ("Pack: ü", "pack", Some("0.16.9"))
+    );
+    let game = instances.game(&made.id).unwrap();
+    assert_eq!(fs::read_to_string(game.join("config/a.toml")).unwrap(), "client");
+    assert!(!game.join("notes.txt").exists());
+    assert_eq!(made.items[0].file, "own.jar");
+
+    let out = dir.path().join("out.mrpack");
+    fs::create_dir_all(game.join("saves/World")).unwrap();
+    fs::write(game.join("saves/World/level.dat"), "").unwrap();
+    pack::export(&sites, &instances, &made.id, Source::Modrinth, "2", &out)
+        .await
+        .unwrap();
+    let zip = zip::ZipArchive::new(fs::File::open(&out).unwrap()).unwrap();
+    let mut names: Vec<_> = zip.file_names().map(Result::unwrap).collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            "modrinth.index.json",
+            "overrides/config/a.toml",
+            "overrides/mods/own.jar"
+        ]
+    );
+    let problem = pack::export(&sites, &instances, &made.id, Source::ModKitsu, "2", &out)
+        .await
+        .unwrap_err();
+    assert!(problem.to_string().contains("own.jar"), "{problem}");
+    assert_eq!(instances.create(fabric("Pack!")).unwrap().id, "pack-2");
+}
+
+#[tokio::test]
+async fn a_bad_pack_leaves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (sites, instances, progress) = (sites().await, Instances::new(dir.path()), Progress::default());
+    let file = dir.path().join("x.mrpack");
+    let one = |path: &str, url: &str| {
+        let file = format!(
+            r#"{{"path":"{path}","hashes":{{"sha1":"a","sha512":"b"}},"downloads":["{url}"],"fileSize":1}}"#
+        );
+        PACK.replace("FILES", &file)
+    };
+    let good = "https://cdn.modrinth.com/data/x";
+    for files in [
+        vec![("modrinth.index.json", one("../../evil.jar", good))],
+        vec![(
+            "modrinth.index.json",
+            one("mods/a.jar", "https://evil.example/a.jar"),
+        )],
+        vec![(
+            "modrinth.index.json",
+            one("mods/a.jar", "http://cdn.modrinth.com/a.jar"),
+        )],
+        vec![
+            ("modrinth.index.json", PACK.replace("FILES", "")),
+            ("overrides/../../evil.txt", "x".into()),
+        ],
+        vec![("something.json", "{}".into())],
+    ] {
+        let files: Vec<(&str, &str)> = files.iter().map(|(n, t)| (*n, t.as_str())).collect();
+        archive(&file, &files);
+        assert!(
+            pack::import(&sites, &instances, &file, None, &progress)
+                .await
+                .is_err(),
+            "{files:?}"
+        );
+        assert!(instances.list().is_empty(), "{files:?}");
+    }
+    assert_eq!(
+        fs::read_dir(dir.path()).unwrap().count(),
+        2,
+        "the pack and the empty folder of instances"
+    );
+}
+
+#[test]
+fn worlds_are_copied_before_the_version_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let instances = Instances::new(dir.path());
+    let id = instances.create(fabric("CON")).unwrap().id;
+    assert_eq!(id, "instance-con");
+    let world = instances.game(&id).unwrap().join("saves/My World");
+    fs::create_dir_all(world.join("region")).unwrap();
+    fs::write(world.join("level.dat"), "level").unwrap();
+    fs::write(world.join("region/r.0.0.mca"), "land").unwrap();
+    assert_eq!(instances.worlds(&id).unwrap()[0].folder, "My World");
+
+    let moved = instances
+        .move_to(&id, "26.4.1".into(), Loader::Vanilla, None)
+        .unwrap();
+    assert!(!moved.installed && moved.game == "26.4.1");
+    let backups = fs::read_dir(dir.path().join("instances").join(&id).join("backups")).unwrap();
+    let backup = backups.map(|e| e.unwrap().path()).next().unwrap();
+    let zip = zip::ZipArchive::new(fs::File::open(backup).unwrap()).unwrap();
+    assert!(
+        zip.file_names()
+            .any(|n| n.unwrap() == "saves/My World/region/r.0.0.mca")
+    );
+
+    for bad in ["..", "../..", "a/b", ""] {
+        assert!(
+            instances.get(bad).is_err() && instances.delete(bad).is_err(),
+            "{bad}"
+        );
+    }
+    instances.delete(&id).unwrap();
+    assert!(instances.list().is_empty());
+}
+
+#[test]
+fn files_and_words_of_the_person() {
+    let dir = tempfile::tempdir().unwrap();
+    let instances = Instances::new(dir.path());
+    let id = instances.create(fabric("One")).unwrap().id;
+    let own = dir.path().join("own.jar");
+    fs::write(&own, "mine").unwrap();
+    instances.take(&id, Kind::Mod, &own).unwrap();
+    assert!(instances.take(&id, Kind::Shader, &own).is_err());
+    assert_eq!(instances.look(&id).unwrap().items[0].title, "own.jar");
+    assert_eq!(
+        split(r#" -Da=1  "-Db=C:\My Mods" '' -Dc="x y"z "#),
+        ["-Da=1", r"-Db=C:\My Mods", "", "-Dc=x yz"]
+    );
+}

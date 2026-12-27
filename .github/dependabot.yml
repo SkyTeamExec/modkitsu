@@ -9,6 +9,14 @@ updates:
     directory: /web
     schedule: {interval: weekly}
     groups: {web: {patterns: ["*"]}}
+  - package-ecosystem: cargo
+    directory: /launcher
+    schedule: {interval: weekly}
+    groups: {launcher: {patterns: ["*"]}}
+  - package-ecosystem: bun
+    directory: /launcher/ui
+    schedule: {interval: weekly}
+    groups: {launcher-ui: {patterns: ["*"]}}
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly}

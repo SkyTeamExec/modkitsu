@@ -31,6 +31,7 @@ func (a *api) routes() []route {
 	// Only sessions unless a scope is named: a token must not manage its account.
 	user := &auth.Rule{Role: auth.RoleUser}
 	sensitive := &auth.Rule{Role: auth.RoleUser, PerIP: a.AuthPerIP}
+	skins := &auth.Rule{Role: auth.RoleUser, Scope: auth.ScopeSkinWrite}
 	return []route{
 		{"GET /v1/auth/providers", nil, a.listProviders},
 		{"GET /v1/auth/{provider}/start", nil, a.start},
@@ -55,6 +56,15 @@ func (a *api) routes() []route {
 		{"GET /v1/me/tokens", user, a.listTokens},
 		{"POST /v1/me/tokens", user, a.createToken},
 		{"DELETE /v1/me/tokens/{id}", user, a.deleteToken},
+		{"POST /v1/auth/launcher", sensitive, a.allowLauncher},
+		{"POST /v1/auth/launcher/token", nil, a.launcherToken},
+		{"DELETE /v1/auth/launcher/token", &auth.Rule{Role: auth.RoleUser, Scope: auth.ScopeProfileRead}, a.endLauncherToken},
+		{"GET /v1/me/skins", skins, a.listSkins},
+		{"POST /v1/me/skins", skins, a.addSkin},
+		{"PUT /v1/me/skins/active", skins, a.wearSkin},
+		{"DELETE /v1/me/skins/{id}", skins, a.deleteSkin},
+		{"GET /v1/users/{user}/skin", nil, a.getWornSkin},
+		{"GET /v1/users/{user}/skins/{id}", nil, a.getSkin},
 		{"GET /v1/users", &auth.Rule{Role: auth.RoleAdmin}, a.listUsers},
 		{"GET /v1/users/{user}", nil, a.getUser},
 		{"GET /v1/users/{user}/avatar", nil, a.getAvatar},

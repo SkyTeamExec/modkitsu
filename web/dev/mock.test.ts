@@ -254,3 +254,23 @@ test('search counts, leaves out and follows dependencies', async () => {
 	expect(users).toContain('deep-dread');
 	expect((await search('q=caves&facets=true')).facets).toBeUndefined();
 });
+
+test('skins: the one that is worn is on the profile', async () => {
+	const png = new Uint8Array(24);
+	png[19] = png[23] = 64;
+	const add = async (body: Uint8Array<ArrayBuffer>) => {
+		const headers = { cookie: '__Host-session=kitsune', 'content-type': 'image/png' };
+		const url = `${site}/v1/me/skins?name=Fox&slim=true`;
+		const answer = await handle(new Request(url, { method: 'POST', headers, body }));
+		return (await answer.json()) as { id: string; code: string; url: string };
+	};
+	expect((await add(new Uint8Array(24))).code).toBe('invalid_skin');
+	const { id, url } = await add(png);
+	expect((await as('', 'GET', '/v1/users/kitsune/skin')).status).toBe(404);
+	expect((await as('player', 'PUT', '/v1/me/skins/active', { id })).status).toBe(404);
+	await as('kitsune', 'PUT', '/v1/me/skins/active', { id });
+	expect((await as('', 'GET', '/v1/users/kitsune/skin')).body).toEqual({ slim: true, url });
+	expect((await handle(new Request(site + url))).headers.get('content-type')).toBe('image/png');
+	await as('player', 'DELETE', `/v1/me/skins/${id}`);
+	expect((await as('kitsune', 'GET', '/v1/me/skins')).body.items).toHaveLength(1);
+});

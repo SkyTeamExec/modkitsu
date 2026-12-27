@@ -24,7 +24,10 @@ const (
 
 var httpClient = &http.Client{Transport: otelhttp.NewTransport(http.DefaultTransport), Timeout: 10 * time.Second}
 
-type client struct{ base, key string }
+type client struct {
+	base, key string
+	keyHeader string // for sites that want the key in another header
+}
 
 // statusError is an answer that is not 2xx. Code is Meilisearch's error code.
 type statusError struct {
@@ -59,7 +62,10 @@ func (c client) do(ctx context.Context, method, path string, in, out any) error 
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if c.key != "" {
+	req.Header.Set("User-Agent", "ModKitsu") // Modrinth blocks clients without a name
+	if c.keyHeader != "" {
+		req.Header.Set(c.keyHeader, c.key)
+	} else if c.key != "" {
 		req.Header.Set("Authorization", "Bearer "+c.key) // Meilisearch, embedding
 		req.Header.Set("api-key", c.key)                 // Qdrant
 	}
@@ -80,7 +86,7 @@ func (c client) do(ctx context.Context, method, path string, in, out any) error 
 		_, _ = io.Copy(io.Discard, res.Body)
 		return nil
 	}
-	return json.NewDecoder(res.Body).Decode(out)
+	return json.NewDecoder(io.LimitReader(res.Body, 64<<20)).Decode(out)
 }
 
 // document is a project as Meilisearch keeps it.

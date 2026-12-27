@@ -26,6 +26,8 @@ static_resources:
                           route: {cluster: file, timeout: 30s}
                         - match: {path_separated_prefix: /v1/search}
                           route: {cluster: search, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/content}
+                          route: {cluster: search, timeout: 30s}
                         - match: {path_separated_prefix: /v1/moderation}
                           route: {cluster: moderation, timeout: 30s}
                         - match: {path_separated_prefix: /v1/reports}

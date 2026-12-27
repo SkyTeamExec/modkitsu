@@ -33,6 +33,8 @@ Find, publish and download mods, plugins, modpacks, resource packs and data pack
 - **Publish together.** Teams and organizations with roles, drafts, changelogs, galleries,
   dependencies, statistics and revenue sharing (payouts are switched off for now).
 - **Moderate fairly.** Reports, reasons for each decision, and appeals that somebody else decides.
+- **Play it.** A small [launcher](launcher/README.md) for Windows, macOS and Linux installs the game with its mods,
+  and wears the skin you drew.
 - **Feel at home.** Light and dark, themes for four seasons, and a fox that walks along the page.
   It works with a keyboard, with reduced motion, and can be read without JavaScript.
 

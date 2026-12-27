@@ -18,6 +18,7 @@ Open source platform for Minecraft: Java Edition content. License AGPL-3.0.
     services/   one directory per service, copied from services/ping
     deploy/     compose, Helm chart, cluster manifests
     web/        SvelteKit frontend (Bun)
+    launcher/   desktop launcher: Rust core, Tauri window, Svelte pages that share web/
     brand/      logo, mascot and pictures; made by `bun run brand` in web/, never by hand
 
 ## Code rules

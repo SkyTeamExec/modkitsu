@@ -8,6 +8,7 @@ const pages = [
 	'/',
 	'/search',
 	'/charts',
+	'/launcher',
 	'/about',
 	'/creators',
 	'/developers',

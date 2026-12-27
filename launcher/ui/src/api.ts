@@ -1,0 +1,189 @@
+import { invoke } from '@tauri-apps/api/core';
+
+// What app/src/commands.rs answers.
+export type Source = 'modkitsu' | 'modrinth' | 'curseforge';
+export type At = { source: Source; id: string };
+export type Kind = 'mod' | 'resourcepack' | 'shader' | 'modpack';
+export type Loader = 'vanilla' | 'fabric' | 'quilt' | 'neoforge' | 'forge';
+export type Theme = 'system' | 'light' | 'dark';
+export type Settings = { theme: Theme; minimise: boolean };
+export type About = {
+	version: string;
+	os: 'windows' | 'osx' | 'linux';
+	settings: Settings;
+};
+export type Job = {
+	title: string;
+	instance: string | null;
+	stage: string;
+	done: number;
+	total: number;
+};
+export type Crash = { instance: string; name: string; words: string | null };
+export type Status = {
+	job: Job | null;
+	games: [id: string, started: number][];
+	crash: Crash | null;
+	link: string | null;
+};
+export type Version = { id: string; kind: string; released: string };
+export type Versions = {
+	latest: { release: string; snapshot: string };
+	versions: Version[];
+	offline: boolean;
+};
+export type Build = { version: string; stable: boolean };
+export type Item = {
+	kind: Kind;
+	file: string;
+	on: boolean;
+	title: string;
+	number: string;
+	icon: string;
+	source: Source | null;
+	project: string | null;
+	release: string | null;
+	marks: string[];
+};
+export type Instance = {
+	id: string;
+	name: string;
+	icon: string;
+	game: string;
+	loader: Loader;
+	build: string | null;
+	installed: boolean;
+	memory: number | null;
+	java_args: string;
+	java: string | null;
+	size: [number, number] | null;
+	created: number;
+	played: number | null;
+	played_seconds: number;
+	items: Item[];
+	pack: {
+		source: Source;
+		project: string;
+		release: string;
+		number: string;
+	} | null;
+};
+export type Project = {
+	source: Source;
+	id: string;
+	slug: string;
+	kind: Kind | null;
+	title: string;
+	summary: string;
+	icon: string;
+	downloads: number;
+	updated: string;
+	body: string;
+	page: string;
+	/** The same project elsewhere shares one of these. */
+	marks: string[];
+	/** Everywhere it is, this one first. */
+	sources: At[];
+};
+export type Found = { items: Project[]; more: boolean; away: Source[] };
+export type Release = {
+	source: Source;
+	id: string;
+	project: string;
+	number: string;
+	channel: string;
+	published: string;
+	changelog: string;
+	games: string[];
+	loaders: string[];
+};
+export type Update = { file: string; release: Release };
+export type Query = {
+	words: string;
+	source: Source | null;
+	kind: Kind;
+	game: string | null;
+	loaders: string[];
+	sort: 'relevance' | 'downloads' | 'updated';
+	page: number;
+};
+export type World = { folder: string; played: number };
+export type Account = { uuid: string; name: string; skin: string };
+export type Players = { ready: boolean; active: string | null; all: Account[] };
+export type Me = {
+	id: string;
+	username: string;
+	display_name: string;
+	avatar_url: string;
+};
+export type Newer = { version: string; installs: boolean };
+export type Skin = {
+	id: string;
+	name: string;
+	slim: boolean;
+	active: boolean;
+	url: string;
+};
+
+const ask =
+	<Answer, Asked extends object | void = void>(command: string) =>
+	(asked: Asked) =>
+		invoke<Answer>(command, (asked ?? undefined) as Record<string, unknown> | undefined);
+
+type One = { id: string };
+type OfFile = One & { kind: Kind; file: string };
+type OfProject = { source: Source; project: string; release?: string };
+type OfVersion = { game: string; loader: Loader; build: string | null };
+export type Options = Pick<Instance, 'name' | 'memory' | 'java_args' | 'java' | 'size'>;
+
+export const api = {
+	about: ask<About>('about'),
+	newer: ask<Newer | null>('newer'),
+	renew: ask<void>('renew'),
+	setSettings: ask<void, { settings: Settings }>('set_settings'),
+	status: ask<Status>('status'),
+	stopJob: ask<void>('stop_job'),
+	openPage: ask<void, { url: string }>('open_page'),
+	openBedrock: ask<void>('open_bedrock'),
+	versions: ask<Versions>('versions_of_game'),
+	builds: ask<Build[], { loader: Loader; game: string }>('builds'),
+	instances: ask<Instance[]>('instances'),
+	instance: ask<Instance, One>('instance'),
+	create: ask<Instance, OfVersion & { name: string }>('create'),
+	change: ask<Instance, One & { options: Options }>('change'),
+	delete: ask<void, One>('delete'),
+	moveTo: ask<Instance, One & OfVersion>('move_to'),
+	install: ask<Instance, One & { repair: boolean }>('install'),
+	play: ask<void, One & { world?: string }>('play'),
+	stopGame: ask<void, One>('stop_game'),
+	switch: ask<Instance, OfFile & { on: boolean }>('switch'),
+	remove: ask<Instance, OfFile>('remove'),
+	add: ask<Instance, One & OfProject>('add'),
+	addFiles: ask<Instance | null, One & { kind: Kind }>('add_files'),
+	updates: ask<Update[], One>('updates'),
+	update: ask<Instance, One & { files?: string[] }>('update'),
+	search: ask<Found, { query: Query }>('search'),
+	project: ask<Project, One & { source: Source }>('project'),
+	releases: ask<Release[], { source: Source; project: string }>('releases'),
+	installPack: ask<Instance, OfProject>('install_pack'),
+	import: ask<Instance | null>('import'),
+	export: ask<string | null, One & { source: Source; version: string }>('export'),
+	worlds: ask<World[], One>('worlds'),
+	backUp: ask<void, One>('back_up'),
+	logs: ask<string[], One>('logs'),
+	log: ask<string, One & { name: string }>('log'),
+	openFolder: ask<void, One & { folder: string }>('open_folder'),
+	accounts: ask<Players>('accounts'),
+	signIn: ask<Players>('sign_in'),
+	chooseAccount: ask<Players, { uuid: string }>('choose_account'),
+	forgetAccount: ask<Players, { uuid: string }>('forget_account'),
+	wearInGame: ask<Account, { png: number[]; slim: boolean }>('wear_in_game'),
+	skinPicture: ask<ArrayBuffer, { url: string }>('skin_picture'),
+	me: ask<Me | null>('me'),
+	modkitsuSignIn: ask<Me>('modkitsu_sign_in'),
+	modkitsuSignOut: ask<void>('modkitsu_sign_out'),
+	skins: ask<Skin[]>('skins'),
+	addSkin: ask<void, { name: string; slim: boolean; png: number[] }>('add_skin'),
+	wear: ask<void, One>('wear'),
+	deleteSkin: ask<void, One>('delete_skin')
+};

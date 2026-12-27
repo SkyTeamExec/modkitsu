@@ -1,0 +1,248 @@
+// The pages in a browser, with a launcher that only pretends: `bun run dev`, then /dev.html.
+// Projects are the real ones, from the site named in SITE or else ours. None of this is in the launcher.
+import { mockIPC } from '@tauri-apps/api/mocks';
+import type { Instance, Item, Job, Players, Project, Skin } from './api.ts';
+
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const item = (kind: Item['kind'], title: string, more: Partial<Item> = {}): Item => ({
+	kind,
+	title,
+	file: `${title}.jar`,
+	on: true,
+	number: '1.2.3',
+	icon: '',
+	source: 'modrinth',
+	project: title,
+	release: 'r',
+	marks: [],
+	...more
+});
+const instance = (id: string, more: Partial<Instance> = {}): Instance => ({
+	id,
+	name: id,
+	icon: '',
+	game: '1.21.4',
+	loader: 'fabric',
+	build: '0.20.1',
+	installed: true,
+	memory: null,
+	java_args: '',
+	java: null,
+	size: null,
+	created: 1,
+	played: null,
+	played_seconds: 0,
+	items: [],
+	pack: null,
+	...more
+});
+const address = new URLSearchParams(location.search);
+const empty = address.has('empty');
+let instances = empty
+	? []
+	: [
+			instance('Forest server', {
+				played: Date.now() / 1000 - 7200,
+				played_seconds: 12_060,
+				items: [
+					item('mod', 'Sodium'),
+					item('mod', 'Lithium', { on: false }),
+					item('mod', 'my-own-mod', {
+						number: '',
+						source: null,
+						project: null
+					}),
+					item('shader', 'Some shader')
+				]
+			}),
+			instance('Minecraft 26.4.1', {
+				game: '26.4.1',
+				loader: 'vanilla',
+				build: null,
+				installed: false
+			}),
+			instance('A pack with a very long name that needs two lines', {
+				loader: 'neoforge'
+			})
+		];
+let players: Players = {
+	ready: true,
+	active: empty ? null : 'a',
+	all: empty ? [] : [{ uuid: 'a', name: 'KitsuneFox', skin: '' }]
+};
+let job: Job | null = null;
+let games: [string, number][] = [];
+let skins: Skin[] = [];
+let count = 0;
+const pictures = new Map<string, ArrayBuffer>();
+
+async function site(path: string) {
+	const answer = await fetch(`/v1/content/${path}`);
+	if (!answer.ok) throw new Error(`${answer.status}`);
+	return answer.json();
+}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- somebody else's answer
+const project = (p: any): Project => ({
+	...p,
+	source: p.sources[0].source,
+	kind: p.type,
+	updated: p.updated_at,
+	body: p.body_md ?? ''
+});
+
+async function work(title: string, id: string | null) {
+	for (let done = 0; done <= 20; done++) {
+		job = {
+			title,
+			instance: id,
+			stage: 'Downloading the game',
+			done: done * 31e6,
+			total: 620e6
+		};
+		await wait(300);
+	}
+	job = null;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- as it comes over the bridge
+mockIPC(async (command, args: any) => {
+	const one = () => instances.find((i) => i.id === args.id)!;
+	switch (command) {
+		case 'about':
+			return {
+				version: '0.0.0',
+				os: 'windows',
+				settings: { theme: 'system', minimise: false }
+			};
+		case 'newer':
+			return address.has('newer') ? { version: '9.9.9', installs: true } : null;
+		case 'renew':
+			await wait(1500);
+			throw 'The pretended launcher cannot be replaced.';
+		case 'status':
+			return { job, games, crash: null, link: null };
+		case 'accounts':
+			return players;
+		case 'sign_in':
+			await wait(1500);
+			return (players = {
+				ready: true,
+				active: 'a',
+				all: [{ uuid: 'a', name: 'KitsuneFox', skin: '' }]
+			});
+		case 'me':
+			return empty
+				? null
+				: {
+						id: '1',
+						username: 'kitsune',
+						display_name: 'Kitsune',
+						avatar_url: ''
+					};
+		case 'instances':
+			return instances;
+		case 'instance':
+			return one();
+		case 'create':
+			instances = [instance(args.name, { ...args, installed: false }), ...instances];
+			return instances[0];
+		case 'install':
+			await work(`Installing ${args.id}`, args.id);
+			one().installed = true;
+			return one();
+		case 'play':
+			games = [[args.id, 1]];
+			return;
+		case 'stop_game':
+			games = [];
+			return;
+		case 'switch':
+			one().items.find((i) => i.file === args.file)!.on = args.on;
+			return { ...one() };
+		case 'updates':
+			return [
+				{
+					file: 'Sodium.jar',
+					release: { number: '1.3.0', source: 'modrinth', project: 'Sodium' }
+				}
+			];
+		case 'versions_of_game': {
+			const all = await (
+				await fetch('https://piston-meta.mojang.com/mc/game/version_manifest_v2.json')
+			).json();
+			return {
+				latest: all.latest,
+				offline: false,
+				versions: all.versions.map((v: Record<string, string>) => ({
+					id: v.id,
+					kind: v.type,
+					released: v.releaseTime
+				}))
+			};
+		}
+		case 'builds':
+			await wait(400);
+			return [
+				{ version: '0.21.0-beta', stable: false },
+				{ version: '0.20.1', stable: true }
+			];
+		case 'search': {
+			const { words, source, kind, game, loaders, sort, page } = args.query;
+			const asked = new URLSearchParams({ q: words, type: kind, sort, page });
+			if (source) asked.set('source', source);
+			if (game) asked.set('game_version', game);
+			for (const loader of loaders) asked.append('loader', loader);
+			const found = await site(`search?${asked}`);
+			return { ...found, items: found.items.map(project) };
+		}
+		case 'project':
+			return project(await site(`${args.source}/projects/${args.id}`));
+		case 'releases':
+			return (await site(`${args.source}/projects/${args.project}/versions`)).items.map(
+				(v: Record<string, unknown>) => ({
+					source: args.source,
+					id: v.id,
+					project: v.project_id,
+					number: v.version_number,
+					channel: v.channel,
+					published: v.published_at,
+					changelog: '',
+					games: v.game_versions,
+					loaders: v.loaders
+				})
+			);
+		case 'worlds':
+			return empty ? [] : [{ folder: 'New World', played: Date.now() / 1000 - 90_000 }];
+		case 'logs':
+			return ['logs/launcher.log', 'logs/latest.log', 'crash-reports/crash-1.txt'];
+		case 'log':
+			return Array.from(
+				{ length: 200 },
+				(_, n) => `[12:00:${n}] [main/INFO]: Line ${n} of ${args.name}`
+			).join('\n');
+		case 'skins':
+			return skins;
+		case 'skin_picture':
+			return pictures.get(args.url);
+		case 'add_skin': {
+			const id = String(++count);
+			pictures.set(id, new Uint8Array(args.png).buffer);
+			skins = [{ id, name: args.name, slim: args.slim, active: false, url: id }, ...skins];
+			return;
+		}
+		case 'wear':
+			skins = skins.map((s) => ({ ...s, active: s.id === args.id }));
+			return;
+		case 'wear_in_game':
+			return players.all[0];
+		case 'delete_skin':
+			skins = skins.filter((s) => s.id !== args.id);
+			return;
+		case 'open_page':
+			console.log('opens', args.url);
+			return;
+		default:
+			throw `The pretended launcher has no ${command}.`;
+	}
+});
+await import('./main.ts');

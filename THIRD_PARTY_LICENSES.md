@@ -5,6 +5,9 @@ ships to browsers and to its server: the packages that end up in the output of `
 `web/`, at the versions of `web/bun.lock`. Build and test tools are not shipped and not listed. Each
 package's full licence text is in its directory under `web/node_modules`.
 
+The launcher carries its own list with the full texts: `launcher/licenses.ts` writes it before each build, and the
+launcher shows it in its settings.
+
 ## Needs legal review: GSAP
 
 | Package | Version | Licence | Copyright |

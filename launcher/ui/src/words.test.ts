@@ -1,0 +1,73 @@
+import { expect, test } from 'bun:test';
+import type { Item, Project } from './api.ts';
+import { duration, join, left, linked, speed, there } from './words.ts';
+
+test('time in words', () => {
+	expect(duration(20)).toBe('less than a minute');
+	expect(duration(3600)).toBe('1 h');
+	expect(duration(12_060)).toBe('3 h 21 min');
+	expect(left(100, 0)).toBe('');
+	expect(left(1000, 100)).toBe('about 10 s left');
+	expect(left(61_000, 1000)).toBe('about 2 min left');
+});
+
+test('a speed needs a while to be known', () => {
+	expect(speed([])).toBe(0);
+	expect(
+		speed([
+			{ at: 0, done: 0 },
+			{ at: 500, done: 9 }
+		])
+	).toBe(0);
+	expect(
+		speed([
+			{ at: 0, done: 0 },
+			{ at: 2000, done: 4000 }
+		])
+	).toBe(2000);
+	// The next part of a job begins at nothing again.
+	expect(
+		speed([
+			{ at: 0, done: 900 },
+			{ at: 2000, done: 0 }
+		])
+	).toBe(0);
+});
+
+test('only links to a project mean something', () => {
+	expect(linked('modkitsu://project/fox-tails')).toBe('fox-tails');
+	expect(linked('modkitsu://project/fox/')).toBe('fox');
+	for (const bad of [
+		'modkitsu://install/fox',
+		'modkitsu://project/../x',
+		'modkitsu://project/a%2Fb',
+		'modkitsu://project/a?b',
+		'https://project/fox'
+	])
+		expect(linked(bad)).toBeUndefined();
+});
+
+test('a project of several sites is shown once', () => {
+	const card = (source: 'modrinth' | 'curseforge', id: string, ...marks: string[]) =>
+		({
+			source,
+			id,
+			title: id,
+			marks,
+			sources: [{ source, id }]
+		}) as unknown as Project;
+	const shown = join([], [card('modrinth', 'm1', 'sodium/ann'), card('modrinth', 'm2', 'chalk/bob')]);
+	const all = join(shown, [
+		card('curseforge', '1', 'sodium/ann', 'sodium/cid'),
+		// Another project of that site, for another loader.
+		card('curseforge', '2', 'sodium/ann'),
+		card('curseforge', '3', 'chalk/eve'),
+		card('modrinth', 'm2', 'chalk/bob')
+	]);
+	expect(all.map((p) => p.sources.map((s) => s.id).join())).toEqual(['m1,1', 'm2', '2', '3']);
+
+	const item = (project: string, ...marks: string[]) => ({ project, marks }) as unknown as Item;
+	expect(there([item('1')], all[0]!)).toBeDefined();
+	expect(there([item('other', 'sodium/cid')], all[0]!)).toBeDefined();
+	expect(there([item('other', 'chalk/bob')], all[0]!)).toBeUndefined();
+});

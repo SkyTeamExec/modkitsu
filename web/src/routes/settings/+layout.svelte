@@ -20,6 +20,7 @@
 		label="Settings"
 		parts={[
 			{ href: '/settings', label: 'Account', icon: 'person' },
+			{ href: '/settings/skins', label: 'Skins', icon: 'edit' },
 			{ href: '/settings/accounts', label: 'Linked accounts', icon: 'link' },
 			{ href: '/settings/security', label: 'Security', icon: 'moderation' },
 			{ href: '/settings/notifications', label: 'Notifications', icon: 'inbox' },

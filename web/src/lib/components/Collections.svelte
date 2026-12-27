@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { projectCount, SEEN } from '#lib/collections.ts';
 	import { formatAgo } from '#lib/content.ts';
-	import type { Collection } from '#lib/server/api.ts';
+	import type { Collection } from '#lib/shapes.ts';
 	import Icon from './Icon.svelte';
 	// `own` also says who can see each of them.
 	let { items, own = false }: { items: Collection[]; own?: boolean } = $props();

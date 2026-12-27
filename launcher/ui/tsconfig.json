@@ -11,7 +11,7 @@
 		"isolatedModules": true,
 		"skipLibCheck": true,
 		"noUncheckedIndexedAccess": true,
-		"lib": ["ES2023", "DOM", "DOM.Iterable"],
+		"lib": ["ES2024", "DOM", "DOM.Iterable"],
 		"types": ["svelte", "vite/client", "bun"],
 		"paths": {
 			"#web/*": ["../../web/src/*"],

@@ -79,7 +79,26 @@ var modrinthCategories = map[string]string{"building": "decoration", "world-gene
 
 // In search results loaders are among the categories.
 var modrinthLoaders = []string{"fabric", "neoforge", "forge", "quilt", "babric", "bta-babric", "java-agent", "legacy-fabric", "liteloader", "modloader",
-	"nilloader", "ornithe", "rift", "iris", "optifine", "canvas", "vanilla", "minecraft", "datapack"}
+	"nilloader", "ornithe", "rift", "iris", "optifine", "canvas", "vanilla", "minecraft", "datapack",
+	"paper", "spigot", "bukkit", "folia", "purpur", "sponge", "bungeecord", "geyser", "velocity", "waterfall"}
+
+// Those that servers and proxies run.
+var modrinthServers = modrinthLoaders[slices.Index(modrinthLoaders, "paper"):]
+
+// kind is what it is here: Modrinth calls plugins and data packs mods too.
+func kind(theirs string, loaders []string) string {
+	server := func(l string) bool { return slices.Contains(modrinthServers, l) }
+	if theirs != "mod" || slices.ContainsFunc(loaders, func(l string) bool { return l != "datapack" && !server(l) }) {
+		return theirs
+	}
+	if slices.ContainsFunc(loaders, server) {
+		return "plugin"
+	}
+	if len(loaders) > 0 {
+		return "datapack"
+	}
+	return theirs
+}
 
 // sorted takes the loaders out of the categories, which get our names.
 func (p modrinthProject) sorted() (categories, loaders []string) {
@@ -145,7 +164,7 @@ func (p modrinthProject) content(authors []string) content {
 	for _, g := range p.Gallery {
 		gallery = append(gallery, picture{cmp.Or(g.Raw, g.URL), g.Title, g.Description})
 	}
-	return content{ID: id, Slug: p.Slug, Type: p.Type, Title: p.Title, Summary: p.Description, Icon: p.Icon, Downloads: p.Downloads,
+	return content{ID: id, Slug: p.Slug, Type: kind(p.Type, loaders), Title: p.Title, Summary: p.Description, Icon: p.Icon, Downloads: p.Downloads,
 		UpdatedAt: updated, Page: "https://modrinth.com/" + url.PathEscape(p.Type) + "/" + url.PathEscape(p.Slug), Body: p.Body,
 		Authors: authors, Categories: categories, Loaders: loaders, Followers: cmp.Or(p.Followers, p.Follows), GameVersions: p.Games, PublishedAt: p.Published,
 		License: cmp.Or(p.License.Name, p.License.ID), LicenseURL: p.License.URL, Client: p.Client, Server: p.Server, Gallery: gallery,
@@ -181,17 +200,24 @@ func (m modrinth) about(ctx context.Context, ids []string) ([]modrinthProject, e
 	return out, err
 }
 
+func prefixed(with string, names []string) []string {
+	out := make([]string, len(names))
+	for i, n := range names {
+		out[i] = with + n
+	}
+	return out
+}
+
 func (m modrinth) search(ctx context.Context, w wish) ([]content, int, error) {
 	facets := `[["project_type:` + w.kind + `"]`
+	if w.kind == "" {
+		facets = `[` + asList(prefixed("project_type:", types))
+	}
 	if w.game != "" {
 		facets += `,["versions:` + w.game + `"]`
 	}
 	if len(w.loaders) > 0 {
-		names := make([]string, len(w.loaders))
-		for i, l := range w.loaders {
-			names[i] = "categories:" + l
-		}
-		facets += "," + asList(names)
+		facets += "," + asList(prefixed("categories:", w.loaders))
 	}
 	for _, c := range w.categories {
 		facets += "," + asList([]string{"categories:" + cmp.Or(modrinthCategories[c], c)})
@@ -222,6 +248,8 @@ func (m modrinth) search(ctx context.Context, w wish) ([]content, int, error) {
 	for i, h := range found.Hits {
 		h.Code = code[h.ProjectID]
 		out[i] = h.content([]string{h.Author})
+		// One that is several things is what was searched for.
+		out[i].Type = cmp.Or(w.kind, out[i].Type)
 	}
 	return out, found.Total, nil
 }

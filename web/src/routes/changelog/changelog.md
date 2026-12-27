@@ -31,9 +31,11 @@
 - Managing an organization has pages for details, projects and members, and roles change in a dialog.
 - Your projects show the same cards as the rest of the site.
 - New pages for the news and for the withdrawals that administrators send.
+- On a phone, tables, rankings, tabs and forms fit the screen, and the fox is smaller and hides while you type.
 
 ### Fixed
 
+- On a phone, the page behind an open menu or dialog stays where it is.
 - The launcher shows the icons of projects from ModKitsu.
 - Pictures you upload lose what the camera wrote into them, such as where a photo was taken.
 - Our measurements of the site no longer include the address and browser of visitors.

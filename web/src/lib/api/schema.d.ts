@@ -2700,8 +2700,9 @@ export interface paths {
 		 */
 		get: {
 			parameters: {
-				query: {
-					type: 'mod' | 'modpack' | 'resourcepack' | 'shader';
+				query?: {
+					/** @description everything without it */
+					type?: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader';
 					q?: string;
 					/** @description only this one */
 					source?: components['schemas']['contentSource'];

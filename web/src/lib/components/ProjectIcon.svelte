@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { IconName } from './Icon.svelte';
-	import type { Picture as Source } from '#lib/server/images.ts';
+	import type { Picture as Source } from '#lib/shapes.ts';
 	import Icon from './Icon.svelte';
 	import Picture from './Picture.svelte';
 	let { icon, type }: { icon: Source | null; type: IconName } = $props();

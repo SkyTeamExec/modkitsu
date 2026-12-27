@@ -31,6 +31,7 @@ pub struct Answer {
     pub body: Vec<u8>,
     /// Breaks the connection after so many bytes.
     pub cut: Option<usize>,
+    pub cookie: Option<String>,
 }
 
 pub fn ok(body: impl Into<Vec<u8>>) -> Answer {
@@ -38,6 +39,7 @@ pub fn ok(body: impl Into<Vec<u8>>) -> Answer {
         status: 200,
         body: body.into(),
         cut: None,
+        cookie: None,
     }
 }
 pub fn status(status: u16) -> Answer {
@@ -45,6 +47,7 @@ pub fn status(status: u16) -> Answer {
         status,
         body: Vec::new(),
         cut: None,
+        cookie: None,
     }
 }
 
@@ -85,10 +88,16 @@ pub async fn serve(
                         break request;
                     }
                 };
-                let Answer { status, body, cut } = answer(&request);
+                let Answer {
+                    status,
+                    body,
+                    cut,
+                    cookie,
+                } = answer(&request);
+                let cookie = cookie.map_or(String::new(), |c| format!("Set-Cookie: {c}\r\n"));
                 heard.lock().unwrap().push(request);
                 let head = format!(
-                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\n{cookie}Connection: close\r\n\r\n",
                     body.len()
                 );
                 let _ = stream.write_all(head.as_bytes()).await;

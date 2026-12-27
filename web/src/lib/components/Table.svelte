@@ -8,7 +8,8 @@
 	}: { caption: string; columns: string[]; items: T[]; row: Snippet<[T]> } = $props();
 </script>
 
-<!-- Focusable, so that a wide table can be scrolled with the keyboard. `row` renders the cells. -->
+<!-- Focusable, so that a wide table can be scrolled with the keyboard. `row` renders the cells. Where
+     they have a `data-label`, a phone shows every row as a block of its own. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div role="region" aria-label={caption} tabindex="0">
 	<table>
@@ -28,6 +29,7 @@
 	div {
 		/* Hidden labels in the cells must scroll along, not widen the page. */
 		position: relative;
+		container-type: inline-size;
 		overflow-x: auto;
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
@@ -56,5 +58,48 @@
 	}
 	tbody tr:hover {
 		background: var(--hover);
+	}
+	@container (max-width: 39.99rem) {
+		table:has(:global([data-label])) {
+			display: block;
+			& thead {
+				/* Still read out. */
+				position: absolute;
+				clip-path: inset(50%);
+			}
+			& tbody {
+				display: block;
+			}
+			& tr {
+				display: grid;
+				grid-template-columns: repeat(2, minmax(0, 1fr));
+				gap: 0.6rem 1rem;
+				padding: 0.9rem 1rem;
+			}
+			& tbody tr:first-child {
+				border-top: 0;
+			}
+			& :global(td) {
+				min-width: 0;
+				padding: 0;
+				overflow-wrap: anywhere;
+			}
+			/* What the row is about. */
+			& :global(td:first-child) {
+				grid-column: 1 / -1;
+				font-weight: 500;
+			}
+			& :global([data-label]::before) {
+				content: attr(data-label);
+				display: block;
+				color: var(--ink-2);
+				font-size: var(--small);
+			}
+			/* A button says itself what it does. */
+			& :global(td:empty),
+			& :global([data-label]:has(> :is(button, .button, form))::before) {
+				display: none;
+			}
+		}
 	}
 </style>

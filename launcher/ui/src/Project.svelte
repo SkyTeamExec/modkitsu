@@ -7,9 +7,12 @@
 	import { untrack } from 'svelte';
 	import { api, type At, type Instance, type Project, type Release, type Source } from './api.ts';
 	import Face from './Face.svelte';
+	import Keep from './Keep.svelte';
+	import { instead } from './kit/pages.svelte.ts';
 	import { add, installPack } from './install.ts';
 	import { act, app, back, go, instanceOf, tags } from './state.svelte.ts';
 	import Tabs from './Tabs.svelte';
+	import { toast } from '#web/lib/toast.svelte.ts';
 	import { CONTENT, LOADERS, SITES, there, what } from './words.ts';
 	let { source, id, sources, into }: { source: Source; id: string; sources?: At[]; into?: string } = $props();
 	/** Where it is looked at now; the page may offer several. */
@@ -68,7 +71,10 @@
 			const all = await api.releases({ source: mine.source, project: found.id });
 			if (mine === at) releases = all;
 		} catch (cause) {
-			if (mine === at) problem = String(cause);
+			if (mine !== at) return;
+			// Perhaps it is a draft, which its site shows to its team only.
+			if (mine.source === 'modkitsu' && app.me) return instead(`/projects/${mine.id}`);
+			problem = String(cause);
 		}
 	}
 	$effect(() => {
@@ -119,15 +125,26 @@
 			ok: chosen ? fits(chosen, i) : (releases ?? []).some((r) => fits(r, i))
 		}))
 	);
+	/** Of what no instance holds only the file is of use. */
+	let loose = $derived(kind === 'plugin' || kind === 'datapack');
+	let verb = $derived(loose ? 'Download' : 'Install');
 	function install(release?: Release) {
 		if (!project) return;
+		if (loose) return void save(release);
 		if (kind === 'modpack') return void installPack(project, release);
 		if (target) return void add(target, project, release);
 		chosen = release;
 		choosing = true;
 	}
+	const save = (release?: Release) =>
+		act(`add ${project!.id}`, async () => {
+			const newest = release ?? releases?.find((r) => r.channel === 'release') ?? releases?.[0];
+			if (!newest) throw `${project!.title} has no version yet.`;
+			const at = await api.saveRelease({ source: newest.source, release: newest.id });
+			if (at) toast(`Saved as ${at}`);
+		});
 	let shown = $state(30);
-	let list = $derived(target ? (releases ?? []).filter((r) => fits(r, target)) : (releases ?? []));
+	let list = $derived(target && !loose ? (releases ?? []).filter((r) => fits(r, target)) : (releases ?? []));
 </script>
 
 <div class="stack">
@@ -163,14 +180,24 @@
 				{#if has}<Badge tone="ok">In {target?.name}</Badge>
 				{:else}
 					<button type="button" class="primary" disabled={waits} onclick={() => install()}>
-						<Icon name="download" />{#if waits}Installing{:else if target}Add to {target.name}{:else}Install{/if}
+						<Icon name="download" />{#if waits}{verb}ing{:else if target && !loose}Add to {target.name}{:else}{verb}{/if}
 					</button>
+				{/if}
+				{#if at.source === 'modkitsu'}
+					{#key project.slug + app.me?.id}<Keep slug={project.slug} />{/key}
 				{/if}
 				<button type="button" onclick={() => open(project!.page)}>
 					<Icon name="open" />Open page
 				</button>
 			</div>
 		</header>
+		{#if loose}
+			<p class="panel">
+				{kind === 'plugin'
+					? 'A plugin is for a server. Download its file and put it into the plugins folder there.'
+					: 'A data pack belongs to one world. Download its file and put it into the datapacks folder of the world.'}
+			</p>
+		{/if}
 		{#if sources?.[1]}
 			<div class="picks" role="group" aria-label="Get it from">
 				{#each sources as one (one.source)}
@@ -348,9 +375,9 @@
 								type="button"
 								disabled={waits}
 								onclick={() => install(r)}
-								aria-label="Install {r.number}"
+								aria-label="{verb} {r.number}"
 							>
-								Install
+								{verb}
 							</button>
 						{/if}
 					</li>

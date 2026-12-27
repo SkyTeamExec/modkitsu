@@ -7,7 +7,7 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import Problem from '#lib/components/Problem.svelte';
 	import ProjectList from '#lib/components/ProjectList.svelte';
-	import type { Card } from '#lib/server/cards.ts';
+	import type { Card } from '#lib/shapes.ts';
 	import { at, submit, takes } from '#lib/form.ts';
 
 	let { data, form } = $props();

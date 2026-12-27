@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { api, attempt, ok } from '#lib/server/api.ts';
-import type { Card } from '#lib/server/cards.ts';
+import type { Card } from '#lib/shapes.ts';
 import { read } from '#lib/server/form.ts';
 import { remote } from '#lib/server/images.ts';
 import { listed } from '#lib/server/projects.ts';

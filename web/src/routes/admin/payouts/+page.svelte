@@ -125,15 +125,15 @@
 						>
 							{#snippet row(p)}
 								<td>{p.who}</td>
-								<td class="sum">{p.status === 'paid' ? formatMoney(net(p)) : '-'}</td>
-								<td>{METHODS[p.method].name}</td>
-								<td><Badge tone={tones[p.status]}>{words[p.status]}</Badge></td>
-								<td>
+								<td class="sum" data-label="Sent">{p.status === 'paid' ? formatMoney(net(p)) : '-'}</td>
+								<td data-label="Method">{METHODS[p.method].name}</td>
+								<td data-label="State"><Badge tone={tones[p.status]}>{words[p.status]}</Badge></td>
+								<td data-label="Date">
 									{#if p.decided_at}
 										<time datetime={p.decided_at}>{formatDate(p.decided_at)}</time>
 									{:else}-{/if}
 								</td>
-								<td class="note">{p.note || '-'}</td>
+								<td class="note" data-label="Note">{p.note || '-'}</td>
 							{/snippet}
 						</Table>
 					{/snippet}

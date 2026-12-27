@@ -2,7 +2,7 @@ name: launcher
 
 on:
   pull_request:
-    paths: &paths [launcher/**, web/src/app.css, web/src/lib/**, LICENSE, .github/workflows/launcher.yml]
+    paths: &paths [launcher/**, web/src/**, web/dev/**, LICENSE, .github/workflows/launcher.yml]
   push:
     branches: [main]
     paths: *paths

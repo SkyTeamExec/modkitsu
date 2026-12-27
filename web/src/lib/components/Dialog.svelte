@@ -40,6 +40,7 @@
 		max-height: calc(100dvh - 2rem);
 		margin: auto;
 		padding: 1rem;
+		overscroll-behavior: contain;
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
 		background: var(--panel);

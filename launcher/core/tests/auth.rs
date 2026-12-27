@@ -147,3 +147,26 @@ async fn a_refused_renewal_is_no_missing_connection() {
             .contains("Sign in again")
     );
 }
+
+#[tokio::test]
+async fn the_account_of_modkitsu_can_be_the_active_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let (url, _) = serve(world("", true)).await;
+    let auth = Auth::new(
+        reqwest::Client::new(),
+        "id",
+        servers(&url),
+        dir.path(),
+        Secrets::in_memory(),
+    );
+    let account = auth.sign_in(browser).await.unwrap();
+    auth.choose(None).unwrap();
+    assert_eq!(auth.accounts().active, None);
+    assert_eq!(auth.accounts().all.len(), 1);
+    // It does not own the game, so it does not start it.
+    assert!(auth.player().await.is_err());
+    auth.choose(Some("somebody".into())).unwrap();
+    assert_eq!(auth.accounts().active, None);
+    auth.choose(Some(account.uuid)).unwrap();
+    assert!(auth.player().await.is_ok());
+}

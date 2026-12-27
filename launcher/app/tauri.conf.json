@@ -50,7 +50,12 @@
 		"license": "AGPL-3.0-only",
 		"licenseFile": "../../LICENSE",
 		"shortDescription": "Launcher for Minecraft: Java Edition content from ModKitsu",
-		"longDescription": "ModKitsu Launcher is not an official Minecraft product. It is not approved by or associated with Mojang or Microsoft."
+		"longDescription": "ModKitsu Launcher is not an official Minecraft product. It is not approved by or associated with Mojang or Microsoft.",
+		"windows": {
+			"nsis": {
+				"installerHooks": "./installer.nsh"
+			}
+		}
 	},
 	"plugins": {
 		"updater": {

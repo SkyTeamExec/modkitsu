@@ -1,0 +1,13 @@
+{
+	"identifier": "setup",
+	"description": "What the page of the installer may ask, which is the same program (src/setup.rs).",
+	"windows": [
+		"setup"
+	],
+	"permissions": [
+		"allow-setup-about",
+		"allow-setup-folder",
+		"allow-setup-install",
+		"allow-setup-open"
+	]
+}

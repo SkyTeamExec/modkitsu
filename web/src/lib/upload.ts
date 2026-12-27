@@ -1,4 +1,5 @@
 import { deserialize } from '$app/forms';
+import { put } from '#lib/put.ts';
 
 export type Progress = { text: string; percent?: number };
 
@@ -26,20 +27,6 @@ export async function action(name: string, fields: Record<string, string | Blob>
 	throw new Error(result.type === 'redirect' ? 'Your session has ended. Reload the page.' : undefined);
 }
 
-/** fetch() cannot report how much was sent. */
-function put(url: string, file: File, onprogress: (percent: number) => void) {
-	return new Promise<void>((resolve, reject) => {
-		const request = new XMLHttpRequest();
-		const failed = () => reject(new Error('The connection broke while sending the file. Try again.'));
-		request.upload.onprogress = (e) => onprogress(Math.floor((100 * e.loaded) / e.total));
-		request.onload = () => (request.status < 300 ? resolve() : failed());
-		request.onerror = failed;
-		request.open('PUT', url);
-		request.setRequestHeader('content-type', 'application/octet-stream');
-		request.send(file);
-	});
-}
-
 /** Files that are in storage but not yet checked: pressing Upload again only checks them. */
 const arrived = new WeakMap<File, string>();
 
@@ -57,7 +44,7 @@ export async function upload(
 		report({ text: 'Asking for a place to put the file' });
 		const begun = await action('begin', { ...fields, filename: file.name, size: String(file.size) });
 		await put(begun.url ?? '', file, (percent) =>
-			report(percent < 100 ? { text: `Sending ${file.name}`, percent } : { text: 'Checking size and hash' })
+			report(percent === 100 ? { text: 'Checking size and hash' } : { text: `Sending ${file.name}`, percent })
 		);
 		id = begun.id ?? '';
 		arrived.set(file, id);

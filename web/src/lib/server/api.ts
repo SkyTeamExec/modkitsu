@@ -54,13 +54,19 @@ export function upstream(path: string): string {
 export function api(event: Pick<RequestEvent, 'cookies' | 'getClientAddress'>) {
 	return createClient<paths>({
 		baseUrl: 'http://gateway',
-		fetch: (request) => {
+		fetch: async (request) => {
 			const { pathname, search } = new URL(request.url);
 			const headers = new Headers(request.headers);
 			headers.set('x-forwarded-for', event.getClientAddress());
 			const session = event.cookies.get(SESSION_COOKIE);
 			if (session) headers.set('cookie', `${SESSION_COOKIE}=${session}`);
-			return fetch(new Request(upstream(pathname) + pathname + search, request), {
+			const sent = new Request(upstream(pathname) + pathname + search, {
+				method: request.method,
+				headers,
+				// Whole, as the launcher runs this too, and not every browser sends a stream.
+				body: request.method === 'GET' ? undefined : await request.arrayBuffer()
+			});
+			return fetch(sent, {
 				headers,
 				redirect: 'manual',
 				// Completing an upload hashes the whole file.

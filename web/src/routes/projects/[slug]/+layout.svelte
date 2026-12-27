@@ -127,7 +127,7 @@
 			</div>
 			<div class="actions">
 				{#if data.open && !data.signedIn}
-					<a class="button" href="/signin?next={encodeURIComponent(page.url.pathname)}">
+					<a class="button follow" href="/signin?next={encodeURIComponent(page.url.pathname)}">
 						<Icon name="heart" />Follow
 					</a>
 					<a
@@ -141,7 +141,7 @@
 				{:else if data.following !== undefined}
 					<form method="POST" action="{base}/follow" {@attach enhance(submit())}>
 						<input type="hidden" name="back" value={page.url.pathname + page.url.search} />
-						<button name="follow" value={data.following ? '' : '1'}>
+						<button class="follow" name="follow" value={data.following ? '' : '1'}>
 							<Icon name="heart" filled={data.following} />{data.following ? 'Unfollow' : 'Follow'}
 						</button>
 					</form>
@@ -458,6 +458,38 @@
 	}
 	aside dd {
 		text-align: end;
+	}
+	@media (max-width: 47.99rem) {
+		/* The name stands beside the icon, and all buttons on one line. */
+		.head {
+			--size: 5rem;
+			grid-template-columns: auto minmax(0, 1fr);
+			gap: 0.75rem 1rem;
+			padding-top: calc(var(--band) - 2.25rem);
+		}
+		.what {
+			display: contents;
+		}
+		h1 {
+			align-self: end;
+			min-height: 2.5rem;
+			margin-top: 2.75rem;
+			font-size: 1.625rem;
+		}
+		h1 ~ *,
+		.actions {
+			grid-column: 1 / -1;
+		}
+		.actions {
+			gap: 0.4rem;
+		}
+		.follow > :global(svg),
+		.actions > .primary > :global(svg) {
+			display: none;
+		}
+		.authors {
+			column-gap: 0.9rem;
+		}
 	}
 	@media (min-width: 48rem) {
 		.head {

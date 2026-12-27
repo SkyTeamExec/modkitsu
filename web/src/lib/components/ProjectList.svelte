@@ -7,7 +7,7 @@
 	import { formatAgo, formatCount, formatDate, TYPES, VISIBILITIES, type ProjectType } from '#lib/content.ts';
 	import { play } from '#lib/motion.ts';
 	import { category, loader } from '#lib/tags.ts';
-	import type { Card } from '#lib/server/cards.ts';
+	import type { Card } from '#lib/shapes.ts';
 	import Badge from './Badge.svelte';
 	import Band from './Band.svelte';
 	import Icon from './Icon.svelte';
@@ -79,7 +79,11 @@
 			<div class="what">
 				<div class="name">
 					<h3><a {...lead(item)}>{item.title}</a></h3>
-					{#if item.by}<span>by <a href={item.by.href}>{item.by.name}</a></span>{/if}
+					{#if item.by}
+						<span>
+							by {#if item.by.href}<a href={item.by.href}>{item.by.name}</a>{:else}{item.by.name}{/if}
+						</span>
+					{/if}
 				</div>
 				<p>{item.summary}</p>
 			</div>
@@ -108,14 +112,16 @@
 						<dd>{formatCount(item.followers)}</dd>
 					</div>
 				{/if}
-				<div class="when">
-					<dt><Icon name="history" /><span class="visually-hidden">Updated</span></dt>
-					<dd>
-						<time datetime={item.updated_at} title={formatDate(item.updated_at)}>
-							{formatAgo(item.updated_at)}
-						</time>
-					</dd>
-				</div>
+				{#if item.updated_at}
+					<div class="when">
+						<dt><Icon name="history" /><span class="visually-hidden">Updated</span></dt>
+						<dd>
+							<time datetime={item.updated_at} title={formatDate(item.updated_at)}>
+								{formatAgo(item.updated_at)}
+							</time>
+						</dd>
+					</div>
+				{/if}
 			</dl>
 			{#if action}<div class="action">{@render action(item)}</div>{/if}
 		</li>
@@ -239,6 +245,17 @@
 		color: var(--ink-2);
 		font-weight: 400;
 	}
+	@container (max-width: 39.99rem) {
+		/* In the corner instead of on a line of its own. */
+		ul:not(.cards) li:has(.action) {
+			grid-template-columns: auto minmax(0, 1fr) auto;
+		}
+		ul:not(.cards) .action {
+			grid-row: 1;
+			grid-column: 3;
+			margin: -0.5rem -0.5rem 0 -0.5rem;
+		}
+	}
 	@container (min-width: 40rem) {
 		ul:not(.cards) li {
 			--size: 6rem;
@@ -280,6 +297,11 @@
 		padding-top: calc(var(--band) + 1rem);
 		overflow: hidden;
 		border-radius: 1.1rem;
+	}
+	@media (max-width: 30rem) {
+		.cards li {
+			--band: 7rem;
+		}
 	}
 	.seen {
 		position: absolute;

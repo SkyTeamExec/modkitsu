@@ -50,6 +50,9 @@ pub enum Kind {
     ResourcePack,
     Shader,
     Modpack,
+    /// These two are not for an instance: a server runs one, a world holds the other.
+    Plugin,
+    DataPack,
 }
 
 impl Kind {
@@ -61,12 +64,21 @@ impl Kind {
             Self::ResourcePack => "resourcepack",
             Self::Shader => "shader",
             Self::Modpack => "modpack",
+            Self::Plugin => "plugin",
+            Self::DataPack => "datapack",
         }
     }
     fn of(name: &str) -> Option<Self> {
-        [Self::Mod, Self::ResourcePack, Self::Shader, Self::Modpack]
-            .into_iter()
-            .find(|k| k.name() == name)
+        [
+            Self::Mod,
+            Self::ResourcePack,
+            Self::Shader,
+            Self::Modpack,
+            Self::Plugin,
+            Self::DataPack,
+        ]
+        .into_iter()
+        .find(|k| k.name() == name)
     }
     /// Where the game looks for them.
     pub fn folder(self) -> &'static str {
@@ -74,7 +86,7 @@ impl Kind {
             Self::Mod => "mods",
             Self::ResourcePack => "resourcepacks",
             Self::Shader => "shaderpacks",
-            Self::Modpack => "",
+            Self::Modpack | Self::Plugin | Self::DataPack => "",
         }
     }
 }
@@ -85,6 +97,7 @@ pub struct Query {
     pub words: String,
     /// Nothing means all.
     pub source: Option<Source>,
+    /// Nothing means every kind.
     pub kind: Option<Kind>,
     pub game: Option<String>,
     pub loaders: Vec<String>,
@@ -172,6 +185,8 @@ pub struct Tag {
     pub kind: String,
     pub id: String,
     pub name: String,
+    /// A drawing (SVG) that the site rebuilt from plain shapes.
+    pub icon: String,
     /// What it stands under, if not simply under its kind.
     pub heading: String,
     /// The kinds of projects it is for.
@@ -297,6 +312,9 @@ impl Sites {
         if answer.status() == StatusCode::NOT_FOUND {
             return said("It is no longer there.");
         }
+        if answer.status() == StatusCode::UNPROCESSABLE_ENTITY {
+            return said("ModKitsu cannot search for this yet. Choose another type.");
+        }
         if answer.status() == StatusCode::BAD_GATEWAY {
             return said("The site it comes from does not answer right now. Try again in a while.");
         }
@@ -316,12 +334,13 @@ impl Sites {
     }
 
     pub async fn search(&self, query: &Query) -> Result<Found> {
-        let kind = query.kind.unwrap_or(Kind::Mod);
         let mut url = self.address(&self.modkitsu, &["v1", "content", "search"])?;
         {
             let mut pairs = url.query_pairs_mut();
+            if let Some(kind) = query.kind {
+                pairs.append_pair("type", kind.name());
+            }
             pairs
-                .append_pair("type", kind.name())
                 .append_pair("page", &query.page.clamp(1, 50).to_string())
                 .append_pair("q", query.words.trim())
                 .append_pair(
@@ -341,11 +360,8 @@ impl Sites {
             for category in &query.categories {
                 pairs.append_pair("category", category);
             }
-            // Only mods and packs of them belong to a loader; shaders name Iris and the like there.
-            if matches!(kind, Kind::Mod | Kind::Modpack) {
-                for loader in &query.loaders {
-                    pairs.append_pair("loader", loader);
-                }
+            for loader in &query.loaders {
+                pairs.append_pair("loader", loader);
             }
         }
         let answer: Value = self.get(url).await?;
@@ -600,6 +616,12 @@ impl Sites {
             if kind == Kind::Modpack {
                 return said("A modpack becomes an instance of its own.");
             }
+            if !Kind::IN_INSTANCES.contains(&kind) {
+                return said(format!(
+                    "{} does not go into an instance. Download its file instead.",
+                    about.title
+                ));
+            }
             let release = match version {
                 Some(version) => Some(self.release(source, &version).await?),
                 None => self.best(source, &about.id, kind, instance).await?,
@@ -734,7 +756,7 @@ impl Sites {
             // The main file of the release is not always the one that was asked for.
             let kind = about
                 .kind
-                .filter(|k| *k != Kind::Modpack && sha == release.file.sha512)?;
+                .filter(|k| Kind::IN_INSTANCES.contains(k) && sha == release.file.sha512)?;
             Some((
                 sha,
                 Wanted {

@@ -6,7 +6,7 @@
 	import Create from './Create.svelte';
 	import Face from './Face.svelte';
 	import PlayButton from './PlayButton.svelte';
-	import { act, app, go, keep } from './state.svelte.ts';
+	import { act, app, go, keep, microsoft } from './state.svelte.ts';
 	import { what } from './words.ts';
 
 	let creating = $state(false);
@@ -19,7 +19,6 @@
 			keep(made);
 			go({ page: 'instance', id: made.id });
 		});
-	const signIn = () => act('sign in', async () => (app.players = await api.signIn()));
 </script>
 
 {#snippet ways()}
@@ -82,7 +81,7 @@
 					</p>
 				</div>
 				{#if app.players.ready}
-					<button type="button" class="primary" disabled={app.busy['sign in']} onclick={signIn}>
+					<button type="button" class="primary" disabled={app.busy['sign in']} onclick={microsoft}>
 						{app.busy['sign in'] ? 'Go on in your browser' : 'Sign in with Microsoft'}
 					</button>
 				{:else}

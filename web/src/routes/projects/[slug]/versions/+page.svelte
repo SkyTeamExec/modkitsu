@@ -28,10 +28,12 @@
 		>
 			{#snippet row(v)}
 				<td><a href="{base}/download?version={v.id}">{v.version_number}</a></td>
-				<td><Badge tone={v.channel === 'release' ? 'ok' : 'warn'}>{v.channel}</Badge></td>
-				<td>{shorten(newestFirst(v.game_versions), 3)}</td>
-				<td><Loaders ids={v.loaders} /></td>
-				<td>
+				<td data-label="Channel">
+					<Badge tone={v.channel === 'release' ? 'ok' : 'warn'}>{v.channel}</Badge>
+				</td>
+				<td data-label="Minecraft">{shorten(newestFirst(v.game_versions), 3)}</td>
+				<td data-label="Loaders"><Loaders ids={v.loaders} /></td>
+				<td data-label="Published">
 					{#if v.published_at}<time datetime={v.published_at}>{formatDate(v.published_at)}</time>
 					{:else}<Badge>{v.status.replaceAll('_', ' ')}</Badge>{/if}
 				</td>

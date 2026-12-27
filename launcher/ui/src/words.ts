@@ -1,4 +1,6 @@
+import { TYPES } from '#web/lib/content.ts';
 import type { Instance, Item, Kind, Loader, Project, Source, Tag, Version } from './api.ts';
+import type { View } from './state.svelte.ts';
 
 export const KINDS = [
 	['release', 'Releases'],
@@ -18,12 +20,10 @@ export const SITES: Record<Source, string> = {
 	modrinth: 'Modrinth',
 	curseforge: 'CurseForge'
 };
-export const CONTENT: Record<Kind, { one: string; many: string }> = {
-	mod: { one: 'Mod', many: 'Mods' },
-	modpack: { one: 'Modpack', many: 'Modpacks' },
-	resourcepack: { one: 'Resource pack', many: 'Resource packs' },
-	shader: { one: 'Shader', many: 'Shaders' }
-};
+/** In the order of the site. */
+export const CONTENT: Record<Kind, { one: string; many: string }> = TYPES;
+/** What an instance can hold. Plugins are for servers, and a data pack belongs into one world. */
+export const HELD: Kind[] = ['mod', 'resourcepack', 'shader'];
 
 export const what = (i: Pick<Instance, 'game' | 'loader'>) =>
 	i.loader === 'vanilla' ? `Minecraft ${i.game}` : `${LOADERS[i.loader]} ${i.game}`;
@@ -54,11 +54,11 @@ export function left(bytes: number, speed: number): string {
 		: `about ${Math.ceil(seconds / 60)} min left`;
 }
 
-/** The categories for this kind of project, under their headings. */
-export function filters(tags: Tag[], kind: Kind): [heading: string, tags: Tag[]][] {
+/** The categories for this kind of project, or for any, under their headings. */
+export function filters(tags: Tag[], kind: Kind | null): [heading: string, tags: Tag[]][] {
 	const groups = new Map<string, Tag[]>();
 	for (const tag of tags) {
-		if (tag.kind !== 'category' || !tag.types.includes(kind)) continue;
+		if (tag.kind !== 'category' || (kind && !tag.types.includes(kind))) continue;
 		const heading = tag.heading || 'Category';
 		groups.set(heading, [...(groups.get(heading) ?? []), tag]);
 	}
@@ -93,6 +93,18 @@ export function join(shown: Project[], more: Project[]): Project[] {
 /** The item of an instance that is this project, from whichever site it came. */
 export const there = (items: Item[], p: Pick<Project, 'sources' | 'marks'>) =>
 	items.find((i) => p.sources.some((s) => s.id === i.project) || shares(i, p));
+
+/** The page of the launcher's own that shows what an address on ModKitsu does, if there is one. */
+export function inside({ pathname, searchParams }: URL): View | undefined {
+	if (pathname === '/') return { page: 'home' };
+	if (pathname === '/settings/skins') return { page: 'skins' };
+	if (pathname === '/search') {
+		const kind = searchParams.get('type') ?? '';
+		return { page: 'discover', kind: Object.hasOwn(CONTENT, kind) ? (kind as Kind) : null };
+	}
+	const id = /^\/projects\/([\w-]{1,64})\/?$/.exec(pathname)?.[1];
+	return id ? { page: 'project', source: 'modkitsu', id } : undefined;
+}
 
 /** The project a `modkitsu://project/<name>` link means. A link only ever opens a page. */
 export function linked(link: string): string | undefined {

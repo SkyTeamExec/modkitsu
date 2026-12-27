@@ -1,7 +1,8 @@
 <script lang="ts">
 	import SkinRoom, { type Store } from '#web/lib/skin/SkinRoom.svelte';
 	import { api } from './api.ts';
-	import { app, enter } from './state.svelte.ts';
+	import { enter } from './kit/pages.svelte.ts';
+	import { app } from './state.svelte.ts';
 
 	const bytes = async (png: Blob) => [...new Uint8Array(await png.arrayBuffer())];
 	const picture = async (url: string) => new Blob([await api.skinPicture({ url })]);

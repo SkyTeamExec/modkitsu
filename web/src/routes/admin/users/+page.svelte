@@ -83,8 +83,8 @@
 						</div>
 					</div>
 				</td>
-				<td><Badge tone={tones[person.role]}>{roleName(person.role)}</Badge></td>
-				<td>
+				<td data-label="Role"><Badge tone={tones[person.role]}>{roleName(person.role)}</Badge></td>
+				<td data-label="Signs in with">
 					<ul>
 						{#each person.providers as provider (provider)}
 							<li data-tip={providerName(provider)}>
@@ -93,16 +93,16 @@
 						{:else}<li class="muted">Nothing linked</li>{/each}
 					</ul>
 				</td>
-				<td class={{ muted: !person.mfa }}>{person.mfa ? 'On' : 'Off'}</td>
-				<td>
+				<td class={{ muted: !person.mfa }} data-label="Two-factor">{person.mfa ? 'On' : 'Off'}</td>
+				<td data-label="Last sign-in">
 					{#if person.last_sign_in}
 						<time datetime={person.last_sign_in} title={formatDate(person.last_sign_in)}>
 							{formatAgo(person.last_sign_in)}
 						</time>
 					{:else}<span class="muted">Not signed in now</span>{/if}
 				</td>
-				<td><time datetime={person.created_at}>{formatDate(person.created_at)}</time></td>
-				<td>
+				<td data-label="Joined"><time datetime={person.created_at}>{formatDate(person.created_at)}</time></td>
+				<td data-label="Change">
 					{#if person.username === data.me}<span class="muted">This is you</span>
 					{:else}
 						<a

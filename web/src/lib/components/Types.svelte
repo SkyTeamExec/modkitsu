@@ -2,10 +2,15 @@
 	import { TYPES, type ProjectType } from '#lib/content.ts';
 	import { glide } from '#lib/motion.ts';
 	import Icon from './Icon.svelte';
-	// Chooses a type of project; `href` is the page that shows it ('' for all of them).
-	let { type, href }: { type: string; href: (type: string) => string } = $props();
+	// Chooses a type of project; `href` is the page that shows it ('' for all of them). `only` offers just these.
+	type Props = { type: string; href: (type: string) => string; only?: string[] };
+	let { type, href, only }: Props = $props();
 	const slide = glide();
-	const all = [['', 'Everything'], ...Object.entries(TYPES).map(([id, { many }]) => [id, many])];
+	let all = $derived(
+		[['', 'Everything'], ...Object.entries(TYPES).map(([id, { many }]) => [id, many])].filter(
+			([id]) => !only || only.includes(id!)
+		)
+	);
 </script>
 
 <nav aria-label="Type">

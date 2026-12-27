@@ -36,9 +36,6 @@ const (
 // The order in which a site speaks for a project that several have.
 var contentSources = []string{"modkitsu", "modrinth", "curseforge"}
 
-// What the launcher can put into an instance.
-var contentTypes = []string{"mod", "modpack", "resourcepack", "shader"}
-
 // at is where a project is.
 type at struct {
 	Source string `json:"source"`
@@ -125,7 +122,7 @@ type contentFile struct {
 
 // wish is a search as every site understands it.
 type wish struct {
-	q, kind, game, sort string
+	q, kind, game, sort string   // without a kind, all of them
 	loaders, categories []string // any of the loaders, all of the categories
 	page                int
 }
@@ -258,7 +255,10 @@ func (a *api) registerContent(mux *http.ServeMux, m *auth.Middleware) {
 
 // own searches ModKitsu.
 func (a *api) own(ctx context.Context, w wish) ([]content, int, error) {
-	c := chosen{types: []string{w.kind}, loaders: w.loaders}
+	c := chosen{loaders: w.loaders}
+	if w.kind != "" {
+		c.types = []string{w.kind}
+	}
 	for _, id := range w.categories {
 		c.categories = append(c.categories, []string{id})
 	}
@@ -298,8 +298,8 @@ func (a *api) searchContent(w http.ResponseWriter, r *http.Request) error {
 	switch {
 	case !utf8.ValidString(ask.q) || utf8.RuneCountInString(ask.q) > maxQuery:
 		return httpx.Invalid("invalid_query", "q must be at most 200 characters")
-	case !slices.Contains(contentTypes, ask.kind):
-		return httpx.Invalid("invalid_type", "type must be mod, modpack, resourcepack or shader")
+	case ask.kind != "" && !slices.Contains(types, ask.kind):
+		return httpx.Invalid("invalid_type", "type must be mod, plugin, modpack, resourcepack, datapack or shader")
 	case ask.game != "" && !gamePattern.MatchString(ask.game):
 		return httpx.Invalid("invalid_game_version", "not a game version")
 	case len(ask.loaders) > 5 || slices.ContainsFunc(ask.loaders, func(l string) bool { return !loaderPattern.MatchString(l) }):
@@ -438,7 +438,7 @@ func (a *api) contentUpdates(w http.ResponseWriter, r *http.Request) error {
 		if s == nil {
 			continue // not set up here; its files stay as they are
 		}
-		if !s.validID(h.ProjectID) || !sha512Pattern.MatchString(h.SHA512) || !slices.Contains(contentTypes, h.Type) {
+		if !s.validID(h.ProjectID) || !sha512Pattern.MatchString(h.SHA512) || !slices.Contains(types, h.Type) {
 			return httpx.Invalid("invalid_items", "an item needs source, type, project_id and sha512")
 		}
 		of[h.Source] = append(of[h.Source], h)

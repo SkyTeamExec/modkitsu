@@ -329,6 +329,7 @@
 	}
 	#nav:popover-open {
 		display: flex;
+		overscroll-behavior: contain;
 	}
 	#nav::backdrop {
 		background: rgb(var(--veil) / 0.55);
@@ -515,7 +516,7 @@
 		min-width: 0;
 		max-width: calc(var(--column) + 2 * var(--gutter));
 		margin-inline: auto;
-		padding: 1.5rem var(--gutter) 5rem;
+		padding: 1.5rem var(--gutter) 2.5rem;
 	}
 	main:has(> :global(.home)) {
 		padding-top: 0.5rem;
@@ -534,8 +535,8 @@
 	}
 	.columns {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
-		gap: 1.5rem;
+		grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+		gap: 1.5rem 1rem;
 		max-width: 38rem;
 		margin-bottom: 0.75rem;
 	}
@@ -682,6 +683,9 @@
 			margin-inline-start: calc(var(--nav) + 0.75rem);
 			padding-bottom: 3rem;
 			transition: margin-inline-start 0.4s cubic-bezier(0.3, 0.8, 0.2, 1);
+		}
+		main {
+			padding-bottom: 5rem;
 		}
 	}
 	@media (min-width: 80rem) {

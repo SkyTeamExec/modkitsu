@@ -36,10 +36,10 @@
 					{m.name}
 					{#if !m.accepted}<Badge tone="warn">Invited</Badge>{/if}
 				</td>
-				<td>
+				<td class="role" data-label="Role">
 					<Select name="role-{m.id}" value={m.role} label="Role of {m.name}" options={roles} />
 				</td>
-				<td>
+				<td data-label="Share in %">
 					<Stepper
 						name="share-{m.id}"
 						max={100}
@@ -49,7 +49,7 @@
 						onnumber={(n) => (shares = { ...shares, [m.id]: Math.round((n || 0) * 100) })}
 					/>
 				</td>
-				<td>
+				<td class="remove">
 					{#if data.members.length > 1}
 						<button
 							form="remove"
@@ -183,8 +183,18 @@
 	.invite .stack {
 		gap: 1rem;
 	}
-	td :global([role='combobox']) {
-		min-width: 15rem;
+	.role {
+		grid-column: 1 / -1;
+	}
+	.remove {
+		align-self: end;
+		justify-self: end;
+	}
+	/* The table is the container. */
+	@container (min-width: 40rem) {
+		.role :global([role='combobox']) {
+			min-width: 15rem;
+		}
 	}
 	@container (min-width: 56rem) {
 		.invite {

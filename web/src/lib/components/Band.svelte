@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Picture as Source } from '#lib/server/images.ts';
+	import type { Picture as Source } from '#lib/shapes.ts';
 	import Picture from './Picture.svelte';
 	// The colours of a project: its icon, grown until the blocks show. `scene` is a picture of the game.
 	let { picture, scene = null }: { picture: Source | null; scene?: Source | null } = $props();

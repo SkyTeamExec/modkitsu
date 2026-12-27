@@ -1,8 +1,10 @@
 // The pages in a browser, with a launcher that only pretends: `bun run dev`, then /dev.html.
 // Projects are the real ones, from the site named in SITE or else ours. None of this is in the launcher.
 import { mockIPC } from '@tauri-apps/api/mocks';
-import type { Instance, Item, Job, Players, Project, Skin } from './api.ts';
+import type { Asked, Instance, Item, Job, Players, Project, Skin } from './api.ts';
 
+// The one of the page goes through this file once the launcher runs.
+const fetch = window.fetch.bind(window);
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const item = (kind: Item['kind'], title: string, more: Partial<Item> = {}): Item => ({
 	kind,
@@ -77,9 +79,21 @@ let count = 0;
 const pictures = new Map<string, ArrayBuffer>();
 
 async function site(path: string) {
-	const answer = await fetch(`/v1/content/${path}`);
+	// Our own projects are the pretended ones, as their pages ask for the same.
+	const own = /^modkitsu\/(.*)/.exec(path)?.[1];
+	const answer = await fetch(own ? `/sample/v1/${own}` : `/v1/content/${path}`);
 	if (!answer.ok) throw new Error(`${answer.status}`);
-	return answer.json();
+	const found = await answer.json();
+	return own && !own.endsWith('/versions')
+		? {
+				...found,
+				sources: [{ source: 'modkitsu', id: found.id }],
+				authors: [],
+				marks: [],
+				loaders: [],
+				gallery: []
+			}
+		: found;
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- somebody else's answer
 const project = (p: any): Project => ({
@@ -99,6 +113,19 @@ const project = (p: any): Project => ({
 		gallery: p.gallery ?? []
 	}
 });
+
+/** Asks the pretended API of web/, see vite.config.ts. */
+async function ask({ method, path, query, kind, body }: Asked) {
+	const answer = await fetch(`/sample/v1/${path}${query && `?${query}`}`, {
+		method,
+		...(body.length && { body: new Uint8Array(body), headers: { 'content-type': kind } })
+	});
+	return { status: answer.status, body: await answer.text() };
+}
+let signedIn = !empty;
+/** Whose it is, also before the code was given: Rust knows that by another key. */
+const me = async () => ({ ...(await (await fetch('/sample/v1/users/kitsune')).json()), rename_after: null });
+const signIn = (as: string) => fetch(`/sample/session?as=${as}`);
 
 async function work(title: string, id: string | null) {
 	for (let done = 0; done <= 20; done++) {
@@ -122,6 +149,7 @@ mockIPC(async (command, args: any) => {
 			return {
 				version: '0.0.0',
 				os: 'windows',
+				site: location.origin,
 				settings: { theme: 'system', minimise: false }
 			};
 		case 'newer':
@@ -130,26 +158,48 @@ mockIPC(async (command, args: any) => {
 			await wait(1500);
 			throw 'The pretended launcher cannot be replaced.';
 		case 'status':
-			return { job, games, crash: null, link: null, signed: false };
+			return { job, games, crash: null, link: null };
 		case 'accounts':
 			return players;
 		case 'sign_in':
 			await wait(1500);
 			return (players = {
 				ready: true,
-				active: 'a',
-				all: [{ uuid: 'a', name: 'KitsuneFox', skin: '' }]
+				active: players.all.length ? 'b' : 'a',
+				all: [...players.all, { uuid: players.all.length ? 'b' : 'a', name: 'KitsuneFox', skin: '' }]
 			});
+		case 'choose_account':
+			return (players = { ...players, active: args.uuid });
 		case 'me':
-			return empty
-				? null
-				: {
-						id: '1',
-						username: 'kitsune',
-						display_name: 'Kitsune',
-						avatar_url: '',
-						rename_after: null
-					};
+			return signedIn ? me() : null;
+		case 'modkitsu_sign_in':
+			await wait(1000);
+			await signIn('kitsune.mfa');
+			signedIn = true;
+			return me();
+		case 'modkitsu_sign_out':
+			signedIn = false;
+			await signIn('');
+			return;
+		case 'save_release':
+			await wait(1000);
+			return 'C:\\Users\\Kit\\Downloads\\pack.zip';
+		case 'ask':
+			return ask(args.of);
+		case 'setup_about':
+			return {
+				version: '9.9.9',
+				folder: 'C:\\Users\\Kit\\AppData\\Local\\ModKitsu Launcher',
+				there: address.has('there')
+			};
+		case 'setup_folder':
+			return 'D:\\Games\\ModKitsu Launcher';
+		case 'setup_install':
+			await wait(2500);
+			if (address.has('fails')) throw 'Choose another folder.';
+			return;
+		case 'setup_open':
+			return;
 		case 'instances':
 			return instances;
 		case 'instance':
@@ -199,7 +249,8 @@ mockIPC(async (command, args: any) => {
 			];
 		case 'search': {
 			const { words, source, kind, game, loaders, categories, sort, page } = args.query;
-			const asked = new URLSearchParams({ q: words, type: kind, sort, page });
+			const asked = new URLSearchParams({ q: words, sort, page });
+			if (kind) asked.set('type', kind);
 			if (source) asked.set('source', source);
 			if (game) asked.set('game_version', game);
 			for (const loader of loaders) asked.append('loader', loader);
@@ -263,12 +314,20 @@ mockIPC(async (command, args: any) => {
 		case 'delete_skin':
 			skins = skins.filter((s) => s.id !== args.id);
 			return;
-		case 'open_site':
 		case 'open_page':
-			console.log('opens', args.url ?? args.path);
+			console.log('opens', args.url);
 			return;
 		default:
 			throw `The pretended launcher has no ${command}.`;
 	}
 });
+// The mocks do not tell what a file comes with.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- as it comes over the bridge
+const inside = (window as any).__TAURI_INTERNALS__;
+const mocked = inside.invoke;
+inside.invoke = (command: string, args: BodyInit, options: { headers: { to: string } }) =>
+	command === 'send_file'
+		? fetch(`/sample${new URL(options.headers.to).pathname}`, { method: 'PUT', body: args })
+		: mocked(command, args, options);
+await signIn(address.get('as') ?? (empty ? '' : 'kitsune'));
 await import('./main.ts');

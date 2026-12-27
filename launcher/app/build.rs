@@ -48,11 +48,17 @@ fn main() {
         "me",
         "modkitsu_sign_in",
         "modkitsu_sign_out",
-        "open_site",
+        "ask",
+        "send_file",
+        "save_release",
         "skins",
         "add_skin",
         "wear",
         "delete_skin",
+        "setup_about",
+        "setup_folder",
+        "setup_install",
+        "setup_open",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands)).expect("tauri-build");
 }

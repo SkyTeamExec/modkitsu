@@ -3,7 +3,8 @@
 	import Dialog from '#web/lib/components/Dialog.svelte';
 	import Badge from '#web/lib/components/Badge.svelte';
 	import { api, type Settings, type Theme } from './api.ts';
-	import { act, app, enter } from './state.svelte.ts';
+	import { enter, leaveSite, open as show } from './kit/pages.svelte.ts';
+	import { act, app, choose, microsoft } from './state.svelte.ts';
 
 	const themes: [Theme, string][] = [
 		['system', 'Like the system'],
@@ -41,15 +42,8 @@
 					<strong>{app.me.display_name || app.me.username}</strong>
 					<Badge>{app.me.username}</Badge>
 				</span>
-				<button
-					type="button"
-					disabled={app.busy.site}
-					onclick={() =>
-						act('site', async () => {
-							app.me = null;
-							await api.modkitsuSignOut();
-						})}
-				>
+				<button type="button" onclick={() => show('/settings')}>Edit profile and account</button>
+				<button type="button" disabled={app.busy.site} onclick={() => act('site', leaveSite)}>
 					Sign out
 				</button>
 			</div>
@@ -78,8 +72,7 @@
 								type="radio"
 								name="account"
 								checked={app.players.active === account.uuid}
-								onchange={() =>
-									act('account', async () => (app.players = await api.chooseAccount({ uuid: account.uuid })))}
+								onchange={() => choose(account.uuid)}
 							/>
 							<Avatar name={account.name} /><strong>{account.name}</strong>
 						</label>
@@ -101,7 +94,7 @@
 					type="button"
 					class={{ primary: !app.players.all.length }}
 					disabled={app.busy['sign in']}
-					onclick={() => act('sign in', async () => (app.players = await api.signIn()))}
+					onclick={microsoft}
 				>
 					{#if app.busy['sign in']}Go on in your browser
 					{:else if app.players.all.length}Add another account{:else}Sign in with Microsoft{/if}
@@ -152,6 +145,11 @@
 		</p>
 		<div class="row">
 			<button type="button" onclick={() => open('https://modkitsu.my.id')}>Open ModKitsu</button>
+			<button type="button" onclick={() => show('/help')}>Help</button>
+			<button type="button" onclick={() => show('/news')}>News</button>
+			<button type="button" onclick={() => show('/charts')}>Charts</button>
+			<button type="button" onclick={() => show('/changelog')}>Changelog</button>
+			<button type="button" onclick={() => show('/legal')}>Legal</button>
 			<button type="button" onclick={() => open('https://github.com/SkyTeamExec/modkitsu')}>
 				Source code
 			</button>

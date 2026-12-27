@@ -234,7 +234,8 @@ Berbeda dari rencana:
 - Tidak dibuat: cek nickname saat mengetik, laporan skin lewat moderasi, memakai ulang berkas dari `.minecraft`, unduhan berkas besar yang dipecah, mengunduh pembaruan lebih awal, memperbarui modpack di tempat, LiteLoader dan Rift.
 - **Nickname diganti paling cepat seminggu sekali** (diminta 2026-12-27). Kembali ke nama lama sendiri selalu boleh, dan nama lama ditahan 30 hari.
 - **Akun ModKitsu adalah identitas utama di launcher.** Akun Microsoft hanya diminta untuk Play.
-- **Fitur web dibuka di jendela launcher sendiri**, bukan dibuat ulang. Lihat "Jendela situs" di bawah.
+- **Fitur web dibuat sebagai halaman launcher sendiri** (diminta 2026-12-27, menggantikan jendela situs di v0.7.0). Lihat "Halaman akun" di bawah.
+- **Pemasang Windows dibuat sendiri**, dengan aturan yang wajib dicentang. Lihat "Pemasang Windows" di bawah.
 - `modkitsu://project/<slug>` hanya membuka halaman proyek di launcher; memasang tetap ditekan sendiri.
 - Waktu bermain tidak dihitung bila launcher ditutup saat game berjalan.
 
@@ -246,16 +247,25 @@ Tiga sumber, satu kartu:
 - **Kunci CurseForge** diisi di server sebagai `CURSEFORGE_API_KEY`, tidak pernah di launcher. Tanpa kunci, CurseForge dilewati. Jawaban CurseForge tidak disimpan, sesuai ketentuannya.
 - Batasnya: modpack CurseForge tidak dicari (formatnya berbeda), berkas yang ditambah sendiri tidak dikenali sebagai milik CurseForge, dan mod yang pembuatnya melarang unduhan pihak ketiga harus diunduh dari halamannya. Modrinth membatasi 300 permintaan per menit untuk seluruh server, dan CurseForge mengumumkan bahwa unduhan juga akan membutuhkan kunci.
 
-Jendela situs:
+Halaman akun:
 
-- Halaman "ModKitsu" membuka perpustakaan, proyek, inbox, koleksi, dan pengaturan dari situs dalam satu jendela launcher.
-- Saat masuk, launcher meminta satu sesi situs bersama tokennya. Keluar dari launcher mengakhiri keduanya. Verifikasi dua langkah tetap diminta situs.
-- Jendela itu tidak bisa memanggil perintah launcher apa pun, dan hanya membuka alamat ModKitsu. Alamat lain dan tombol masuk pihak ketiga dibuka di browser.
-- Launcher versi ini membutuhkan `identity`, `search`, dan `web` yang sama barunya, jadi server dipasang lebih dulu.
+- Halaman akun di launcher adalah halaman web yang sama, dibangun ke dalam launcher: perpustakaan, koleksi, inbox, profil, proyek, versi, tim, organisasi, pendapatan, dan pengaturan. `ui/src/kit` menggantikan SvelteKit dan menjalankan berkas di `web/src/routes`, sehingga perubahan di web ikut masuk ke launcher berikutnya.
+- Akun dengan verifikasi dua langkah memasukkan kodenya di launcher.
+- Discover memakai komponen dan susunan yang sama dengan pencarian di web, dengan semua jenis isi. Plugin dan data pack diunduh ke folder pilihan sendiri, karena bukan untuk instance.
+- Tema musim mengikuti pilihan administrator di web, paling lambat 5 menit kemudian atau saat jendela launcher dibuka lagi.
+- Akun yang aktif dipilih di sidebar: akun ModKitsu atau salah satu akun Microsoft. Play tetap membutuhkan akun Microsoft yang memiliki Java Edition; bila yang aktif akun ModKitsu, launcher bertanya siapa yang bermain.
+- Halaman tidak pernah memegang sesi. Sesi disimpan di penyimpanan rahasia sistem, dan halaman hanya bisa meminta hal dari daftar tertutup (`ALLOWED` di `core/src/modkitsu.rs`).
+- Masih dibuka di browser: administrasi, moderasi, menautkan akun lain, dan unduhan data pribadi.
+- Launcher 0.7 menyimpan sesinya di tempat lain, jadi orang masuk ke ModKitsu sekali lagi setelah memperbarui.
+
+Pemasang Windows:
+
+- Pemasang tetap berkas NSIS dari Tauri, sehingga pembaruan otomatis tidak berubah. Saat dibuka, ia menampilkan jendela launcher sendiri (`--setup`), lalu memasang tanpa bertanya lagi.
+- Tombol Install baru aktif setelah aturan dicentang, dan program menolak memasang tanpa itu.
+- Tanpa WebView2, halaman NSIS yang tampil, juga dengan centang.
+- Teks aturannya masih draf yang belum diperiksa ahli hukum. Pemilik proyek yang memutuskan.
 
 Diuji sungguhan di sandbox dan di satu komputer Windows 11:
-
-- Jendela situs di aplikasi Linux lewat HTTPS: masuk, sesi ikut terbawa, keluar mengakhirinya, tombol masuk membuka browser. Di Windows hanya penyimpanan dan penghapusan cookie-nya yang dicoba.
 
 - Ketiga sumber dengan API asli: Sodium dari Modrinth, lalu Reese's Sodium Options, JourneyMap, dan Mod Menu dari CurseForge beserta dependensinya, tanpa berkas ganda; Mod Menu lalu diganti ke versi Modrinth. Pencarian gabungan 0,7 sampai 1,2 detik.
 

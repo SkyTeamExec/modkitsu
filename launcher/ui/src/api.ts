@@ -3,13 +3,15 @@ import { invoke } from '@tauri-apps/api/core';
 // What app/src/commands.rs answers.
 export type Source = 'modkitsu' | 'modrinth' | 'curseforge';
 export type At = { source: Source; id: string };
-export type Kind = 'mod' | 'resourcepack' | 'shader' | 'modpack';
+export type Kind = 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader';
 export type Loader = 'vanilla' | 'fabric' | 'quilt' | 'neoforge' | 'forge';
 export type Theme = 'system' | 'light' | 'dark';
 export type Settings = { theme: Theme; minimise: boolean };
 export type About = {
 	version: string;
 	os: 'windows' | 'osx' | 'linux';
+	/** Where ModKitsu is. */
+	site: string;
 	settings: Settings;
 };
 export type Job = {
@@ -25,8 +27,6 @@ export type Status = {
 	games: [id: string, started: number][];
 	crash: Crash | null;
 	link: string | null;
-	/** Somebody signed in to ModKitsu from the window with its pages. */
-	signed: boolean;
 };
 export type Version = { id: string; kind: string; released: string };
 export type Versions = {
@@ -115,12 +115,20 @@ export type Release = {
 	loaders: string[];
 	needs: { project: string; version: string | null; required: boolean; incompatible: boolean }[];
 };
-export type Tag = { kind: string; id: string; name: string; heading: string; types: string[] };
+export type Tag = {
+	kind: string;
+	id: string;
+	name: string;
+	icon: string;
+	heading: string;
+	types: string[];
+};
 export type Update = { file: string; release: Release };
 export type Query = {
 	words: string;
 	source: Source | null;
-	kind: Kind;
+	/** Null for everything. */
+	kind: Kind | null;
 	game: string | null;
 	loaders: string[];
 	categories: string[];
@@ -138,6 +146,9 @@ export type Me = {
 	/** Until then the user name stays. */
 	rename_after: string | null;
 };
+/** What the pages of the site ask of its API, as in core/src/modkitsu.rs. */
+export type Asked = { method: string; path: string; query: string; kind: string; body: number[] };
+export type Setup = { version: string; folder: string; there: boolean };
 export type Newer = { version: string; installs: boolean };
 export type Skin = {
 	id: string;
@@ -190,6 +201,8 @@ export const api = {
 	tags: ask<Tag[]>('tags'),
 	releases: ask<Release[], { source: Source; project: string }>('releases'),
 	installPack: ask<Instance, OfProject>('install_pack'),
+	/** Saves the file of a release and says where; null if the person changed their mind. */
+	saveRelease: ask<string | null, { source: Source; release: string }>('save_release'),
 	import: ask<Instance | null>('import'),
 	export: ask<string | null, One & { source: Source; version: string }>('export'),
 	worlds: ask<World[], One>('worlds'),
@@ -199,16 +212,27 @@ export const api = {
 	openFolder: ask<void, One & { folder: string }>('open_folder'),
 	accounts: ask<Players>('accounts'),
 	signIn: ask<Players>('sign_in'),
-	chooseAccount: ask<Players, { uuid: string }>('choose_account'),
+	/** Without one it is the account of ModKitsu. */
+	chooseAccount: ask<Players, { uuid: string | null }>('choose_account'),
 	forgetAccount: ask<Players, { uuid: string }>('forget_account'),
 	wearInGame: ask<Account, { png: number[]; slim: boolean }>('wear_in_game'),
 	skinPicture: ask<ArrayBuffer, { url: string }>('skin_picture'),
 	me: ask<Me | null>('me'),
 	modkitsuSignIn: ask<Me>('modkitsu_sign_in'),
 	modkitsuSignOut: ask<void>('modkitsu_sign_out'),
-	openSite: ask<void, { path: string }>('open_site'),
+	ask: ask<{ status: number; body: string }, { of: Asked }>('ask'),
+	/** Sends a file of a project to the address the site gave for it. */
+	sendFile: (to: string, file: ArrayBuffer) => invoke<void>('send_file', file, { headers: { to } }),
 	skins: ask<Skin[]>('skins'),
 	addSkin: ask<void, { name: string; slim: boolean; png: number[] }>('add_skin'),
 	wear: ask<void, One>('wear'),
 	deleteSkin: ask<void, One>('delete_skin')
+};
+
+// What app/src/setup.rs answers, only to the page of the installer.
+export const setup = {
+	about: ask<Setup>('setup_about'),
+	folder: ask<string | null>('setup_folder'),
+	install: ask<void, { folder: string; accepted: boolean; desktop: boolean }>('setup_install'),
+	open: ask<void, { folder: string }>('setup_open')
 };

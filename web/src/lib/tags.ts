@@ -1,11 +1,12 @@
 import { page } from '$app/state';
-import type { Tag } from '#lib/server/tags.ts';
+import type { Tag } from '#lib/shapes.ts';
 import type { ProjectType } from '#lib/content.ts';
 
 // The root layout loads these lists for every page, so no page may return `loaders` or `categories` of
 // its own. An entry that an administrator took off its
 // list can still be in old versions; it is then called by its id.
-const named = (list: Tag[] | undefined, id: string) => list?.find((tag) => tag.id === id);
+const named = (list: Pick<Tag, 'id' | 'name' | 'icon'>[] | undefined, id: string) =>
+	list?.find((tag) => tag.id === id);
 export const loader = (id: string) => named(page.data.loaders, id);
 export const loaderName = (id: string) => loader(id)?.name ?? id;
 export const category = (id: string) => named(page.data.categories, id);

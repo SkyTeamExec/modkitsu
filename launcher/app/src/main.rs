@@ -2,7 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
-mod site;
+mod setup;
 mod state;
 
 use modkitsu_core::settings::{Settings, Theme};
@@ -18,7 +18,18 @@ fn show(app: &AppHandle) {
     }
 }
 
+/// Whether it is a page of this program.
+fn ours(url: &tauri::Url) -> bool {
+    url.scheme() == "tauri" || matches!(url.host_str(), Some("tauri.localhost" | "localhost"))
+}
+
 fn main() {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if let [flag, installer, folder] = &args[..]
+        && flag == "--setup"
+    {
+        return setup::run(installer.into(), folder.into());
+    }
     tauri::Builder::default()
         // Two launchers would write the same files. Also hands over the links that were opened.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
@@ -50,15 +61,14 @@ fn main() {
             app.deep_link().on_open_url(move |event| keep(event.urls()));
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App(page.into()))
                 .title("ModKitsu Launcher")
-                .inner_size(1100.0, 720.0)
+                .inner_size(1280.0, 800.0)
+                .prevent_overflow()
                 .min_inner_size(640.0, 480.0)
                 .center()
                 // Shown once there is something to see.
                 .visible(false)
                 // Pages of others belong in the browser.
-                .on_navigation(|url| {
-                    url.scheme() == "tauri" || matches!(url.host_str(), Some("tauri.localhost" | "localhost"))
-                })
+                .on_navigation(ours)
                 .on_page_load(|window, page| {
                     if page.event() == PageLoadEvent::Finished {
                         let _ = window.show();

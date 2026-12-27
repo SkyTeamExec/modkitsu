@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { Item, Project } from './api.ts';
-import { duration, filters, join, left, linked, speed, there } from './words.ts';
+import { duration, filters, inside, join, left, linked, speed, there } from './words.ts';
 
 test('time in words', () => {
 	expect(duration(20)).toBe('less than a minute');
@@ -47,6 +47,20 @@ test('only links to a project mean something', () => {
 		expect(linked(bad)).toBeUndefined();
 });
 
+test('addresses on ModKitsu open in the launcher where it has a page of its own for them', () => {
+	const at = (path: string) => inside(new URL(path, 'https://modkitsu.my.id'));
+	expect(at('/projects/sodium?loader=fabric')).toEqual({
+		page: 'project',
+		source: 'modkitsu',
+		id: 'sodium'
+	});
+	expect(at('/search?type=plugin')).toEqual({ page: 'discover', kind: 'plugin' });
+	expect(at('/search?type=toString')).toEqual({ page: 'discover', kind: null });
+	expect(at('/settings/skins')).toEqual({ page: 'skins' });
+	for (const other of ['/projects/sodium/versions', '/projects/', '/projects/a%2Fb', '/users/kit', '/help'])
+		expect(at(other)).toBeUndefined();
+});
+
 test('a project of several sites is shown once', () => {
 	const card = (source: 'modrinth' | 'curseforge', id: string, ...marks: string[]) =>
 		({
@@ -74,7 +88,7 @@ test('a project of several sites is shown once', () => {
 
 test('categories stand under their headings, only for their kind', () => {
 	const tag = (id: string, heading: string, types: string[], kind = 'category') => ({
-		...{ kind, id, name: id, heading, types }
+		...{ kind, id, name: id, icon: '', heading, types }
 	});
 	const all = [
 		tag('magic', '', ['mod', 'modpack']),
@@ -83,11 +97,12 @@ test('categories stand under their headings, only for their kind', () => {
 		tag('16x', 'Resolution', ['resourcepack']),
 		tag('1.21', '', [], 'game_version')
 	];
-	const seen = (kind: 'mod' | 'resourcepack' | 'modpack') =>
+	const seen = (kind: 'mod' | 'resourcepack' | null) =>
 		filters(all, kind).map(([heading, tags]) => [heading, tags.map((t) => t.id)]);
 	expect(seen('mod')).toEqual([['Category', ['magic', 'food']]]);
 	expect(seen('resourcepack')).toEqual([
 		['Feature', ['fonts']],
 		['Resolution', ['16x']]
 	]);
+	expect(seen(null).map(([heading]) => heading)).toEqual(['Category', 'Feature', 'Resolution']);
 });

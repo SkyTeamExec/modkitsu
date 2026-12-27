@@ -38,6 +38,7 @@
 	nav {
 		position: relative;
 		overflow-x: auto;
+		scrollbar-width: none;
 		padding: 0.4rem;
 		border-radius: 1.1rem;
 	}

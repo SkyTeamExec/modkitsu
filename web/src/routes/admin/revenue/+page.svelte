@@ -60,12 +60,12 @@
 						>
 							{#snippet row(s)}
 								<td class="month">{named(s.period, short)}</td>
-								<td>{formatMoney(s.net_micros)}</td>
-								<td>
+								<td data-label="Net revenue">{formatMoney(s.net_micros)}</td>
+								<td data-label="Creators get">
 									{formatMoney(s.share)} <span class="muted">{percent(s.creator_bps)}</span>
 								</td>
-								<td>{formatMoney(s.net_micros - s.share)}</td>
-								<td>
+								<td data-label="ModKitsu keeps">{formatMoney(s.net_micros - s.share)}</td>
+								<td data-label="State">
 									{#if s.reversal_id}
 										<Badge tone="warn">Reversed</Badge>
 									{:else}

@@ -18,7 +18,7 @@ use modkitsu_core::{
     launch::{Launch, Session, explain},
     loader::{self, Build, Loader},
     meta::{Platform, Shared},
-    modkitsu::{Me, Skin},
+    modkitsu::{Answered, Asked, Me, Skin},
     pack,
     settings::Settings,
     versions::{self, Versions},
@@ -29,10 +29,7 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::Notify;
 
-use crate::{
-    site,
-    state::{Answer, Crash, Game, Job, Launcher, Problem, lock},
-};
+use crate::state::{Answer, Crash, Game, Job, Launcher, Problem, lock};
 
 type Of<'a> = State<'a, Launcher>;
 
@@ -69,6 +66,7 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         brief,
         tags,
         install_pack,
+        save_release,
         import,
         export,
         worlds,
@@ -85,7 +83,8 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         me,
         modkitsu_sign_in,
         modkitsu_sign_out,
-        open_site,
+        ask,
+        send_file,
         skins,
         add_skin,
         wear,
@@ -106,6 +105,8 @@ fn now() -> u64 {
 struct About {
     version: String,
     os: &'static str,
+    /// Where ModKitsu is.
+    site: String,
     settings: Settings,
 }
 
@@ -114,6 +115,7 @@ fn about(app: AppHandle, launcher: Of) -> About {
     About {
         version: app.package_info().version.to_string(),
         os: Platform::here().os,
+        site: launcher.modkitsu.site.clone(),
         settings: lock(&launcher.settings).clone(),
     }
 }
@@ -191,7 +193,6 @@ struct Status {
     /// These are told once.
     crash: Option<Crash>,
     link: Option<String>,
-    signed: bool,
 }
 
 #[tauri::command]
@@ -204,7 +205,6 @@ fn status(launcher: Of) -> Status {
             .collect(),
         crash: lock(&launcher.crash).take(),
         link: lock(&launcher.link).take(),
-        signed: launcher.signed.swap(false, Relaxed),
     }
 }
 
@@ -214,7 +214,7 @@ fn stop_job(launcher: Of) {
 }
 
 /// Opens the browser, and nothing else: an address could also name a program.
-pub fn browse(app: &AppHandle, url: &str) -> core::Result<()> {
+fn browse(app: &AppHandle, url: &str) -> core::Result<()> {
     if !url.starts_with("https://") && !url.starts_with("http://") {
         return core::said("Only pages of the web can be opened.");
     }
@@ -554,6 +554,44 @@ async fn releases(launcher: Of<'_>, source: Source, project: String) -> Answer<V
 
 // Modpacks
 
+/// Saves the file of a release where the person wants it, and says where. None if they changed their mind.
+#[tauri::command]
+async fn save_release(
+    app: AppHandle,
+    launcher: Of<'_>,
+    source: Source,
+    release: String,
+) -> Answer<Option<String>> {
+    let file = launcher.sites.release(source, &release).await?.file;
+    if file.url.is_empty() {
+        return no("Its author lets only its own site hand it out. Open its page to download it.");
+    }
+    let (tell, chosen) = tokio::sync::oneshot::channel();
+    app.dialog().file().set_file_name(&file.name).save_file(|path| {
+        let _ = tell.send(path);
+    });
+    let Some(path) = chosen.await? else {
+        return Ok(None);
+    };
+    let path = path.into_path()?;
+    let progress = Arc::<Progress>::default();
+    let work = async {
+        progress.at("Downloading");
+        let wanted = File {
+            url: file.url.clone(),
+            path: path.clone(),
+            sum: file.sum(),
+            size: Some(file.size),
+            ..File::default()
+        };
+        Ok(download::fetch(&launcher.client, vec![wanted], &progress).await?)
+    };
+    launcher
+        .job(format!("Downloading {}", file.name), None, &progress, work)
+        .await?;
+    Ok(Some(path.display().to_string()))
+}
+
 #[tauri::command]
 async fn install_pack(
     launcher: Of<'_>,
@@ -749,8 +787,8 @@ async fn sign_in(app: AppHandle, launcher: Of<'_>) -> Answer<Players> {
 }
 
 #[tauri::command(async)]
-fn choose_account(launcher: Of, uuid: String) -> Answer<Players> {
-    launcher.auth.choose(&uuid)?;
+fn choose_account(launcher: Of, uuid: Option<String>) -> Answer<Players> {
+    launcher.auth.choose(uuid)?;
     Ok(players(&launcher))
 }
 
@@ -787,31 +825,36 @@ async fn me(launcher: Of<'_>) -> Answer<Option<Me>> {
 }
 
 #[tauri::command]
-async fn modkitsu_sign_in(app: AppHandle) -> Answer<Me> {
-    enter(&app).await
-}
-
-/// Signs in to ModKitsu, here and in the window with its pages.
-pub async fn enter(app: &AppHandle) -> Answer<Me> {
-    let launcher = app.state::<Launcher>();
-    let (me, session) = launcher.modkitsu.sign_in(|url| browse(app, url)).await?;
-    if let Some(session) = session {
-        site::remember(app, session)?;
-    }
-    crate::show(app);
+async fn modkitsu_sign_in(app: AppHandle, launcher: Of<'_>) -> Answer<Me> {
+    let me = launcher.modkitsu.sign_in(|url| browse(&app, url)).await?;
+    crate::show(&app);
     Ok(me)
 }
 
-/// A page of ModKitsu in a window of the launcher.
 #[tauri::command]
-async fn open_site(app: AppHandle, path: String) -> Answer<()> {
-    site::open(&app, &path)
+async fn modkitsu_sign_out(launcher: Of<'_>) -> Answer<()> {
+    Ok(launcher.modkitsu.sign_out().await?)
 }
 
+/// What the pages about ModKitsu show and change; the core lists all that is possible.
 #[tauri::command]
-async fn modkitsu_sign_out(app: AppHandle, launcher: Of<'_>) -> Answer<()> {
-    let session = site::forget(&app)?;
-    Ok(launcher.modkitsu.sign_out(session).await?)
+async fn ask(launcher: Of<'_>, of: Asked) -> Answer<Answered> {
+    Ok(launcher.modkitsu.ask(of).await?)
+}
+
+/// Sends a file of a project. Its bytes are the body, as JSON would make them four times as large.
+// shortcut: the whole file is in memory and nobody hears how far it is; send it in parts if people upload
+// more than some hundred megabytes from here.
+#[tauri::command]
+async fn send_file(launcher: Of<'_>, request: tauri::ipc::Request<'_>) -> Answer<()> {
+    let tauri::ipc::InvokeBody::Raw(file) = request.body() else {
+        return no("There is no file.");
+    };
+    let to = request.headers().get("to").and_then(|to| to.to_str().ok());
+    Ok(launcher
+        .modkitsu
+        .send_file(to.unwrap_or_default(), file.clone())
+        .await?)
 }
 
 #[tauri::command]

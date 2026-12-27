@@ -13,11 +13,12 @@ import {
 	type Tag
 } from './api.ts';
 import { untrack } from 'svelte';
+import type { SiteView } from './kit/pages.svelte.ts';
 import { linked, type Sample } from './words.ts';
 
 export type View =
-	| { page: 'home' | 'skins' | 'site' | 'settings' }
-	| { page: 'discover'; kind?: Kind; into?: string }
+	| { page: 'home' | 'skins' | 'settings' }
+	| { page: 'discover'; kind?: Kind | null; into?: string }
 	| {
 			page: 'project';
 			source: Source;
@@ -25,16 +26,24 @@ export type View =
 			sources?: At[];
 			into?: string;
 	  }
-	| { page: 'instance'; id: string };
+	| { page: 'instance'; id: string }
+	/** One of the site, as kit/pages.svelte.ts runs it. */
+	| SiteView;
 
 export const app = $state({
 	views: [{ page: 'home' }] as View[],
 	settings: { theme: 'system', minimise: false } as Settings,
 	version: '',
 	os: '',
+	site: '',
 	instances: null as Instance[] | null,
 	players: null as Players | null,
 	me: undefined as Me | null | undefined,
+	unread: 0,
+	/** The site wants a code before it shows what is one's own. */
+	owesCode: false,
+	/** What is to be played as soon as there is an account for it. */
+	asks: null as { id: string; world?: string } | null,
 	/** A launcher newer than this one. */
 	newer: null as Newer | null,
 	job: null as Job | null,
@@ -49,7 +58,7 @@ export const app = $state({
 export const view = () => app.views.at(-1)!;
 export function go(next: View) {
 	// From the sidebar one starts anew; there is nothing to go back to.
-	if (['home', 'skins', 'site', 'settings'].includes(next.page) || (next.page === 'discover' && !next.into))
+	if (['home', 'skins', 'settings'].includes(next.page) || (next.page === 'discover' && !next.into))
 		app.views = [next];
 	else app.views.push(next);
 }
@@ -93,16 +102,23 @@ export async function act<T>(name: string, work: () => Promise<T>): Promise<T | 
 	}
 }
 
-/** Signs in to ModKitsu, in the browser. */
-export const enter = () => act('site', async () => (app.me = await api.modkitsuSignIn()));
-/** A page of ModKitsu, in a window of its own. */
-export const openSite = (path: string) => act('open site', () => api.openSite({ path }));
+/** Signs in with Microsoft, in the browser. The new account is the one that plays. */
+export const microsoft = () => act('sign in', async () => (app.players = await api.signIn()));
+/** Uses this account from now on; null is the one of ModKitsu. */
+export const choose = (uuid: string | null) =>
+	act('account', async () => (app.players = await api.chooseAccount({ uuid })));
 
-export const play = (id: string, world?: string) =>
-	act(`play ${id}`, async () => {
+export async function play(id: string, world?: string) {
+	if (app.players && !app.players.active) {
+		app.problem = '';
+		app.asks = { id, world };
+		return;
+	}
+	await act(`play ${id}`, async () => {
 		await api.play({ id, ...(world && { world }) });
 		await reload();
 	});
+}
 
 let timer: ReturnType<typeof setTimeout>;
 let asking = false;
@@ -120,7 +136,6 @@ async function look() {
 		const ended = Object.keys(app.games).some((id) => !now.games.some(([other]) => other === id));
 		app.games = Object.fromEntries(now.games);
 		if (now.crash) app.crash = now.crash;
-		if (now.signed) app.me = await api.me();
 		const project = now.link && linked(now.link);
 		if (project) go({ page: 'project', source: 'modkitsu', id: project });
 		if (ended) await reload();
@@ -139,7 +154,7 @@ export function wake() {
 export async function start() {
 	document.addEventListener('visibilitychange', () => document.hidden || wake());
 	const about = await api.about();
-	({ version: app.version, os: app.os, settings: app.settings } = about);
+	({ version: app.version, os: app.os, site: app.site, settings: app.settings } = about);
 	wake();
 	// Without a connection, or while GitHub is down, this one goes on.
 	api.newer().then(

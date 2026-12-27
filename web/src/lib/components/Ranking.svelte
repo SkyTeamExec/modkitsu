@@ -123,4 +123,24 @@
 	.bar rect {
 		fill: var(--accent);
 	}
+	@media (max-width: 30rem) {
+		li {
+			grid-template-columns: 1.5rem auto minmax(0, 1fr) auto;
+			column-gap: 0.7rem;
+			padding-inline: 0.8rem;
+		}
+		.first {
+			--size: 3.25rem;
+		}
+		.first .place {
+			font-size: 1.5rem;
+		}
+		/* Room for the name. */
+		h3 {
+			white-space: normal;
+		}
+		.count {
+			width: 4.25rem;
+		}
+	}
 </style>

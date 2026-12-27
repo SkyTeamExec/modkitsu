@@ -326,7 +326,11 @@
 		/* On top of the dock. */
 		.fox {
 			bottom: calc(4.45rem + env(safe-area-inset-bottom));
-			width: 4.75rem;
+			width: 3.5rem;
+		}
+		/* Not over what somebody fills in. */
+		:global(:root:has(:is(input, textarea):focus)) .fox {
+			display: none;
 		}
 	}
 	@media print {

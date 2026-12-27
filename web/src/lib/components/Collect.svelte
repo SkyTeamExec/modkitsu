@@ -2,7 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { projectCount, SEEN } from '#lib/collections.ts';
 	import { stay } from '#lib/form.ts';
-	import type { Collection } from '#lib/server/api.ts';
+	import type { Collection } from '#lib/shapes.ts';
 	import Icon from './Icon.svelte';
 	// The collections of the visitor, each of which takes or gives up the project at once.
 	let { slug, collections }: { slug: string; collections: Collection[] } = $props();
@@ -48,6 +48,7 @@
 <style>
 	ul {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.35rem;
 		max-height: min(22rem, 45vh);
 		padding: 3px;
@@ -91,6 +92,7 @@
 	}
 	.muted {
 		display: inline-flex;
+		flex: none;
 		align-items: center;
 		gap: 0.4rem;
 		font-size: var(--small);

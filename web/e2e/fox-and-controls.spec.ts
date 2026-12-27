@@ -280,3 +280,60 @@ test('a long list has pages', async ({ page }) => {
 	await expect(rows).toHaveCount(20);
 	await expect(page.getByRole('navigation', { name: 'Pages of tokens' })).toHaveCount(0);
 });
+
+test('the page behind an open menu stays where it is on a phone', async ({ page }, info) => {
+	test.skip(info.project.name !== 'mobile', 'A wide screen may scroll on: its menus are small.');
+	await signIn(page, `still${unique()}`, `/projects/${SLUG}`);
+	await page.waitForURL(`/projects/${SLUG}`);
+	const at = () => page.evaluate(() => scrollY);
+	/** Scrolls the page beside whatever is open, and says how far that went. */
+	const scroll = async (by: number) => {
+		const from = await at();
+		await page.mouse.move(8, 90);
+		await page.mouse.wheel(0, by);
+		// Long enough for a page that does move.
+		await page.waitForTimeout(400);
+		return (await at()) - from;
+	};
+	const closes = async () => {
+		await page.keyboard.press('Escape');
+		expect(await scroll(60)).toBeGreaterThan(0);
+		await scroll(-60);
+	};
+
+	await open(page, `/projects/${SLUG}`);
+	await expect(await account(page)).toBeVisible();
+	expect(await scroll(300)).toBe(0);
+	await closes();
+
+	await menu(page);
+	expect(await scroll(300)).toBe(0);
+	await closes();
+
+	await main(page).getByRole('button', { name: 'More', exact: true }).click();
+	await expect(page.locator('#more')).toBeVisible();
+	expect(await scroll(300)).toBe(0);
+	await closes();
+
+	// A dialog, a list to choose from and a field that offers entries.
+	await main(page).getByRole('link', { name: 'Save to a collection' }).click();
+	await expect(page.getByRole('dialog')).toBeVisible();
+	expect(await scroll(300)).toBe(0);
+	await closes();
+
+	await open(page, '/search');
+	await page.getByRole('button', { name: /^Filters/ }).click();
+	await combo(page, 'Sort by').click();
+	await expect(page.getByRole('listbox')).toBeVisible();
+	expect(await scroll(300)).toBe(0);
+	await closes();
+
+	// A tap beside it closes that one, also where the browser leaves the field its focus.
+	const field = combo(page, 'Works with');
+	await field.pressSequentially(SLUG.slice(0, 5));
+	await expect(page.getByRole('listbox')).toBeVisible();
+	expect(await scroll(300)).toBe(0);
+	await page.locator('body').dispatchEvent('pointerdown');
+	await expect(page.getByRole('listbox')).toHaveCount(0);
+	expect(await scroll(60)).toBeGreaterThan(0);
+});

@@ -3,9 +3,10 @@ import { api, type Project } from '#lib/server/api.ts';
 import { picture } from '#lib/server/images.ts';
 import { people } from '#lib/server/names.ts';
 import { listed, part, type Row } from '#lib/server/projects.ts';
+import type { Card } from '#lib/shapes.ts';
 
 type Event = Pick<RequestEvent, 'cookies' | 'getClientAddress'>;
-type Maker = { name: string; href: string };
+type Maker = NonNullable<Card['by']>;
 
 const fresh = 60_000;
 const known = new Map<string, { at: number; maker: Maker }>();
@@ -47,7 +48,7 @@ export async function byIds(event: Event, id: string[]): Promise<Project[]> {
  * What a card shows of each project: what `listed` gives, who made it, how many follow it and a
  * picture of it. All of that is extra: a list opens without what cannot be found just now.
  */
-export async function cards(event: Event, rows: (Row | Project)[]) {
+export async function cards(event: Event, rows: (Row | Project)[]): Promise<Card[]> {
 	const ids = rows.map((r) => r.id);
 	const whole = (r: Row | Project): r is Project => 'authors' in r && 'gallery' in r;
 	// Search does not know who made a project.
@@ -74,4 +75,3 @@ export async function cards(event: Event, rows: (Row | Project)[]) {
 		};
 	});
 }
-export type Card = Awaited<ReturnType<typeof cards>>[number];

@@ -863,7 +863,7 @@ paths:
         or the account of its code in common. A site that does not answer within 5 seconds is named in away.
       security: []
       parameters:
-        - {name: type, in: query, required: true, schema: {type: string, enum: [mod, modpack, resourcepack, shader]}}
+        - {name: type, in: query, schema: {type: string, enum: [mod, plugin, modpack, resourcepack, datapack, shader]}, description: everything without it}
         - {name: q, in: query, schema: {type: string, maxLength: 200}}
         - {name: source, in: query, schema: {$ref: "#/components/schemas/contentSource"}, description: only this one}
         - {name: game_version, in: query, schema: {type: string}}

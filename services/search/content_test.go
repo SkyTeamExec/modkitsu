@@ -173,8 +173,47 @@ func TestContentOfThreeSites(t *testing.T) {
 	if !slices.Equal(got.Away, []string{"curseforge"}) {
 		t.Errorf("asked for a site without a key: away %v", got.Away)
 	}
-	for _, bad := range []string{"", "type=plugin", "type=mod&page=0", "type=mod&source=x", "type=mod&game_version=1%22%5D", "type=mod&loader=A%22", "type=mod&sort=x", "type=mod&category=A%22"} {
+	for _, bad := range []string{"type=world", "type=mod&page=0", "type=mod&source=x", "type=mod&game_version=1%22%5D", "type=mod&loader=A%22", "type=mod&sort=x", "type=mod&category=A%22"} {
 		call(t, api, "GET", "search?"+bad, "", 422, nil)
+	}
+}
+
+func TestContentOfEveryType(t *testing.T) {
+	o := &outside{answers: map[string]string{
+		"POST /indexes/projects/search": `{"hits":[],"estimatedTotalHits":0}`,
+		"GET /v2/search": `{"total_hits":3,"hits":[
+			{"project_id":"a1","slug":"all","title":"All","project_type":"mod","categories":["paper","fabric","datapack","utility"]},
+			{"project_id":"p1","slug":"plug","title":"Plug","project_type":"mod","categories":["paper","velocity","utility"]},
+			{"project_id":"d1","slug":"data","title":"Data","project_type":"mod","categories":["datapack"]}]}`,
+		"GET /v2/projects": `[]`,
+		"GET /v1/mods/search": `{"pagination":{"totalCount":2},"data":[
+			{"id":5,"gameId":432,"classId":5,"name":"Bukkit thing"},{"id":17,"gameId":432,"classId":17,"name":"A world"}]}`,
+	}}
+	api := contentAPI(t, o)
+	types := func(query string) (out []string) {
+		o.asked = nil
+		var got cards
+		call(t, api, "GET", "search"+query, "", 200, &got)
+		for _, i := range got.Items {
+			out = append(out, i.Title+" "+i.Type)
+		}
+		return out
+	}
+	if got := types(""); !slices.Equal(got, []string{"All mod", "Bukkit thing plugin", "Plug plugin", "Data datapack"}) {
+		t.Errorf("everything = %q", got)
+	}
+	asked, _ := url.QueryUnescape(strings.Join(o.asked, "\n"))
+	if !strings.Contains(asked, `"project_type:plugin"`) || strings.Contains(asked, "classId") {
+		t.Errorf("asked for everything with %s", asked)
+	}
+	if got := types("?type=plugin&loader=paper&source=modrinth"); got[0] != "All plugin" {
+		t.Errorf("plugins = %q", got)
+	}
+	for kind, class := range map[string]string{"plugin": "5", "datapack": "6945"} {
+		types("?type=" + kind)
+		if asked := strings.Join(o.asked, "\n"); !strings.Contains(asked, "classId="+class) {
+			t.Errorf("%s asked for %s", kind, asked)
+		}
 	}
 }
 

@@ -349,6 +349,12 @@ html {
 body {
 	color: var(--ink);
 }
+/* On a phone the page behind an open menu or dialog stays where it is. Tooltips are no menus. */
+@media (pointer: coarse), (max-width: 47.99rem) {
+	html:has(dialog:modal, [popover='auto']:popover-open, [role='listbox']:popover-open) {
+		overflow: hidden;
+	}
+}
 ::selection {
 	background: var(--accent);
 	color: var(--on-accent);
@@ -754,6 +760,7 @@ form[aria-busy='true'] button {
 	inset: auto;
 	margin: 0;
 	padding: 0.35rem;
+	overscroll-behavior: contain;
 	border: 1px solid var(--line);
 	border-radius: 0.85rem;
 	background: var(--panel);
@@ -836,6 +843,13 @@ form[aria-busy='true'] button {
 }
 .menu svg {
 	color: var(--ink-2);
+}
+
+@media (max-width: 30rem) {
+	button,
+	.button {
+		padding-inline: 1rem;
+	}
 }
 
 /* Vertical rhythm of a page or a panel. */

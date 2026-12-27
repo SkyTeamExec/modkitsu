@@ -209,6 +209,7 @@ async fn a_search_is_one_question_to_our_site() {
     };
     let query = Query {
         words: "a&type=x#".into(),
+        kind: Some(Kind::Mod),
         source: Some(Source::CurseForge),
         game: Some("1.21.4".into()),
         loaders: vec!["fabric".into()],
@@ -218,8 +219,11 @@ async fn a_search_is_one_question_to_our_site() {
     let found = sites.search(&query).await.unwrap();
     assert!(found.more && found.away == [Source::Modrinth] && found.items[0].sources.len() == 2);
     assert_eq!(found.items[0].icon, format!("{at}/launcher/icon/ab"));
+    assert_eq!(asked.lock().unwrap().len(), 1);
+    // Without a kind it is about everything.
+    sites.search(&Query::default()).await.unwrap();
     let asked = asked.lock().unwrap();
-    assert_eq!(asked.len(), 1);
+    assert!(!asked[1].path.contains("type="));
     assert!(asked[0].path.starts_with("/v1/content/search?type=mod&"));
     assert!(asked[0].path.contains("q=a%26type%3Dx%23") && asked[0].path.contains("source=curseforge"));
     assert!(asked[0].path.contains("category=magic"));

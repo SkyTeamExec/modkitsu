@@ -1,6 +1,6 @@
 <script lang="ts" module>
 	import type { ProjectType } from '#lib/content.ts';
-	import type { Picture } from '#lib/server/images.ts';
+	import type { Picture } from '#lib/shapes.ts';
 	export type Case = {
 		id: string;
 		title: string;

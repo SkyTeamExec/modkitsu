@@ -76,7 +76,7 @@
 				name="q"
 				maxlength="200"
 				aria-label="Search projects"
-				placeholder="Try “make caves scarier”"
+				placeholder="Try “scary caves”"
 			/>
 			<button>Search</button>
 		</form>
@@ -195,6 +195,17 @@
 	}
 	form button:hover {
 		background: var(--cap), var(--act-hover);
+	}
+	@media (max-width: 30rem) {
+		form {
+			font-size: 1rem;
+		}
+		form > :global(svg) {
+			left: 1rem;
+		}
+		input {
+			padding-inline: 2.9rem 6.2rem;
+		}
 	}
 	form + a {
 		border-color: #1a0d05;

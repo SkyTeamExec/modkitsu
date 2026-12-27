@@ -1,42 +1,82 @@
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
-	import Avatar from '#web/lib/components/Avatar.svelte';
 	import Icon, { type IconName } from '#web/lib/components/Icon.svelte';
 	import Logo from '#web/lib/components/Logo.svelte';
 	import Sky from '#web/lib/components/Sky.svelte';
 	import Toaster from '#web/lib/components/Toaster.svelte';
+	import Agree from '#web/lib/components/overlays/Confirm.svelte';
+	import Tooltip from '#web/lib/components/overlays/Tooltip.svelte';
+	import Validity from '#web/lib/components/overlays/Validity.svelte';
 	import { pressable } from '#web/lib/motion.ts';
 	import { veil } from '#web/lib/popup.ts';
+	import Account from './Account.svelte';
 	import Confirm from './Confirm.svelte';
 	import Discover from './Discover.svelte';
-	import Hub from './Hub.svelte';
 	import Home from './Home.svelte';
 	import InstancePage from './InstancePage.svelte';
 	import Jobs from './Jobs.svelte';
 	import Project from './Project.svelte';
 	import Settings from './Settings.svelte';
+	import Site from './Site.svelte';
 	import Skins from './Skins.svelte';
 	import { api } from './api.ts';
+	import './kit/bridge.ts';
+	import { open, page, reloadRoot } from './kit/pages.svelte.ts';
 	import { act, app, go, start, view, type View } from './state.svelte.ts';
+	import { linked } from './words.ts';
 
+	/** Those with a path are pages of the site. */
 	const pages = [
 		['home', 'Home', 'home'],
 		['discover', 'Discover', 'search'],
 		['skins', 'Skins', 'person'],
-		['site', 'ModKitsu', 'globe'],
+		['/library', 'Library', 'library'],
+		['/notifications', 'Inbox', 'inbox'],
+		['/dashboard', 'Your projects', 'dashboard'],
+		['/organizations', 'Organizations', 'organization'],
 		['settings', 'Settings', 'settings']
 	] as const satisfies [string, string, IconName][];
 	// Only the icons are seen then, as in the styles below.
 	const narrow = new MediaQuery('(max-width: 52rem)');
 	let main: HTMLElement;
 	let now = $derived(view());
-	let first = $derived(app.views[0]!.page);
-	let player = $derived(app.players?.all.find((a) => a.uuid === app.players?.active));
+	let first = $derived.by(() => {
+		const view = app.views[0]!;
+		if (view.page !== 'site') return view.page;
+		return pages.find(([to]) => view.url === to || view.url.startsWith(`${to}/`))?.[0];
+	});
 
 	let crashed = $state(false);
 	$effect(() => {
 		if (app.crash) crashed = true;
 	});
+	// The season, the number beside the inbox and whether a code is owed. Without a connection all stays.
+	let who = $derived(app.me === undefined ? undefined : (app.me?.id ?? ''));
+	$effect(() => {
+		if (who === undefined) return;
+		const look = () => document.hidden || reloadRoot().catch((cause) => console.warn(cause));
+		look();
+		const timer = setInterval(look, 5 * 60_000);
+		// Also when somebody comes back, perhaps from changing something on the site.
+		window.addEventListener('focus', look);
+		return () => {
+			clearInterval(timer);
+			window.removeEventListener('focus', look);
+		};
+	});
+
+	/** No link may replace the launcher: it leads to a page of ours, or out through the browser. */
+	function leave(e: MouseEvent) {
+		const link = (e.target as Element).closest('a');
+		if (!link || e.defaultPrevented) return;
+		e.preventDefault();
+		const to = link.getAttribute('href') ?? '';
+		const project = linked(to);
+		if (project) go({ page: 'project', source: 'modkitsu', id: project });
+		else if (to.startsWith('#')) document.getElementById(to.slice(1))?.scrollIntoView();
+		else open(to, { replace: !!link.closest('[data-sveltekit-reset="false"]') });
+	}
+
 	/** How far each was read, for whoever comes back to it. */
 	const tops = new WeakMap<View, number>();
 	$effect(() => main.scrollTo(0, tops.get(now) ?? 0));
@@ -47,21 +87,27 @@
 	});
 </script>
 
-<Sky season="none" />
+<Sky season={page.data.season} />
 <Toaster />
+<Tooltip />
+<Validity />
+<Agree />
 <div class="window">
 	<nav aria-label="Main">
 		<div class="brand"><Logo /><span>ModKitsu</span></div>
 		<ul>
-			{#each pages as [page, name, icon] (page)}
+			{#each pages as [to, name, icon] (to)}
 				<li>
 					<button
 						type="button"
 						title={narrow.current ? name : undefined}
-						aria-current={first === page ? 'page' : undefined}
-						onclick={() => go({ page })}
+						aria-current={first === to ? 'page' : undefined}
+						onclick={() => (to.startsWith('/') ? open(to, { fresh: true }) : go({ page: to } as View))}
 					>
 						<Icon name={icon} /><span>{name}</span>
+						{#if to === '/notifications' && app.unread}
+							<b>{app.unread > 99 ? '99+' : app.unread}<span class="visually-hidden"> unread</span></b>
+						{/if}
 					</button>
 				</li>
 			{/each}
@@ -81,24 +127,20 @@
 				<Icon name="download" /><span>Update to {version}</span>
 			</button>
 		{/if}
-		<button
-			type="button"
-			class="player"
-			title={narrow.current ? 'ModKitsu account' : undefined}
-			onclick={() => go({ page: 'site' })}
-		>
-			<Avatar name={app.me?.username ?? '?'} src={app.me?.avatar_url} />
-			<span>
-				<b>{app.me?.username ?? 'Not signed in'}</b>
-				<small>{player ? `Plays as ${player.name}` : 'ModKitsu account'}</small>
-			</span>
-		</button>
+		<Account narrow={narrow.current} />
 	</nav>
 	<div class="side">
-		<main bind:this={main} tabindex="-1" onscroll={() => tops.set(now, main.scrollTop)}>
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+		<main
+			bind:this={main}
+			tabindex="-1"
+			onscroll={() => tops.set(now, main.scrollTop)}
+			onclick={leave}
+			onauxclick={leave}
+		>
 			{#if now.page === 'home'}<Home />
 			{:else if now.page === 'skins'}<Skins />
-			{:else if now.page === 'site'}<Hub />
+			{:else if now.page === 'site'}<Site view={now} />
 			{:else if now.page === 'settings'}<Settings />
 			{:else if now.page === 'discover'}{#key now}<Discover view={now} />{/key}
 			{:else if now.page === 'project'}{#key now}<Project
@@ -160,7 +202,8 @@
 		padding: 0;
 		list-style: none;
 	}
-	button {
+	li button,
+	.newer {
 		justify-content: start;
 		gap: 0.8rem;
 		width: 100%;
@@ -172,7 +215,7 @@
 		color: var(--ink-2);
 		font-weight: 400;
 	}
-	button:hover {
+	:is(li button, .newer):hover {
 		background: var(--hover);
 		color: var(--ink);
 	}
@@ -190,30 +233,15 @@
 		border: 1px solid var(--accent);
 		color: var(--ink);
 	}
-	.player {
-		min-height: 3.25rem;
-		padding-inline: 0.5rem;
-		text-align: start;
-	}
-	.player > span:last-child {
-		display: grid;
-		min-width: 0;
-		overflow: hidden;
-		color: var(--ink);
-		line-height: 1.3;
-	}
-	b,
-	small {
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	b {
-		font-weight: 500;
-	}
-	small {
-		color: var(--ink-2);
+	li b {
+		margin-inline-start: auto;
+		padding: 0 0.45rem;
+		border-radius: 99rem;
+		background: var(--accent);
+		color: var(--on-accent);
 		font-size: 0.8rem;
-		font-weight: 400;
+		font-weight: 600;
+		line-height: 1.25rem;
 	}
 	.side {
 		display: grid;
@@ -237,14 +265,20 @@
 			justify-content: center;
 			padding: 0;
 		}
-		button {
+		li button,
+		.newer {
+			position: relative;
 			justify-content: center;
+		}
+		li b {
+			position: absolute;
+			top: 0;
+			right: 0;
 		}
 		/* Still read aloud. */
 		.brand > span,
-		li span,
-		.newer span,
-		.player > span:last-child {
+		li button > span,
+		.newer span {
 			position: absolute;
 			width: 1px;
 			height: 1px;

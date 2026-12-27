@@ -41,7 +41,7 @@
 			{/if}
 		</div>
 		<div class="row">
-			<a class="button" href="/settings/notifications"><Icon name="settings" />Choose what you hear about</a>
+			<a class="button" href="/settings/notifications"><Icon name="settings" />Preferences</a>
 			{#if data.waiting}
 				<form method="POST" action="?/read" {@attach enhance(submit())}>
 					<button class="primary"><Icon name="check" />Mark all as read</button>
@@ -111,7 +111,7 @@
 	li {
 		position: relative;
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-columns: auto minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 0.35rem 1rem;
 		padding: 0.75rem 0.6rem;
@@ -121,13 +121,15 @@
 	li:hover {
 		background: var(--hover);
 	}
+	li > div {
+		grid-column: 2 / -1;
+	}
 	li p,
 	time {
 		font-size: var(--small);
 	}
 	time {
 		grid-column: 2;
-		white-space: nowrap;
 	}
 	.mark {
 		display: grid;
@@ -165,13 +167,13 @@
 	}
 	li button {
 		position: relative;
-		grid-column: 2;
-		justify-self: start;
+		grid-column: 3;
 	}
 	@container (min-width: 44rem) {
 		li {
 			grid-template-columns: auto minmax(0, 1fr) auto auto;
 		}
+		li > div,
 		time,
 		li button {
 			grid-column: auto;

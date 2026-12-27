@@ -41,6 +41,13 @@
 </script>
 
 <svelte:window onresize={() => (open = false)} />
+<!-- The browser closes the other mode itself. A tap beside a field need not take its focus. -->
+<svelte:document
+	onpointerdown={(e) => {
+		if (open && mode === 'manual' && !(e.target as Element).closest(`#${id}`) && e.target !== anchor)
+			open = false;
+	}}
+/>
 <ul
 	{id}
 	class="pop"
@@ -73,7 +80,6 @@
 <style>
 	ul {
 		overflow-y: auto;
-		overscroll-behavior: contain;
 		list-style: none;
 	}
 	li {

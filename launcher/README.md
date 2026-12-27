@@ -2,10 +2,10 @@
 
 A desktop launcher for Minecraft: Java Edition, in Rust. It keeps instances apart, installs every version of the game
 with Fabric, Quilt, Forge or NeoForge and the Java it needs, finds and updates content of ModKitsu, Modrinth and
-CurseForge, imports and exports modpacks, and draws skins. Library, projects and settings of the site open in a window
-of their own, which may call no command of the launcher. It asks only ModKitsu, whose server asks the other two. The
-plan and what was measured:
-[stage 21](../docs/plans/stage-21-launcher.md).
+CurseForge, imports and exports modpacks, and draws skins. What a ModKitsu account is for (projects, organizations,
+library, inbox, settings) are the pages of the site itself, built into it: `ui/src/kit` stands in for SvelteKit and runs
+the files of `../web/src/routes`. Only administration, moderation, linking other accounts and the download of one's own
+data open the browser. It asks only ModKitsu, whose server asks the other two. The plan and what was measured: [stage 21](../docs/plans/stage-21-launcher.md).
 
 Playing needs a Microsoft account that owns Minecraft: Java Edition. The launcher asks Microsoft and Mojang for the
 licence and does not start the game without it.
@@ -14,7 +14,7 @@ Not an official Minecraft product. Not approved by or associated with Mojang or 
 
     core/   what it does, without a window; all tests of behaviour are here
     app/    the Tauri window: which commands a page may call, and the installers
-    ui/     the pages; colours and components come from ../web/src
+    ui/     the pages; colours, components and the pages about an account come from ../web/src
 
 ## Working on it
 
@@ -30,9 +30,11 @@ Needs [Rust](https://rustup.rs), [Bun](https://bun.sh) and what
     cd ui && bun run check && bun run lint && bun run test
 
     http://localhost:5174/dev.html            # after `bun run dev`: the pages in a browser, with pretended data;
-                                              # projects are those of modkitsu.my.id, or of SITE=http://localhost:8080
+                                              # Discover asks modkitsu.my.id, or SITE=http://localhost:8080;
+                                              # `?as=kitsune.mfa` owes a code, `?empty` is signed out
 
-A page can only call the commands named in `app/build.rs` and allowed in `app/capabilities/main.json`.
+A page can only call the commands named in `app/build.rs` and allowed in `app/capabilities/main.json`. A page of the site
+that asks the API for something new needs it in `ALLOWED` in `core/src/modkitsu.rs` too.
 
 ## Releasing it
 

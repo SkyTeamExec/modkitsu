@@ -3,7 +3,172 @@
 
 use std::{env, fs};
 
-use modkitsu_core::{modkitsu::ModKitsu, secrets::Secrets};
+use modkitsu_core::{
+    modkitsu::{Asked, ModKitsu},
+    secrets::Secrets,
+};
+use serde_json::{Value, json};
+
+mod common;
+use common::{Answer, ok, serve, status};
+
+async fn signed_in(site: String, session: bool) -> ModKitsu {
+    let secrets = Secrets::in_memory();
+    secrets.set("modkitsu", "token");
+    if session {
+        secrets.set("modkitsu-session", "secret");
+    }
+    ModKitsu {
+        client: reqwest::Client::new(),
+        site,
+        secrets,
+    }
+}
+fn asked(method: &str, path: &str, body: Value) -> Asked {
+    let (path, query) = path.split_once('?').unwrap_or((path, ""));
+    Asked {
+        method: method.into(),
+        path: path.into(),
+        query: query.into(),
+        kind: "application/json".into(),
+        body: if body.is_null() {
+            vec![]
+        } else {
+            body.to_string().into()
+        },
+    }
+}
+const SESSION: &str = "modkitsu-session";
+
+#[tokio::test]
+async fn changes_go_out_like_from_the_site() {
+    let (url, heard) = serve(|r| match (r.method.as_str(), r.path.as_str()) {
+        ("GET", "/v1/me") => ok(r#"{"csrf_token":"proof"}"#),
+        ("PATCH", "/v1/me") => ok(&r.body[..]),
+        ("PUT", "/v1/projects/p-1/follow") => status(204),
+        ("GET", "/v1/projects?id=a&id=b%26x%3D1") => ok(r#"{"items":[]}"#),
+        _ => status(404),
+    })
+    .await;
+    let site = signed_in(url, true).await;
+    let name = json!({"username": "fox"});
+    let renamed = site.ask(asked("PATCH", "me", name.clone())).await.unwrap();
+    assert_eq!((renamed.status, renamed.body), (200, name.to_string()));
+    let followed = site.ask(asked("PUT", "projects/p-1/follow", Value::Null)).await;
+    assert_eq!(followed.unwrap().status, 204);
+    let listed = site
+        .ask(asked("GET", "projects?id=a&id=b%26x%3D1", Value::Null))
+        .await;
+    assert_eq!(listed.unwrap().status, 200);
+    for request in heard.lock().unwrap().iter() {
+        assert_eq!(request.header("cookie"), Some("__Host-session=secret"));
+        assert_eq!(request.header("authorization"), None);
+        let proof = (request.method != "GET").then_some("proof");
+        assert_eq!(request.header("x-csrf-token"), proof);
+    }
+}
+
+#[tokio::test]
+async fn only_what_is_listed_can_be_asked_for() {
+    let (url, heard) = serve(|_| ok("{}")).await;
+    let site = signed_in(url, true).await;
+    for (method, path) in [
+        ("GET", "admin/users"),
+        ("POST", "moderation/projects/p/decisions"),
+        ("GET", "moderation/queue"),
+        ("PUT", "me"),
+        ("POST", "me/accounts/github"),
+        ("DELETE", "auth/session"),
+        ("DELETE", "collections/"),
+        ("DELETE", "collections/.."),
+        ("DELETE", "collections/../me"),
+        ("DELETE", "collections/a%2fb"),
+        ("DELETE", "collections/é"),
+        ("GET", "/me"),
+        ("GET", ""),
+    ] {
+        let refused = site.ask(asked(method, path, Value::Null)).await;
+        assert!(refused.is_err(), "{method} {path}");
+    }
+    assert!(heard.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_second_step_brings_another_session() {
+    let (url, heard) = serve(|r| match (r.method.as_str(), r.path.as_str()) {
+        ("GET", "/v1/me") if r.header("cookie") == Some("__Host-session=secret") => {
+            ok(r#"{"mfa_required":true,"csrf_token":"proof"}"#)
+        }
+        ("GET", "/v1/me") => ok(r#"{"csrf_token":"other"}"#),
+        ("POST", "/v1/auth/mfa") => Answer {
+            cookie: Some("__Host-session=whole; Path=/; HttpOnly".into()),
+            ..ok(r#"{"csrf_token":"other"}"#)
+        },
+        ("DELETE", "/v1/me") => Answer {
+            cookie: Some("__Host-session=; Path=/; Max-Age=0".into()),
+            ..status(204)
+        },
+        _ => status(403),
+    })
+    .await;
+    let site = signed_in(url, true).await;
+    let code = json!({"code": "123456"});
+    assert_eq!(
+        site.ask(asked("POST", "auth/mfa", code)).await.unwrap().status,
+        200
+    );
+    assert_eq!(site.secrets.get(SESSION).as_deref(), Some("whole"));
+    // The account is deleted, and with it all that this launcher knew of it.
+    site.ask(asked("DELETE", "me", Value::Null)).await.unwrap();
+    assert_eq!(
+        heard.lock().unwrap().last().unwrap().header("x-csrf-token"),
+        Some("other")
+    );
+    assert!(site.secrets.get(SESSION).is_none() && site.secrets.get("modkitsu").is_none());
+}
+
+#[tokio::test]
+async fn files_go_to_the_site_only() {
+    let (url, heard) = serve(|_| ok("")).await;
+    let site = signed_in(url.clone(), true).await;
+    let port = url.rsplit(':').next().unwrap();
+    for elsewhere in [
+        "https://example.org/a",
+        "file:///etc/passwd",
+        "http://127.0.0.1.example.org/a",
+        &format!("http://localhost:{port}/a"),
+        "a",
+    ] {
+        assert!(site.send_file(elsewhere, b"x".to_vec()).await.is_err());
+    }
+    assert!(heard.lock().unwrap().is_empty());
+    site.send_file(&format!("{url}/place?sign=1"), b"file".to_vec())
+        .await
+        .unwrap();
+    let heard = heard.lock().unwrap();
+    assert_eq!(
+        (heard[0].method.as_str(), heard[0].body.as_str()),
+        ("PUT", "file")
+    );
+    // Its address is what lets it in.
+    assert_eq!(heard[0].header("cookie"), None);
+}
+
+#[tokio::test]
+async fn without_a_session_nobody_is_signed_in() {
+    // It ended on the site.
+    let (url, _) = serve(|_| status(401)).await;
+    let site = signed_in(url, true).await;
+    let inbox = site.ask(asked("GET", "me/notifications", Value::Null)).await;
+    assert_eq!(inbox.unwrap().status, 401);
+    assert!(site.secrets.get(SESSION).is_none());
+    // An older launcher kept only the token, which then ends too.
+    let (url, asked) = serve(|_| status(204)).await;
+    let site = signed_in(url, false).await;
+    assert!(site.me().await.unwrap().is_none());
+    assert!(site.secrets.get("modkitsu").is_none());
+    assert_eq!(asked.lock().unwrap()[0].method, "DELETE");
+}
 
 #[tokio::test]
 #[ignore]
@@ -13,11 +178,11 @@ async fn signs_in_keeps_a_skin_and_signs_out() {
         site: env::var("SITE").unwrap(),
         secrets: Secrets::in_memory(),
     };
-    let asked = |address: &str| {
+    let browse = |address: &str| {
         fs::write(env::var("ADDRESS").unwrap(), address).unwrap();
         Ok(())
     };
-    let (me, session) = site.sign_in(asked).await.unwrap();
+    let me = site.sign_in(browse).await.unwrap();
     assert_eq!(site.me().await.unwrap().unwrap().id, me.id);
 
     let png = fs::read(env::var("SKIN").unwrap()).unwrap();
@@ -33,7 +198,26 @@ async fn signs_in_keeps_a_skin_and_signs_out() {
     let refused = site.add_skin("Not a picture", false, b"no".to_vec()).await;
     assert!(refused.unwrap_err().to_string().starts_with("ModKitsu refused: "));
 
-    assert!(session.is_some());
-    site.sign_out(session).await.unwrap();
+    let tell = async |method: &str, path: String, body: Value| -> Value {
+        let answer = site.ask(asked(method, &path, body)).await.unwrap();
+        assert!(
+            answer.status < 300,
+            "{method} {path}: {} {}",
+            answer.status,
+            answer.body
+        );
+        serde_json::from_str(&answer.body).unwrap_or_default()
+    };
+    let person = tell("GET", format!("users/{}", me.username), Value::Null).await;
+    assert_eq!(person["id"], me.id);
+    let values = json!({"name": "From the launcher", "description": "", "visibility": "private"});
+    let made = tell("POST", "collections".into(), values).await;
+    let list = tell("GET", format!("collections?owner={}", me.id), Value::Null).await;
+    assert_eq!(list["items"][0]["id"], made["id"]);
+    let made = format!("collections/{}", made["id"].as_str().unwrap());
+    tell("DELETE", made, Value::Null).await;
+    let same = json!({"username": me.username, "display_name": "Launched"});
+    assert_eq!(tell("PATCH", "me".into(), same).await["display_name"], "Launched");
+    site.sign_out().await.unwrap();
     assert!(site.me().await.unwrap().is_none());
 }

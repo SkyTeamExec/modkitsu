@@ -1,8 +1,7 @@
 import { IMAGES_URL, IMGPROXY_KEY, IMGPROXY_SALT } from '$app/env/private';
 import { createHmac } from 'node:crypto';
 import type { Card } from '#lib/seo.ts';
-
-export type Picture = { avif: string; webp: string };
+import type { Picture } from '#lib/shapes.ts';
 
 const sizes = {
 	icon: 'rs:fill:96:96',

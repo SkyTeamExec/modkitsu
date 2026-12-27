@@ -16,7 +16,7 @@
 	import { fox } from '#lib/fox/home.svelte.ts';
 	import { SIDES, TYPES, type ProjectType } from '#lib/content.ts';
 	import { categoryName, grouped, loaderName, offered } from '#lib/tags.ts';
-	import type { Card } from '#lib/server/cards.ts';
+	import type { Card } from '#lib/shapes.ts';
 
 	let { data } = $props();
 	let f = $derived(data.filters);
@@ -231,7 +231,7 @@
 					value={f.q}
 					maxlength="200"
 					aria-label="Search projects"
-					placeholder="A name, or what it should do"
+					placeholder="Name or purpose"
 				/>
 				<button class="primary">Search</button>
 			</div>
@@ -418,6 +418,15 @@
 		border-color: transparent;
 		background: var(--ground);
 		font-size: 1.125rem;
+	}
+	@media (max-width: 30rem) {
+		.query > :global(svg) {
+			left: 0.8rem;
+		}
+		.query > input {
+			padding-inline: 2.4rem 0.25rem;
+			font-size: 1rem;
+		}
 	}
 	.toggle > :global(svg) {
 		transition: transform 0.35s var(--spring);

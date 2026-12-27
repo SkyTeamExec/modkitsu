@@ -1,6 +1,6 @@
 import type { FetchResponse } from 'openapi-fetch';
 import type { paths } from '#lib/api/schema.d.ts';
-import type { Tag } from '#lib/server/tags.ts';
+import type { Tag } from '#lib/shapes.ts';
 
 declare global {
 	namespace App {

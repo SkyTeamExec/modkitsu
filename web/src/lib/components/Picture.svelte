@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Picture } from '#lib/server/images.ts';
+	import type { Picture } from '#lib/shapes.ts';
 	let { src, alt, width, height }: { src: Picture; alt: string; width: number; height: number } = $props();
 </script>
 

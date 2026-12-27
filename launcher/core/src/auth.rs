@@ -154,10 +154,11 @@ impl Auth {
         Ok(crate::write(&self.file, &serde_json::to_vec_pretty(accounts)?)?)
     }
 
-    pub fn choose(&self, uuid: &str) -> Result<()> {
+    /// Which account is active. None is the one of ModKitsu, which does not own the game.
+    pub fn choose(&self, uuid: Option<String>) -> Result<()> {
         let mut accounts = self.accounts();
-        if accounts.all.iter().any(|a| a.uuid == uuid) {
-            accounts.active = Some(uuid.into());
+        if uuid.is_none() || accounts.all.iter().any(|a| Some(&a.uuid) == uuid.as_ref()) {
+            accounts.active = uuid;
             self.save(&accounts)?;
         }
         Ok(())

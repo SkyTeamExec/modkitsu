@@ -26,7 +26,7 @@ const (
 
 var (
 	curseID      = regexp.MustCompile(`^[1-9][0-9]{0,9}$`)
-	curseClasses = map[string]int{"mod": 6, "resourcepack": 12, "shader": 6552}
+	curseClasses = map[string]int{"mod": 6, "plugin": 5, "resourcepack": 12, "datapack": 6945, "shader": 6552}
 	curseLoaders = map[string]int{"forge": 1, "fabric": 4, "quilt": 5, "neoforge": 6}
 	// Popularity stands in for relevance, which it does not offer.
 	curseSorts    = map[string]string{"relevance": "2", "updated": "3", "downloads": "6"}
@@ -161,11 +161,14 @@ func (c curseforge) mod(ctx context.Context, id string) (curseMod, error) {
 
 func (c curseforge) search(ctx context.Context, w wish) ([]content, int, error) {
 	class := curseClasses[w.kind]
-	if class == 0 {
+	if w.kind != "" && class == 0 {
 		return nil, 0, nil // its modpacks have a form of their own
 	}
-	query := url.Values{"gameId": {strconv.Itoa(curseMinecraft)}, "classId": {strconv.Itoa(class)}, "sortField": {curseSorts[w.sort]}, "sortOrder": {"desc"},
+	query := url.Values{"gameId": {strconv.Itoa(curseMinecraft)}, "sortField": {curseSorts[w.sort]}, "sortOrder": {"desc"},
 		"pageSize": {strconv.Itoa(contentWindow)}, "index": {strconv.Itoa((w.page - 1) * contentPage)}}
+	if class != 0 {
+		query.Set("classId", strconv.Itoa(class))
+	}
 	if w.q != "" {
 		query.Set("searchFilter", w.q)
 	}
@@ -197,9 +200,12 @@ func (c curseforge) search(ctx context.Context, w wish) ([]content, int, error) 
 	if err := c.do(ctx, http.MethodGet, "/v1/mods/search?"+query.Encode(), nil, &found); err != nil {
 		return nil, 0, err
 	}
-	out := make([]content, len(found.Data))
-	for i, m := range found.Data {
-		out[i] = m.content()
+	out := make([]content, 0, len(found.Data))
+	for _, m := range found.Data {
+		// Among everything are modpacks, worlds and more that has no place here.
+		if c := m.content(); c.Type != "" {
+			out = append(out, c)
+		}
 	}
 	return out, found.Pagination.TotalCount, nil
 }

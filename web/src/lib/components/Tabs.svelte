@@ -9,6 +9,12 @@
 
 	// The line under the current tab comes over from the one that had it.
 	const slide = glide();
+	/** On a phone the current tab may be out of sight. */
+	const seen = (line: HTMLElement) => {
+		const list = line.closest('ul')!;
+		const [tab, all] = [line.parentElement!.getBoundingClientRect(), list.getBoundingClientRect()];
+		list.scrollLeft += tab.left - all.left - (all.width - tab.width) / 2;
+	};
 </script>
 
 <nav aria-label={label}>
@@ -21,6 +27,7 @@
 					data-sveltekit-reset="false"
 				>
 					{text}{#if count}<b>{count > 99 ? '99+' : count}</b>{/if}{#if page.url.pathname === href}<span
+							{@attach seen}
 							{@attach slide}
 						></span>{/if}
 				</a>

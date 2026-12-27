@@ -54,7 +54,7 @@ jobs:
       - run: |
           config='{}'
           if [ "$GITHUB_EVENT_NAME" = release ]; then
-            config=$(jq -nc --arg v "${GITHUB_REF_NAME#v}" --argjson sign "$SIGN" --arg key "$MODKITSU_UPDATE_PUBKEY" \
+            config=$(jq -nc --arg v "${GITHUB_REF_NAME#v}" --argjson sign "$SIGN_UPDATES" --arg key "$MODKITSU_UPDATE_PUBKEY" \
               '{version: $v, bundle: {createUpdaterArtifacts: $sign}, plugins: {updater: {pubkey: $key}}}')
           fi
           ../ui/node_modules/.bin/tauri build --verbose --config "$config" --bundles "$BUNDLES" ${TARGET:+--target "$TARGET"} -- --locked
@@ -62,7 +62,7 @@ jobs:
         env:
           BUNDLES: ${{ matrix.bundles }}
           TARGET: ${{ matrix.target }}
-          SIGN: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          SIGN_UPDATES: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
           MODKITSU_MS_CLIENT_ID: ${{ vars.MODKITSU_MS_CLIENT_ID }}
           MODKITSU_UPDATE_PUBKEY: ${{ vars.MODKITSU_UPDATE_PUBKEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'release' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}

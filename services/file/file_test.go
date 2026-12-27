@@ -389,6 +389,17 @@ func TestImages(t *testing.T) {
 	if code != 200 || body != pngData || header.Get("Content-Type") != "image/png" {
 		t.Errorf("image = %d %q %s", code, body, header.Get("Content-Type"))
 	}
+	// Nobody learns where a photo was taken: neither the public file nor our copy says it.
+	photo := jpegData[:2] + segment(0xe1, exif(binary.LittleEndian, 1)) + jpegData[2:]
+	if r := a.want(t, a.maintainer, "POST", up("photo.jpg", photo, "gallery"), "", 200, ""); r.S("sha512") != sum(jpegData) {
+		t.Errorf("photo = %s", r.Raw)
+	}
+	if code, _, _ := get(t, a.public("img/"+sum(photo))); code == 200 {
+		t.Error("the photo is public with its metadata")
+	}
+	if _, err := read(a.store, "blobs/"+sum(photo)); err == nil {
+		t.Error("the photo is kept with its metadata")
+	}
 	if !strings.Contains(a.events(t, imageUploaded), `"purpose": "gallery"`) || a.events(t, fileUploaded) != "" {
 		t.Errorf("events = %q", a.events(t, imageUploaded))
 	}

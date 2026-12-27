@@ -64,10 +64,9 @@ func isProbe(r *http.Request) bool {
 // logRequests logs the route pattern, never the URL or headers, which can carry secrets.
 func logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.RawQuery != "" {
-			// otelhttp records the query and only redacts a few known keys.
-			trace.SpanFromContext(r.Context()).SetAttributes(attribute.String("url.query", ""))
-		}
+		// otelhttp records who asks and the whole query; traces may go to somebody else's server.
+		trace.SpanFromContext(r.Context()).SetAttributes(attribute.String("url.query", ""),
+			attribute.String("client.address", ""), attribute.String("user_agent.original", ""))
 		m := httpsnoop.CaptureMetrics(next, w, r)
 		// ServeMux sets r.Pattern while routing, so it is only known now.
 		if r.Pattern != "" {

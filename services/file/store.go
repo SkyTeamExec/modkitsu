@@ -120,6 +120,15 @@ func (s *store) size(ctx context.Context, key string) (int64, bool, error) {
 	return info.Size, err == nil, err
 }
 
+// stage stores a quarantine object and returns its SHA-512.
+func (s *store) stage(ctx context.Context, key string, body io.Reader, size int64) (string, error) {
+	h := sha512.New()
+	if _, err := s.client.PutObject(ctx, s.quarantine, key, io.TeeReader(body, h), size, minio.PutObjectOptions{}); err != nil {
+		return "", fmt.Errorf("store %s: %w", key, err)
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
 func (s *store) copy(ctx context.Context, fromKey, toBucket, toKey string, headers map[string]string) error {
 	_, err := s.client.CopyObject(ctx,
 		minio.CopyDestOptions{Bucket: toBucket, Object: toKey, ReplaceMetadata: headers != nil, UserMetadata: headers},

@@ -27,6 +27,8 @@
 
 ### Fixed
 
+- Pictures you upload lose what the camera wrote into them, such as where a photo was taken.
+- Our measurements of the site no longer include the address and browser of visitors.
 - Text and icons in pills and buttons stand exactly in the middle.
 - The keyboard gets past the filters to the results with one key.
 

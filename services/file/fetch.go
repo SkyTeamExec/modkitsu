@@ -3,8 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/sha512"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,7 +16,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/minio/minio-go/v7"
 
 	"github.com/UnknowUser0/modkitsu/platform/event"
 )
@@ -102,18 +99,17 @@ func (f fetcher) fetch(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 			return fmt.Errorf("fetch: %w", err)
 		}
 		var ok bool
-		if contentType, ok = checkImage(d.Filename, data); !ok {
+		if contentType, data, ok = checkImage(d.Filename, data); !ok {
 			return skip("not a plain image")
 		}
-		body = bytes.NewReader(data)
+		body, u.Size = bytes.NewReader(data), int64(len(data))
 	}
-	h := sha512.New()
 	staging := "staging/" + e.ID.String()
 	defer func() { _ = f.store.remove(context.WithoutCancel(ctx), f.store.quarantine, staging) }()
-	if _, err := f.store.client.PutObject(ctx, f.store.quarantine, staging, io.TeeReader(body, h), u.Size, minio.PutObjectOptions{}); err != nil {
-		return fmt.Errorf("store %s: %w", staging, err)
+	sum, err := f.store.stage(ctx, staging, body, u.Size)
+	if err != nil {
+		return err
 	}
-	sum := hex.EncodeToString(h.Sum(nil))
 	if d.Purpose == "file" && sum != d.SHA512 {
 		return fmt.Errorf("fetch %s: not the file Modrinth described", d.URL)
 	}

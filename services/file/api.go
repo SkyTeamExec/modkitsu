@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -318,9 +319,16 @@ func (a *api) complete(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
+		var clean []byte
 		var ok bool
-		if contentType, ok = checkImage(u.Filename, data); !ok {
+		if contentType, clean, ok = checkImage(u.Filename, data); !ok {
 			return a.reject(ctx, id, httpx.Invalid("invalid_image", "images must be a plain PNG, JPEG or WebP matching the file name"))
+		}
+		if !bytes.Equal(clean, data) {
+			if sum, err = a.store.stage(ctx, staging, bytes.NewReader(clean), int64(len(clean))); err != nil {
+				return err
+			}
+			u.Size = int64(len(clean))
 		}
 	}
 	if err := a.store.copy(ctx, staging, a.store.quarantine, "blobs/"+sum, nil); err != nil {

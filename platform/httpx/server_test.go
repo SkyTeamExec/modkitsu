@@ -9,6 +9,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 func TestRunDrainsInFlightRequests(t *testing.T) {
@@ -96,6 +100,44 @@ func TestProblemsForUnroutedRequests(t *testing.T) {
 		}
 		if c.status == 405 && !strings.Contains(w.Header().Get("Allow"), "GET") {
 			t.Errorf("Allow = %q", w.Header().Get("Allow"))
+		}
+	}
+}
+
+// Traces leave the site: they must not tell who the visitor is.
+func TestTracesDoNotNameTheVisitor(t *testing.T) {
+	spans := tracetest.NewSpanRecorder()
+	before := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)))
+	defer otel.SetTracerProvider(before)
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, ln, http.NotFoundHandler(), 5*time.Second) }()
+	req, _ := http.NewRequest("GET", "http://"+ln.Addr().String()+"/v1/me?code=secret-code", nil)
+	req.Header.Set("X-Forwarded-For", "203.0.113.7")
+	req.Header.Set("User-Agent", "visitor-browser")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if len(spans.Ended()) != 1 {
+		t.Fatalf("%d spans", len(spans.Ended()))
+	}
+	for _, a := range spans.Ended()[0].Attributes() {
+		for _, private := range []string{"203.0.113.7", "visitor-browser", "secret-code"} {
+			if strings.Contains(a.Value.Emit(), private) {
+				t.Errorf("%s = %s", a.Key, a.Value.Emit())
+			}
 		}
 	}
 }

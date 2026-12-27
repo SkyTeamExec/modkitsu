@@ -136,6 +136,8 @@ func (m *Middleware) Public(perIP int, next http.HandlerFunc) http.Handler {
 // Protect runs next only for an authenticated caller that satisfies rule.
 func (m *Middleware) Protect(rule Rule, next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The answer is for this caller alone.
+		w.Header().Set("Cache-Control", "no-store")
 		// Before introspection, so guessing credentials is limited too.
 		if !m.limitIP(w, r, rule.PerIP) {
 			return

@@ -20,7 +20,7 @@
 | 16. Revenue page and withdrawals | main | done in the sandbox (Go tests, Playwright, `deploy/e2e/revenue.sh`); in v0.4.0; every payment method is off, no ad network and no payment provider |
 | 17. Calmer pages for projects, inbox, revenue and settings | main | done in the sandbox (Playwright with axe in light and dark); in v0.5.0 |
 | 18. Followers, collections, filters for each type | main | done in the sandbox (Go tests, Playwright with axe in light and dark, the snippet with a real Gradle); in v0.5.0, in production since 2026-12-27; needs `search reindex` after upgrading |
-| 19. Images in descriptions, news with banners, withdrawals | main | done in the sandbox (Playwright with axe in light and dark, a real imgproxy); not released. Upgrading needs the new `deploy/docker/imgproxy.yaml` together with the app; in the cluster run `secrets.sh` again |
+| 19. Images in descriptions, news with banners, withdrawals | main | done in the sandbox (Playwright with axe in light and dark, a real imgproxy); in v0.5.1. Upgrading needs the new `deploy/docker/imgproxy.yaml` together with the app; in the cluster run `secrets.sh` again |
 
 Since stage 10 every service, the web app and their engines also run on a real k3s in the sandbox
 (`deploy/e2e/cluster.sh`).

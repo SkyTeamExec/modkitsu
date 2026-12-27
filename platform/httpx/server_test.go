@@ -135,8 +135,8 @@ func TestTracesDoNotNameTheVisitor(t *testing.T) {
 	}
 	for _, a := range spans.Ended()[0].Attributes() {
 		for _, private := range []string{"203.0.113.7", "visitor-browser", "secret-code"} {
-			if strings.Contains(a.Value.Emit(), private) {
-				t.Errorf("%s = %s", a.Key, a.Value.Emit())
+			if strings.Contains(a.Value.String(), private) {
+				t.Errorf("%s = %s", a.Key, a.Value.String())
 			}
 		}
 	}

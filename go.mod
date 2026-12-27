@@ -8,10 +8,10 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/minio/minio-go/v7 v7.4.1
-	github.com/moby/moby/api v1.56.1
+	github.com/moby/moby/api v1.57.1
 	github.com/nats-io/nats.go v1.56.0
 	github.com/pressly/goose/v3 v3.30.2
-	github.com/quic-go/quic-go v0.66.0
+	github.com/quic-go/quic-go v0.67.0
 	github.com/quic-go/webtransport-go v0.14.0
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/testcontainers/testcontainers-go v0.45.0

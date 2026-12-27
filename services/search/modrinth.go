@@ -85,7 +85,7 @@ var modrinthLoaders = []string{"fabric", "neoforge", "forge", "quilt", "babric",
 func (p modrinthProject) sorted() (categories, loaders []string) {
 	categories, loaders = []string{}, append([]string{}, p.Loaders...)
 	for _, c := range append(slices.Clone(p.Categories), p.More...) {
-		if slices.Contains(modrinthLoaders, c) && !(p.Type == "shader" && c == "vanilla") {
+		if slices.Contains(modrinthLoaders, c) && (p.Type != "shader" || c != "vanilla") {
 			loaders = append(loaders, c)
 			continue
 		}

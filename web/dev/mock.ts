@@ -465,6 +465,11 @@ const atModrinth = [
 	},
 	...{ downloads: 48_213 - i * 41_002, followers: 312 - i * 268, updated_at: now() }
 }));
+// Only the launcher asks for projects of other sites, and this data has none.
+on('GET', '/v1/content/{source}/projects/{id}', () => {
+	throw new Refusal(404, 'not_found');
+});
+
 on('GET', '/v1/me/modrinth/projects', (call) => {
 	call.user();
 	return { items: atModrinth };

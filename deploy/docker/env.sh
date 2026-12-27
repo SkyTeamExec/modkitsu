@@ -81,6 +81,8 @@ $(for name in IDENTITY CATALOG FILE SCAN MODERATION SEARCH COMMUNITY NOTIFICATIO
   echo "${name}_DB_PASSWORD=$(hex)"
 done)
 CLICKHOUSE_PASSWORD=$(hex)
+# Only for the Discord bot (github.com/SkyTeamExec/BotKitsu).
+BOTKITSU_DB_PASSWORD=$(hex)
 MEILI_KEY=$(hex)
 QDRANT_KEY=$(hex)
 EMBED_KEY=$(hex)

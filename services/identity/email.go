@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/mail"
+	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
@@ -120,6 +121,26 @@ func (s grpcServer) GetEmail(ctx context.Context, r *identityv1.GetEmailRequest)
 		return nil, status.Error(codes.Internal, "lookup failed")
 	}
 	return &identityv1.GetEmailResponse{Email: email}, nil
+}
+
+var discordSnowflake = regexp.MustCompile(`^[0-9]{1,20}$`)
+
+// GetUserByDiscordID tells the Discord bot whose Discord account this is. It asks
+// about Discord alone, so the bot learns nothing of other providers.
+func (s grpcServer) GetUserByDiscordID(ctx context.Context, r *identityv1.GetUserByDiscordIDRequest) (*identityv1.GetUserByDiscordIDResponse, error) {
+	if !calledBy(ctx, "botkitsu") {
+		return nil, status.Error(codes.PermissionDenied, "only for the Discord bot")
+	}
+	if !discordSnowflake.MatchString(r.DiscordId) {
+		return nil, status.Error(codes.InvalidArgument, "bad Discord id")
+	}
+	out := &identityv1.GetUserByDiscordIDResponse{}
+	err := s.pool.QueryRow(ctx, `SELECT u.id::text, u.username FROM oauth_accounts o JOIN users u ON u.id = o.user_id
+		WHERE o.provider = 'discord' AND o.provider_user_id = $1 AND u.deleted_at IS NULL`, r.DiscordId).Scan(&out.UserId, &out.Username)
+	if err != nil && !isNoRows(err) {
+		return nil, status.Error(codes.Internal, "lookup failed")
+	}
+	return out, nil
 }
 
 // GetModrinthID tells who somebody is at Modrinth, as Modrinth confirmed when they linked it.

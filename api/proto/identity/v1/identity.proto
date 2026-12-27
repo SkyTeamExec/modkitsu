@@ -14,6 +14,18 @@ service IdentityService {
   rpc GetEmail(GetEmailRequest) returns (GetEmailResponse);
   // GetModrinthID tells who a person is at Modrinth, for catalog alone. Empty: not linked.
   rpc GetModrinthID(GetModrinthIDRequest) returns (GetModrinthIDResponse);
+  // GetUserByDiscordID tells whose Discord account this is, for the Discord bot
+  // alone. Both fields empty: nobody's.
+  rpc GetUserByDiscordID(GetUserByDiscordIDRequest) returns (GetUserByDiscordIDResponse);
+}
+
+message GetUserByDiscordIDRequest {
+  string discord_id = 1;
+}
+
+message GetUserByDiscordIDResponse {
+  string user_id = 1;
+  string username = 2;
 }
 
 message GetModrinthIDRequest {

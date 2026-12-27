@@ -11,7 +11,7 @@
 	import Logs from './Logs.svelte';
 	import Options from './Options.svelte';
 	import PlayButton from './PlayButton.svelte';
-	import { act, app, go, instanceOf, keep, reload } from './state.svelte.ts';
+	import { act, app, back, go, instanceOf, keep, reload } from './state.svelte.ts';
 	import Tabs from './Tabs.svelte';
 	import { duration, SITES, what } from './words.ts';
 	import Worlds from './Worlds.svelte';
@@ -44,6 +44,11 @@
 
 {#if instance}
 	<div class="stack">
+		{#if app.views.length > 1}
+			<div>
+				<button type="button" class="quiet" onclick={back}><Icon name="back" />Back</button>
+			</div>
+		{/if}
 		<header>
 			<Face src={instance.icon} size="big" />
 			<div class="about">

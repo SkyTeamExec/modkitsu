@@ -19,6 +19,7 @@ pub mod loader;
 pub mod loopback;
 pub mod meta;
 pub mod modkitsu;
+pub mod offline;
 pub mod pack;
 pub mod secrets;
 pub mod settings;

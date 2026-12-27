@@ -15,16 +15,20 @@ use modkitsu_core::{
     content::{Found, Kind, Project, Query, Release, Source, Tag, Update},
     download::{self, File, Progress},
     instance::{Instance, Options, Pack, World, split},
-    launch::{Launch, Session, explain},
+    launch::{AuthMode, Launch, LaunchAuth, Play, explain},
     loader::{self, Build, Loader},
     meta::{Platform, Shared},
-    modkitsu::{Answered, Asked, Me, OfflinePlayer, Skin},
+    modkitsu::{Answered, Asked, Me, Skin},
+    offline::Status as LeaseStatus,
     pack,
     settings::Settings,
     versions::{self, Versions},
 };
-use serde::Serialize;
-use tauri::{AppHandle, Manager, State, WebviewWindow, ipc::Response};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use tauri::{
+    AppHandle, Manager, State, WebviewWindow,
+    ipc::{InvokeBody, Request, Response},
+};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::Notify;
@@ -78,9 +82,10 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         sign_in,
         choose_account,
         forget_account,
-        offline_player,
-        add_offline_account,
+        get_offline_lease_status,
+        sync_offline_identity,
         wear_in_game,
+        cape_in_game,
         skin_picture,
         me,
         modkitsu_sign_in,
@@ -92,6 +97,14 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         wear,
         delete_skin
     ]
+}
+
+/// The whole question of a page. Tauri itself says nothing of what a command does not know.
+fn whole<T: DeserializeOwned>(request: &Request) -> Answer<T> {
+    match request.body() {
+        InvokeBody::Json(asked) => Ok(serde_json::from_value(asked.clone())?),
+        InvokeBody::Raw(_) => no("That cannot be asked like this."),
+    }
 }
 
 fn no<T>(words: impl Into<String>) -> Answer<T> {
@@ -323,14 +336,23 @@ async fn install(launcher: Of<'_>, id: String, repair: bool) -> Answer<Instance>
 }
 
 #[tauri::command]
-async fn play(window: WebviewWindow, launcher: Of<'_>, id: String, world: Option<String>) -> Answer<()> {
+async fn play(window: WebviewWindow, launcher: Of<'_>, request: Request<'_>) -> Answer<()> {
+    let Play { id, mode, world } = whole(&request)?;
     launcher.idle(&id)?;
     let progress = Arc::<Progress>::default();
     let title = format!("Starting {}", launcher.instances.get(&id)?.name);
     let work = async {
         // Another click may have waited for its turn meanwhile.
         launcher.idle(&id)?;
-        let player = launcher.auth.player().await?;
+        let who = match mode {
+            AuthMode::Microsoft => LaunchAuth::Microsoft(launcher.auth.player().await?),
+            AuthMode::Offline => {
+                let bound = launcher.offline.player(&launcher.auth, &launcher.modkitsu)?;
+                LaunchAuth::ModKitsuOfflineBound(Box::new(bound))
+            }
+            AuthMode::Demo if cfg!(feature = "demo") => LaunchAuth::Demo,
+            AuthMode::Demo => return no("This build of the launcher does not start the demo."),
+        };
         let installer = launcher.installer(&progress);
         let mut instance = launcher.instances.get(&id)?;
         if !instance.installed {
@@ -352,7 +374,7 @@ async fn play(window: WebviewWindow, launcher: Of<'_>, id: String, world: Option
             size: instance.size,
             world: world.as_deref(),
         }
-        .start(&Session::from(&player), log)?;
+        .start(&who.session()?, log)?;
         instance.played = Some(now());
         launcher.instances.save(&instance)?;
         let stop = Arc::new(Notify::new());
@@ -765,6 +787,8 @@ fn open_folder(app: AppHandle, launcher: Of, id: String, folder: String) -> Answ
 struct Players {
     /// Whether Microsoft knows this build of the launcher.
     ready: bool,
+    /// Whether this build starts Mojang's demo for whoever has no account.
+    demo: bool,
     #[serde(flatten)]
     accounts: Accounts,
 }
@@ -772,6 +796,7 @@ struct Players {
 fn players(launcher: &Launcher) -> Players {
     Players {
         ready: launcher.auth.ready(),
+        demo: cfg!(feature = "demo"),
         accounts: launcher.auth.accounts(),
     }
 }
@@ -800,27 +825,37 @@ async fn forget_account(launcher: Of<'_>, uuid: String) -> Answer<Players> {
     Ok(players(&launcher))
 }
 
-/// The name ModKitsu gave out to play offline with, if it did. It plays only next to a Microsoft account.
-#[tauri::command]
-async fn offline_player(launcher: Of<'_>) -> Answer<Option<OfflinePlayer>> {
-    Ok(launcher.modkitsu.offline_player().await?)
+/// Nothing at all, not even a name.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Nothing {}
+
+fn lease(launcher: &Launcher) -> LeaseStatus {
+    launcher.offline.status(launcher.modkitsu.account().as_deref())
 }
 
-/// Takes the name at ModKitsu, so that nobody else there plays with it, and plays with it here.
+#[tauri::command(async)]
+fn get_offline_lease_status(launcher: Of) -> LeaseStatus {
+    lease(&launcher)
+}
+
+/// Asks ModKitsu which name the account that is signed in plays offline with, and to sign for it again.
 #[tauri::command]
-async fn add_offline_account(launcher: Of<'_>, name: String) -> Answer<Players> {
-    // Asked before ModKitsu hands out a name that could not play here.
-    if !launcher.auth.owned() {
-        return no("Add a Microsoft account that owns Minecraft: Java Edition first.");
-    }
-    let player = launcher.modkitsu.choose_offline_name(&name).await?;
-    launcher.auth.add_offline(&player.name, &player.uuid)?;
-    Ok(players(&launcher))
+async fn sync_offline_identity(launcher: Of<'_>, request: Request<'_>) -> Answer<LeaseStatus> {
+    let Nothing {} = whole(&request)?;
+    launcher.offline.sync(&launcher.modkitsu).await?;
+    Ok(lease(&launcher))
 }
 
 #[tauri::command]
 async fn wear_in_game(launcher: Of<'_>, png: Vec<u8>, slim: bool) -> Answer<Account> {
     Ok(launcher.auth.wear(png, slim).await?)
+}
+
+#[tauri::command]
+async fn cape_in_game(launcher: Of<'_>, id: Option<String>) -> Answer<Players> {
+    launcher.auth.wear_cape(id.as_deref()).await?;
+    Ok(players(&launcher))
 }
 
 /// The page may not read pictures of other sites, which drawing them on a model needs.
@@ -866,8 +901,8 @@ async fn ask(launcher: Of<'_>, of: Asked) -> Answer<Answered> {
 // shortcut: the whole file is in memory and nobody hears how far it is; send it in parts if people upload
 // more than some hundred megabytes from here.
 #[tauri::command]
-async fn send_file(launcher: Of<'_>, request: tauri::ipc::Request<'_>) -> Answer<()> {
-    let tauri::ipc::InvokeBody::Raw(file) = request.body() else {
+async fn send_file(launcher: Of<'_>, request: Request<'_>) -> Answer<()> {
+    let InvokeBody::Raw(file) = request.body() else {
         return no("There is no file.");
     };
     let to = request.headers().get("to").and_then(|to| to.to_str().ok());

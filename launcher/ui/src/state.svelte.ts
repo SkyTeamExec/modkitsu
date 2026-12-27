@@ -1,9 +1,11 @@
 import {
 	api,
+	type AuthMode,
 	type Crash,
 	type Instance,
 	type Job,
 	type Kind,
+	type Lease,
 	type Me,
 	type Newer,
 	type Players,
@@ -14,7 +16,7 @@ import {
 } from './api.ts';
 import { untrack } from 'svelte';
 import type { SiteView } from './kit/pages.svelte.ts';
-import { linked, type Sample } from './words.ts';
+import { aboutLease, linked, type Sample } from './words.ts';
 
 export type View =
 	| { page: 'home' | 'skins' | 'settings' }
@@ -32,12 +34,14 @@ export type View =
 
 export const app = $state({
 	views: [{ page: 'home' }] as View[],
-	settings: { theme: 'system', minimise: false } as Settings,
+	settings: { theme: 'system', minimise: false, renew: true } as Settings,
 	version: '',
 	os: '',
 	site: '',
 	instances: null as Instance[] | null,
 	players: null as Players | null,
+	/** Until when ModKitsu signed for the offline name. */
+	lease: null as Lease | null,
 	me: undefined as Me | null | undefined,
 	unread: 0,
 	/** The site wants a code before it shows what is one's own. */
@@ -102,23 +106,35 @@ export async function act<T>(name: string, work: () => Promise<T>): Promise<T | 
 	}
 }
 
+/** Replaces the launcher by the newer one. A build without a key for this can only say where it is. */
+export const renew = () =>
+	act('renew', () =>
+		app.newer?.installs ? api.renew() : api.openPage({ url: 'https://modkitsu.my.id/launcher' })
+	);
+
 /** Signs in with Microsoft, in the browser. The new account is the one that plays. */
 export const microsoft = () => act('sign in', async () => (app.players = await api.signIn()));
-/** Takes this name at ModKitsu to play offline with; the new account is the one that plays. */
-export const offline = (name: string) =>
-	act('offline', async () => (app.players = await api.addOfflineAccount({ name })));
-/** Uses this account from now on; null is the one of ModKitsu. */
+/** Uses this account from now on; null is the one of ModKitsu, which only plays offline. */
 export const choose = (uuid: string | null) =>
 	act('account', async () => (app.players = await api.chooseAccount({ uuid })));
 
+export const lookAtLease = async () => void (app.lease = await api.offlineLease());
+/** Whether the button can be offered. The launcher itself looks again before it starts the game. */
+export const playsOffline = () => aboutLease(app.lease).valid && !!app.players?.all.length;
+
 export async function play(id: string, world?: string) {
+	let mode: AuthMode = 'microsoft';
 	if (app.players && !app.players.active) {
+		await lookAtLease();
+		mode = playsOffline() ? 'offline' : 'demo';
+	}
+	if (mode === 'demo' && !app.players?.demo) {
 		app.problem = '';
 		app.asks = { id, world };
 		return;
 	}
 	await act(`play ${id}`, async () => {
-		await api.play({ id, ...(world && { world }) });
+		await api.play({ id, mode, ...(world && { world }) });
 		await reload();
 	});
 }
@@ -161,12 +177,17 @@ export async function start() {
 	wake();
 	// Without a connection, or while GitHub is down, this one goes on.
 	api.newer().then(
-		(newer) => (app.newer = newer),
+		(newer) => {
+			app.newer = newer;
+			// Only now, when nothing was begun yet: it starts the launcher again.
+			if (newer?.installs && app.settings.renew && !app.job && !Object.keys(app.busy).length) renew();
+		},
 		(cause) => console.warn(cause)
 	);
 	await Promise.all([
 		reload(),
 		api.accounts().then((players) => (app.players = players)),
+		lookAtLease(),
 		// Without a connection nobody is signed in to the site, and all else works.
 		api.me().then(
 			(me) => (app.me = me),

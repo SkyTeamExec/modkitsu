@@ -7,10 +7,13 @@ use std::{
     process::Stdio,
 };
 
+use serde::Deserialize;
+
 use crate::{
     Result, archive,
-    auth::{Kind, Player},
+    auth::Player,
     meta::{Assets, Meta, Platform, Shared},
+    offline::ModKitsuOfflineBound,
     said,
 };
 
@@ -35,16 +38,70 @@ pub struct Launch<'a> {
     pub world: Option<&'a str>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AuthMode {
+    /// Online, with the Microsoft account that is chosen.
+    Microsoft,
+    /// Offline, with the name that ModKitsu bound to the account that is signed in.
+    Offline,
+    /// Mojang's demo, only in builds for trying the launcher.
+    Demo,
+}
+
+/// What a page may ask for. Anything more is refused, above all another name to play with.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Play {
+    pub id: String,
+    pub mode: AuthMode,
+    /// A world to open at once.
+    #[serde(default)]
+    pub world: Option<String>,
+}
+
+/// On whose word the game is started.
+#[derive(Clone, Debug)]
+pub enum LaunchAuth {
+    Microsoft(Player),
+    ModKitsuOfflineBound(Box<ModKitsuOfflineBound>),
+    Demo,
+}
+
+impl LaunchAuth {
+    /// To be asked right before the start, as a lease can end while the game is installed.
+    pub fn session(&self) -> Result<Session> {
+        match self {
+            Self::Microsoft(player) => Ok(player.into()),
+            Self::ModKitsuOfflineBound(bound) => bound.session(),
+            Self::Demo => Ok(Session::demo()),
+        }
+    }
+}
+
 /// Who plays, as the game wants to hear it.
 #[derive(Clone, Debug)]
 pub struct Session {
     pub name: String,
     pub uuid: String,
     pub token: String,
-    /// `msa` for Microsoft, `legacy` for an offline account, as other launchers tell the game.
+    /// `msa` for Microsoft, `legacy` for playing offline, as other launchers tell the game.
     pub user_type: &'static str,
     /// Mojang's own demo, which needs no licence.
     pub demo: bool,
+}
+
+impl Session {
+    /// Nobody in particular, in Mojang's demo: a world for a while, and no servers.
+    pub fn demo() -> Self {
+        Self {
+            name: "Player".into(),
+            uuid: "0".repeat(32),
+            token: "0".into(),
+            user_type: "msa",
+            demo: true,
+        }
+    }
 }
 
 impl From<&Player> for Session {
@@ -53,10 +110,7 @@ impl From<&Player> for Session {
             name: player.account.name.clone(),
             uuid: player.account.uuid.clone(),
             token: player.token.clone(),
-            user_type: match player.account.kind {
-                Kind::Microsoft => "msa",
-                Kind::Offline => "legacy",
-            },
+            user_type: "msa",
             demo: false,
         }
     }
@@ -270,20 +324,23 @@ mod tests {
     use crate::auth::Account;
 
     #[test]
-    fn the_game_hears_which_kind_of_account_plays() {
-        let player = |kind| Player {
+    fn a_microsoft_account_plays_with_its_token() {
+        let player = Player {
             account: Account {
                 uuid: "abc".into(),
                 name: "Kit".into(),
                 skin: String::new(),
+                capes: vec![],
                 checked: 0,
-                kind,
             },
-            token: "0".into(),
+            token: "token".into(),
             unchecked: false,
         };
-        assert_eq!(Session::from(&player(Kind::Microsoft)).user_type, "msa");
-        assert_eq!(Session::from(&player(Kind::Offline)).user_type, "legacy");
+        let who = LaunchAuth::Microsoft(player).session().unwrap();
+        assert_eq!(
+            (who.name.as_str(), who.token.as_str(), who.user_type),
+            ("Kit", "token", "msa")
+        );
     }
 
     #[test]

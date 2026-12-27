@@ -1,7 +1,9 @@
 // The pages in a browser, with a launcher that only pretends: `bun run dev`, then /dev.html.
 // Projects are the real ones, from the site named in SITE or else ours. None of this is in the launcher.
 import { mockIPC } from '@tauri-apps/api/mocks';
-import type { Asked, Instance, Item, Job, Players, Project, Skin } from './api.ts';
+import { png } from '#web/lib/skin/picture.ts';
+import { foxCape } from '#web/lib/skin/skin.ts';
+import type { Asked, Instance, Item, Job, Lease, Players, Project, Skin } from './api.ts';
 
 // The one of the page goes through this file once the launcher runs.
 const fetch = window.fetch.bind(window);
@@ -69,13 +71,30 @@ let instances = empty
 		];
 let players: Players = {
 	ready: true,
+	demo: false,
 	active: empty ? null : 'a',
-	all: empty ? [] : [{ uuid: 'a', name: 'KitsuneFox', skin: '', kind: 'microsoft' }]
+	all: empty
+		? []
+		: [
+				{
+					uuid: 'a',
+					name: 'KitsuneFox',
+					skin: '',
+					capes: [{ id: 'c', name: 'Sample', url: 'cape', active: false }]
+				}
+			]
 };
 let job: Job | null = null;
 let games: [string, number][] = [];
 let skins: Skin[] = [];
-let offlineName = '';
+// ?lease=soon, expired, account_mismatch or invalid_signature; without it there is none yet.
+const until = (hours: number) => Math.floor(Date.now() / 1000) + hours * 3600;
+const wanted = address.get('lease');
+let lease: Lease = {
+	state: (wanted === 'soon' ? 'valid' : wanted) as Lease['state'],
+	handle: wanted && ['soon', 'valid', 'expired'].includes(wanted) ? 'KitsuneFox' : null,
+	expires_at: wanted === 'expired' ? until(-50) : wanted === 'soon' ? until(5) : until(24 * 7)
+};
 let count = 0;
 const pictures = new Map<string, ArrayBuffer>();
 
@@ -151,7 +170,7 @@ mockIPC(async (command, args: any) => {
 				version: '0.0.0',
 				os: 'windows',
 				site: location.origin,
-				settings: { theme: 'system', minimise: false }
+				settings: { theme: 'system', minimise: false, renew: !address.has('by-hand') }
 			};
 		case 'newer':
 			return address.has('newer') ? { version: '9.9.9', installs: true } : null;
@@ -165,28 +184,18 @@ mockIPC(async (command, args: any) => {
 		case 'sign_in':
 			await wait(1500);
 			return (players = {
-				ready: true,
+				...players,
 				active: players.all.length ? 'b' : 'a',
 				all: [
 					...players.all,
-					{ uuid: players.all.length ? 'b' : 'a', name: 'KitsuneFox', skin: '', kind: 'microsoft' }
+					{ uuid: players.all.length ? 'b' : 'a', name: 'KitsuneFox', skin: '', capes: [] }
 				]
 			});
-		case 'offline_player':
-			return signedIn && offlineName ? { name: offlineName, uuid: '0' } : null;
-		case 'add_offline_account':
+		case 'get_offline_lease_status':
+			return lease;
+		case 'sync_offline_identity':
 			await wait(500);
-			if (!/^[A-Za-z0-9_]{3,16}$/.test(args.name))
-				throw 'ModKitsu refused: a name has 3 to 16 letters, digits or underscores.';
-			offlineName = args.name;
-			return (players = {
-				...players,
-				active: 'o',
-				all: [
-					...players.all.filter((a) => a.kind !== 'offline'),
-					{ uuid: 'o', name: args.name, skin: '', kind: 'offline' }
-				]
-			});
+			return (lease = { state: 'valid', handle: 'KitsuneFox', expires_at: until(24 * 7) });
 		case 'choose_account':
 			return (players = { ...players, active: args.uuid });
 		case 'me':
@@ -318,6 +327,7 @@ mockIPC(async (command, args: any) => {
 		case 'skins':
 			return skins;
 		case 'skin_picture':
+			if (args.url === 'cape') return (await png(foxCape())).arrayBuffer();
 			return pictures.get(args.url) ?? (await fetch(args.url)).arrayBuffer();
 		case 'add_skin': {
 			const id = String(++count);
@@ -330,6 +340,9 @@ mockIPC(async (command, args: any) => {
 			return;
 		case 'wear_in_game':
 			return players.all[0];
+		case 'cape_in_game':
+			for (const cape of players.all[0]!.capes) cape.active = cape.id === args.id;
+			return players;
 		case 'delete_skin':
 			skins = skins.filter((s) => s.id !== args.id);
 			return;

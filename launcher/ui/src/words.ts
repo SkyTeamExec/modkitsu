@@ -1,5 +1,5 @@
 import { TYPES } from '#web/lib/content.ts';
-import type { Instance, Item, Kind, Loader, Project, Source, Tag, Version } from './api.ts';
+import type { Instance, Item, Kind, Lease, Loader, Project, Source, Tag, Version } from './api.ts';
 import type { View } from './state.svelte.ts';
 
 export const KINDS = [
@@ -36,6 +36,28 @@ export function duration(seconds: number): string {
 	if (minutes < 1) return 'less than a minute';
 	const hours = Math.floor(minutes / 60);
 	return [hours && `${hours} h`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(' ');
+}
+
+/** What the lease of the offline name means now, and whether it ends within a day. */
+export function aboutLease(lease: Lease | null, now = Date.now()) {
+	const left = (lease?.expires_at ?? 0) - now / 1000;
+	const valid = lease?.state === 'valid' && left > 0;
+	const soon = valid && left < 24 * 60 * 60;
+	const at = new Date((lease?.expires_at ?? 0) * 1000).toLocaleString('en', {
+		dateStyle: 'medium',
+		timeStyle: 'short'
+	});
+	const words = () => {
+		if (soon) return `Ends in ${duration(left)}. Re-sync while you have a connection.`;
+		if (valid) return `Confirmed by ModKitsu until ${at}.`;
+		if (lease?.state === 'account_mismatch')
+			return 'The offline name here is not of the ModKitsu account that is signed in. Re-sync to get yours.';
+		if (lease?.state === 'invalid_signature')
+			return 'The offline name here was not signed by ModKitsu. Re-sync to get yours.';
+		if (lease?.state) return `Expired on ${at}. Re-sync to play offline again.`;
+		return 'No offline name here yet. ModKitsu gives you yours when you sync.';
+	};
+	return { valid, soon, words: words() };
 }
 
 export type Sample = { at: number; done: number };

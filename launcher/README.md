@@ -8,9 +8,7 @@ the files of `../web/src/routes`. Only administration, moderation, linking other
 data open the browser. It asks only ModKitsu, whose server asks the other two. The plan and what was measured: [stage 21](../docs/plans/stage-21-launcher.md).
 
 Playing needs a Microsoft account that owns Minecraft: Java Edition. The launcher asks Microsoft and Mojang for the
-licence and does not start the game without it. Next to such an account it can also play offline, on one's own, on a
-LAN or on servers that check nobody, with a name that ModKitsu gives out so that nobody else there has it. Its UUID is
-the one the game makes of the name (version 3), never one of Mojang's, and no token of Microsoft goes with it.
+licence and does not start the game without it. Next to such an account it can also [play offline](#playing-offline).
 
 Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
 
@@ -25,6 +23,7 @@ Needs [Rust](https://rustup.rs), [Bun](https://bun.sh) and what
 
     cd ui && bun install
     bun run tauri dev      # the window, with changes shown at once
+    bun run tauri dev --features demo         # Play starts Mojang's demo for whoever has no account
     bun run tauri build    # the installer for this system, in ../target/release/bundle
 
     cd .. && cargo test                       # add `-- --ignored` to ask Mojang for the real list
@@ -33,10 +32,63 @@ Needs [Rust](https://rustup.rs), [Bun](https://bun.sh) and what
 
     http://localhost:5174/dev.html            # after `bun run dev`: the pages in a browser, with pretended data;
                                               # Discover asks modkitsu.my.id, or SITE=http://localhost:8080;
-                                              # `?as=kitsune.mfa` owes a code, `?empty` is signed out
+                                              # `?as=kitsune.mfa` owes a code, `?empty` is signed out,
+                                              # `?lease=valid`, `soon`, `expired`, `account_mismatch` or
+                                              # `invalid_signature` is the state of the offline name
+
+On Windows without Rust, WSL (Ubuntu) builds the Windows installer into `launcher/target/wsl`, from the root of the repository:
+
+    wsl bash scripts/launcher-wsl.sh setup    # once
+    wsl bash scripts/launcher-wsl.sh          # add `--features demo` for Mojang's demo; `check` runs the tests
 
 A page can only call the commands named in `app/build.rs` and allowed in `app/capabilities/main.json`. A page of the site
 that asks the API for something new needs it in `ALLOWED` in `core/src/modkitsu.rs` too.
+
+## Playing offline
+
+For singleplayer, a LAN and servers with `online-mode=false`. One account of ModKitsu has exactly one offline name.
+ModKitsu chooses it and signs a lease for it, which `core/src/offline.rs` checks when Play is pressed and again right
+before the arguments of Java are made. The game does not start when
+
+- no Microsoft account here was seen to own the game. A lease says who somebody is at ModKitsu, it is no licence;
+- there is no lease, it ended (`now >= expires_at`), or the clock is more than five minutes before `issued_at`;
+- it is of another account than the one signed in to ModKitsu, or nobody is signed in;
+- the signature is not of `MODKITSU_LEASE_PUBKEY`. A build without that key plays offline with no lease at all.
+
+**Re-sync with ModKitsu** is the only way out, and the browser opens only when somebody has to sign in or owes a code.
+The game gets the name, the UUID that Java Edition makes of it (version 3, MD5 of `OfflinePlayer:<name>`) and the word
+`0` in place of a token, never one of Microsoft or Mojang. The one lease is in `offline-lease.json` beside the
+settings. No page can name another player: `play` takes `id`, `mode` and `world` and refuses anything more.
+
+What it asks of ModKitsu (`services/identity/offline.go`):
+
+    POST /v1/me/offline-lease      Authorization: Bearer <token of the launcher>, scope player:write
+    {"nonce": "<43 characters, base64url>"}
+
+    200
+    {
+      "account_id": "<id of GET /v1/me>",
+      "handle": "kitsune_fox",         3 to 16 of A-Z a-z 0-9 _, made of the user name at the first question, then it stays
+      "epoch": 1,                      goes up when the handle changes; an older one is refused
+      "issued_at": 1798400000,         seconds since 1970
+      "expires_at": 1799004800,        a week later
+      "nonce": "<the same>",
+      "signature": "<base64 of 64 bytes>"
+    }
+
+The signature is Ed25519 over these lines, in UTF-8, joined by `\n` and without one at the end:
+
+    modkitsu-offline-lease-v1
+    <account_id>
+    <handle>
+    <epoch>
+    <issued_at>
+    <expires_at>
+    <nonce>
+
+The key is `OFFLINE_LEASE_KEY` in the environment of `identity` (`openssl rand -base64 32`); without it the server answers
+503. `identity` logs its public half when it starts, and that is `MODKITSU_LEASE_PUBKEY` below. A new key needs a new
+launcher: the leases of the old one end with it.
 
 ## Releasing it
 
@@ -50,10 +102,12 @@ All are optional.
 | `MODKITSU_MS_CLIENT_ID` (V) | Signing in with Microsoft | Nobody can play, so a release gets no installers |
 | `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (S) | Signs updates | The launcher says that there is a new version and opens the download page |
 | `MODKITSU_UPDATE_PUBKEY` (V) | The launcher installs only updates of this key | The same |
+| `MODKITSU_LEASE_PUBKEY` (V) | Checks the [offline names](#playing-offline) that ModKitsu signed | Nobody can play offline |
 
 - **Microsoft:** register an application in Microsoft Entra for personal accounts only, with the redirect address
   `http://localhost` of the platform "Mobile and desktop applications"; the one for signing in to the site will do. Then
   ask for the Minecraft API at <https://aka.ms/mce-reviewappid>; until that is granted, Mojang answers 403.
 - **Updates:** `bun run tauri signer generate` in `ui/` makes both keys. Keep the private one safe: launchers that are
-  out there accept no other.
+  out there accept no other. With them a launcher renews itself when it is opened, or by a button where that is
+  switched off in its settings.
 - Windows and macOS warn before they open an installer without a certificate, which costs money at both.

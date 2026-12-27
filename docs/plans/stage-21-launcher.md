@@ -51,6 +51,12 @@ Yang tetap didapat pemain tanpa lisensi:
 | Mode demo resmi Minecraft | Ya, bila Mojang menyetujui pemakaiannya di launcher ini | Tidak perlu |
 | Game penuh, mod, dan multiplayer | Setelah membeli; instance yang disusun langsung siap dipakai | Ya |
 | Bermain tanpa internet | - | Ya, setelah lisensi pernah diperiksa di komputer itu |
+| Bermain offline dengan nama dari ModKitsu | - | Ya, di samping akun Microsoft pemilik game |
+
+**Bermain offline** (singleplayer, LAN, dan server `online-mode=false`): satu akun ModKitsu punya tepat satu nama, yang
+dipilih server dan ditandatangani sebagai izin berbatas waktu (*lease*). Izin itu menyatakan siapa pemainnya di
+ModKitsu, bukan lisensi game. Launcher menolak menjalankan game bila izin habis, milik akun lain, atau tanda tangannya
+salah, sampai pemain menyinkronkan ulang. Kontrak dengan server: [README launcher](../../launcher/README.md#playing-offline).
 
 **Opsional:** dukungan Luanti, game voxel open source gratis dengan mod sendiri. Ini memberi pemain tanpa lisensi
 game yang benar-benar bisa dimainkan. Mod Minecraft tidak berjalan di sana, dan ini memperluas cakupan produk.
@@ -258,6 +264,13 @@ Halaman akun:
 - Masih dibuka di browser: administrasi, moderasi, menautkan akun lain, dan unduhan data pribadi.
 - Launcher 0.7 menyimpan sesinya di tempat lain, jadi orang masuk ke ModKitsu sekali lagi setelah memperbarui.
 
+Cape dan pembaruan, sesudahnya:
+
+- Cape akun ModKitsu (PNG 64x32) diunggah di web atau launcher, terlihat di model 3D dan di profil di atas skin yang dipakai. Disimpan di tabel skin dengan penanda `cape`. Launcher lama tetap melihat daftar skinnya saja.
+- Di dalam game hanya cape pemberian Mojang yang terlihat. Launcher menampilkannya untuk akun Microsoft yang aktif dan menggantinya lewat API profil Mojang. Bentuk API ini diambil dari dokumentasi pihak ketiga dan baru diuji dengan server tiruan.
+- Agar cape dan skin ModKitsu terlihat di dalam game oleh pemain lain, dibutuhkan mod klien (bagian 14). TLauncher juga begitu: modnya mengambil skin dari server TLauncher menurut nama pemain, sehingga hanya terlihat oleh pemain yang memakai mod itu.
+- Launcher memasang versi baru saat dibuka, kecuali "Update by itself" dimatikan di Settings; tombol di sidebar lalu memasangnya tanpa membuka browser. Keduanya butuh kunci tanda tangan di GitHub (launcher/README.md). Tanpa kunci, tombol itu tetap membuka halaman unduh.
+
 Pemasang Windows:
 
 - Pemasang tetap berkas NSIS dari Tauri, sehingga pembaruan otomatis tidak berubah. Saat dibuka, ia menampilkan jendela launcher sendiri (`--setup`), lalu memasang tanpa bertanya lagi.
@@ -295,6 +308,7 @@ Yang tidak bisa saya uji sendiri: login dengan akun Minecraft berlisensi, Mac fi
 | --- | --- | --- |
 | Pendaftaran aplikasi di Microsoft Entra, lalu formulir izin API Minecraft (`https://aka.ms/mce-reviewappid`) | Aplikasi baru ditolak (403) sebelum disetujui. Lama peninjauannya tidak diketahui | **Sekarang**, karena tahap C bergantung padanya |
 | Akun Minecraft Java berlisensi untuk uji coba | Menguji login dan bermain | Tahap C |
+| `MODKITSU_LEASE_PUBKEY` di variabel GitHub: kunci publik yang dicatat `identity` di log saat mulai (kunci privatnya `OFFLINE_LEASE_KEY` di server) | Tanpa ini tidak ada yang bisa bermain offline | Sebelum launcher dirilis |
 | Apple Developer Program (berbayar) | Tanpa ini macOS memperingatkan atau memblokir launcher | Tahap I |
 | Sertifikat tanda tangan Windows (berbayar) | Tanpa ini SmartScreen memberi peringatan | Tahap I |
 

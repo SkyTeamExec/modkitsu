@@ -13,7 +13,7 @@ use crate::{Error, Result, said};
 
 const PATIENCE: Duration = Duration::from_secs(600);
 
-fn random() -> Result<String> {
+pub(crate) fn random() -> Result<String> {
     let mut bytes = [0; 32];
     getrandom::fill(&mut bytes)
         .map_err(|e| Error::Said(format!("This computer gives no random numbers: {e}")))?;

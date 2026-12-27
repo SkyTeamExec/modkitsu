@@ -11,12 +11,24 @@ pub enum Theme {
     Dark,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub theme: Theme,
     /// Whether the window goes away while the game is on.
     pub minimise: bool,
+    /// Whether a newer launcher is installed without asking, when this one starts.
+    pub renew: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            theme: Theme::default(),
+            minimise: false,
+            renew: true,
+        }
+    }
 }
 
 impl Settings {

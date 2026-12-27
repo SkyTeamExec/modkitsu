@@ -11,9 +11,11 @@ workspace = true
 
 [dependencies]
 base64 = "0.23.1"
+ed25519-dalek = "3.0.0"
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 getrandom = "0.4.4"
 keyring = "4.2.0"
+md-5 = "0.11.0"
 # The TLS of the system, so its certificates count and its updates reach us.
 reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "http2", "gzip", "system-proxy", "json", "query", "form", "multipart"] }
 serde = { version = "1.0.230", features = ["derive"] }

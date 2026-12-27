@@ -19,10 +19,9 @@
 	import Settings from './Settings.svelte';
 	import Site from './Site.svelte';
 	import Skins from './Skins.svelte';
-	import { api } from './api.ts';
 	import './kit/bridge.ts';
 	import { open, page, reloadRoot } from './kit/pages.svelte.ts';
-	import { act, app, go, start, view, type View } from './state.svelte.ts';
+	import { app, go, renew, start, view, type View } from './state.svelte.ts';
 	import { linked } from './words.ts';
 
 	/** Those with a path are pages of the site. */
@@ -113,16 +112,13 @@
 			{/each}
 		</ul>
 		{#if app.newer}
-			{const { version, installs } = $derived(app.newer)}
+			{const { version } = $derived(app.newer)}
 			<button
 				type="button"
 				class="newer"
 				title={narrow.current ? `Update to ${version}` : undefined}
 				disabled={app.busy.renew}
-				onclick={() =>
-					act('renew', () =>
-						installs ? api.renew() : api.openPage({ url: 'https://modkitsu.my.id/launcher' })
-					)}
+				onclick={renew}
 			>
 				<Icon name="download" /><span>Update to {version}</span>
 			</button>

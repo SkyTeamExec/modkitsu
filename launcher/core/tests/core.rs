@@ -39,10 +39,14 @@ fn settings_survive_a_restart_and_a_broken_file() {
     let dark = Settings {
         theme: Theme::Dark,
         minimise: true,
+        renew: false,
     };
     dark.save(&inside).unwrap();
     dark.save(&inside).unwrap();
     assert_eq!(Settings::load(&inside), dark);
+    // Those of launchers that did not renew themselves yet.
+    std::fs::write(inside.join("settings.json"), r#"{"theme":"dark"}"#).unwrap();
+    assert!(Settings::load(&inside).renew);
     assert_eq!(
         fs::read_dir(&inside).unwrap().count(),
         1,

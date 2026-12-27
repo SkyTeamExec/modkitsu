@@ -6,7 +6,7 @@ export type At = { source: Source; id: string };
 export type Kind = 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader';
 export type Loader = 'vanilla' | 'fabric' | 'quilt' | 'neoforge' | 'forge';
 export type Theme = 'system' | 'light' | 'dark';
-export type Settings = { theme: Theme; minimise: boolean };
+export type Settings = { theme: Theme; minimise: boolean; renew: boolean };
 export type About = {
 	version: string;
 	os: 'windows' | 'osx' | 'linux';
@@ -136,10 +136,23 @@ export type Query = {
 	page: number;
 };
 export type World = { folder: string; played: number };
-/** Microsoft ones own the game; an offline one plays next to them, with a name ModKitsu gave out. */
-export type Account = { uuid: string; name: string; skin: string; kind: 'microsoft' | 'offline' };
-export type OfflinePlayer = { name: string; uuid: string; rename_after?: string | null };
-export type Players = { ready: boolean; active: string | null; all: Account[] };
+/** One of Microsoft that owns the game. */
+export type Account = {
+	uuid: string;
+	name: string;
+	skin: string;
+	capes: { id: string; name: string; url: string; active: boolean }[];
+};
+/** The word of ModKitsu for the offline name, as in core/src/offline.rs. No state means there is none yet. */
+export type Lease = {
+	state: 'valid' | 'expired' | 'account_mismatch' | 'invalid_signature' | null;
+	handle: string | null;
+	/** In seconds. */
+	expires_at: number | null;
+};
+/** Online with Microsoft, offline with the name of ModKitsu, or the demo in builds for trying. */
+export type AuthMode = 'microsoft' | 'offline' | 'demo';
+export type Players = { ready: boolean; demo: boolean; active: string | null; all: Account[] };
 export type Me = {
 	id: string;
 	username: string;
@@ -189,7 +202,7 @@ export const api = {
 	delete: ask<void, One>('delete'),
 	moveTo: ask<Instance, One & OfVersion>('move_to'),
 	install: ask<Instance, One & { repair: boolean }>('install'),
-	play: ask<void, One & { world?: string }>('play'),
+	play: ask<void, One & { mode: AuthMode; world?: string }>('play'),
 	stopGame: ask<void, One>('stop_game'),
 	switch: ask<Instance, OfFile & { on: boolean }>('switch'),
 	remove: ask<Instance, OfFile>('remove'),
@@ -217,9 +230,11 @@ export const api = {
 	/** Without one it is the account of ModKitsu. */
 	chooseAccount: ask<Players, { uuid: string | null }>('choose_account'),
 	forgetAccount: ask<Players, { uuid: string }>('forget_account'),
-	offlinePlayer: ask<OfflinePlayer | null>('offline_player'),
-	addOfflineAccount: ask<Players, { name: string }>('add_offline_account'),
+	offlineLease: ask<Lease>('get_offline_lease_status'),
+	syncOfflineIdentity: ask<Lease>('sync_offline_identity'),
 	wearInGame: ask<Account, { png: number[]; slim: boolean }>('wear_in_game'),
+	/** One that Mojang gave to the account that plays, or none. */
+	capeInGame: ask<Players, { id: string | null }>('cape_in_game'),
 	skinPicture: ask<ArrayBuffer, { url: string }>('skin_picture'),
 	me: ask<Me | null>('me'),
 	modkitsuSignIn: ask<Me>('modkitsu_sign_in'),

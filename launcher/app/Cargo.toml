@@ -9,6 +9,11 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# For trying the launcher before anybody can sign in: without an account it starts Mojang's own demo.
+# Releases are built without it.
+demo = []
+
 [build-dependencies]
 tauri-build = "2.8.1"
 

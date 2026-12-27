@@ -4,34 +4,45 @@
 	import Icon from '#web/lib/components/Icon.svelte';
 	import { place } from '#web/lib/popup.ts';
 	import { enter, enterCode, open } from './kit/pages.svelte.ts';
-	import type { Account } from './api.ts';
-	import { app, choose, go, microsoft, play } from './state.svelte.ts';
-	// The account that is used, and the way to another one. Only one of Microsoft starts Java Edition.
+	import Offline from './Offline.svelte';
+	import { app, choose, go, lookAtLease, microsoft, play, playsOffline } from './state.svelte.ts';
+	// The account that is used, and the way to another one. That of ModKitsu plays offline, one of Microsoft online.
 	let { narrow }: { narrow: boolean } = $props();
 	let menu: HTMLElement;
 	let button: HTMLElement;
 
 	let all = $derived(app.players?.all ?? []);
 	let player = $derived(all.find((a) => a.uuid === app.players?.active));
+	/** Without a connection nobody knows more of it than the name to play with. */
+	let ours = $derived(
+		app.me
+			? { name: app.me.username, src: app.me.avatar_url }
+			: app.lease?.handle
+				? { name: app.lease.handle, src: '' }
+				: null
+	);
 	let now = $derived(
 		player
-			? { name: player.name, src: '', about: player.kind === 'offline' ? 'Plays offline' : 'Plays Minecraft' }
-			: app.me
-				? { name: app.me.username, src: app.me.avatar_url, about: 'ModKitsu' }
+			? { name: player.name, src: '', about: 'Plays Minecraft' }
+			: ours
+				? { ...ours, about: playsOffline() ? 'Plays offline' : 'ModKitsu' }
 				: { name: 'No account', src: '', about: 'Sign in' }
 	);
+	// Another account of ModKitsu, or none, changes what the lease is worth.
+	$effect(() => {
+		void app.me?.id;
+		lookAtLease();
+	});
 	const then = (work: () => unknown) => () => {
 		menu.hidePopover();
 		work();
 	};
-	const about = (a: Account) =>
-		a.kind === 'offline' ? 'Offline, plays alone and on a LAN' : 'Microsoft, plays Minecraft';
-	/** Plays what waited for an account, with this one or a new one. */
-	async function start(uuid?: string) {
+	/** Plays what waited for an account: with this one, offline for null, or with a new one. */
+	async function start(uuid?: string | null) {
 		const waits = app.asks;
-		await (uuid ? choose(uuid) : microsoft());
+		await (uuid === undefined ? microsoft() : choose(uuid));
 		// The dialog may have been closed while the browser was open.
-		if (!waits || app.asks !== waits || !app.players?.active) return;
+		if (!waits || app.asks !== waits || (uuid !== null && !app.players?.active)) return;
 		app.asks = null;
 		play(waits.id, waits.world);
 	}
@@ -60,13 +71,14 @@
 	bind:this={menu}
 	ontoggle={(e) => e.newState === 'open' && place(menu, button, { stretch: true })}
 >
-	{#if app.me || all.length}
+	{#if ours || all.length}
 		<div role="group" aria-label="Account in use">
-			{#if app.me}
-				{@render one(app.me.username, app.me.avatar_url, 'ModKitsu', !player, () => choose(null))}
+			{#if ours}
+				{const about = $derived(playsOffline() ? 'ModKitsu, plays offline' : 'ModKitsu')}
+				{@render one(ours.name, ours.src, about, !player, () => choose(null))}
 			{/if}
 			{#each all as a (a.uuid)}
-				{@render one(a.name, '', about(a), a === player, () => choose(a.uuid))}
+				{@render one(a.name, '', 'Microsoft, plays Minecraft', a === player, () => choose(a.uuid))}
 			{/each}
 		</div>
 		<hr />
@@ -112,8 +124,8 @@
 	>
 		<div class="stack">
 			<p>
-				Minecraft: Java Edition starts with a Microsoft account that owns it, or offline next to one. Your
-				ModKitsu account is for everything else here: skins, library and projects.
+				Minecraft: Java Edition starts with a Microsoft account that owns it, or offline next to one, with the
+				name of your ModKitsu account.
 			</p>
 			{#each all as a (a.uuid)}
 				<button type="button" class="one" disabled={app.busy.account} onclick={() => start(a.uuid)}>
@@ -133,6 +145,9 @@
 					</button>
 				</div>
 			{:else}<p class="muted">Not possible yet: this build is not registered with Microsoft.</p>{/if}
+			<hr />
+			<h3>Play offline</h3>
+			<Offline play={() => start(null)} />
 			{#if app.problem}<p class="problem" role="alert">{app.problem}</p>{/if}
 		</div>
 	</Dialog>

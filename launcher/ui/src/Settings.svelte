@@ -2,9 +2,10 @@
 	import Avatar from '#web/lib/components/Avatar.svelte';
 	import Dialog from '#web/lib/components/Dialog.svelte';
 	import Badge from '#web/lib/components/Badge.svelte';
+	import Offline from './Offline.svelte';
 	import { api, type Settings, type Theme } from './api.ts';
 	import { enter, leaveSite, open as show } from './kit/pages.svelte.ts';
-	import { act, app, choose, microsoft, offline } from './state.svelte.ts';
+	import { act, app, choose, microsoft, playsOffline } from './state.svelte.ts';
 
 	const themes: [Theme, string][] = [
 		['system', 'Like the system'],
@@ -26,25 +27,6 @@
 			reading = true;
 		});
 	const open = (url: string) => act('page', () => api.openPage({ url }));
-
-	// Playing offline needs an account here that owns the game, and the name comes from ModKitsu.
-	let owned = $derived(!!app.players?.all.some((a) => a.kind === 'microsoft'));
-	let chosen = $state<{ name: string; rename_after?: string | null } | null>(null);
-	let name = $state('');
-	$effect(() => {
-		if (!owned || !app.me) return;
-		api
-			.offlinePlayer()
-			.then((player) => {
-				chosen = player;
-				if (player && !name) name = player.name;
-			})
-			.catch(() => (chosen = null));
-	});
-	const takeName = (e: SubmitEvent) => {
-		e.preventDefault();
-		offline(name).then(() => (chosen = { ...chosen, name }));
-	};
 </script>
 
 <div class="stack">
@@ -79,8 +61,7 @@
 		<div>
 			<h2>Minecraft accounts</h2>
 			<p class="muted">
-				Microsoft accounts that own Minecraft: Java Edition, only needed to play, and one to play offline
-				with. The chosen one plays.
+				Microsoft accounts that own Minecraft: Java Edition, only needed to play. The chosen one plays.
 			</p>
 		</div>
 		{#if app.players?.all.length}
@@ -95,7 +76,6 @@
 								onchange={() => choose(account.uuid)}
 							/>
 							<Avatar name={account.name} /><strong>{account.name}</strong>
-							<Badge>{account.kind === 'offline' ? 'Offline' : 'Microsoft'}</Badge>
 						</label>
 						<button
 							type="button"
@@ -124,47 +104,14 @@
 		{:else}
 			<p>Signing in is not possible yet: this build of the launcher is not registered with Microsoft.</p>
 		{/if}
-		<div class="stack">
-			<h3>Play offline</h3>
-			<p class="muted">
-				For playing alone, on a LAN and on servers that do not check accounts. ModKitsu gives out the name, so
-				nobody else there plays with it. Another name is another player to your worlds and servers.
-			</p>
-			{#if !owned}
-				<p class="muted">Add a Microsoft account that owns Minecraft: Java Edition first.</p>
-			{:else if !app.me}
-				<div>
-					<button type="button" disabled={app.busy.site} onclick={enter}>
-						{app.busy.site ? 'Go on in your browser' : 'Sign in to ModKitsu'}
-					</button>
-				</div>
-			{:else}
-				<form class="line" onsubmit={takeName}>
-					<label>
-						Name
-						<input
-							bind:value={name}
-							required
-							minlength="3"
-							maxlength="16"
-							pattern="[A-Za-z0-9_]+"
-							title="3 to 16 letters, digits or underscores"
-							autocomplete="off"
-							spellcheck="false"
-						/>
-					</label>
-					<button type="submit" disabled={app.busy.offline}>
-						{#if !chosen}Add offline account{:else if chosen.name === name}Play offline as {name}{:else}Change
-							name{/if}
-					</button>
-				</form>
-				{#if chosen?.rename_after}
-					<p class="muted">
-						The name can change again from {new Date(chosen.rename_after).toLocaleDateString()}.
-					</p>
-				{/if}
-			{/if}
-		</div>
+	</section>
+
+	<section class="panel stack">
+		<h2>Play offline</h2>
+		<Offline
+			play={() => choose(null)}
+			label={app.players?.active === null && playsOffline() ? 'Used for Play' : 'Use for Play'}
+		/>
 	</section>
 
 	<section class="panel stack">
@@ -196,6 +143,20 @@
 				role="switch"
 				checked={app.settings.minimise}
 				onchange={(e) => save({ minimise: e.currentTarget.checked })}
+			/>
+		</label>
+		<label class="line">
+			<span>
+				<strong>Update by itself</strong>
+				<span class="muted">
+					A newer launcher is installed when you open this one. Otherwise a button in the sidebar does it.
+				</span>
+			</span>
+			<input
+				type="checkbox"
+				role="switch"
+				checked={app.settings.renew}
+				onchange={(e) => save({ renew: e.currentTarget.checked })}
 			/>
 		</label>
 	</section>

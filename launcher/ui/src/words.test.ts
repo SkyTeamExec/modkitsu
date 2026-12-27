@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { Item, Project } from './api.ts';
-import { duration, filters, inside, join, left, linked, speed, there } from './words.ts';
+import { aboutLease, duration, filters, inside, join, left, linked, speed, there } from './words.ts';
 
 test('time in words', () => {
 	expect(duration(20)).toBe('less than a minute');
@@ -105,4 +105,31 @@ test('categories stand under their headings, only for their kind', () => {
 		['Resolution', ['16x']]
 	]);
 	expect(seen(null).map(([heading]) => heading)).toEqual(['Category', 'Feature', 'Resolution']);
+});
+
+test('a lease in words', () => {
+	const now = 1_800_000_000_000;
+	const lease = (state: 'valid' | 'expired', hours: number) => ({
+		state,
+		handle: 'KitsuneFox',
+		expires_at: now / 1000 + hours * 3600
+	});
+	const week = aboutLease(lease('valid', 24 * 7), now);
+	expect([week.valid, week.soon]).toEqual([true, false]);
+	expect(week.words).toStartWith('Confirmed by ModKitsu until ');
+	expect(aboutLease(lease('valid', 24), now).soon).toBe(false);
+	const soon = aboutLease(lease('valid', 5), now);
+	expect([soon.valid, soon.soon]).toEqual([true, true]);
+	expect(soon.words).toStartWith('Ends in 5 h.');
+	// It ended while the page was open.
+	const over = aboutLease(lease('valid', 0), now);
+	expect([over.valid, over.soon]).toEqual([false, false]);
+	expect(over.words).toStartWith('Expired on ');
+	expect(aboutLease(lease('expired', -1), now).valid).toBe(false);
+	for (const state of ['account_mismatch', 'invalid_signature', null] as const) {
+		const none = aboutLease({ state, handle: null, expires_at: null }, now);
+		expect(none.valid).toBe(false);
+		expect(none.words).toMatch(/sync/);
+	}
+	expect(aboutLease(null, now).valid).toBe(false);
 });

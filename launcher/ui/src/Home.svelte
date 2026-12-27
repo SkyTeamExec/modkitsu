@@ -6,8 +6,8 @@
 	import Create from './Create.svelte';
 	import Face from './Face.svelte';
 	import PlayButton from './PlayButton.svelte';
-	import { act, app, go, keep, microsoft } from './state.svelte.ts';
-	import { what } from './words.ts';
+	import { act, app, go, keep, microsoft, playsOffline } from './state.svelte.ts';
+	import { aboutLease, what } from './words.ts';
 
 	let creating = $state(false);
 	let edition = $state(localStorage.getItem('edition') === 'bedrock' ? 'bedrock' : 'java');
@@ -88,6 +88,12 @@
 					<p class="muted">Not possible yet: this build is not registered with Microsoft.</p>
 				{/if}
 			</section>
+		{/if}
+		{#if app.players?.active === null && playsOffline()}
+			<p class="muted">
+				You play offline as {app.lease?.handle}: singleplayer, a LAN and servers with
+				<code>online-mode=false</code>. {aboutLease(app.lease).words}
+			</p>
 		{/if}
 		{#if app.instances?.length}
 			<header class="row">

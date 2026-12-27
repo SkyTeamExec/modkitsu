@@ -6,11 +6,13 @@ use reqwest::{Client, Method, StatusCode, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{Error, Result, loopback::Loopback, said, secrets::Secrets};
+use crate::{Error, Result, loopback::Loopback, offline::Lease, said, secrets::Secrets};
 
 const TOKEN: &str = "modkitsu";
 /// What tokens may not do, such as changing the nickname, needs a session as in a browser.
 const SESSION: &str = "modkitsu-session";
+/// Whose the token is, so that this is also known without a connection.
+const ACCOUNT: &str = "modkitsu-account";
 const COOKIE: &str = "__Host-session";
 
 pub struct ModKitsu {
@@ -40,16 +42,6 @@ pub struct Skin {
     pub active: bool,
     /// The address of its PNG on the site.
     pub url: String,
-}
-
-/// The name ModKitsu gave out to play offline with, and the UUID the game makes of it.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct OfflinePlayer {
-    pub name: String,
-    pub uuid: String,
-    /// Until when the name stays, if it was changed a short time ago.
-    #[serde(default)]
-    pub rename_after: Option<String>,
 }
 
 /// What a page asks of the API, as the site itself would.
@@ -88,6 +80,9 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("me/accounts", &["GET"]),
     ("me/accounts/*", &["DELETE"]),
     ("me/avatar", &["PUT", "DELETE"]),
+    ("me/capes", &["GET", "POST"]),
+    ("me/capes/active", &["PUT", "DELETE"]),
+    ("me/capes/*", &["DELETE"]),
     ("me/follows", &["GET"]),
     ("me/invitations", &["GET"]),
     ("me/mfa/totp", &["POST", "DELETE"]),
@@ -97,6 +92,8 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("me/notification-preferences", &["GET", "PUT"]),
     ("me/notifications", &["GET"]),
     ("me/notifications/read", &["POST"]),
+    // Without a name: ModKitsu says which one it is.
+    ("me/offline-lease", &["POST"]),
     ("me/organizations", &["GET"]),
     ("me/payouts", &["POST"]),
     ("me/payouts/*", &["DELETE"]),
@@ -318,6 +315,8 @@ impl ModKitsu {
         }
         let session = session_of(&answer);
         let given: Given = answer.error_for_status()?.json().await?;
+        // Not known until `me`, and the one before could be somebody else.
+        self.secrets.forget(ACCOUNT);
         self.secrets.set(TOKEN, &given.token);
         if let Some(session) = session {
             self.secrets.set(SESSION, &session);
@@ -341,6 +340,7 @@ impl ModKitsu {
         match self.send(self.client.get(self.url("/v1/me"))).await {
             Ok(answer) => {
                 let mut me: Me = answer.json().await?;
+                self.secrets.set(ACCOUNT, &me.id);
                 if me.avatar_url.starts_with('/') {
                     me.avatar_url = self.url(&me.avatar_url);
                 }
@@ -361,6 +361,7 @@ impl ModKitsu {
         let ended = self.send(end).await;
         self.secrets.forget(TOKEN);
         self.secrets.forget(SESSION);
+        self.secrets.forget(ACCOUNT);
         match ended {
             Err(Error::Http(_)) => said(
                 "You are signed out here, but ModKitsu could not be told. End it on the site under Settings, API tokens.",
@@ -369,23 +370,18 @@ impl ModKitsu {
         }
     }
 
-    /// The name ModKitsu gave out to play offline with, if it did.
-    pub async fn offline_player(&self) -> Result<Option<OfflinePlayer>> {
-        match self
-            .answer(self.client.get(self.url("/v1/me/offline-player")), true)
-            .await?
-        {
-            Some(answer) => Ok(Some(answer.json().await?)),
-            None => Ok(None),
-        }
+    /// The id of who is signed in, as ModKitsu said last.
+    pub fn account(&self) -> Option<String> {
+        self.secrets.get(TOKEN)?;
+        self.secrets.get(ACCOUNT)
     }
 
-    /// Takes a name to play offline with, which nobody else of ModKitsu has; the same one again changes nothing.
-    pub async fn choose_offline_name(&self, name: &str) -> Result<OfflinePlayer> {
+    /// The offline name of who is signed in, signed for a while. ModKitsu chooses it, so none is asked for.
+    pub(crate) async fn offline_lease(&self, nonce: &str) -> Result<Lease> {
         let request = self
             .client
-            .put(self.url("/v1/me/offline-player"))
-            .json(&json!({"name": name}));
+            .post(self.url("/v1/me/offline-lease"))
+            .json(&json!({"nonce": nonce}));
         Ok(self.send(request).await?.json().await?)
     }
 

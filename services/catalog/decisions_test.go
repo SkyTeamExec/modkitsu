@@ -234,3 +234,16 @@ func TestLateHideAndRestore(t *testing.T) {
 		t.Errorf("a lifted hide applied: %s", got)
 	}
 }
+
+// The Discord bot announces one version of a newly approved project, not all.
+func TestPublishedSaysWithProject(t *testing.T) {
+	a := start(t)
+	m := a.team(t, "firstapproval")
+	v := a.submitted(t, m, "1.0.0", hashOf("a"), true)
+	a.Publish(t, decisionMade, map[string]any{"project_id": m.id, "version_id": v, "decision": "approved", "moderator_id": uuid.New(),
+		"files": []map[string]string{{"sha512": hashOf("a"), "verdict": "clean"}}, "with_project": true})
+	a.awaitValue(t, "published", "SELECT status FROM versions WHERE id = $1", v)
+	if got := a.events(t, versionPublished); !containsAll(got, v, `"with_project": true`) {
+		t.Errorf("published events = %s", got)
+	}
+}

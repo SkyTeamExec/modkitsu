@@ -24,6 +24,8 @@ type publishedData struct {
 	Restored  bool      `json:"restored"`
 	// When the approval was made, which file compares with later rejections.
 	DecidedAt *time.Time `json:"decided_at"`
+	// Approved with its project: the Discord bot announces one version, not all.
+	WithProject bool `json:"with_project,omitempty"`
 }
 
 // republish announces the published versions of a project again after it was
@@ -38,7 +40,7 @@ func republish(ctx context.Context, tx pgx.Tx, projectID uuid.UUID) error {
 		if err := tx.QueryRow(ctx, "SELECT decided_at FROM versions WHERE id = $1", v.ID).Scan(&decidedAt); err != nil {
 			return err
 		}
-		if _, err := event.Enqueue(ctx, tx, versionPublished, publishedData{projectID, v.ID, v.Files, true, decidedAt}); err != nil {
+		if _, err := event.Enqueue(ctx, tx, versionPublished, publishedData{projectID, v.ID, v.Files, true, decidedAt, false}); err != nil {
 			return err
 		}
 	}
@@ -172,6 +174,7 @@ type decisionData struct {
 	Decision    string        `json:"decision"` // in_review, approved, rejected, returned, hidden or restored
 	ModeratorID *uuid.UUID    `json:"moderator_id"`
 	Files       []fileVerdict `json:"files"`
+	WithProject bool          `json:"with_project"`
 }
 
 // applyDecision is the only way a version gets published or rejected.
@@ -274,7 +277,7 @@ func publishVersion(ctx context.Context, tx pgx.Tx, d decisionData, visibility s
 	if err != nil {
 		return err
 	}
-	_, err = event.Enqueue(ctx, tx, versionPublished, publishedData{d.ProjectID, v[0].ID, v[0].Files, again, &at})
+	_, err = event.Enqueue(ctx, tx, versionPublished, publishedData{d.ProjectID, v[0].ID, v[0].Files, again, &at, d.WithProject})
 	return err
 }
 

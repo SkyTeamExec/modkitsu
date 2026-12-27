@@ -28,6 +28,8 @@ One cookie keeps you signed in. Another exists for up to ten minutes while you s
 
 We do not sell your data and do not give it to advertisers. When you sign in, the provider you chose learns that you use ModKitsu. Pictures and files are kept at a storage provider. Email passes through the mail service of whoever runs this site. An administrator sees where a withdrawal goes and gives it to the payment service you chose.
 
+If you use our Discord bot, it asks ModKitsu which account your Discord account is linked to, so that it can show your public profile and projects. It keeps that answer for five minutes. Unlink Discord in your settings to stop this.
+
 # When you delete your account
 
 Your names, picture, email address, linked providers, two-factor key, API tokens, comments and memberships are removed. Your projects stay online without your name. Open withdrawals are cancelled. The records of money and of security and moderation actions keep a number instead of a name.

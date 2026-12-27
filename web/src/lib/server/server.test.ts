@@ -20,7 +20,7 @@ mock.module('$app/env/private', () => ({
 mock.module('$app/state', () => ({ page: {} }));
 const { attempt, upstream } = await import('./api.ts');
 const { destination, localPath, me, signedIn, staff } = await import('./session.ts');
-const { picture } = await import('./images.ts');
+const { outside, picture } = await import('./images.ts');
 const { bestVersion } = await import('#lib/content.ts');
 const { offers, runsOn } = await import('./projects.ts');
 const { actions } = await import('../../routes/signin/+page.server.ts');
@@ -145,8 +145,12 @@ test('signs image addresses', () => {
 	expect(picture('', 'icon')).toBeNull();
 	// Computed with Python's hmac module.
 	expect(picture('abc', 'icon')?.webp).toBe(
-		'http://images/SJM1zvLp1np9lxLqlNQcZgNgjMsM1336gGmB2OVEZgU/rs:fill:96:96/plain/abc@webp'
+		'http://images/u08gMCn9D4dfkhB-LqOZ1h82DrPo7Sg91CYudTmAC_I/rs:fill:96:96/plain/own:abc@webp'
 	);
+	expect(outside('https://example.com/a?b.png')).toBe(
+		'http://images/xRPJISBROVipD7NhZl2mbscyWGODNvPLfmva65Km83E/rs:fit:1600:0/aHR0cHM6Ly9leGFtcGxlLmNvbS9hP2IucG5n'
+	);
+	expect(outside(`https://example.com/${'a'.repeat(2000)}`)).toBeNull();
 });
 
 test('offers the newest release that fits', () => {

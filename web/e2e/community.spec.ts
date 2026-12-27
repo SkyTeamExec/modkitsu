@@ -51,7 +51,7 @@ test('follow, comment, warn and forget', async ({ browser, page }, info) => {
 	await createProject(maker, slug, title);
 	await release('1.0.0', clean());
 	await open(maker, `/dashboard/${slug}`);
-	await expect(main(maker).getByText('Public', { exact: true })).toBeVisible();
+	await expect(main(maker).locator('dl').getByText('Public', { exact: true })).toBeVisible();
 
 	// Two readers: one wants to hear about new versions, one has turned that off.
 	const fan = await person(browser, `fan${id}`, `/projects/${slug}`);
@@ -131,7 +131,7 @@ test('follow, comment, warn and forget', async ({ browser, page }, info) => {
 	await expect(maker.getByText('Invited', { exact: true })).toBeVisible();
 	await open(quiet, '/dashboard');
 	await quiet.getByRole('button', { name: `Accept ${title}` }).click();
-	await open(quiet, `/dashboard/${slug}`);
+	await open(quiet, `/dashboard/${slug}/versions`);
 	await quiet.getByRole('button', { name: 'Leave team' }).click();
 	await agree(quiet, 'Leave team');
 	await expect(quiet).toHaveURL('/dashboard');

@@ -14,7 +14,9 @@ const sizes = {
 
 // The format is part of the URL: a CDN would mix up answers chosen by Accept.
 function signed(sha512: string, size: keyof typeof sizes, format: string) {
-	const path = `/${sizes[size]}/plain/${sha512}@${format}`;
+	return sign(`/${sizes[size]}/plain/own:${sha512}@${format}`);
+}
+function sign(path: string) {
 	const signature = createHmac('sha256', IMGPROXY_KEY).update(IMGPROXY_SALT).update(path);
 	return `${IMAGES_URL}/${signature.digest('base64url')}${path}`;
 }
@@ -23,6 +25,12 @@ function signed(sha512: string, size: keyof typeof sizes, format: string) {
 export function picture(sha512: string, size: keyof typeof sizes): Picture | null {
 	if (!sha512) return null;
 	return { avif: signed(sha512, size, 'avif'), webp: signed(sha512, size, 'webp') };
+}
+
+/** An image from elsewhere, fetched and made smaller by imgproxy. It keeps its format: a drawing (SVG)
+ * would otherwise grow to the full width. Null when the address is too long for one of ours. */
+export function outside(url: string): string | null {
+	return url.length > 2000 ? null : sign(`/rs:fit:1600:0/${Buffer.from(url).toString('base64url')}`);
 }
 
 /** What a shared link shows of a project: its first screenshot, or else its icon. As JPEG or PNG,

@@ -41,7 +41,11 @@
 		/>
 	{/snippet}
 </Field>
-<Field label="Description" hint="Markdown. Images are shown as links." error={at(problem, 'invalid_body')}>
+<Field
+	label="Description"
+	hint="Markdown. Show an image with ![What it shows](https://address-of-the-image)."
+	error={at(problem, 'invalid_body')}
+>
 	{#snippet control(attrs)}
 		<textarea name="body_md" rows="14" value={values?.body_md ?? ''} {...attrs}></textarea>
 	{/snippet}

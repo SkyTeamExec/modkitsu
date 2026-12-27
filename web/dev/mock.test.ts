@@ -136,7 +136,7 @@ test('search has numbered pages and trending its own order', async () => {
 
 test('pictures come for sample and uploaded hashes', async () => {
 	const { icon } = await find('', 'deep-dread');
-	const picture = await handle(new Request(`${site}/signature/rs:fill:96:96/plain/${icon}@avif`));
+	const picture = await handle(new Request(`${site}/signature/rs:fill:96:96/plain/own:${icon}@avif`));
 	expect(picture.headers.get('content-type')).toBe('image/svg+xml');
 });
 

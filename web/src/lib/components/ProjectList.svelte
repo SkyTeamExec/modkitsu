@@ -4,19 +4,21 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { formatAgo, formatCount, formatDate, TYPES, type ProjectType } from '#lib/content.ts';
+	import { formatAgo, formatCount, formatDate, TYPES, VISIBILITIES, type ProjectType } from '#lib/content.ts';
 	import { play } from '#lib/motion.ts';
 	import { category, loader } from '#lib/tags.ts';
 	import type { Card } from '#lib/server/cards.ts';
+	import Badge from './Badge.svelte';
 	import Band from './Band.svelte';
 	import Icon from './Icon.svelte';
 	import Mark from './Mark.svelte';
 	import Pill from './Pill.svelte';
 	import ProjectIcon from './ProjectIcon.svelte';
 	// `query` keeps the chosen version and loader on the way to a download. `cards` sets the projects
-	// side by side, each under a picture of it. `action` is a button for each one.
-	type Props = { items: Card[]; query?: string; cards?: boolean; action?: Snippet<[Card]> };
-	let { items, query = '', cards = false, action }: Props = $props();
+	// side by side, each under a picture of it. `action` is a button for each one. `manage` is for the
+	// team: it leads to the pages behind each project and says who can see it.
+	type Props = { items: Card[]; query?: string; cards?: boolean; manage?: boolean; action?: Snippet<[Card]> };
+	let { items, query = '', cards = false, manage = false, action }: Props = $props();
 
 	// When a filter changes the list, projects that stay move to their new place and new ones fade in.
 	let list = $state<HTMLElement>();
@@ -54,10 +56,14 @@
 		{let rest = $derived(all.slice(keep).map((f) => f.label))}
 		<li data-id={item.id}>
 			{#if cards}<Band picture={item.picture} scene={item.scene} />{/if}
+			{#if manage}
+				{let seen = $derived(VISIBILITIES[item.visibility ?? 'draft']!)}
+				<div class="seen"><Badge tone={seen.tone}>{seen.label}</Badge></div>
+			{/if}
 			<ProjectIcon icon={item.picture} type={item.type} />
 			<div class="what">
 				<div class="name">
-					<h3><a href="/projects/{item.slug}{query}">{item.title}</a></h3>
+					<h3><a href="{manage ? '/dashboard' : '/projects'}/{item.slug}{query}">{item.title}</a></h3>
 					{#if item.by}<span>by <a href={item.by.href}>{item.by.name}</a></span>{/if}
 				</div>
 				<p>{item.summary}</p>
@@ -259,6 +265,11 @@
 		padding-top: calc(var(--band) + 1rem);
 		overflow: hidden;
 		border-radius: 1.1rem;
+	}
+	.seen {
+		position: absolute;
+		top: 0.75rem;
+		right: 0.75rem;
 	}
 	.cards dl {
 		align-self: end;

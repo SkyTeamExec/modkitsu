@@ -1365,7 +1365,7 @@ async function other(
 		if (to) to.data = new Uint8Array(await request.arrayBuffer());
 		return new Response(null, { status: to ? 200 : 404, headers: cors });
 	}
-	const picture = /^\/[^/]+\/([^/]+)\/plain\/([0-9a-f]{128})@/.exec(pathname);
+	const picture = /^\/[^/]+\/([^/]+)\/plain\/own:([0-9a-f]{128})@/.exec(pathname);
 	if (picture) {
 		const blob = db.blobs.get(picture[2]!);
 		return blob
@@ -1373,6 +1373,15 @@ async function other(
 			: new Response(drawing(picture[2]!, !/:(\d+):\1\b/.test(picture[1]!)), {
 					headers: { 'content-type': 'image/svg+xml' }
 				});
+	}
+	// imgproxy fetches what descriptions show from elsewhere; here the address is only passed on.
+	const elsewhere = /^\/[^/]+\/rs:fit:1600:0\/([\w-]+)$/.exec(pathname);
+	if (elsewhere) {
+		const { status, body, headers } = await fetch(Buffer.from(elsewhere[1]!, 'base64url').toString());
+		return new Response(body, {
+			status,
+			headers: { 'content-type': headers.get('content-type') ?? 'image/png' }
+		});
 	}
 	const download = /^\/v1\/versions\/([^/]+)\/(test-)?download$/.exec(pathname);
 	if (download) {

@@ -128,6 +128,10 @@ export function sampleData() {
 			gallery: [hash('scene 1'), hash('scene 2'), hash('scene 3')],
 			body_md: `Caves are too friendly. **Deep Dread** makes the dark below Y=0 worth fearing again, without adding a single new block.
 
+[![Minecraft 26.1](https://img.shields.io/badge/Minecraft-26.1-3aa56b)](https://example.com/deep-dread) ![License MIT](https://img.shields.io/badge/license-MIT-4a7fd0)
+
+![The fox of ModKitsu carries a crate](https://raw.githubusercontent.com/SkyTeamExec/modkitsu/main/brand/social/readme-dark.png)
+
 ## What it does
 
 - Light falls off faster underground, and torches flicker.

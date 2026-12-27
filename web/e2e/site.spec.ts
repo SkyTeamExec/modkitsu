@@ -327,14 +327,24 @@ test.describe('without JavaScript', () => {
 	});
 });
 
-test('what authors write cannot run or load anything', async ({ page }) => {
+test('what authors write cannot run anything, and images come from our own server', async ({ page }) => {
+	const asked = new Set<string>();
+	page.on('request', (r) => asked.add(new URL(r.url()).hostname));
 	const response = await open(page, project);
 	const policy = response!.headers()['content-security-policy'];
 	expect(policy).toMatch(/script-src 'self' 'nonce-[^']+';/);
 	expect(policy).not.toMatch(/unsafe-(inline|eval)/);
 	expect(await page.evaluate(() => 'pwned' in window)).toBe(false);
-	await expect(page.locator('.prose :is(img, script)')).toHaveCount(0);
-	await expect(page.getByRole('link', { name: 'Screenshot' })).toHaveAttribute('rel', /nofollow/);
+	await expect(page.locator('.prose script')).toHaveCount(0);
+	await expect(page.locator('.prose').getByRole('link', { name: 'Source code' })).toHaveAttribute(
+		'rel',
+		/nofollow/
+	);
+	const image = page.locator('.prose').getByRole('img', { name: 'Screenshot' });
+	await image.scrollIntoViewIfNeeded();
+	await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1500);
+	// Nobody else learns who reads this page.
+	expect([...asked].filter((host) => !host.endsWith(new URL(page.url()).hostname))).toEqual([]);
 });
 
 test('images come resized from signed addresses only', async ({ page, request }) => {

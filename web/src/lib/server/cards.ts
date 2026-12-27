@@ -68,6 +68,7 @@ export async function cards(event: Event, rows: (Row | Project)[]) {
 		return {
 			...listed(row),
 			by,
+			visibility: p?.visibility,
 			followers: counts[row.id],
 			scene: picture(p?.gallery[0] ?? '', 'cover')
 		};

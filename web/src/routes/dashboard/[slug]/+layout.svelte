@@ -14,12 +14,15 @@
 	let parts = $derived([
 		...(atLeast(data.role, 'maintainer')
 			? [
-					{ href: `${base}/details`, label: 'Details', icon: 'settings' as const },
+					{ href: base, label: 'Details', icon: 'settings' as const },
 					{ href: `${base}/tags`, label: 'Tags', icon: 'tag' as const },
 					{ href: `${base}/images`, label: 'Images', icon: 'resourcepack' as const }
 				]
 			: []),
-		{ href: base, label: 'Versions', icon: 'modpack' as const, under: `${base}/versions` },
+		{
+			...{ href: `${base}/versions`, label: 'Versions', icon: 'modpack' as const },
+			under: `${base}/versions`
+		},
 		...(data.role === 'owner' ? [{ href: `${base}/team`, label: 'Team', icon: 'people' as const }] : []),
 		{ href: `${base}/stats`, label: 'Statistics', icon: 'charts' as const }
 	]);

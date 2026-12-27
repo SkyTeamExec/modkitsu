@@ -1,4 +1,5 @@
 import { api } from '#lib/server/api.ts';
+import { outside } from '#lib/server/images.ts';
 import { markdown } from '#lib/server/markdown.ts';
 import { cards } from '#lib/server/cards.ts';
 
@@ -9,5 +10,5 @@ export async function load(event) {
 		.GET('/v1/projects/{id}/similar', { params: { path: { id: project.id }, query: { limit: 4 } } })
 		.then(({ data }) => cards(event, data?.items ?? []))
 		.catch(() => []);
-	return { body: markdown(project.body_md), similar };
+	return { body: markdown(project.body_md, outside), similar };
 }

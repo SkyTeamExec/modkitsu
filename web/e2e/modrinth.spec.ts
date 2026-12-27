@@ -39,7 +39,7 @@ test('copy a project from Modrinth', async ({ page }, info) => {
 
 	// The files come by themselves, and then every draft can be submitted at once.
 	await expect(async () => {
-		await open(page, `/dashboard/${slug}`);
+		await open(page, `/dashboard/${slug}/versions`);
 		await expect(main(page).getByRole('listitem').filter({ hasText: 'Draft' })).toHaveCount(3);
 		await expect(main(page).getByText('Ready to submit', { exact: true })).toHaveCount(3, { timeout: 1000 });
 	}).toPass({ timeout: 60_000 });

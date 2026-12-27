@@ -1,4 +1,4 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { parseDecimal } from '#lib/content.ts';
 import { api, attempt, ok } from '#lib/server/api.ts';
 import { read } from '#lib/server/form.ts';
@@ -21,7 +21,12 @@ export async function load(event) {
 		...p,
 		who: named(names, p.user_id, (u) => u.username, 'Deleted account')
 	});
-	return { open: open.items.map(who), past: past.items.map(who), methods: methods.items };
+	// Without scripts a link opens a dialog: ?send=, ?refuse= or ?method= with what it is about.
+	const [what = '', id = ''] = [...event.url.searchParams][0] ?? [];
+	return {
+		...{ open: open.items.map(who), past: past.items.map(who), methods: methods.items },
+		asked: { what, id }
+	};
 }
 
 export const actions = {
@@ -34,7 +39,8 @@ export const actions = {
 				body: { decision: decision as 'paid' | 'rejected', note }
 			})
 		);
-		if (problem) return fail(problem.status, { decide: { id, note, problem } });
+		if (problem) return fail(problem.status, { decide: { id, decision, note, problem } });
+		redirect(303, '/admin/payouts');
 	},
 	method: async (event) => {
 		const { csrf } = await admin(event);
@@ -57,5 +63,6 @@ export const actions = {
 			})
 		);
 		if (problem) return fail(problem.status, { method: { id, values, problem } });
+		redirect(303, '/admin/payouts');
 	}
 };

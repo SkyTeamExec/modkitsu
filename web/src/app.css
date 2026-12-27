@@ -993,6 +993,16 @@ form[aria-busy='true'] button {
 	border-inline-start: 3px solid var(--line-strong);
 	color: var(--ink-2);
 }
+.prose img {
+	display: inline-block;
+	max-width: 100%;
+	border-radius: var(--radius);
+	vertical-align: middle;
+}
+/* A width alone, or both: the shape stays when the page is narrower. */
+.prose img:is([width], :not([height])) {
+	height: auto;
+}
 .prose hr {
 	border: 0;
 	border-top: 1px solid var(--line);

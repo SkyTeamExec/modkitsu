@@ -80,7 +80,8 @@ db analytics CLICKHOUSE_PASSWORD INGEST_TOKEN
 db revenue
 put web-env "ORIGIN=$site" IMAGES_URL "UPLOADS_URL=${v[S3_PUBLIC_ENDPOINT]:-${v[S3_ENDPOINT]}}" \
   IMGPROXY_KEY IMGPROXY_SALT INGEST_TOKEN
-put imgproxy-env IMGPROXY_KEY IMGPROXY_SALT "IMGPROXY_BASE_URL=$files/img/" "IMGPROXY_ALLOWED_SOURCES=$files/img/"
+put imgproxy-env IMGPROXY_KEY IMGPROXY_SALT "IMGPROXY_URL_REPLACEMENTS=own:=$files/img/" \
+  "IMGPROXY_ALLOWED_SOURCES=$files/img/,https://" IMGPROXY_ALLOW_PRIVATE_SOURCE_ADDRESSES=false
 # imgproxy answers on the image domain only, never on the site's.
 images_host=${v[IMAGES_URL]#*://}
 images_host=${images_host%%[:/]*}

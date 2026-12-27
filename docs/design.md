@@ -442,7 +442,7 @@ Embedding dibuat oleh model multilingual kecil di CPU, dengan `multilingual-e5-s
 
 ### Gambar
 
-imgproxy mengubah ukuran dan format gambar dari R2, lalu Cloudflare menyimpan hasilnya di cache. URL wajib bertanda tangan, sumber dibatasi ke bucket ModKitsu, dan SVG unggahan pengguna ditolak.
+imgproxy mengubah ukuran dan format gambar dari R2, lalu Cloudflare menyimpan hasilnya di cache. URL wajib bertanda tangan. Sumbernya bucket ModKitsu, dan gambar `https` dari luar yang dipasang di deskripsi, supaya server lain tidak tahu siapa yang membaca, dan SVG unggahan pengguna ditolak.
 
 ### Bagi hasil
 

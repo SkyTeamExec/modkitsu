@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { bestVersion, newestFirst } from '#lib/content.ts';
+import { outside } from '#lib/server/images.ts';
 import { markdown } from '#lib/server/markdown.ts';
 import { allVersions } from '#lib/server/projects.ts';
 
@@ -19,7 +20,7 @@ export async function load(event) {
 		/** One version was asked for by name, so there is nothing to choose. */
 		asked: !!id,
 		version,
-		changelog: version ? markdown(version.changelog_md) : '',
+		changelog: version ? markdown(version.changelog_md, outside) : '',
 		gameVersions: newestFirst([...new Set(published.flatMap((v) => v.game_versions))]),
 		offers: [...new Set(published.flatMap((v) => v.loaders))].sort()
 	};

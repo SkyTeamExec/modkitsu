@@ -76,7 +76,7 @@ echoes = true
 > Works on servers. Players without the mod can still join.
 
 <script>window.pwned = true</script><img src="x" onerror="window.pwned = true">
-[Source code](https://example.com/deep-dread) ![Screenshot](https://example.com/cave.png)
+[Source code](https://example.com/deep-dread) ![Screenshot](https://raw.githubusercontent.com/SkyTeamExec/modkitsu/main/brand/social/header-x.png)
 MD
 create deep-dread mod "Deep Dread" "Underground caverns turn pitch black and terrifying, with eerie noises and lurking monsters" "$body"
 dread=$project

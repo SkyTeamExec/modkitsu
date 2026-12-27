@@ -56,7 +56,13 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 	await shot(page, 'project-new-error');
 	await page.getByLabel('Address').fill(slug);
 	await page.getByRole('button', { name: 'Create project' }).click();
+	// The details come first; the address they had before still leads there.
 	await expect(page).toHaveURL(`/dashboard/${slug}`);
+	await expect(main(page).getByRole('heading', { name: 'Details' })).toBeVisible();
+	await page.goto(`/dashboard/${slug}/details`);
+	await expect(page).toHaveURL(`/dashboard/${slug}`);
+	await main(page).getByRole('link', { name: 'Versions', exact: true }).click();
+	await expect(page).toHaveURL(`/dashboard/${slug}/versions`);
 	await shot(page, 'project-empty');
 
 	// Pictures.
@@ -169,7 +175,7 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 	// The project is public with it, and the test did not count.
 	await expect(page.getByText('This version passed')).toBeVisible({ timeout: 30_000 });
 	await open(page, `/dashboard/${slug}`);
-	await expect(main(page).getByText('Public', { exact: true })).toBeVisible();
+	await expect(main(page).locator('dl').getByText('Public', { exact: true })).toBeVisible();
 	expect((await (await page.request.get(`/v1/projects/${slug}`)).json()).downloads).toBe(0);
 
 	// Anybody can download it now, and gets the same bytes.
@@ -250,7 +256,7 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 	await expect(page.getByText('Appeal this decision')).toBeVisible();
 	await shot(page, 'project-hidden');
 	// It cannot be made undone by deleting it.
-	await open(page, `/dashboard/${slug}/details`);
+	await open(page, `/dashboard/${slug}`);
 	await expect(page.getByText('so it cannot be deleted')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Delete project' })).toHaveCount(0);
 	await open(page, '/dashboard');
@@ -291,6 +297,8 @@ test('changes are asked for, then approved without a reload, then the project is
 	await expect(page.getByText('The description does not say what it does')).toBeVisible();
 	await inspectBoth(page, info, `project-returned-${info.project.name}`);
 
+	await main(page).getByRole('link', { name: 'submit the versions again' }).click();
+	await expect(page.getByText('A moderator asks you to change something.')).toBeVisible();
 	await main(page).getByRole('link', { name: '1.0.0' }).click();
 	await page.getByRole('button', { name: 'Submit for review' }).click();
 	await expect(main(page).getByText('In review', { exact: true })).toBeVisible({ timeout: 90_000 });
@@ -299,9 +307,11 @@ test('changes are asked for, then approved without a reload, then the project is
 	await expect(page.getByText('A moderator will review this project.')).toBeVisible();
 	await review(judge, title);
 	await decide(judge, 'Approve');
-	await expect(main(page).getByText('Public', { exact: true })).toBeVisible({ timeout: 30_000 });
+	await expect(main(page).locator('dl').getByText('Public', { exact: true })).toBeVisible({
+		timeout: 30_000
+	});
 
-	await open(page, `/dashboard/${slug}/details`);
+	await open(page, `/dashboard/${slug}`);
 	await inspectBoth(page, info, `project-details-${info.project.name}`);
 	const confirm = page.getByLabel(`Write ${slug} to confirm`);
 	await confirm.fill('something else');
@@ -343,7 +353,7 @@ test('news arrive while a page is open, with and without WebTransport', async ({
 	const choice = editing.getByRole('checkbox', { name: 'Adventure', exact: true }).first();
 	await choice.check();
 	await expect(editing.locator('html')).toHaveAttribute('data-live', 'webtransport');
-	await open(page, `/dashboard/${slug}/details`);
+	await open(page, `/dashboard/${slug}`);
 	await page.getByLabel('Title').fill(`Renamed ${id}`);
 	await page.getByRole('button', { name: 'Save' }).first().click();
 	for (const [other] of windows)
@@ -398,7 +408,10 @@ test('team: roles and shares', async ({ browser, page }, info) => {
 	await open(helper, `/dashboard/${slug}`);
 	await expect(main(helper).getByRole('link', { name: 'New version' })).toBeVisible();
 	await expect(main(helper).getByRole('link', { name: 'Team' })).toHaveCount(0);
-	for (const path of ['team', 'details', 'images'])
+	// The details are the first page of a project, but not for an uploader.
+	await expect(helper).toHaveURL(`/dashboard/${slug}/versions`);
+	await expect(main(helper).getByRole('link', { name: 'Details' })).toHaveCount(0);
+	for (const path of ['team', 'tags', 'images'])
 		expect((await helper.goto(`/dashboard/${slug}/${path}`))!.status()).toBe(404);
 
 	await page.getByRole('button', { name: `Remove helper${id}` }).click();
@@ -570,7 +583,7 @@ test('with the keyboard: every control can be reached and seen, and a project cr
 
 	const base = `/dashboard/keys-${id}`;
 	for (const path of [
-		...['/dashboard', base, `${base}/details`, `${base}/images`, `${base}/team`, `${base}/versions/new`],
+		...['/dashboard', base, `${base}/versions`, `${base}/images`, `${base}/team`, `${base}/versions/new`],
 		...[
 			'/settings',
 			'/settings/accounts',

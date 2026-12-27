@@ -13,8 +13,8 @@ test('a withdrawal is asked for, cancelled, asked for again and sent', async ({ 
 		.addCookies([{ name: '__Host-session', value: ADMIN_SESSION, domain, path: '/', secure: true }]);
 
 	await open(page, '/admin/payouts');
-	const paypal = page.locator('details').filter({ hasText: 'PayPal' });
-	await paypal.locator('summary').click();
+	await main(page).getByRole('link', { name: 'Change PayPal' }).click();
+	const paypal = page.getByRole('dialog', { name: 'PayPal' });
 	await paypal.getByLabel('Creators can choose it').check();
 	await paypal.getByLabel('Fee in percent').fill('3.84');
 	await paypal.getByLabel('Lowest fee in dollars').fill('0.25');
@@ -64,9 +64,14 @@ test('a withdrawal is asked for, cancelled, asked for again and sent', async ({ 
 	await expect(waiting).toContainText('someone@example.com');
 	await inspectBoth(page, info, `payouts-${info.project.name}`);
 	const reference = `payment ${unique()}`;
-	await waiting.getByRole('textbox').fill(reference);
-	await waiting.getByRole('button', { name: 'Mark as sent' }).click();
-	await agree(page, 'Yes, it is sent');
+	await waiting.getByRole('link', { name: 'Refuse' }).click();
+	await page.getByRole('dialog').getByRole('link', { name: 'Cancel' }).click();
+	await waiting.getByRole('link', { name: 'Mark as sent' }).click();
+	const marking = page.getByRole('dialog', { name: `${receives} for ${ADMIN}` });
+	await inspectBoth(page, info, `payout-${info.project.name}`);
+	await marking.getByLabel('Payment reference').fill(reference);
+	await marking.getByRole('button', { name: 'Yes, it is sent' }).click();
+	await expect(marking).toBeHidden();
 	await expect(page.getByRole('cell', { name: reference })).toBeVisible();
 
 	await open(page, '/revenue/transactions');

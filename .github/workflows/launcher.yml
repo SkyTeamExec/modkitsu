@@ -39,7 +39,9 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q libwebkit2gtk-4.1-dev librsvg2-dev libssl-dev
       # rust-toolchain.toml says which.
-      - run: rustup toolchain install && rustup target add ${{ matrix.target }}
+      - run: rustup toolchain install
+      - if: runner.os == 'macOS' # "universal" is Tauri's name for both of them
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - run: bun install --frozen-lockfile
         working-directory: launcher/ui
       - run: bun run check && bun run lint && bun run test && bun run build

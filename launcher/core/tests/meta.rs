@@ -48,6 +48,7 @@ fn command(meta: &Meta, platform: Platform) -> Vec<String> {
         name: "Kit".into(),
         uuid: "abc".into(),
         token: "secret".into(),
+        user_type: "msa",
         demo: false,
     };
     launch.command(&who).unwrap()

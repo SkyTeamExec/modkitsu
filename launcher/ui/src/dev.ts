@@ -70,11 +70,12 @@ let instances = empty
 let players: Players = {
 	ready: true,
 	active: empty ? null : 'a',
-	all: empty ? [] : [{ uuid: 'a', name: 'KitsuneFox', skin: '' }]
+	all: empty ? [] : [{ uuid: 'a', name: 'KitsuneFox', skin: '', kind: 'microsoft' }]
 };
 let job: Job | null = null;
 let games: [string, number][] = [];
 let skins: Skin[] = [];
+let offlineName = '';
 let count = 0;
 const pictures = new Map<string, ArrayBuffer>();
 
@@ -166,7 +167,25 @@ mockIPC(async (command, args: any) => {
 			return (players = {
 				ready: true,
 				active: players.all.length ? 'b' : 'a',
-				all: [...players.all, { uuid: players.all.length ? 'b' : 'a', name: 'KitsuneFox', skin: '' }]
+				all: [
+					...players.all,
+					{ uuid: players.all.length ? 'b' : 'a', name: 'KitsuneFox', skin: '', kind: 'microsoft' }
+				]
+			});
+		case 'offline_player':
+			return signedIn && offlineName ? { name: offlineName, uuid: '0' } : null;
+		case 'add_offline_account':
+			await wait(500);
+			if (!/^[A-Za-z0-9_]{3,16}$/.test(args.name))
+				throw 'ModKitsu refused: a name has 3 to 16 letters, digits or underscores.';
+			offlineName = args.name;
+			return (players = {
+				...players,
+				active: 'o',
+				all: [
+					...players.all.filter((a) => a.kind !== 'offline'),
+					{ uuid: 'o', name: args.name, skin: '', kind: 'offline' }
+				]
 			});
 		case 'choose_account':
 			return (players = { ...players, active: args.uuid });

@@ -43,6 +43,8 @@ fn main() {
         "sign_in",
         "choose_account",
         "forget_account",
+        "offline_player",
+        "add_offline_account",
         "wear_in_game",
         "skin_picture",
         "me",

@@ -28,7 +28,7 @@ const (
 )
 
 var (
-	launcherScopes   = []string{auth.ScopeProfileRead, auth.ScopeSkinWrite}
+	launcherScopes   = []string{auth.ScopeProfileRead, auth.ScopeSkinWrite, auth.ScopePlayerWrite}
 	challengePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
 	launcherSystems  = []string{"Windows", "Linux", "macOS"}
 )

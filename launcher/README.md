@@ -8,7 +8,9 @@ the files of `../web/src/routes`. Only administration, moderation, linking other
 data open the browser. It asks only ModKitsu, whose server asks the other two. The plan and what was measured: [stage 21](../docs/plans/stage-21-launcher.md).
 
 Playing needs a Microsoft account that owns Minecraft: Java Edition. The launcher asks Microsoft and Mojang for the
-licence and does not start the game without it.
+licence and does not start the game without it. Next to such an account it can also play offline, on one's own, on a
+LAN or on servers that check nobody, with a name that ModKitsu gives out so that nobody else there has it. Its UUID is
+the one the game makes of the name (version 3), never one of Mojang's, and no token of Microsoft goes with it.
 
 Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
 

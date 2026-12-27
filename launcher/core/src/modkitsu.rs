@@ -42,6 +42,16 @@ pub struct Skin {
     pub url: String,
 }
 
+/// The name ModKitsu gave out to play offline with, and the UUID the game makes of it.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct OfflinePlayer {
+    pub name: String,
+    pub uuid: String,
+    /// Until when the name stays, if it was changed a short time ago.
+    #[serde(default)]
+    pub rename_after: Option<String>,
+}
+
 /// What a page asks of the API, as the site itself would.
 #[derive(Debug, Deserialize)]
 pub struct Asked {
@@ -166,6 +176,16 @@ impl ModKitsu {
     }
 
     async fn send(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response> {
+        let answer = self.answer(request, false).await?;
+        answer.map_or_else(|| said("ModKitsu refused: no such resource."), Ok)
+    }
+
+    /// Like `send`; where `missing` allows it, what does not exist is `None`.
+    async fn answer(
+        &self,
+        request: reqwest::RequestBuilder,
+        missing: bool,
+    ) -> Result<Option<reqwest::Response>> {
         let request = request
             .bearer_auth(self.token()?)
             .timeout(Duration::from_secs(30));
@@ -175,14 +195,21 @@ impl ModKitsu {
             self.secrets.forget(TOKEN);
             return said("ModKitsu no longer knows this launcher. Sign in again.");
         }
+        if missing && answer.status() == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
         if answer.status().is_client_error() {
             let problem: Value = answer.json().await.unwrap_or_default();
+            if problem["code"] == "insufficient_scope" {
+                // Signed in by a launcher that did less.
+                return said("Sign out of ModKitsu and in again: this sign-in does not allow it yet.");
+            }
             return said(format!(
                 "ModKitsu refused: {}.",
                 problem["detail"].as_str().unwrap_or("no reason given")
             ));
         }
-        Ok(answer.error_for_status()?)
+        Ok(Some(answer.error_for_status()?))
     }
 
     /// Asks the API like the site does, with the session that only this side knows.
@@ -340,6 +367,26 @@ impl ModKitsu {
             ),
             _ => Ok(()),
         }
+    }
+
+    /// The name ModKitsu gave out to play offline with, if it did.
+    pub async fn offline_player(&self) -> Result<Option<OfflinePlayer>> {
+        match self
+            .answer(self.client.get(self.url("/v1/me/offline-player")), true)
+            .await?
+        {
+            Some(answer) => Ok(Some(answer.json().await?)),
+            None => Ok(None),
+        }
+    }
+
+    /// Takes a name to play offline with, which nobody else of ModKitsu has; the same one again changes nothing.
+    pub async fn choose_offline_name(&self, name: &str) -> Result<OfflinePlayer> {
+        let request = self
+            .client
+            .put(self.url("/v1/me/offline-player"))
+            .json(&json!({"name": name}));
+        Ok(self.send(request).await?.json().await?)
     }
 
     pub async fn skins(&self) -> Result<Vec<Skin>> {

@@ -8,7 +8,7 @@ use std::sync::{
 use common::{Answer, Request, ok, serve, status};
 use modkitsu_core::{
     Result,
-    auth::{Auth, Servers},
+    auth::{Auth, Kind, Servers},
     secrets::Secrets,
 };
 use reqwest::Url;
@@ -79,7 +79,7 @@ async fn an_owner_signs_in_and_plays_later_without_a_connection() {
     assert_eq!((account.name.as_str(), account.uuid.as_str()), ("Kit", "abc"));
     assert_eq!(account.skin, "https://textures.minecraft.net/a");
     assert!(asked.lock().unwrap()[0].body.contains("code_verifier="));
-    assert!(!auth.player().await.unwrap().offline);
+    assert!(!auth.player().await.unwrap().unchecked);
 
     let file = std::fs::read_to_string(dir.path().join("accounts.json")).unwrap();
     assert!(
@@ -91,7 +91,7 @@ async fn an_owner_signs_in_and_plays_later_without_a_connection() {
     secrets.set("abc", "renew");
     let away = Auth::new(client, "id", servers("http://127.0.0.1:1"), dir.path(), secrets);
     let player = away.player().await.unwrap();
-    assert!(player.offline && player.account.name == "Kit");
+    assert!(player.unchecked && player.account.name == "Kit");
     away.forget("abc").await.unwrap();
     assert!(away.player().await.is_err());
 }
@@ -169,4 +169,108 @@ async fn the_account_of_modkitsu_can_be_the_active_one() {
     assert_eq!(auth.accounts().active, None);
     auth.choose(Some(account.uuid)).unwrap();
     assert!(auth.player().await.is_ok());
+}
+
+#[tokio::test]
+async fn several_owners_are_kept_side_by_side() {
+    let dir = tempfile::tempdir().unwrap();
+    let second = Arc::new(AtomicBool::new(false));
+    let (now, usual) = (second.clone(), world("", true));
+    let (at, _) = serve(move |r| {
+        if now.load(Relaxed) && r.path == "/mc/minecraft/profile" {
+            ok(r#"{"id":"def","name":"Fox","skins":[]}"#)
+        } else {
+            usual(r)
+        }
+    })
+    .await;
+    let auth = Auth::new(
+        reqwest::Client::new(),
+        "id",
+        servers(&at),
+        dir.path(),
+        Secrets::in_memory(),
+    );
+    auth.sign_in(browser).await.unwrap();
+    second.store(true, Relaxed);
+    auth.sign_in(browser).await.unwrap();
+    let accounts = auth.accounts();
+    let names: Vec<_> = accounts.all.iter().map(|a| (a.name.as_str(), a.kind)).collect();
+    assert_eq!(names, [("Kit", Kind::Microsoft), ("Fox", Kind::Microsoft)]);
+    assert_eq!(accounts.active.as_deref(), Some("def"));
+    // Each is renewed with its own sign-in, which Mojang answers with its own profile.
+    second.store(false, Relaxed);
+    auth.choose(Some("abc".into())).unwrap();
+    assert_eq!(auth.player().await.unwrap().account.name, "Kit");
+}
+
+#[tokio::test]
+async fn playing_offline_needs_an_owner_and_never_a_token() {
+    let dir = tempfile::tempdir().unwrap();
+    let (at, asked) = serve(world("", true)).await;
+    let auth = Auth::new(
+        reqwest::Client::new(),
+        "id",
+        servers(&at),
+        dir.path(),
+        Secrets::in_memory(),
+    );
+    let notch = "b50ad385-829d-3141-a216-7e7d7539ba7f";
+    let problem = auth.add_offline("Notch", notch).unwrap_err().to_string();
+    assert!(problem.contains("Microsoft account that owns"), "{problem}");
+    assert!(auth.accounts().all.is_empty());
+
+    let owner = auth.sign_in(browser).await.unwrap();
+    // Only what the game makes of a name, never a UUID that could be Mojang's.
+    for (name, uuid) in [
+        ("Notch", "b50ad385-829d-4141-a216-7e7d7539ba7f"),
+        ("Notch", "abc"),
+        ("No tch", notch),
+        ("ab", notch),
+    ] {
+        assert!(auth.add_offline(name, uuid).is_err(), "{name} {uuid}");
+    }
+    let offline = auth.add_offline("Notch", notch).unwrap();
+    assert_eq!(
+        (offline.uuid.as_str(), offline.kind),
+        ("b50ad385829d3141a2167e7d7539ba7f", Kind::Offline)
+    );
+    assert_eq!(auth.accounts().active.as_deref(), Some(offline.uuid.as_str()));
+
+    let before = asked.lock().unwrap().len();
+    let player = auth.player().await.unwrap();
+    assert_eq!((player.account.name.as_str(), player.unchecked), ("Notch", false));
+    assert_eq!(
+        asked.lock().unwrap().len(),
+        before,
+        "an offline account asks Microsoft nothing"
+    );
+    assert!(auth.wear(vec![], false).await.is_err());
+
+    // Another name takes its place; the owner stays.
+    let other = "5f0e1f4ed8fb3f9c8b1b0c0f0a6b5a3e";
+    auth.add_offline("Kitsune", other).unwrap();
+    let kinds: Vec<_> = auth
+        .accounts()
+        .all
+        .iter()
+        .map(|a| (a.name.clone(), a.kind))
+        .collect();
+    assert_eq!(
+        kinds,
+        [("Kit".into(), Kind::Microsoft), ("Kitsune".into(), Kind::Offline)]
+    );
+
+    // Without an owner it does not play.
+    auth.forget(&owner.uuid).await.unwrap();
+    auth.choose(Some(other.into())).unwrap();
+    let problem = auth.player().await.unwrap_err().to_string();
+    assert!(problem.contains("needs a Microsoft account"), "{problem}");
+}
+
+#[test]
+fn accounts_kept_before_offline_ones_are_microsoft() {
+    let old: modkitsu_core::auth::Account =
+        serde_json::from_str(r#"{"uuid":"abc","name":"Kit","checked":1}"#).unwrap();
+    assert_eq!(old.kind, Kind::Microsoft);
 }

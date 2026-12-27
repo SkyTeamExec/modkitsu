@@ -3,7 +3,14 @@ import { api, attempt, ok } from '#lib/server/api.ts';
 import { read } from '#lib/server/form.ts';
 import { signedIn } from '#lib/server/session.ts';
 
-const scopes = ['profile:read', 'project:read', 'project:write', 'version:write', 'skin:write'] as const;
+const scopes = [
+	'profile:read',
+	'project:read',
+	'project:write',
+	'version:write',
+	'skin:write',
+	'player:write'
+] as const;
 
 export async function load(event) {
 	await event.parent();

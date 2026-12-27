@@ -56,8 +56,9 @@ func TestLauncherSignIn(t *testing.T) {
 	if list := c.want(t, "GET", "/v1/me/tokens", "", 200, ""); !strings.Contains(list.raw, `"ModKitsu Launcher on Linux"`) {
 		t.Errorf("tokens = %s", list.raw)
 	}
-	// It is for skins and the name only.
+	// It is for skins, the name and the name to play offline with only.
 	launcher.want(t, "GET", "/v1/me/skins", "", 200, "")
+	launcher.want(t, "GET", "/v1/me/offline-player", "", 404, "not_found")
 	launcher.want(t, "PATCH", "/v1/me", `{"username":"mallory"}`, 403, "insufficient_scope")
 	launcher.want(t, "POST", "/v1/auth/launcher", `{"challenge":"`+challenge+`"}`, 403, "insufficient_scope")
 	launcher.want(t, "DELETE", "/v1/auth/launcher/token", "", 204, "")

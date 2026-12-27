@@ -55,10 +55,11 @@ const (
 	ScopeProjectWrite = "project:write"
 	ScopeVersionWrite = "version:write"
 	ScopeSkinWrite    = "skin:write"
+	ScopePlayerWrite  = "player:write"
 )
 
 // Scopes is the allow-list for new tokens.
-var Scopes = []string{ScopeProfileRead, ScopeProjectRead, ScopeProjectWrite, ScopeVersionWrite, ScopeSkinWrite}
+var Scopes = []string{ScopeProfileRead, ScopeProjectRead, ScopeProjectWrite, ScopeVersionWrite, ScopeSkinWrite, ScopePlayerWrite}
 
 // SessionCookie holds the session. The __Host- prefix stops sibling domains from planting one.
 const SessionCookie = "__Host-session"

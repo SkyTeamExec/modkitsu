@@ -80,6 +80,7 @@ async fn the_game_starts() {
             name: "Player".into(),
             uuid: "0".repeat(32),
             token: "0".into(),
+            user_type: "msa",
             demo: true,
         };
         let log = instances.log_file(&id).unwrap();

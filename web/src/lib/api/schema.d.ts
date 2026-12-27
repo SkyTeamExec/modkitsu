@@ -867,7 +867,14 @@ export interface paths {
 				content: {
 					'application/json': {
 						name: string;
-						scopes: ('profile:read' | 'project:read' | 'project:write' | 'version:write' | 'skin:write')[];
+						scopes: (
+							| 'profile:read'
+							| 'project:read'
+							| 'project:write'
+							| 'version:write'
+							| 'skin:write'
+							| 'player:write'
+						)[];
 						/** @default 90 */
 						expires_in_days?: number;
 					};
@@ -1218,7 +1225,7 @@ export interface paths {
 		};
 		get?: never;
 		put?: never;
-		/** Trade the code for an API token with the scopes profile:read and skin:write, and a session cookie if site was allowed */
+		/** Trade the code for an API token with the scopes profile:read, skin:write and player:write, and a session cookie if site was allowed */
 		post: {
 			parameters: {
 				query?: never;
@@ -1475,6 +1482,96 @@ export interface paths {
 				default: components['responses']['problem'];
 			};
 		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/offline-player': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The name and UUID the caller plays with without Microsoft (scope player:write) */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the offline player */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['offlinePlayer'];
+					};
+				};
+				/** @description none chosen yet */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		/**
+		 * Choose the name to play with without Microsoft; its UUID is the one offline servers make of it (scope player:write)
+		 * @description One per account. Nobody else of ModKitsu may have the name, as an offline name or a username, without case. Another name is another player to the game; after the first day it can change once a week.
+		 */
+		put: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						name: string;
+					};
+				};
+			};
+			responses: {
+				/** @description chosen */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['offlinePlayer'];
+					};
+				};
+				/** @description name taken or renamed recently */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description invalid or reserved name */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		delete?: never;
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -6792,6 +6889,19 @@ export interface components {
 			created_at: string;
 			/** @description path of its PNG */
 			url: string;
+		};
+		offlinePlayer: {
+			name: string;
+			/**
+			 * Format: uuid
+			 * @description version 3, from OfflinePlayer:<name>
+			 */
+			uuid: string;
+			/**
+			 * Format: date-time
+			 * @description until then the name cannot change
+			 */
+			rename_after?: string;
 		};
 		/** @enum {unknown} */
 		payoutMethodID: 'paypal' | 'usdc' | 'gift_card' | 'charity';

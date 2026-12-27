@@ -4,6 +4,7 @@
 	import Icon from '#web/lib/components/Icon.svelte';
 	import { place } from '#web/lib/popup.ts';
 	import { enter, enterCode, open } from './kit/pages.svelte.ts';
+	import type { Account } from './api.ts';
 	import { app, choose, go, microsoft, play } from './state.svelte.ts';
 	// The account that is used, and the way to another one. Only one of Microsoft starts Java Edition.
 	let { narrow }: { narrow: boolean } = $props();
@@ -14,7 +15,7 @@
 	let player = $derived(all.find((a) => a.uuid === app.players?.active));
 	let now = $derived(
 		player
-			? { name: player.name, src: '', about: 'Plays Minecraft' }
+			? { name: player.name, src: '', about: player.kind === 'offline' ? 'Plays offline' : 'Plays Minecraft' }
 			: app.me
 				? { name: app.me.username, src: app.me.avatar_url, about: 'ModKitsu' }
 				: { name: 'No account', src: '', about: 'Sign in' }
@@ -23,6 +24,8 @@
 		menu.hidePopover();
 		work();
 	};
+	const about = (a: Account) =>
+		a.kind === 'offline' ? 'Offline, plays alone and on a LAN' : 'Microsoft, plays Minecraft';
 	/** Plays what waited for an account, with this one or a new one. */
 	async function start(uuid?: string) {
 		const waits = app.asks;
@@ -63,7 +66,7 @@
 				{@render one(app.me.username, app.me.avatar_url, 'ModKitsu', !player, () => choose(null))}
 			{/if}
 			{#each all as a (a.uuid)}
-				{@render one(a.name, '', 'Microsoft, plays Minecraft', a === player, () => choose(a.uuid))}
+				{@render one(a.name, '', about(a), a === player, () => choose(a.uuid))}
 			{/each}
 		</div>
 		<hr />
@@ -109,8 +112,8 @@
 	>
 		<div class="stack">
 			<p>
-				Minecraft: Java Edition starts with a Microsoft account that owns it. Your ModKitsu account is for
-				everything else here: skins, library and projects.
+				Minecraft: Java Edition starts with a Microsoft account that owns it, or offline next to one. Your
+				ModKitsu account is for everything else here: skins, library and projects.
 			</p>
 			{#each all as a (a.uuid)}
 				<button type="button" class="one" disabled={app.busy.account} onclick={() => start(a.uuid)}>

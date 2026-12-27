@@ -289,7 +289,7 @@ paths:
               required: [name, scopes]
               properties:
                 name: {type: string, maxLength: 100}
-                scopes: {type: array, minItems: 1, items: {enum: ["profile:read", "project:read", "project:write", "version:write", "skin:write"]}}
+                scopes: {type: array, minItems: 1, items: {enum: ["profile:read", "project:read", "project:write", "version:write", "skin:write", "player:write"]}}
                 expires_in_days: {type: integer, minimum: 1, maximum: 365, default: 90}
       responses:
         "201":
@@ -409,7 +409,7 @@ paths:
         default: {$ref: "#/components/responses/problem"}
   /v1/auth/launcher/token:
     post:
-      summary: Trade the code for an API token with the scopes profile:read and skin:write, and a session cookie if site was allowed
+      summary: Trade the code for an API token with the scopes profile:read, skin:write and player:write, and a session cookie if site was allowed
       security: []
       requestBody:
         required: true
@@ -496,6 +496,40 @@ paths:
       responses:
         "204": {description: deleted}
         "404": {description: not found}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/offline-player:
+    get:
+      summary: The name and UUID the caller plays with without Microsoft (scope player:write)
+      security: [{session: []}, {apiToken: []}]
+      responses:
+        "200":
+          description: the offline player
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/offlinePlayer"}
+        "404": {description: none chosen yet}
+        default: {$ref: "#/components/responses/problem"}
+    put:
+      summary: Choose the name to play with without Microsoft; its UUID is the one offline servers make of it (scope player:write)
+      description: >-
+        One per account. Nobody else of ModKitsu may have the name, as an offline name or a username, without case.
+        Another name is another player to the game; after the first day it can change once a week.
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [name], properties: {name: {type: string, pattern: "^[A-Za-z0-9_]{3,16}$"}}}
+      responses:
+        "200":
+          description: chosen
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/offlinePlayer"}
+        "409": {description: name taken or renamed recently}
+        "422": {description: invalid or reserved name}
         default: {$ref: "#/components/responses/problem"}
   /v1/users/{user}/skin:
     get:
@@ -2122,6 +2156,13 @@ components:
         active: {type: boolean}
         created_at: {type: string, format: date-time}
         url: {type: string, description: path of its PNG}
+    offlinePlayer:
+      type: object
+      required: [name, uuid]
+      properties:
+        name: {type: string}
+        uuid: {type: string, format: uuid, description: "version 3, from OfflinePlayer:<name>"}
+        rename_after: {type: string, format: date-time, description: until then the name cannot change}
     payoutMethodID: {enum: [paypal, usdc, gift_card, charity]}
     payoutMethod:
       type: object

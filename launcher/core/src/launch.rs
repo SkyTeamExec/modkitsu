@@ -9,7 +9,7 @@ use std::{
 
 use crate::{
     Result, archive,
-    auth::Player,
+    auth::{Kind, Player},
     meta::{Assets, Meta, Platform, Shared},
     said,
 };
@@ -41,6 +41,8 @@ pub struct Session {
     pub name: String,
     pub uuid: String,
     pub token: String,
+    /// `msa` for Microsoft, `legacy` for an offline account, as other launchers tell the game.
+    pub user_type: &'static str,
     /// Mojang's own demo, which needs no licence.
     pub demo: bool,
 }
@@ -51,6 +53,10 @@ impl From<&Player> for Session {
             name: player.account.name.clone(),
             uuid: player.account.uuid.clone(),
             token: player.token.clone(),
+            user_type: match player.account.kind {
+                Kind::Microsoft => "msa",
+                Kind::Offline => "legacy",
+            },
             demo: false,
         }
     }
@@ -84,7 +90,7 @@ impl Launch<'_> {
             ("auth_session", format!("token:{}:{}", who.token, who.uuid)),
             ("auth_xuid", String::new()),
             ("clientid", String::new()),
-            ("user_type", "msa".into()),
+            ("user_type", who.user_type.into()),
             ("user_properties", "{}".into()),
             ("version_name", self.meta.id.clone()),
             ("version_type", self.meta.kind.clone()),
@@ -261,6 +267,24 @@ pub fn explain(log: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::auth::Account;
+
+    #[test]
+    fn the_game_hears_which_kind_of_account_plays() {
+        let player = |kind| Player {
+            account: Account {
+                uuid: "abc".into(),
+                name: "Kit".into(),
+                skin: String::new(),
+                checked: 0,
+                kind,
+            },
+            token: "0".into(),
+            unchecked: false,
+        };
+        assert_eq!(Session::from(&player(Kind::Microsoft)).user_type, "msa");
+        assert_eq!(Session::from(&player(Kind::Offline)).user_type, "legacy");
+    }
 
     #[test]
     fn placeholders_are_filled_once() {

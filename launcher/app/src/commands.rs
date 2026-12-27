@@ -18,7 +18,7 @@ use modkitsu_core::{
     launch::{Launch, Session, explain},
     loader::{self, Build, Loader},
     meta::{Platform, Shared},
-    modkitsu::{Answered, Asked, Me, Skin},
+    modkitsu::{Answered, Asked, Me, OfflinePlayer, Skin},
     pack,
     settings::Settings,
     versions::{self, Versions},
@@ -78,6 +78,8 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         sign_in,
         choose_account,
         forget_account,
+        offline_player,
+        add_offline_account,
         wear_in_game,
         skin_picture,
         me,
@@ -795,6 +797,24 @@ fn choose_account(launcher: Of, uuid: Option<String>) -> Answer<Players> {
 #[tauri::command]
 async fn forget_account(launcher: Of<'_>, uuid: String) -> Answer<Players> {
     launcher.auth.forget(&uuid).await?;
+    Ok(players(&launcher))
+}
+
+/// The name ModKitsu gave out to play offline with, if it did. It plays only next to a Microsoft account.
+#[tauri::command]
+async fn offline_player(launcher: Of<'_>) -> Answer<Option<OfflinePlayer>> {
+    Ok(launcher.modkitsu.offline_player().await?)
+}
+
+/// Takes the name at ModKitsu, so that nobody else there plays with it, and plays with it here.
+#[tauri::command]
+async fn add_offline_account(launcher: Of<'_>, name: String) -> Answer<Players> {
+    // Asked before ModKitsu hands out a name that could not play here.
+    if !launcher.auth.owned() {
+        return no("Add a Microsoft account that owns Minecraft: Java Edition first.");
+    }
+    let player = launcher.modkitsu.choose_offline_name(&name).await?;
+    launcher.auth.add_offline(&player.name, &player.uuid)?;
     Ok(players(&launcher))
 }
 

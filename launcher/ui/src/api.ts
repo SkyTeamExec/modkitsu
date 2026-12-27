@@ -136,7 +136,9 @@ export type Query = {
 	page: number;
 };
 export type World = { folder: string; played: number };
-export type Account = { uuid: string; name: string; skin: string };
+/** Microsoft ones own the game; an offline one plays next to them, with a name ModKitsu gave out. */
+export type Account = { uuid: string; name: string; skin: string; kind: 'microsoft' | 'offline' };
+export type OfflinePlayer = { name: string; uuid: string; rename_after?: string | null };
 export type Players = { ready: boolean; active: string | null; all: Account[] };
 export type Me = {
 	id: string;
@@ -215,6 +217,8 @@ export const api = {
 	/** Without one it is the account of ModKitsu. */
 	chooseAccount: ask<Players, { uuid: string | null }>('choose_account'),
 	forgetAccount: ask<Players, { uuid: string }>('forget_account'),
+	offlinePlayer: ask<OfflinePlayer | null>('offline_player'),
+	addOfflineAccount: ask<Players, { name: string }>('add_offline_account'),
 	wearInGame: ask<Account, { png: number[]; slim: boolean }>('wear_in_game'),
 	skinPicture: ask<ArrayBuffer, { url: string }>('skin_picture'),
 	me: ask<Me | null>('me'),

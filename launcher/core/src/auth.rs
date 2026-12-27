@@ -1,4 +1,5 @@
-//! Signing in with Microsoft, and whether the account owns Minecraft: Java Edition.
+//! Signing in with Microsoft, and whether the account owns Minecraft: Java Edition. Next to such an
+//! account, one to play without Microsoft, whose name and UUID ModKitsu gives out.
 
 use std::{
     collections::HashMap,
@@ -35,16 +36,30 @@ impl Default for Servers {
     }
 }
 
-/// An account that was seen to own the game. Its tokens are elsewhere.
+/// Who vouches for an account. The two never share a UUID: Mojang's are of version 4, offline ones
+/// of version 3, and only those of Microsoft ever get a token.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    /// Seen to own the game. Accounts kept before there was another kind are these.
+    #[default]
+    Microsoft,
+    /// For playing alone, on a LAN or on servers that ask nobody. Only next to a Microsoft account.
+    Offline,
+}
+
+/// An account that was seen to own the game, or one to play offline with. Tokens are elsewhere.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Account {
-    /// Mojang's, without dashes.
+    /// Mojang's, or for an offline one ModKitsu's; without dashes.
     pub uuid: String,
     pub name: String,
     #[serde(default)]
     pub skin: String,
-    /// When its licence was last seen.
+    /// When its licence was last seen, or when it was made for an offline one.
     pub checked: u64,
+    #[serde(default)]
+    pub kind: Kind,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -54,13 +69,13 @@ pub struct Accounts {
     pub all: Vec<Account>,
 }
 
-/// Who plays. Only made here, for an account that owns the game.
+/// Who plays. Only made here, while an account on this computer owns the game.
 #[derive(Clone, Debug)]
 pub struct Player {
     pub account: Account,
     pub(crate) token: String,
-    /// Without a connection, with a licence that was seen on this computer before.
-    pub offline: bool,
+    /// A Microsoft account without a connection, with a licence that was seen on this computer before.
+    pub unchecked: bool,
 }
 
 #[derive(Deserialize)]
@@ -113,6 +128,7 @@ impl Profile {
             name: self.name,
             skin,
             checked: now(),
+            kind: Kind::Microsoft,
         }
     }
 }
@@ -173,6 +189,41 @@ impl Auth {
         self.secrets.forget(uuid);
         self.fresh.lock().await.remove(uuid);
         self.save(&accounts)
+    }
+
+    /// Whether a Microsoft account here was seen to own the game, which playing offline needs.
+    pub fn owned(&self) -> bool {
+        self.accounts().all.iter().any(|a| a.kind == Kind::Microsoft)
+    }
+
+    /// Keeps the offline account that ModKitsu gave out and plays with it. There is one: another
+    /// name is another player, so it takes the place of the one before.
+    pub fn add_offline(&self, name: &str, uuid: &str) -> Result<Account> {
+        if !self.owned() {
+            return said("Add a Microsoft account that owns Minecraft: Java Edition first.");
+        }
+        let uuid = uuid.replace('-', "").to_ascii_lowercase();
+        // Only what the game itself makes of a name, so that it cannot pass for a Microsoft account.
+        let plain = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+        if uuid.len() != 32 || !uuid.bytes().all(|b| b.is_ascii_hexdigit()) || uuid.as_bytes()[12] != b'3' {
+            return said("ModKitsu gave an offline player that cannot be used.");
+        }
+        if !(3..=16).contains(&name.len()) || !name.bytes().all(plain) {
+            return said("ModKitsu gave an offline player that cannot be used.");
+        }
+        let account = Account {
+            uuid,
+            name: name.into(),
+            skin: String::new(),
+            checked: now(),
+            kind: Kind::Offline,
+        };
+        let mut accounts = self.accounts();
+        accounts.all.retain(|a| a.kind != Kind::Offline);
+        accounts.active = Some(account.uuid.clone());
+        accounts.all.push(account.clone());
+        self.save(&accounts)?;
+        Ok(account)
     }
 
     /// Signs in with the browser. `open` shows it the address.
@@ -339,6 +390,19 @@ impl Auth {
         let Some(account) = active.cloned() else {
             return said("Sign in with the Microsoft account that owns Minecraft: Java Edition.");
         };
+        if account.kind == Kind::Offline {
+            // No token of Microsoft ever goes with it: the game is told it plays offline.
+            if !accounts.all.iter().any(|a| a.kind == Kind::Microsoft) {
+                return said(
+                    "Playing offline needs a Microsoft account that owns Minecraft: Java Edition here too.",
+                );
+            }
+            return Ok(Player {
+                account,
+                token: "0".into(),
+                unchecked: false,
+            });
+        }
         let fresh = self.fresh.lock().await.get(&account.uuid).cloned();
         if let Some((token, until)) = fresh {
             // Long enough to start the game.
@@ -346,7 +410,7 @@ impl Auth {
                 return Ok(Player {
                     account,
                     token,
-                    offline: false,
+                    unchecked: false,
                 });
             }
         }
@@ -363,12 +427,12 @@ impl Auth {
             Ok((account, token)) => Ok(Player {
                 account,
                 token,
-                offline: false,
+                unchecked: false,
             }),
             Err(Error::Http(e)) if e.is_connect() || e.is_timeout() => Ok(Player {
                 account,
                 token: "0".into(),
-                offline: true,
+                unchecked: true,
             }),
             Err(problem) => Err(problem),
         }
@@ -377,7 +441,10 @@ impl Auth {
     /// Wears a skin in the game, everywhere.
     pub async fn wear(&self, png: Vec<u8>, slim: bool) -> Result<Account> {
         let player = self.player().await?;
-        if player.offline {
+        if player.account.kind == Kind::Offline {
+            return said("Only Microsoft accounts wear a skin in the game everywhere.");
+        }
+        if player.unchecked {
             return said("Changing the skin needs a connection.");
         }
         let picture = reqwest::multipart::Part::bytes(png)

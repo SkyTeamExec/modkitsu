@@ -613,6 +613,8 @@ func TestAccessMatrix(t *testing.T) {
 		"POST /v1/me/skins":                 append(slices.Clone(people), "admin token"),
 		"PUT /v1/me/skins/active":           append(slices.Clone(people), "admin token"),
 		"DELETE /v1/me/skins/{id}":          append(slices.Clone(people), "admin token"),
+		"GET /v1/me/offline-player":         append(slices.Clone(people), "admin token"),
+		"PUT /v1/me/offline-player":         append(slices.Clone(people), "admin token"),
 	}
 	_, victim := a.seed(t, auth.RoleUser, false)
 	protected := 0
@@ -636,7 +638,7 @@ func TestAccessMatrix(t *testing.T) {
 				c, _ = a.seed(t, k.role, k.mfa)
 			}
 			if k.token {
-				made := c.want(t, "POST", "/v1/me/tokens", `{"name":"x","scopes":["profile:read","project:read","project:write","version:write","skin:write"]}`, 201, "")
+				made := c.want(t, "POST", "/v1/me/tokens", `{"name":"x","scopes":["profile:read","project:read","project:write","version:write","skin:write","player:write"]}`, 201, "")
 				c = a.client()
 				c.bearer = made.s("token")
 			}

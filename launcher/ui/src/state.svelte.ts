@@ -104,6 +104,9 @@ export async function act<T>(name: string, work: () => Promise<T>): Promise<T | 
 
 /** Signs in with Microsoft, in the browser. The new account is the one that plays. */
 export const microsoft = () => act('sign in', async () => (app.players = await api.signIn()));
+/** Takes this name at ModKitsu to play offline with; the new account is the one that plays. */
+export const offline = (name: string) =>
+	act('offline', async () => (app.players = await api.addOfflineAccount({ name })));
 /** Uses this account from now on; null is the one of ModKitsu. */
 export const choose = (uuid: string | null) =>
 	act('account', async () => (app.players = await api.chooseAccount({ uuid })));

@@ -9,6 +9,7 @@
 	import { veil } from '#web/lib/popup.ts';
 	import Confirm from './Confirm.svelte';
 	import Discover from './Discover.svelte';
+	import Hub from './Hub.svelte';
 	import Home from './Home.svelte';
 	import InstancePage from './InstancePage.svelte';
 	import Jobs from './Jobs.svelte';
@@ -16,12 +17,13 @@
 	import Settings from './Settings.svelte';
 	import Skins from './Skins.svelte';
 	import { api } from './api.ts';
-	import { act, app, go, start, view } from './state.svelte.ts';
+	import { act, app, go, start, view, type View } from './state.svelte.ts';
 
 	const pages = [
 		['home', 'Home', 'home'],
 		['discover', 'Discover', 'search'],
 		['skins', 'Skins', 'person'],
+		['site', 'ModKitsu', 'globe'],
 		['settings', 'Settings', 'settings']
 	] as const satisfies [string, string, IconName][];
 	// Only the icons are seen then, as in the styles below.
@@ -35,10 +37,9 @@
 	$effect(() => {
 		if (app.crash) crashed = true;
 	});
-	$effect(() => {
-		void now;
-		main.scrollTo(0, 0);
-	});
+	/** How far each was read, for whoever comes back to it. */
+	const tops = new WeakMap<View, number>();
+	$effect(() => main.scrollTo(0, tops.get(now) ?? 0));
 	$effect(() => {
 		start().catch((cause) => (app.problem = String(cause)));
 		document.addEventListener('beforetoggle', veil, true);
@@ -83,19 +84,23 @@
 		<button
 			type="button"
 			class="player"
-			title={narrow.current ? 'Accounts' : undefined}
-			onclick={() => go({ page: 'settings' })}
+			title={narrow.current ? 'ModKitsu account' : undefined}
+			onclick={() => go({ page: 'site' })}
 		>
-			<Avatar name={player?.name ?? '?'} />
-			<span>{player?.name ?? 'Not signed in'}<small>Minecraft account</small></span>
+			<Avatar name={app.me?.username ?? '?'} src={app.me?.avatar_url} />
+			<span>
+				<b>{app.me?.username ?? 'Not signed in'}</b>
+				<small>{player ? `Plays as ${player.name}` : 'ModKitsu account'}</small>
+			</span>
 		</button>
 	</nav>
 	<div class="side">
-		<main bind:this={main} tabindex="-1">
+		<main bind:this={main} tabindex="-1" onscroll={() => tops.set(now, main.scrollTop)}>
 			{#if now.page === 'home'}<Home />
 			{:else if now.page === 'skins'}<Skins />
+			{:else if now.page === 'site'}<Hub />
 			{:else if now.page === 'settings'}<Settings />
-			{:else if now.page === 'discover'}{#key now}<Discover kind={now.kind} into={now.into} />{/key}
+			{:else if now.page === 'discover'}{#key now}<Discover view={now} />{/key}
 			{:else if now.page === 'project'}{#key now}<Project
 						source={now.source}
 						id={now.id}
@@ -128,7 +133,7 @@
 	}
 	nav {
 		display: grid;
-		grid-template-rows: auto 1fr;
+		grid-template: auto 1fr / minmax(0, 1fr);
 		gap: 0.75rem;
 		min-height: 0;
 		margin: 0.75rem 0 0.75rem 0.75rem;
@@ -195,9 +200,15 @@
 		min-width: 0;
 		overflow: hidden;
 		color: var(--ink);
-		font-weight: 500;
 		line-height: 1.3;
+	}
+	b,
+	small {
+		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+	b {
+		font-weight: 500;
 	}
 	small {
 		color: var(--ink-2);

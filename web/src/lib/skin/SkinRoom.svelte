@@ -7,6 +7,8 @@
 		add: (name: string, slim: boolean, png: Blob) => Promise<unknown>;
 		wear: (skin: Kept, png: Blob) => Promise<unknown>;
 		remove: (id: string) => Promise<unknown>;
+		/** Skins everybody has, to wear or to begin from. */
+		classics?: () => Promise<{ name: string; slim: boolean; png: Blob }[]>;
 		/** An address to download a skin from, where there is one. */
 		link?: (skin: Kept) => string;
 	};
@@ -16,7 +18,7 @@
 </script>
 
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import Badge from '#lib/components/Badge.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
@@ -28,9 +30,14 @@
 	import SkinFront from './SkinFront.svelte';
 	import SkinView from './SkinView.svelte';
 	// `level` 2 is for a page that has its heading already.
-	let { store, worn, level = 1 }: { store: Store; worn: string; level?: 1 | 2 } = $props();
+	// `locked` stands where the buttons would be, for whoever may only look.
+	type Props = { store: Store; worn: string; level?: 1 | 2; locked?: Snippet };
+	let { store, worn, level = 1, locked }: Props = $props();
 
-	let skins = $state.raw<(Kept & { pixels: Pixels })[]>();
+	type Shown = Kept & { pixels: Pixels };
+	let skins = $state.raw<Shown[]>();
+	let classics: Promise<Shown[]> | undefined;
+	const isClassic = (s: Kept) => s.id.startsWith('classic ');
 	let chosen = $state('');
 	let shown = $derived(skins?.find((s) => s.id === chosen) ?? skins?.find((s) => s.active) ?? skins?.[0]);
 	let problem = $state('');
@@ -44,10 +51,22 @@
 	async function load() {
 		// They never change under one id, so each is only fetched once.
 		const known = new Map(skins?.map((s) => [s.id, s.pixels]));
-		const all = await store.list();
-		skins = await Promise.all(
+		// Without these the others are still worth showing.
+		classics ??= Promise.resolve(store.classics?.() ?? [])
+			.then((all) =>
+				Promise.all(
+					all.map(async ({ name, slim, png }) => {
+						const pixels = await read(png);
+						return { id: `classic ${name}`, name, slim, active: false, url: '', pixels };
+					})
+				)
+			)
+			.catch(() => ((classics = undefined), []));
+		const [all, given] = await Promise.all([store.list(), classics]);
+		const mine = await Promise.all(
 			all.map(async (s) => ({ ...s, pixels: known.get(s.id) ?? (await read(await store.picture(s))) }))
 		);
+		skins = [...mine, ...given];
 	}
 	async function act(what: () => Promise<unknown>) {
 		if (busy) return false;
@@ -77,7 +96,15 @@
 	}
 	const wear = (skin: NonNullable<typeof shown>) =>
 		act(async () => {
-			await store.wear(skin, await png(skin.pixels));
+			const same = (s: Shown) =>
+				!isClassic(s) && s.slim === skin.slim && s.pixels.every((v, n) => v === skin.pixels[n]);
+			// One that everybody has becomes one's own first, but only once.
+			const own = isClassic(skin)
+				? (skins!.find(same) ?? (await add(skin.name, skin.slim, skin.pixels)))
+				: skin;
+			if (!own) throw new Error('That did not work. Try again.');
+			await store.wear(own, await png(own.pixels));
+			chosen = own.id;
 			await load();
 			toast(worn);
 		});
@@ -154,7 +181,7 @@
 		/>
 		<header class="row">
 			<svelte:element this={`h${level}`} class="title">Skins</svelte:element>
-			{#if skins?.length}{@render ways()}{/if}
+			{#if locked}{@render locked()}{:else if skins?.length}{@render ways()}{/if}
 		</header>
 		{#if problem}
 			<div class="panel row" role="alert">
@@ -171,37 +198,40 @@
 						<svelte:element this={`h${level + 1}`} class="name">{skin.name}</svelte:element>
 						<p class="muted">{skin.slim ? 'Slim' : 'Wide'} arms</p>
 					</div>
-					<div class="row">
-						{#if skin.active}<Badge tone="ok">You wear this</Badge>
-						{:else}
-							<button type="button" class="primary" disabled={busy} onclick={() => wear(skin)}>
-								Wear it
-							</button>
-						{/if}
-						<button type="button" onclick={() => (editing = { ...skin, from: skin.id })}>
-							<Icon name="edit" />Edit
-						</button>
-						{#if store.link}
-							<a
-								class="button"
-								href={store.link(skin)}
-								download="{skin.name}.png"
-								aria-label="Download the PNG"
-								title="Download the PNG"
+					{#if !locked}<div class="row">
+							{#if skin.active}<Badge tone="ok">You wear this</Badge>
+							{:else}
+								<button type="button" class="primary" disabled={busy} onclick={() => wear(skin)}>
+									Wear it
+								</button>
+							{/if}
+							<button
+								type="button"
+								onclick={() => (editing = { ...skin, from: isClassic(skin) ? '' : skin.id })}
 							>
-								<Icon name="download" />
-							</a>
-						{/if}
-						<button
-							type="button"
-							class="quiet"
-							aria-label="Delete {skin.name}"
-							title="Delete"
-							onclick={() => (deleting = true)}
-						>
-							<Icon name="trash" />
-						</button>
-					</div>
+								<Icon name="edit" />Edit
+							</button>
+							{#if store.link && !isClassic(skin)}
+								<a
+									class="button"
+									href={store.link(skin)}
+									download="{skin.name}.png"
+									aria-label="Download the PNG"
+									title="Download the PNG"
+								>
+									<Icon name="download" />
+								</a>
+							{/if}
+							{#if !isClassic(skin)}<button
+									type="button"
+									class="quiet"
+									aria-label="Delete {skin.name}"
+									title="Delete"
+									onclick={() => (deleting = true)}
+								>
+									<Icon name="trash" />
+								</button>{/if}
+						</div>{/if}
 				</section>
 				<ul>
 					{#each skins as s (s.id)}
@@ -209,7 +239,9 @@
 							<button type="button" aria-pressed={s.id === skin.id} onclick={() => (chosen = s.id)}>
 								<SkinFront pixels={s.pixels} slim={s.slim} />
 								<span>{s.name}</span>
-								{#if s.active}<small>Worn</small>{/if}
+								{#if s.active}<small>Worn</small>{:else if isClassic(s)}<small class="muted">
+										Default
+									</small>{/if}
 							</button>
 						</li>
 					{/each}
@@ -238,7 +270,7 @@
 		{:else if skins}
 			<EmptyState title="No skins yet">
 				<p>Draw one on a player in 3D, or upload one you have.</p>
-				{@render ways()}
+				{#if !locked}{@render ways()}{/if}
 			</EmptyState>
 		{:else if busy}<p class="panel" role="status">Loading…</p>{/if}
 	</div>
@@ -298,7 +330,7 @@
 	li span {
 		max-width: 100%;
 	}
-	small {
+	small:not(.muted) {
 		color: var(--ok);
 		font-weight: 500;
 	}

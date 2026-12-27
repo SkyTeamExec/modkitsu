@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { Item, Project } from './api.ts';
-import { duration, join, left, linked, speed, there } from './words.ts';
+import { duration, filters, join, left, linked, speed, there } from './words.ts';
 
 test('time in words', () => {
 	expect(duration(20)).toBe('less than a minute');
@@ -70,4 +70,24 @@ test('a project of several sites is shown once', () => {
 	expect(there([item('1')], all[0]!)).toBeDefined();
 	expect(there([item('other', 'sodium/cid')], all[0]!)).toBeDefined();
 	expect(there([item('other', 'chalk/bob')], all[0]!)).toBeUndefined();
+});
+
+test('categories stand under their headings, only for their kind', () => {
+	const tag = (id: string, heading: string, types: string[], kind = 'category') => ({
+		...{ kind, id, name: id, heading, types }
+	});
+	const all = [
+		tag('magic', '', ['mod', 'modpack']),
+		tag('fonts', 'Feature', ['resourcepack']),
+		tag('food', '', ['mod']),
+		tag('16x', 'Resolution', ['resourcepack']),
+		tag('1.21', '', [], 'game_version')
+	];
+	const seen = (kind: 'mod' | 'resourcepack' | 'modpack') =>
+		filters(all, kind).map(([heading, tags]) => [heading, tags.map((t) => t.id)]);
+	expect(seen('mod')).toEqual([['Category', ['magic', 'food']]]);
+	expect(seen('resourcepack')).toEqual([
+		['Feature', ['fonts']],
+		['Resolution', ['16x']]
+	]);
 });

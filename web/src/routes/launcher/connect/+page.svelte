@@ -25,17 +25,26 @@
 			<Avatar name={data.person.name} src={data.person.avatar_url} />
 			<p><strong>{data.person.name}</strong><br /><span class="muted">{data.person.username}</span></p>
 		</div>
-		<p>
-			The ModKitsu Launcher on this computer will see your profile and can add, wear and delete your skins. It
-			cannot change your account or your projects.
-		</p>
+		{#if data.site}
+			<p>
+				The ModKitsu Launcher on this computer will be signed in to your account, like a browser: you can do
+				everything there that you can do on this site.
+			</p>
+		{:else}
+			<p>
+				The ModKitsu Launcher on this computer will see your profile and can add, wear and delete your skins.
+				It cannot change your account or your projects.
+			</p>
+		{/if}
 		<p class="muted">Only allow this if you just pressed “Sign in to ModKitsu” in the launcher yourself.</p>
 		<Problem problem={form && 'problem' in form ? form.problem : undefined} />
 		<form method="POST" class="answers" {@attach enhance(submit())}>
 			<a class="button" href={data.cancel}>Cancel</a>
 			<button class="primary">Sign in</button>
 		</form>
-		<p class="muted">You can end it at any time in Settings, under API tokens.</p>
+		<p class="muted">
+			You can end it at any time in Settings, under {data.site ? 'Security' : 'API tokens'}.
+		</p>
 	{/if}
 </div>
 

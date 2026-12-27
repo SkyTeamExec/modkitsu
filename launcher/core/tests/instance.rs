@@ -212,6 +212,7 @@ async fn a_search_is_one_question_to_our_site() {
         source: Some(Source::CurseForge),
         game: Some("1.21.4".into()),
         loaders: vec!["fabric".into()],
+        categories: vec!["magic".into()],
         ..Query::default()
     };
     let found = sites.search(&query).await.unwrap();
@@ -221,6 +222,41 @@ async fn a_search_is_one_question_to_our_site() {
     assert_eq!(asked.len(), 1);
     assert!(asked[0].path.starts_with("/v1/content/search?type=mod&"));
     assert!(asked[0].path.contains("q=a%26type%3Dx%23") && asked[0].path.contains("source=curseforge"));
+    assert!(asked[0].path.contains("category=magic"));
+}
+
+#[tokio::test]
+async fn a_page_about_a_project_has_what_its_site_says() {
+    let (at, _) = serve(|asked| {
+        ok(if asked.path.starts_with("/launcher/about/") {
+            r#"{"html":"<p>Fast</p>","gallery":[{"url":"https://x/full"}],"authors":["Kit"]}"#
+        } else if asked.path.contains("/content/") {
+            r#"{"id":"p","title":"P","authors":["Ann"],"followers":7,"license":"MIT","published_at":"2020","links":{"wiki":"https://w"},
+                "gallery":[{"url":"https://x/a","title":"Hills","description":""}]}"#
+        } else {
+            r#"{"id":"u","title":"U","authors":["0193"],"gallery":["abc"],"license":"MIT","created_at":"2021"}"#
+        })
+    })
+    .await;
+    let sites = Sites {
+        client: reqwest::Client::new(),
+        modkitsu: at,
+    };
+    let p = sites.whole_project(Source::Modrinth, "p").await.unwrap();
+    assert_eq!(
+        (p.html.as_str(), p.followers, p.authors),
+        ("<p>Fast</p>", 7, vec!["Ann".to_owned()])
+    );
+    assert_eq!(
+        (p.about.gallery[0].title.as_str(), p.about.links["wiki"].as_str()),
+        ("Hills", "https://w")
+    );
+    let u = sites.whole_project(Source::ModKitsu, "u").await.unwrap();
+    assert_eq!(
+        (u.authors, u.about.published.as_str()),
+        (vec!["Kit".to_owned()], "2021")
+    );
+    assert_eq!(u.about.gallery[0].url, "https://x/full");
 }
 
 fn archive(path: &Path, files: &[(&str, &str)]) {

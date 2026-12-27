@@ -51,6 +51,13 @@ test('images come through our own server, with the size the author gave', () => 
 	const odd = show('<img src="https://example.com/a.png" width="1;x" style="x" class="button" onload="x">');
 	expect(odd).toBe(`<img src="${cave}" alt="" loading="lazy" decoding="async" />`);
 	// What our server would not fetch stays a link, or goes.
+	// A film becomes a link: a player here would tell its host who reads the page.
+	expect(show('<iframe src="https://www.youtube.com/embed/aB-c_1?x=1" onload="x"></iframe>')).toBe(
+		'<a href="https://www.youtube.com/watch?v=aB-c_1" rel="nofollow ugc noopener noreferrer">Watch the video</a>'
+	);
+	expect(show('<iframe src="javascript:alert(1)"></iframe><iframe src="https://evil.test/x"></iframe>')).toBe(
+		''
+	);
 	expect(show('![x](http://example.com/a.png)')).toContain('<a href="http://example.com/a.png"');
 	expect(show('![x](/v1/auth/logout)')).not.toContain('<img');
 	for (const bad of ['javascript:alert(1)', 'data:image/svg+xml,<svg>', '//example.com/a.png', 'https://'])

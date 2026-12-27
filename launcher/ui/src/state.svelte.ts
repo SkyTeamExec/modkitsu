@@ -9,13 +9,14 @@ import {
 	type Players,
 	type At,
 	type Settings,
-	type Source
+	type Source,
+	type Tag
 } from './api.ts';
 import { untrack } from 'svelte';
 import { linked, type Sample } from './words.ts';
 
 export type View =
-	| { page: 'home' | 'skins' | 'settings' }
+	| { page: 'home' | 'skins' | 'site' | 'settings' }
 	| { page: 'discover'; kind?: Kind; into?: string }
 	| {
 			page: 'project';
@@ -48,11 +49,23 @@ export const app = $state({
 export const view = () => app.views.at(-1)!;
 export function go(next: View) {
 	// From the sidebar one starts anew; there is nothing to go back to.
-	if (['home', 'skins', 'settings'].includes(next.page) || (next.page === 'discover' && !next.into))
+	if (['home', 'skins', 'site', 'settings'].includes(next.page) || (next.page === 'discover' && !next.into))
 		app.views = [next];
 	else app.views.push(next);
 }
 export const back = () => app.views.length > 1 && app.views.pop();
+
+let asked: Promise<void> | undefined;
+/** What projects can be filtered by. It hardly changes, so it is asked for once. */
+export const tags = $state({
+	now: [] as Tag[],
+	load: () =>
+		(asked ??= api.tags().then(
+			(all) => void (tags.now = all),
+			// Without a connection there is no search either; the next visit tries again.
+			() => void (asked = undefined)
+		))
+});
 
 export const instanceOf = (id: string) => app.instances?.find((i) => i.id === id);
 export function keep(instance: Instance) {
@@ -80,6 +93,11 @@ export async function act<T>(name: string, work: () => Promise<T>): Promise<T | 
 	}
 }
 
+/** Signs in to ModKitsu, in the browser. */
+export const enter = () => act('site', async () => (app.me = await api.modkitsuSignIn()));
+/** A page of ModKitsu, in a window of its own. */
+export const openSite = (path: string) => act('open site', () => api.openSite({ path }));
+
 export const play = (id: string, world?: string) =>
 	act(`play ${id}`, async () => {
 		await api.play({ id, ...(world && { world }) });
@@ -102,6 +120,7 @@ async function look() {
 		const ended = Object.keys(app.games).some((id) => !now.games.some(([other]) => other === id));
 		app.games = Object.fromEntries(now.games);
 		if (now.crash) app.crash = now.crash;
+		if (now.signed) app.me = await api.me();
 		const project = now.link && linked(now.link);
 		if (project) go({ page: 'project', source: 'modkitsu', id: project });
 		if (ended) await reload();

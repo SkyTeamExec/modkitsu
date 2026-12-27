@@ -3,7 +3,10 @@
 use std::{
     collections::HashMap,
     path::PathBuf,
-    sync::{Arc, Mutex, MutexGuard, PoisonError, atomic::Ordering::Relaxed},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
 };
 
 use modkitsu_core::{
@@ -79,6 +82,8 @@ pub struct Launcher {
     pub crash: Mutex<Option<Crash>>,
     /// A `modkitsu://` link that nobody has looked at yet.
     pub link: Mutex<Option<String>>,
+    /// Somebody signed in to ModKitsu from another window, which the page has not heard yet.
+    pub signed: AtomicBool,
     /// Two jobs could write the same file, so they wait for each other.
     turn: tokio::sync::Mutex<()>,
     now: Mutex<Option<Now>>,
@@ -114,6 +119,7 @@ impl Launcher {
             games: Mutex::default(),
             crash: Mutex::default(),
             link: Mutex::default(),
+            signed: AtomicBool::default(),
             turn: tokio::sync::Mutex::default(),
             now: Mutex::default(),
         })

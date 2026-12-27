@@ -53,6 +53,18 @@ function render(source: string, show?: (url: string) => string | null): string {
 				tagName,
 				attribs: { ...(href && { href }), rel: 'nofollow ugc noopener noreferrer' }
 			}),
+			iframe: (_, { src = '' }): Tag => {
+				const film = /^(?:https?:)?\/\/(?:www\.)?youtube(?:-nocookie)?\.com\/embed\/([\w-]+)/.exec(src)?.[1];
+				if (!film) return { tagName: 'iframe', attribs: {} };
+				return {
+					tagName: 'a',
+					attribs: {
+						href: `https://www.youtube.com/watch?v=${film}`,
+						rel: 'nofollow ugc noopener noreferrer'
+					},
+					text: 'Watch the video'
+				};
+			},
 			img: (_, { src = '', alt = '', width = '', height = '' }): Tag => {
 				const shown = show && URL.canParse(src) && src.startsWith('https://') && show(src);
 				if (!shown)

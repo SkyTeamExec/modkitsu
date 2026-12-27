@@ -12,7 +12,7 @@ use std::{
 use modkitsu_core::{
     self as core,
     auth::{Account, Accounts},
-    content::{Found, Kind, Project, Query, Release, Source, Update},
+    content::{Found, Kind, Project, Query, Release, Source, Tag, Update},
     download::{self, File, Progress},
     instance::{Instance, Options, Pack, World, split},
     launch::{Launch, Session, explain},
@@ -29,7 +29,10 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::Notify;
 
-use crate::state::{Answer, Crash, Game, Job, Launcher, Problem, lock};
+use crate::{
+    site,
+    state::{Answer, Crash, Game, Job, Launcher, Problem, lock},
+};
 
 type Of<'a> = State<'a, Launcher>;
 
@@ -63,6 +66,8 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         search,
         project,
         releases,
+        brief,
+        tags,
         install_pack,
         import,
         export,
@@ -80,6 +85,7 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         me,
         modkitsu_sign_in,
         modkitsu_sign_out,
+        open_site,
         skins,
         add_skin,
         wear,
@@ -182,9 +188,10 @@ struct Status {
     job: Option<Job>,
     /// Instances whose game is on, and since when.
     games: Vec<(String, u64)>,
-    /// These two are told once.
+    /// These are told once.
     crash: Option<Crash>,
     link: Option<String>,
+    signed: bool,
 }
 
 #[tauri::command]
@@ -197,6 +204,7 @@ fn status(launcher: Of) -> Status {
             .collect(),
         crash: lock(&launcher.crash).take(),
         link: lock(&launcher.link).take(),
+        signed: launcher.signed.swap(false, Relaxed),
     }
 }
 
@@ -206,7 +214,7 @@ fn stop_job(launcher: Of) {
 }
 
 /// Opens the browser, and nothing else: an address could also name a program.
-fn browse(app: &AppHandle, url: &str) -> core::Result<()> {
+pub fn browse(app: &AppHandle, url: &str) -> core::Result<()> {
     if !url.starts_with("https://") && !url.starts_with("http://") {
         return core::said("Only pages of the web can be opened.");
     }
@@ -525,7 +533,18 @@ async fn search(launcher: Of<'_>, query: Query) -> Answer<Found> {
 
 #[tauri::command]
 async fn project(launcher: Of<'_>, source: Source, id: String) -> Answer<Project> {
+    Ok(launcher.sites.whole_project(source, &id).await?)
+}
+
+/// Only what a list needs, for the many projects another one asks for.
+#[tauri::command]
+async fn brief(launcher: Of<'_>, source: Source, id: String) -> Answer<Project> {
     Ok(launcher.sites.project(source, &id).await?)
+}
+
+#[tauri::command]
+async fn tags(launcher: Of<'_>) -> Answer<Vec<Tag>> {
+    Ok(launcher.sites.tags().await?)
 }
 
 #[tauri::command]
@@ -768,15 +787,31 @@ async fn me(launcher: Of<'_>) -> Answer<Option<Me>> {
 }
 
 #[tauri::command]
-async fn modkitsu_sign_in(app: AppHandle, launcher: Of<'_>) -> Answer<Me> {
-    let me = launcher.modkitsu.sign_in(|url| browse(&app, url)).await?;
-    crate::show(&app);
+async fn modkitsu_sign_in(app: AppHandle) -> Answer<Me> {
+    enter(&app).await
+}
+
+/// Signs in to ModKitsu, here and in the window with its pages.
+pub async fn enter(app: &AppHandle) -> Answer<Me> {
+    let launcher = app.state::<Launcher>();
+    let (me, session) = launcher.modkitsu.sign_in(|url| browse(app, url)).await?;
+    if let Some(session) = session {
+        site::remember(app, session)?;
+    }
+    crate::show(app);
     Ok(me)
 }
 
+/// A page of ModKitsu in a window of the launcher.
 #[tauri::command]
-async fn modkitsu_sign_out(launcher: Of<'_>) -> Answer<()> {
-    Ok(launcher.modkitsu.sign_out().await?)
+async fn open_site(app: AppHandle, path: String) -> Answer<()> {
+    site::open(&app, &path)
+}
+
+#[tauri::command]
+async fn modkitsu_sign_out(app: AppHandle, launcher: Of<'_>) -> Answer<()> {
+    let session = site::forget(&app)?;
+    Ok(launcher.modkitsu.sign_out(session).await?)
 }
 
 #[tauri::command]

@@ -5,7 +5,7 @@
 		src,
 		icon = 'modpack',
 		size = 'normal'
-	}: { src: string; icon?: IconName; size?: 'small' | 'normal' | 'big' } = $props();
+	}: { src: string; icon?: IconName; size?: 'small' | 'normal' | 'large' | 'big' } = $props();
 	let broken = $state('');
 </script>
 
@@ -33,6 +33,11 @@
 		width: 2.25rem;
 		border-radius: 0.55rem;
 		font-size: 1.1rem;
+	}
+	.large {
+		width: 4rem;
+		border-radius: 0.85rem;
+		font-size: 1.9rem;
 	}
 	.big {
 		width: 5rem;

@@ -3,7 +3,7 @@
 	import Dialog from '#web/lib/components/Dialog.svelte';
 	import Badge from '#web/lib/components/Badge.svelte';
 	import { api, type Settings, type Theme } from './api.ts';
-	import { act, app } from './state.svelte.ts';
+	import { act, app, enter } from './state.svelte.ts';
 
 	const themes: [Theme, string][] = [
 		['system', 'Like the system'],
@@ -31,8 +31,43 @@
 	<h1>Settings</h1>
 	<section class="panel stack">
 		<div>
+			<h2>ModKitsu account</h2>
+			<p class="muted">Your nickname, skins, library and projects.</p>
+		</div>
+		{#if app.me}
+			<div class="line">
+				<span class="who">
+					<Avatar name={app.me.username} src={app.me.avatar_url} />
+					<strong>{app.me.display_name || app.me.username}</strong>
+					<Badge>{app.me.username}</Badge>
+				</span>
+				<button
+					type="button"
+					disabled={app.busy.site}
+					onclick={() =>
+						act('site', async () => {
+							app.me = null;
+							await api.modkitsuSignOut();
+						})}
+				>
+					Sign out
+				</button>
+			</div>
+		{:else}
+			<div>
+				<button type="button" disabled={app.busy.site} onclick={enter}>
+					{app.busy.site ? 'Go on in your browser' : 'Sign in to ModKitsu'}
+				</button>
+			</div>
+		{/if}
+	</section>
+
+	<section class="panel stack">
+		<div>
 			<h2>Minecraft accounts</h2>
-			<p class="muted">Microsoft accounts that own Minecraft: Java Edition. The chosen one plays.</p>
+			<p class="muted">
+				Microsoft accounts that own Minecraft: Java Edition, only needed to play. The chosen one plays.
+			</p>
 		</div>
 		{#if app.players?.all.length}
 			<ul>
@@ -74,43 +109,6 @@
 			</div>
 		{:else}
 			<p>Signing in is not possible yet: this build of the launcher is not registered with Microsoft.</p>
-		{/if}
-	</section>
-
-	<section class="panel stack">
-		<div>
-			<h2>ModKitsu account</h2>
-			<p class="muted">Keeps your skins and your nickname. You can play without it.</p>
-		</div>
-		{#if app.me}
-			<div class="line">
-				<span class="who">
-					<Avatar name={app.me.username} src={app.me.avatar_url} />
-					<strong>{app.me.display_name || app.me.username}</strong>
-					<Badge>{app.me.username}</Badge>
-				</span>
-				<button
-					type="button"
-					disabled={app.busy.site}
-					onclick={() =>
-						act('site', async () => {
-							app.me = null;
-							await api.modkitsuSignOut();
-						})}
-				>
-					Sign out
-				</button>
-			</div>
-		{:else}
-			<div>
-				<button
-					type="button"
-					disabled={app.busy.site}
-					onclick={() => act('site', async () => (app.me = await api.modkitsuSignIn()))}
-				>
-					{app.busy.site ? 'Go on in your browser' : 'Sign in to ModKitsu'}
-				</button>
-			</div>
 		{/if}
 	</section>
 

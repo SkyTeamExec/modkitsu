@@ -3,10 +3,12 @@ package main
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -29,6 +31,73 @@ type modrinthProject struct {
 	Downloads   int64
 	Updated     time.Time
 	Modified    time.Time `json:"date_modified"` // in search results
+	Followers   int64
+	Follows     int64 // in search results
+	Categories  []string
+	More        []string `json:"additional_categories"`
+	Loaders     []string
+	Games       []string `json:"game_versions"`
+	Published   *time.Time
+	License     license
+	Client      string                 `json:"client_side"`
+	Server      string                 `json:"server_side"`
+	Issues      string                 `json:"issues_url"`
+	Wiki        string                 `json:"wiki_url"`
+	Discord     string                 `json:"discord_url"`
+	Donations   []struct{ URL string } `json:"donation_urls"`
+	Gallery     []shot
+}
+
+// shot is an object, but only its address in search results.
+type shot struct {
+	URL, Title, Description string
+	Raw                     string `json:"raw_url"`
+}
+
+func (s *shot) UnmarshalJSON(raw []byte) error {
+	if len(raw) > 0 && raw[0] == '"' {
+		return json.Unmarshal(raw, &s.URL)
+	}
+	type whole shot
+	return json.Unmarshal(raw, (*whole)(s))
+}
+
+// license is an object, but only its ID in search results.
+type license struct{ ID, Name, URL string }
+
+func (l *license) UnmarshalJSON(raw []byte) error {
+	if len(raw) > 0 && raw[0] == '"' {
+		return json.Unmarshal(raw, &l.ID)
+	}
+	type whole license
+	return json.Unmarshal(raw, (*whole)(l))
+}
+
+// Our name of a category, where Modrinth has another one.
+var modrinthCategories = map[string]string{"building": "decoration", "world-generation": "worldgen", "simple": "simplistic", "interface": "gui",
+	"8x-or-lower": "8x-", "512x-or-higher": "512x+", "low-impact": "low", "medium-impact": "medium", "high-impact": "high"}
+
+// In search results loaders are among the categories.
+var modrinthLoaders = []string{"fabric", "neoforge", "forge", "quilt", "babric", "bta-babric", "java-agent", "legacy-fabric", "liteloader", "modloader",
+	"nilloader", "ornithe", "rift", "iris", "optifine", "canvas", "vanilla", "minecraft", "datapack"}
+
+// sorted takes the loaders out of the categories, which get our names.
+func (p modrinthProject) sorted() (categories, loaders []string) {
+	categories, loaders = []string{}, append([]string{}, p.Loaders...)
+	for _, c := range append(slices.Clone(p.Categories), p.More...) {
+		if slices.Contains(modrinthLoaders, c) && !(p.Type == "shader" && c == "vanilla") {
+			loaders = append(loaders, c)
+			continue
+		}
+		for ours, theirs := range modrinthCategories {
+			if c == theirs {
+				c = ours
+				break
+			}
+		}
+		categories = append(categories, c)
+	}
+	return categories, slices.DeleteFunc(loaders, func(l string) bool { return l == "minecraft" })
 }
 
 type modrinthVersion struct {
@@ -64,8 +133,23 @@ func (p modrinthProject) content(authors []string) content {
 	if updated.IsZero() {
 		updated = p.Modified
 	}
+	if authors == nil {
+		authors = []string{}
+	}
+	categories, loaders := p.sorted()
+	donate := ""
+	if len(p.Donations) > 0 {
+		donate = p.Donations[0].URL
+	}
+	var gallery []picture
+	for _, g := range p.Gallery {
+		gallery = append(gallery, picture{cmp.Or(g.Raw, g.URL), g.Title, g.Description})
+	}
 	return content{ID: id, Slug: p.Slug, Type: p.Type, Title: p.Title, Summary: p.Description, Icon: p.Icon, Downloads: p.Downloads,
 		UpdatedAt: updated, Page: "https://modrinth.com/" + url.PathEscape(p.Type) + "/" + url.PathEscape(p.Slug), Body: p.Body,
+		Authors: authors, Categories: categories, Loaders: loaders, Followers: cmp.Or(p.Followers, p.Follows), GameVersions: p.Games, PublishedAt: p.Published,
+		License: cmp.Or(p.License.Name, p.License.ID), LicenseURL: p.License.URL, Client: p.Client, Server: p.Server, Gallery: gallery,
+		Links: links("source", p.Code, "issues", p.Issues, "wiki", p.Wiki, "discord", p.Discord, "donate", donate),
 		Marks: append(marks(p.Title, authors, p.Code), atModrinth(p.Slug)), Sources: []at{{"modrinth", id}}}
 }
 
@@ -108,6 +192,9 @@ func (m modrinth) search(ctx context.Context, w wish) ([]content, int, error) {
 			names[i] = "categories:" + l
 		}
 		facets += "," + asList(names)
+	}
+	for _, c := range w.categories {
+		facets += "," + asList([]string{"categories:" + cmp.Or(modrinthCategories[c], c)})
 	}
 	var found struct {
 		Hits  []modrinthProject

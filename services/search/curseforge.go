@@ -34,14 +34,26 @@ var (
 	curseNeeds    = map[int]string{1: "embedded", 2: "optional", 3: "required", 5: "incompatible", 6: "embedded"}
 )
 
+// Our categories by their number there; the rest it does not have.
+var curseCategories = map[string]map[string]int{
+	"mod": {"adventure": 422, "building": 424, "equipment": 434, "food": 436, "library": 421, "magic": 419, "management": 435, "mobs": 411,
+		"optimization": 6814, "storage": 420, "technology": 412, "transportation": 414, "utility": 5191, "world-generation": 406},
+	"resourcepack": {"16x": 393, "32x": 394, "64x": 395, "128x": 396, "256x": 397, "512x-or-higher": 398, "modded": 4465, "realistic": 400, "vanilla-like": 403, "fonts": 5244},
+	"shader":       {"realistic": 6553, "fantasy": 6554, "vanilla-like": 6555},
+}
+
 type curseMod struct {
 	ID, GameID, ClassID int
 	Name, Slug, Summary string
-	Links               struct{ WebsiteURL, SourceURL string }
+	Links               struct{ WebsiteURL, SourceURL, IssuesURL, WikiURL string }
 	Logo                *struct{ ThumbnailURL string }
 	Authors             []struct{ Name string }
 	DownloadCount       float64 // it writes large ones as 1.2e+08
 	DateModified        time.Time
+	DateCreated         *time.Time
+	LicenseType         string
+	Categories          []struct{ ID int }
+	Screenshots         []struct{ URL, Title, Description string }
 	LatestFilesIndexes  []struct {
 		GameVersion         string
 		FileID, ReleaseType int
@@ -80,6 +92,31 @@ func (m curseMod) content() content {
 	id := strconv.Itoa(m.ID)
 	out := content{ID: id, Slug: m.Slug, Type: kind, Title: m.Name, Summary: m.Summary, Downloads: int64(m.DownloadCount),
 		UpdatedAt: m.DateModified, Page: m.Links.WebsiteURL, Marks: marks(m.Name, authors, m.Links.SourceURL), Sources: []at{{"curseforge", id}}}
+	out.Authors, out.Categories, out.Loaders = authors, []string{}, []string{}
+	out.PublishedAt, out.License = m.DateCreated, m.LicenseType
+	out.Links = links("source", m.Links.SourceURL, "issues", m.Links.IssuesURL, "wiki", m.Links.WikiURL)
+	for _, c := range m.Categories {
+		for ours, id := range curseCategories[kind] {
+			if id == c.ID {
+				out.Categories = append(out.Categories, ours)
+			}
+		}
+	}
+	for _, f := range m.LatestFilesIndexes {
+		for name, id := range curseLoaders {
+			if id == f.ModLoader && !slices.Contains(out.Loaders, name) {
+				out.Loaders = append(out.Loaders, name)
+			}
+		}
+	}
+	slices.Sort(out.Loaders)
+	for _, s := range m.Screenshots {
+		// Without a title it is named like its file.
+		if strings.Contains(s.Title, ".") {
+			s.Title = ""
+		}
+		out.Gallery = append(out.Gallery, picture(s))
+	}
 	if m.Logo != nil {
 		out.Icon = m.Logo.ThumbnailURL
 	}
@@ -134,10 +171,24 @@ func (c curseforge) search(ctx context.Context, w wish) ([]content, int, error) 
 	}
 	if w.game != "" {
 		query.Set("gameVersion", w.game)
-		// It takes a loader only together with a version.
-		if len(w.loaders) > 0 && curseLoaders[w.loaders[0]] != 0 {
-			query.Set("modLoaderType", strconv.Itoa(curseLoaders[w.loaders[0]]))
+	}
+	// numbers is false if it has none of what was chosen.
+	numbers := func(name string, chosen []string, of map[string]int, all bool) bool {
+		var ids []string
+		for _, c := range chosen {
+			if id := of[c]; id != 0 {
+				ids = append(ids, strconv.Itoa(id))
+			} else if all {
+				return false
+			}
 		}
+		if len(ids) > 0 {
+			query.Set(name, "["+strings.Join(ids, ",")+"]")
+		}
+		return len(chosen) == 0 || len(ids) > 0
+	}
+	if !numbers("modLoaderTypes", w.loaders, curseLoaders, false) || !numbers("categoryIds", w.categories, curseCategories[w.kind], true) {
+		return nil, 0, nil
 	}
 	var found struct {
 		Data       []curseMod

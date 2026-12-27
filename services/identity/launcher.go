@@ -19,7 +19,8 @@ import (
 
 // The launcher signs in with the browser: the site asks who is signed in there, hands the
 // launcher a code through an address on the same computer, and the launcher trades it for
-// an API token. The code is worthless without the secret behind the challenge (PKCE).
+// an API token and, if it asked for that, a session for the pages of the site it shows. The
+// code is worthless without the secret behind the challenge (PKCE).
 
 const (
 	launcherPurpose = "launcher"
@@ -35,6 +36,7 @@ var (
 type launcherGrant struct {
 	User      uuid.UUID
 	Challenge string
+	Site      bool // also a session
 	Until     time.Time
 }
 
@@ -50,6 +52,7 @@ func (a *api) launcherCode(g launcherGrant) (string, error) {
 func (a *api) allowLauncher(w http.ResponseWriter, r *http.Request) {
 	in, ok := httpx.DecodeJSON[struct {
 		Challenge string `json:"challenge"`
+		Site      bool   `json:"site"`
 	}](w, r)
 	if !ok {
 		return
@@ -58,7 +61,7 @@ func (a *api) allowLauncher(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "invalid_challenge", "challenge must be a SHA-256 in base64url")
 		return
 	}
-	code, err := a.launcherCode(launcherGrant{caller(r).UserID, in.Challenge, time.Now().Add(launcherCodeTTL)})
+	code, err := a.launcherCode(launcherGrant{caller(r).UserID, in.Challenge, in.Site, time.Now().Add(launcherCodeTTL)})
 	if err != nil {
 		internalError(w, r, err)
 		return
@@ -93,20 +96,39 @@ func (a *api) launcherToken(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "invalid_system", "system must be one of "+strings.Join(launcherSystems, ", "))
 		return
 	}
-	_, secret, err := a.newToken(r.Context(), g.User, "ModKitsu Launcher on "+in.System, launcherScopes, maxTokenDays)
+	name := "ModKitsu Launcher on " + in.System
+	_, secret, err := a.newToken(r.Context(), g.User, name, launcherScopes, maxTokenDays)
 	if err != nil {
 		tokenProblem(w, r, err)
 		return
 	}
+	if g.Site {
+		if err := a.newSession(r.Context(), w, g.User, name); err != nil {
+			internalError(w, r, err)
+			return
+		}
+	}
 	httpx.WriteJSON(w, http.StatusCreated, map[string]string{"token": secret})
 }
 
-// endLauncherToken lets a token end itself, whatever it was made for.
+// endLauncherToken lets a token end itself, whatever it was made for, and the session that came with it.
 func (a *api) endLauncherToken(w http.ResponseWriter, r *http.Request) {
 	secret, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || !caller(r).Token {
 		invalid(w, "no_token", "this ends the token it is called with")
 		return
+	}
+	if r.ContentLength != 0 {
+		in, ok := httpx.DecodeJSON[struct {
+			Session string `json:"session"`
+		}](w, r)
+		if !ok {
+			return
+		}
+		if _, err := a.pool.Exec(r.Context(), "DELETE FROM sessions WHERE token_hash = $1 AND user_id = $2", digest(in.Session), caller(r).UserID); err != nil {
+			internalError(w, r, err)
+			return
+		}
 	}
 	if _, err := a.pool.Exec(r.Context(), "DELETE FROM api_tokens WHERE token_hash = $1", digest(secret)); err != nil {
 		internalError(w, r, err)

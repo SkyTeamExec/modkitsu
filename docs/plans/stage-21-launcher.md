@@ -232,6 +232,9 @@ Berbeda dari rencana:
 - **Forge:** pemasangnya meminta agar unduhannya tidak diotomatiskan karena iklan membiayai proyeknya. Launcher tetap memasangnya dan menampilkan tautan dukungan Forge. Keputusan akhirnya di tangan pemilik proyek.
 - **Mode demo tidak ditawarkan:** tanpa lisensi, game tidak dijalankan.
 - Tidak dibuat: cek nickname saat mengetik, laporan skin lewat moderasi, memakai ulang berkas dari `.minecraft`, unduhan berkas besar yang dipecah, mengunduh pembaruan lebih awal, memperbarui modpack di tempat, LiteLoader dan Rift.
+- **Nickname diganti paling cepat seminggu sekali** (diminta 2026-12-27). Kembali ke nama lama sendiri selalu boleh, dan nama lama ditahan 30 hari.
+- **Akun ModKitsu adalah identitas utama di launcher.** Akun Microsoft hanya diminta untuk Play.
+- **Fitur web dibuka di jendela launcher sendiri**, bukan dibuat ulang. Lihat "Jendela situs" di bawah.
 - `modkitsu://project/<slug>` hanya membuka halaman proyek di launcher; memasang tetap ditekan sendiri.
 - Waktu bermain tidak dihitung bila launcher ditutup saat game berjalan.
 
@@ -243,7 +246,16 @@ Tiga sumber, satu kartu:
 - **Kunci CurseForge** diisi di server sebagai `CURSEFORGE_API_KEY`, tidak pernah di launcher. Tanpa kunci, CurseForge dilewati. Jawaban CurseForge tidak disimpan, sesuai ketentuannya.
 - Batasnya: modpack CurseForge tidak dicari (formatnya berbeda), berkas yang ditambah sendiri tidak dikenali sebagai milik CurseForge, dan mod yang pembuatnya melarang unduhan pihak ketiga harus diunduh dari halamannya. Modrinth membatasi 300 permintaan per menit untuk seluruh server, dan CurseForge mengumumkan bahwa unduhan juga akan membutuhkan kunci.
 
+Jendela situs:
+
+- Halaman "ModKitsu" membuka perpustakaan, proyek, inbox, koleksi, dan pengaturan dari situs dalam satu jendela launcher.
+- Saat masuk, launcher meminta satu sesi situs bersama tokennya. Keluar dari launcher mengakhiri keduanya. Verifikasi dua langkah tetap diminta situs.
+- Jendela itu tidak bisa memanggil perintah launcher apa pun, dan hanya membuka alamat ModKitsu. Alamat lain dan tombol masuk pihak ketiga dibuka di browser.
+- Launcher versi ini membutuhkan `identity`, `search`, dan `web` yang sama barunya, jadi server dipasang lebih dulu.
+
 Diuji sungguhan di sandbox dan di satu komputer Windows 11:
+
+- Jendela situs di aplikasi Linux lewat HTTPS: masuk, sesi ikut terbawa, keluar mengakhirinya, tombol masuk membuka browser. Di Windows hanya penyimpanan dan penghapusan cookie-nya yang dicoba.
 
 - Ketiga sumber dengan API asli: Sodium dari Modrinth, lalu Reese's Sodium Options, JourneyMap, dan Mod Menu dari CurseForge beserta dependensinya, tanpa berkas ganda; Mod Menu lalu diganti ke versi Modrinth. Pencarian gabungan 0,7 sampai 1,2 detik.
 

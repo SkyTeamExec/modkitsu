@@ -7,6 +7,7 @@
 	import Field from '#lib/components/Field.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Problem from '#lib/components/Problem.svelte';
+	import { formatDate } from '#lib/content.ts';
 	import { at, submit } from '#lib/form.ts';
 
 	let { data, form } = $props();
@@ -93,7 +94,9 @@
 			<div class="names">
 				<Field
 					label="User name"
-					hint="The address of your profile, and nobody else can have it. Once you change it, your old name is kept for you for 30 days, and you can change it again after that."
+					hint={data.account.rename_after
+						? `Nobody else can have it. You can take another one from ${formatDate(data.account.rename_after)} on, or go back to your old one now.`
+						: 'Your nickname and the address of your profile, and nobody else can have it. You can change it once a week.'}
 					error={at(profile?.problem, 'invalid_username', 'username_taken', 'renamed_recently')}
 				>
 					{#snippet control(attrs)}

@@ -17,7 +17,7 @@ async fn signs_in_keeps_a_skin_and_signs_out() {
         fs::write(env::var("ADDRESS").unwrap(), address).unwrap();
         Ok(())
     };
-    let me = site.sign_in(asked).await.unwrap();
+    let (me, session) = site.sign_in(asked).await.unwrap();
     assert_eq!(site.me().await.unwrap().unwrap().id, me.id);
 
     let png = fs::read(env::var("SKIN").unwrap()).unwrap();
@@ -33,6 +33,7 @@ async fn signs_in_keeps_a_skin_and_signs_out() {
     let refused = site.add_skin("Not a picture", false, b"no".to_vec()).await;
     assert!(refused.unwrap_err().to_string().starts_with("ModKitsu refused: "));
 
-    site.sign_out().await.unwrap();
+    assert!(session.is_some());
+    site.sign_out(session).await.unwrap();
     assert!(site.me().await.unwrap().is_none());
 }

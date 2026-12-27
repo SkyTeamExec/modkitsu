@@ -127,7 +127,7 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/person"}
-        "409": {description: "username_taken, or renamed_recently: a name that was given up is held for 30 days"}
+        "409": {description: "username_taken, or renamed_recently: a name can change once in 7 days, and one that was given up is held for 30"}
         "422": {description: invalid name}
         default: {$ref: "#/components/responses/problem"}
     delete:
@@ -398,7 +398,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: {type: object, required: [challenge], properties: {challenge: {type: string, description: SHA-256 of the verifier in base64url}}}
+            schema: {type: object, required: [challenge], properties: {challenge: {type: string, description: SHA-256 of the verifier in base64url}, site: {type: boolean, description: also give the launcher a session for the pages of the site}}}
       responses:
         "200":
           description: code for POST /v1/auth/launcher/token
@@ -409,7 +409,7 @@ paths:
         default: {$ref: "#/components/responses/problem"}
   /v1/auth/launcher/token:
     post:
-      summary: Trade the code for an API token with the scopes profile:read and skin:write
+      summary: Trade the code for an API token with the scopes profile:read and skin:write, and a session cookie if site was allowed
       security: []
       requestBody:
         required: true
@@ -867,7 +867,8 @@ paths:
         - {name: q, in: query, schema: {type: string, maxLength: 200}}
         - {name: source, in: query, schema: {$ref: "#/components/schemas/contentSource"}, description: only this one}
         - {name: game_version, in: query, schema: {type: string}}
-        - {name: loader, in: query, schema: {type: array, maxItems: 5, items: {type: string}}}
+        - {name: loader, in: query, schema: {type: array, maxItems: 5, items: {type: string}}, description: any of these}
+        - {name: category, in: query, schema: {type: array, maxItems: 5, items: {type: string}}, description: "all of these, as in GET /v1/tags; a site without one of them has no results"}
         - {name: sort, in: query, schema: {type: string, enum: [relevance, downloads, updated], default: relevance}}
         - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 50}}
       responses:
@@ -2082,7 +2083,7 @@ components:
     contentSource: {type: string, enum: [modkitsu, modrinth, curseforge]}
     contentProject:
       type: object
-      required: [id, slug, type, title, summary, icon, downloads, updated_at, marks, sources]
+      required: [id, slug, type, title, summary, icon, downloads, updated_at, authors, categories, followers, loaders, marks, sources]
       properties:
         id: {type: string}
         slug: {type: string}
@@ -2094,6 +2095,18 @@ components:
         updated_at: {type: string, format: date-time}
         page: {type: string}
         body_md: {type: string}
+        authors: {type: array, items: {type: string}, description: "empty for ModKitsu"}
+        categories: {type: array, items: {type: string}, description: "with our IDs where we have one"}
+        followers: {type: integer, description: "0 where its site does not say"}
+        loaders: {type: array, items: {type: string}}
+        game_versions: {type: array, items: {type: string}, description: "this and what follows: only of a single project, as far as its site says"}
+        published_at: {type: string, format: date-time}
+        license: {type: string}
+        license_url: {type: string}
+        client_side: {type: string}
+        server_side: {type: string}
+        links: {type: object, additionalProperties: {type: string}, description: "source, issues, wiki, discord and donate"}
+        gallery: {type: array, items: {type: object, required: [url, title, description], properties: {url: {type: string}, title: {type: string}, description: {type: string}}}}
         marks: {type: array, items: {type: string}, description: "two projects that share one are the same"}
         sources:
           type: array
@@ -2254,6 +2267,7 @@ components:
             csrf_token: {type: string, description: sessions only}
             mfa_enabled: {type: boolean, description: sessions only}
             mfa_passed: {type: boolean, description: sessions only}
+            rename_after: {type: string, format: date-time, description: "when another user name can be taken; absent if now"}
     project:
       type: object
       required: [id, slug, type, title, summary, body_md, license, visibility, approved, icon, gallery, categories, featured_categories, disclosures, organization, downloads, created_at, updated_at]

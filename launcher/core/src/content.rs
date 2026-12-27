@@ -88,6 +88,7 @@ pub struct Query {
     pub kind: Option<Kind>,
     pub game: Option<String>,
     pub loaders: Vec<String>,
+    pub categories: Vec<String>,
     pub sort: Sort,
     /// Counted from 1.
     pub page: u32,
@@ -121,13 +122,60 @@ pub struct Project {
     pub icon: String,
     pub downloads: u64,
     pub updated: String,
-    /// Markdown, only of a single one.
-    pub body: String,
+    /// HTML that our site made safe, only of a single one.
+    pub html: String,
+    pub authors: Vec<String>,
+    pub categories: Vec<String>,
+    pub followers: u64,
+    pub loaders: Vec<String>,
+    pub about: Details,
     /// Where to read about it.
     pub page: String,
     pub marks: Vec<String>,
     /// Everywhere it is, itself first.
     pub sources: Vec<At>,
+}
+
+/// What is only known of a single project, and only as far as its site says it.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Details {
+    pub games: Vec<String>,
+    pub published: String,
+    pub license: String,
+    pub license_url: String,
+    pub client: String,
+    pub server: String,
+    pub links: HashMap<String, String>,
+    pub gallery: Vec<Picture>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Picture {
+    pub url: String,
+    pub title: String,
+    pub description: String,
+}
+
+/// What the pages of our site add to a project.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Told {
+    html: String,
+    gallery: Vec<Picture>,
+    authors: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Tag {
+    pub kind: String,
+    pub id: String,
+    pub name: String,
+    /// What it stands under, if not simply under its kind.
+    pub heading: String,
+    /// The kinds of projects it is for.
+    pub types: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -290,6 +338,9 @@ impl Sites {
             if let Some(game) = &query.game {
                 pairs.append_pair("game_version", game);
             }
+            for category in &query.categories {
+                pairs.append_pair("category", category);
+            }
             // Only mods and packs of them belong to a loader; shaders name Iris and the like there.
             if matches!(kind, Kind::Mod | Kind::Modpack) {
                 for loader in &query.loaders {
@@ -350,7 +401,33 @@ impl Sites {
             summary: text(v, "summary"),
             downloads: v["downloads"].as_u64().unwrap_or_default(),
             updated: text(v, "updated_at"),
-            body: text(v, "body_md"),
+            html: String::new(),
+            authors: if source == Source::ModKitsu {
+                vec![]
+            } else {
+                texts(&v["authors"])
+            },
+            categories: texts(&v["categories"]),
+            followers: v["followers"].as_u64().unwrap_or_default(),
+            loaders: texts(&v["loaders"]),
+            about: Details {
+                games: texts(&v["game_versions"]),
+                published: text(
+                    v,
+                    if source == Source::ModKitsu {
+                        "created_at"
+                    } else {
+                        "published_at"
+                    },
+                ),
+                license: text(v, "license"),
+                license_url: text(v, "license_url"),
+                client: text(v, "client_side"),
+                server: text(v, "server_side"),
+                links: HashMap::deserialize(&v["links"]).unwrap_or_default(),
+                // Of ours these are hashes; `told` has their addresses.
+                gallery: Vec::deserialize(&v["gallery"]).unwrap_or_default(),
+            },
             source,
             id,
             slug,
@@ -361,9 +438,36 @@ impl Sites {
         }
     }
 
+    /// What projects can be filtered by: categories and versions of Minecraft.
+    pub async fn tags(&self) -> Result<Vec<Tag>> {
+        #[derive(Deserialize)]
+        struct All {
+            items: Vec<Tag>,
+        }
+        let all: All = self.get(self.address(&self.modkitsu, &["v1", "tags"])?).await?;
+        Ok(all.items)
+    }
+
     pub async fn project(&self, source: Source, id: &str) -> Result<Project> {
         let value: Value = self.get(self.url(source, &["projects", id])?).await?;
         Ok(self.read_project(source, &value))
+    }
+
+    /// The same with its text and pictures, for a page about it.
+    pub async fn whole_project(&self, source: Source, id: &str) -> Result<Project> {
+        let path = ["launcher", "about", source.name(), id];
+        let (project, told) = tokio::join!(
+            self.project(source, id),
+            self.get::<Told>(self.address(&self.modkitsu, &path)?)
+        );
+        // It is worth showing without this too.
+        let (mut project, told) = (project?, told.unwrap_or_default());
+        project.html = told.html;
+        if source == Source::ModKitsu {
+            project.about.gallery = told.gallery;
+            project.authors = told.authors;
+        }
+        Ok(project)
     }
 
     fn read_release(&self, source: Source, v: &Value) -> Option<Release> {

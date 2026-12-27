@@ -56,6 +56,20 @@ type content struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	Page      string    `json:"page,omitempty"` // where people read about it
 	Body      string    `json:"body_md,omitempty"`
+	// Who made it, and ours of the categories it has.
+	Authors    []string `json:"authors"`
+	Categories []string `json:"categories"`
+	Followers  int64    `json:"followers"`
+	Loaders    []string `json:"loaders"`
+	// Only of a single project, and only what its site says.
+	GameVersions []string          `json:"game_versions,omitempty"`
+	PublishedAt  *time.Time        `json:"published_at,omitempty"`
+	License      string            `json:"license,omitempty"`
+	LicenseURL   string            `json:"license_url,omitempty"`
+	Client       string            `json:"client_side,omitempty"`
+	Server       string            `json:"server_side,omitempty"`
+	Links        map[string]string `json:"links,omitempty"` // source, issues, wiki, discord, donate
+	Gallery      []picture         `json:"gallery,omitempty"`
 	// Two projects are the same if they share one of these; see marks.
 	Marks   []string `json:"marks"`
 	Sources []at     `json:"sources"`
@@ -74,6 +88,23 @@ type contentVersion struct {
 	Loaders      []string            `json:"loaders"`
 	Dependencies []contentDependency `json:"dependencies"`
 	Files        []contentFile       `json:"files"`
+}
+
+type picture struct {
+	URL         string `json:"url"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+}
+
+// links are the addresses that are there.
+func links(pairs ...string) map[string]string {
+	out := map[string]string{}
+	for i := 0; i < len(pairs); i += 2 {
+		if u, err := url.Parse(pairs[i+1]); err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" {
+			out[pairs[i]] = pairs[i+1]
+		}
+	}
+	return out
 }
 
 type contentDependency struct {
@@ -95,7 +126,7 @@ type contentFile struct {
 // wish is a search as every site understands it.
 type wish struct {
 	q, kind, game, sort string
-	loaders             []string
+	loaders, categories []string // any of the loaders, all of the categories
 	page                int
 }
 
@@ -228,6 +259,9 @@ func (a *api) registerContent(mux *http.ServeMux, m *auth.Middleware) {
 // own searches ModKitsu.
 func (a *api) own(ctx context.Context, w wish) ([]content, int, error) {
 	c := chosen{types: []string{w.kind}, loaders: w.loaders}
+	for _, id := range w.categories {
+		c.categories = append(c.categories, []string{id})
+	}
 	if w.game != "" {
 		c.games = []string{w.game}
 	}
@@ -249,7 +283,7 @@ func (a *api) own(ctx context.Context, w wish) ([]content, int, error) {
 	out := make([]content, len(found))
 	for i, d := range found {
 		out[i] = content{ID: d.ID, Slug: d.Slug, Type: d.Type, Title: d.Title, Summary: d.Summary, Icon: d.Icon, Downloads: d.Downloads,
-			UpdatedAt: time.Unix(d.UpdatedAt, 0).UTC(), Marks: []string{atModrinth(d.Slug)}, Sources: []at{{"modkitsu", d.ID}}}
+			UpdatedAt: time.Unix(d.UpdatedAt, 0).UTC(), Authors: []string{}, Categories: append([]string{}, d.Categories...), Loaders: append([]string{}, d.Loaders...), Marks: []string{atModrinth(d.Slug)}, Sources: []at{{"modkitsu", d.ID}}}
 	}
 	return out, total, err
 }
@@ -257,7 +291,7 @@ func (a *api) own(ctx context.Context, w wish) ([]content, int, error) {
 func (a *api) searchContent(w http.ResponseWriter, r *http.Request) error {
 	params := r.URL.Query()
 	ask := wish{q: strings.TrimSpace(params.Get("q")), kind: params.Get("type"), game: params.Get("game_version"),
-		sort: cmp.Or(params.Get("sort"), "relevance"), loaders: params["loader"]}
+		sort: cmp.Or(params.Get("sort"), "relevance"), loaders: params["loader"], categories: params["category"]}
 	var ok bool
 	ask.page, ok = number(params.Get("page"), 1, 1, maxContentPage)
 	source := params.Get("source")
@@ -270,6 +304,8 @@ func (a *api) searchContent(w http.ResponseWriter, r *http.Request) error {
 		return httpx.Invalid("invalid_game_version", "not a game version")
 	case len(ask.loaders) > 5 || slices.ContainsFunc(ask.loaders, func(l string) bool { return !loaderPattern.MatchString(l) }):
 		return httpx.Invalid("invalid_loader", "not a loader, or more than 5")
+	case len(ask.categories) > 5 || slices.ContainsFunc(ask.categories, func(c string) bool { return !loaderPattern.MatchString(c) }):
+		return httpx.Invalid("invalid_category", "not a category, or more than 5")
 	case ask.sort != "relevance" && sorts[ask.sort] == nil:
 		return httpx.Invalid("invalid_sort", "sort must be relevance, downloads or updated")
 	case !ok:

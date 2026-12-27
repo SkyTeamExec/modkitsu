@@ -87,7 +87,17 @@ const project = (p: any): Project => ({
 	source: p.sources[0].source,
 	kind: p.type,
 	updated: p.updated_at,
-	body: p.body_md ?? ''
+	html: p.body_md ?? '',
+	about: {
+		games: p.game_versions ?? [],
+		published: p.published_at ?? '',
+		license: p.license ?? '',
+		license_url: p.license_url ?? '',
+		client: p.client_side ?? '',
+		server: p.server_side ?? '',
+		links: p.links ?? {},
+		gallery: p.gallery ?? []
+	}
 });
 
 async function work(title: string, id: string | null) {
@@ -120,7 +130,7 @@ mockIPC(async (command, args: any) => {
 			await wait(1500);
 			throw 'The pretended launcher cannot be replaced.';
 		case 'status':
-			return { job, games, crash: null, link: null };
+			return { job, games, crash: null, link: null, signed: false };
 		case 'accounts':
 			return players;
 		case 'sign_in':
@@ -137,7 +147,8 @@ mockIPC(async (command, args: any) => {
 						id: '1',
 						username: 'kitsune',
 						display_name: 'Kitsune',
-						avatar_url: ''
+						avatar_url: '',
+						rename_after: null
 					};
 		case 'instances':
 			return instances;
@@ -187,16 +198,24 @@ mockIPC(async (command, args: any) => {
 				{ version: '0.20.1', stable: true }
 			];
 		case 'search': {
-			const { words, source, kind, game, loaders, sort, page } = args.query;
+			const { words, source, kind, game, loaders, categories, sort, page } = args.query;
 			const asked = new URLSearchParams({ q: words, type: kind, sort, page });
 			if (source) asked.set('source', source);
 			if (game) asked.set('game_version', game);
 			for (const loader of loaders) asked.append('loader', loader);
+			for (const one of categories) asked.append('category', one);
 			const found = await site(`search?${asked}`);
 			return { ...found, items: found.items.map(project) };
 		}
-		case 'project':
+		case 'project': {
+			const p = project(await site(`${args.source}/projects/${args.id}`));
+			const { markdown } = await import('#web/lib/server/markdown.ts');
+			return { ...p, html: markdown(p.html, (url) => url) };
+		}
+		case 'brief':
 			return project(await site(`${args.source}/projects/${args.id}`));
+		case 'tags':
+			return (await (await fetch('/v1/tags')).json()).items;
 		case 'releases':
 			return (await site(`${args.source}/projects/${args.project}/versions`)).items.map(
 				(v: Record<string, unknown>) => ({
@@ -206,9 +225,15 @@ mockIPC(async (command, args: any) => {
 					number: v.version_number,
 					channel: v.channel,
 					published: v.published_at,
-					changelog: '',
+					changelog: v.changelog_md ?? '',
 					games: v.game_versions,
-					loaders: v.loaders
+					loaders: v.loaders,
+					needs: ((v.dependencies ?? []) as Record<string, string>[]).map((d) => ({
+						project: d.project_id,
+						version: null,
+						required: d.kind === 'required',
+						incompatible: d.kind === 'incompatible'
+					}))
 				})
 			);
 		case 'worlds':
@@ -223,7 +248,7 @@ mockIPC(async (command, args: any) => {
 		case 'skins':
 			return skins;
 		case 'skin_picture':
-			return pictures.get(args.url);
+			return pictures.get(args.url) ?? (await fetch(args.url)).arrayBuffer();
 		case 'add_skin': {
 			const id = String(++count);
 			pictures.set(id, new Uint8Array(args.png).buffer);
@@ -238,8 +263,9 @@ mockIPC(async (command, args: any) => {
 		case 'delete_skin':
 			skins = skins.filter((s) => s.id !== args.id);
 			return;
+		case 'open_site':
 		case 'open_page':
-			console.log('opens', args.url);
+			console.log('opens', args.url ?? args.path);
 			return;
 		default:
 			throw `The pretended launcher has no ${command}.`;

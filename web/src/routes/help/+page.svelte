@@ -52,7 +52,7 @@
 				],
 				[
 					'What happens to my old user name when I change it?',
-					'It is kept for you for 30 days, so nobody can pretend to be you. After that anybody can take it. You can change your name again after those 30 days, or go back to the old one at any time before.'
+					'It is kept for you for 30 days, so nobody can pretend to be you. After that anybody can take it. You can change your name once a week, and go back to the old one at any time.'
 				],
 				[
 					'How do I change my skin?',

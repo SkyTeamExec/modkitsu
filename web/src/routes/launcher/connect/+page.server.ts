@@ -10,21 +10,21 @@ function waiting(url: URL) {
 		error(400, 'This link is not whole. Start again in the launcher.');
 	const back = new URL(`http://127.0.0.1:${port}/`);
 	back.searchParams.set('state', state!);
-	return { back, challenge: challenge! };
+	return { back, challenge: challenge!, site: url.searchParams.get('site') === '1' };
 }
 
 export async function load(event) {
-	const { back } = waiting(event.url);
+	const { back, site } = waiting(event.url);
 	const { username, display_name, avatar_url } = await signedIn(event);
-	return { person: { username, name: display_name || username, avatar_url }, cancel: back.href };
+	return { person: { username, name: display_name || username, avatar_url }, site, cancel: back.href };
 }
 
 export const actions = {
 	default: async (event) => {
-		const { back, challenge } = waiting(event.url);
+		const { back, challenge, site } = waiting(event.url);
 		const { csrf } = await signedIn(event);
 		const { data, problem } = await attempt(
-			api(event).POST('/v1/auth/launcher', { params: { header: csrf }, body: { challenge } })
+			api(event).POST('/v1/auth/launcher', { params: { header: csrf }, body: { challenge, site } })
 		);
 		if (problem) return fail(problem.status, { problem });
 		back.searchParams.set('code', data!.code);

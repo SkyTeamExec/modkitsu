@@ -2,7 +2,8 @@
 
 A desktop launcher for Minecraft: Java Edition, in Rust. It keeps instances apart, installs every version of the game
 with Fabric, Quilt, Forge or NeoForge and the Java it needs, finds and updates content of ModKitsu, Modrinth and
-CurseForge, imports and exports modpacks, and draws skins. It asks only ModKitsu, whose server asks the other two. The
+CurseForge, imports and exports modpacks, and draws skins. Library, projects and settings of the site open in a window
+of their own, which may call no command of the launcher. It asks only ModKitsu, whose server asks the other two. The
 plan and what was measured:
 [stage 21](../docs/plans/stage-21-launcher.md).
 

@@ -89,3 +89,11 @@ test('the page about the launcher', async ({ page }, info) => {
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 	await inspectBoth(page, info, `launcher-${info.project.name}`);
 });
+
+test('the launcher finds the icon of a project by its hash', async ({ request }) => {
+	const icon = 'a'.repeat(128);
+	const answer = await request.get(`/launcher/icon/${icon}`, { maxRedirects: 0 });
+	expect(answer.status()).toBe(302);
+	expect(answer.headers().location).toContain(`own:${icon}@webp`);
+	expect((await request.get('/launcher/icon/short', { maxRedirects: 0 })).status()).toBe(404);
+});

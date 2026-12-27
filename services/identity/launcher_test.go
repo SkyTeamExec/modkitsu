@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
+	"fmt"
 	"hash/crc32"
 	"image"
 	"image/color"
@@ -15,6 +16,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/UnknowUser0/modkitsu/platform/auth"
 )
 
 func pkce() (verifier, challenge string) {
@@ -73,6 +76,42 @@ func TestLauncherCodeExpires(t *testing.T) {
 			t.Fatal(err)
 		}
 		a.client().want(t, "POST", "/v1/auth/launcher/token", `{"code":"`+code+`","verifier":"`+verifier+`","system":"Windows"}`, status, "")
+	}
+}
+
+// The site opens in the launcher too, but only if that was asked for and allowed.
+func TestLauncherOpensTheSite(t *testing.T) {
+	a := start(t)
+	c := a.login(t, "github", "alice")
+	verifier, challenge := pkce()
+	for _, site := range []bool{false, true} {
+		code := c.want(t, "POST", "/v1/auth/launcher", fmt.Sprintf(`{"challenge":"%s","site":%t}`, challenge, site), 200, "").s("code")
+		launcher := a.client()
+		token := launcher.want(t, "POST", "/v1/auth/launcher/token", `{"code":"`+code+`","verifier":"`+verifier+`","system":"Linux"}`, 201, "").s("token")
+		want := 401
+		if site {
+			want = 200
+		}
+		launcher.want(t, "GET", "/v1/me/sessions", "", want, "")
+		if !site {
+			continue
+		}
+		if list := launcher.do(t, "GET", "/v1/me/sessions", "").raw; !strings.Contains(list, "ModKitsu Launcher on Linux") {
+			t.Errorf("sessions = %s", list)
+		}
+		session := launcher.cookies[auth.SessionCookie]
+		mallory := a.login(t, "github", "mallory")
+		mallory.want(t, "GET", "/v1/me", "", 200, "")
+		end := a.client()
+		end.bearer = token
+		// Signing out ends both, and nobody else's session.
+		end.want(t, "DELETE", "/v1/auth/launcher/token", `{"session":"`+mallory.cookies[auth.SessionCookie]+`"}`, 204, "")
+		mallory.want(t, "GET", "/v1/me", "", 200, "")
+		launcher.want(t, "GET", "/v1/me/sessions", "", 200, "")
+		code = c.want(t, "POST", "/v1/auth/launcher", `{"challenge":"`+challenge+`"}`, 200, "").s("code")
+		end.bearer = a.client().want(t, "POST", "/v1/auth/launcher/token", `{"code":"`+code+`","verifier":"`+verifier+`","system":"Linux"}`, 201, "").s("token")
+		end.want(t, "DELETE", "/v1/auth/launcher/token", `{"session":"`+session+`"}`, 204, "")
+		launcher.want(t, "GET", "/v1/me/sessions", "", 401, "")
 	}
 }
 
@@ -171,7 +210,24 @@ func TestNamesAreHeld(t *testing.T) {
 	rename(c, "alice", 200, "")
 	rename(bob, "alicia", 200, "") // free again, and bob now holds his
 	rename(c, "bob", 409, "username_taken")
+	// Once a week, and what was given up stays held for longer than that.
+	week := "UPDATE users SET renamed_at = renamed_at - interval '7 days'"
+	rename(c, "alison", 409, "renamed_recently")
+	if after := c.want(t, "GET", "/v1/me", "", 200, "").s("rename_after"); after == "" {
+		t.Error("nobody is told when the next name can be taken")
+	}
+	a.exec(t, week)
+	rename(c, "alison", 200, "")
+	a.exec(t, week)
+	rename(c, "alina", 200, "")
+	for _, name := range []string{"alice", "alison"} {
+		rename(bob, name, 409, "username_taken")
+	}
 	a.exec(t, "UPDATE former_names SET held_until = now()")
+	a.exec(t, week)
+	if after := c.want(t, "GET", "/v1/me", "", 200, "").s("rename_after"); after != "" {
+		t.Errorf("rename_after = %q a week later", after)
+	}
 	rename(c, "bob", 200, "")
 	if name := a.login(t, "gitlab", "admin").want(t, "GET", "/v1/me", "", 200, "").s("username"); name != "user-admin" {
 		t.Errorf("a new account is called %q", name)

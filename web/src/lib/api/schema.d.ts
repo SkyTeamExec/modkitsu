@@ -414,7 +414,7 @@ export interface paths {
 						'application/json': components['schemas']['person'];
 					};
 				};
-				/** @description username_taken, or renamed_recently: a name that was given up is held for 30 days */
+				/** @description username_taken, or renamed_recently: a name can change once in 7 days, and one that was given up is held for 30 */
 				409: {
 					headers: {
 						[name: string]: unknown;
@@ -1176,6 +1176,8 @@ export interface paths {
 					'application/json': {
 						/** @description SHA-256 of the verifier in base64url */
 						challenge: string;
+						/** @description also give the launcher a session for the pages of the site */
+						site?: boolean;
 					};
 				};
 			};
@@ -1216,7 +1218,7 @@ export interface paths {
 		};
 		get?: never;
 		put?: never;
-		/** Trade the code for an API token with the scopes profile:read and skin:write */
+		/** Trade the code for an API token with the scopes profile:read and skin:write, and a session cookie if site was allowed */
 		post: {
 			parameters: {
 				query?: never;
@@ -2704,7 +2706,10 @@ export interface paths {
 					/** @description only this one */
 					source?: components['schemas']['contentSource'];
 					game_version?: string;
+					/** @description any of these */
 					loader?: string[];
+					/** @description all of these, as in GET /v1/tags; a site without one of them has no results */
+					category?: string[];
 					sort?: 'relevance' | 'downloads' | 'updated';
 					page?: number;
 				};
@@ -6744,6 +6749,30 @@ export interface components {
 			updated_at: string;
 			page?: string;
 			body_md?: string;
+			/** @description empty for ModKitsu */
+			authors: string[];
+			/** @description with our IDs where we have one */
+			categories: string[];
+			/** @description 0 where its site does not say */
+			followers: number;
+			loaders: string[];
+			/** @description this and what follows: only of a single project, as far as its site says */
+			game_versions?: string[];
+			/** Format: date-time */
+			published_at?: string;
+			license?: string;
+			license_url?: string;
+			client_side?: string;
+			server_side?: string;
+			/** @description source, issues, wiki, discord and donate */
+			links?: {
+				[key: string]: string;
+			};
+			gallery?: {
+				url: string;
+				title: string;
+				description: string;
+			}[];
 			/** @description two projects that share one are the same */
 			marks: string[];
 			/** @description ModKitsu before Modrinth before CurseForge */
@@ -6947,6 +6976,11 @@ export interface components {
 					mfa_enabled?: boolean;
 					/** @description sessions only */
 					mfa_passed?: boolean;
+					/**
+					 * Format: date-time
+					 * @description when another user name can be taken; absent if now
+					 */
+					rename_after?: string;
 			  };
 		project: {
 			/** Format: uuid */

@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -103,7 +104,7 @@ func TestContentOfThreeSites(t *testing.T) {
 	o := &outside{answers: map[string]string{
 		"POST /indexes/projects/search": `{"hits":[{"id":"u1","slug":"fox","title":"Fox","type":"mod"}],"estimatedTotalHits":1}`,
 		"GET /v2/search": `{"total_hits":21,"hits":[
-			{"project_id":"s1","slug":"sodium","title":"Sodium","author":"jellysquid3","project_type":"mod","downloads":5},
+			{"gallery":["https://cdn.modrinth.com/a.webp"],"license":"MIT","project_id":"s1","slug":"sodium","title":"Sodium","author":"jellysquid3","project_type":"mod","downloads":5},
 			{"project_id":"c1","slug":"chalk","title":"Chalk","author":"DaFuqs","project_type":"mod"},
 			{"project_id":"f1","slug":"fox","title":"Fox!","author":"somebody","project_type":"mod"}]}`,
 		"GET /v2/projects": `[{"id":"s1","source_url":"https://github.com/CaffeineMC/sodium"},{"id":"c1","source_url":"https://github.com/dafuqs/chalk"}]`,
@@ -125,10 +126,28 @@ func TestContentOfThreeSites(t *testing.T) {
 		t.Errorf("downloads = %d", got.Items[2].Downloads)
 	}
 	asked := strings.Join(o.asked, "\n")
-	for _, part := range []string{"query=a%26b", "searchFilter=a%26b", "gameVersion=1.21.1", "modLoaderType=4", "gameId=432"} {
+	for _, part := range []string{"query=a%26b", "searchFilter=a%26b", "gameVersion=1.21.1", "modLoaderTypes=%5B4%5D", "gameId=432"} {
 		if !strings.Contains(asked, part) {
 			t.Errorf("nobody was asked for %s:\n%s", part, asked)
 		}
+	}
+
+	// Filters are each site's own. Who chooses two categories wants both.
+	o.asked, o.bodies = nil, nil
+	call(t, api, "GET", "search?type=mod&category=world-generation&category=magic&loader=fabric&loader=quilt&source=", "", 200, &got)
+	asked, _ = url.QueryUnescape(strings.Join(o.asked, "\n"))
+	for _, part := range []string{`["categories:worldgen"],["categories:magic"]`, `["categories:fabric","categories:quilt"]`, "categoryIds=[406,419]", "modLoaderTypes=[4,5]"} {
+		if !strings.Contains(asked, part) {
+			t.Errorf("nobody was asked for %s:\n%s", part, asked)
+		}
+	}
+	if bodies := strings.Join(o.bodies, ""); !strings.Contains(bodies, "world-generation") {
+		t.Errorf("ModKitsu was asked %s", bodies)
+	}
+	// A category CurseForge does not have leaves it out, rather than showing what does not fit.
+	call(t, api, "GET", "search?type=mod&category=economy&source=curseforge", "", 200, &got)
+	if len(got.Items) != 0 || len(got.Away) != 0 {
+		t.Errorf("economy at CurseForge: %q, away %v", got.names(), got.Away)
 	}
 
 	// The others go on without a site that refuses.
@@ -154,7 +173,7 @@ func TestContentOfThreeSites(t *testing.T) {
 	if !slices.Equal(got.Away, []string{"curseforge"}) {
 		t.Errorf("asked for a site without a key: away %v", got.Away)
 	}
-	for _, bad := range []string{"", "type=plugin", "type=mod&page=0", "type=mod&source=x", "type=mod&game_version=1%22%5D", "type=mod&loader=A%22", "type=mod&sort=x"} {
+	for _, bad := range []string{"", "type=plugin", "type=mod&page=0", "type=mod&source=x", "type=mod&game_version=1%22%5D", "type=mod&loader=A%22", "type=mod&sort=x", "type=mod&category=A%22"} {
 		call(t, api, "GET", "search?"+bad, "", 422, nil)
 	}
 }
@@ -195,7 +214,8 @@ func TestContentOfCurseforge(t *testing.T) {
 			"gameVersions":["Client","1.21.1","NeoForge","Java 21"],"dependencies":[{"modId":5,"relationType":3},{"modId":6,"relationType":4}]` + more + `}`
 	}
 	o := &outside{answers: map[string]string{
-		"GET /v1/mods/39":             `{"data":{"id":39,"gameId":432,"classId":6,"name":"Sodium","slug":"sodium","links":{},"authors":[]}}`,
+		"GET /v1/mods/39": `{"data":{"id":39,"gameId":432,"classId":6,"name":"Sodium","slug":"sodium","links":{"issuesUrl":"https://example.org/i"},"authors":[{"name":"Ann"}],
+			"categories":[{"id":6814,"name":"Performance"},{"id":425,"name":"Miscellaneous"}],"screenshots":[{"title":"Hills","url":"https://media.forgecdn.net/a.png"}],"dateCreated":"2020-01-01T00:00:00Z","licenseType":"MIT License"}}`,
 		"GET /v1/mods/39/description": `{"data":"<p>Fast</p>"}`,
 		"GET /v1/mods/40":             `{"data":{"id":40,"gameId":1,"name":"Of another game"}}`,
 		"GET /v1/mods/39/files": `{"pagination":{"totalCount":3},"data":[` + file("1", "1", `"https://edge.forgecdn.net/1"`, "") + "," +
@@ -207,7 +227,9 @@ func TestContentOfCurseforge(t *testing.T) {
 	}}
 	api := contentAPI(t, o)
 	var p content
-	if call(t, api, "GET", "curseforge/projects/39", "", 200, &p); p.Body != "<p>Fast</p>" || p.Type != "mod" {
+	if call(t, api, "GET", "curseforge/projects/39", "", 200, &p); p.Body != "<p>Fast</p>" || p.Type != "mod" ||
+		!slices.Equal(p.Categories, []string{"optimization"}) || !slices.Equal(p.Authors, []string{"Ann"}) || p.Links["issues"] == "" || p.License != "MIT License" ||
+		len(p.Gallery) != 1 || p.Gallery[0].Title != "Hills" || p.PublishedAt == nil {
 		t.Errorf("project = %+v", p)
 	}
 	call(t, api, "GET", "curseforge/projects/40", "", 404, nil)
@@ -248,7 +270,9 @@ func TestContentOfModrinth(t *testing.T) {
 		"loaders":["fabric"],"dependencies":[{"project_id":"lib","dependency_type":"required"},{"file_name":"x.jar","dependency_type":"embedded"}],
 		"files":[{"url":"https://cdn.modrinth.com/a.jar","filename":"a.jar","primary":true,"size":3,"hashes":{"sha512":"` + sum + `"}}]}`
 	o := &outside{answers: map[string]string{
-		"GET /v2/project/p1":            `{"id":"p1","slug":"p","title":"P","project_type":"mod","team":"t1","body":"Long"}`,
+		"GET /v2/project/p1": `{"id":"p1","slug":"p","title":"P","project_type":"mod","team":"t1","body":"Long","followers":7,
+			"categories":["worldgen","decoration"],"client_side":"required","server_side":"unsupported","license":{"id":"MIT","name":"MIT License"},"issues_url":"https://example.org/i",
+			"published":"2020-01-01T00:00:00Z","game_versions":["1.21.1"],"loaders":["fabric"],"gallery":[{"url":"https://cdn.modrinth.com/a_350.webp","raw_url":"https://cdn.modrinth.com/a.webp","title":"Hills"}]}`,
 		"GET /v2/projects":              `[{"id":"p1","slug":"p","title":"P","project_type":"mod","team":"t1","body":"Long"}]`,
 		"GET /v2/teams":                 `[[{"team_id":"t1","user":{"username":"Ann"}}]]`,
 		"GET /v2/project/p1/version":    "[" + version + "]",
@@ -257,7 +281,10 @@ func TestContentOfModrinth(t *testing.T) {
 	}}
 	api := contentAPI(t, o)
 	var p content
-	if call(t, api, "GET", "modrinth/projects/p1", "", 200, &p); p.Body != "Long" || !slices.Equal(p.Marks, []string{"p/ann", "modrinth/p"}) {
+	if call(t, api, "GET", "modrinth/projects/p1", "", 200, &p); p.Body != "Long" || !slices.Equal(p.Marks, []string{"p/ann", "modrinth/p"}) ||
+		!slices.Equal(p.Categories, []string{"world-generation", "building"}) || !slices.Equal(p.Authors, []string{"Ann"}) || p.Followers != 7 || p.Links["issues"] == "" ||
+		p.License != "MIT License" || p.Client != "required" || p.Server != "unsupported" || !slices.Equal(p.GameVersions, []string{"1.21.1"}) ||
+		len(p.Gallery) != 1 || p.Gallery[0].URL != "https://cdn.modrinth.com/a.webp" {
 		t.Errorf("project = %+v", p)
 	}
 	var list struct{ Items []contentVersion }

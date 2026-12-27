@@ -55,14 +55,18 @@ func (a *api) me(w http.ResponseWriter, r *http.Request) {
 	var username, name, avatar string
 	var role auth.Role
 	var enabled bool
-	err := a.pool.QueryRow(r.Context(), `SELECT username, display_name, avatar_url, role,
+	var renamed *time.Time
+	err := a.pool.QueryRow(r.Context(), `SELECT username, display_name, avatar_url, role, renamed_at,
 			EXISTS (SELECT 1 FROM mfa_credentials WHERE user_id = id AND confirmed_at IS NOT NULL)
-		FROM users WHERE id = $1`, p.UserID).Scan(&username, &name, &avatar, &role, &enabled)
+		FROM users WHERE id = $1`, p.UserID).Scan(&username, &name, &avatar, &role, &renamed, &enabled)
 	if err != nil {
 		internalError(w, r, err)
 		return
 	}
 	out := map[string]any{"id": p.UserID, "username": username, "display_name": name, "avatar_url": avatar, "role": role}
+	if renamed != nil && time.Since(*renamed) < nameEvery {
+		out["rename_after"] = renamed.Add(nameEvery)
+	}
 	if p.Token {
 		out["role"] = p.Role
 	} else {
@@ -93,7 +97,7 @@ func (a *api) export(w http.ResponseWriter, r *http.Request) {
 			FROM api_tokens WHERE user_id = $1),
 		'skins', (SELECT coalesce(jsonb_agg(jsonb_build_object('name', name, 'slim', slim, 'active', active, 'created_at', created_at,
 			'png_base64', translate(encode(png, 'base64'), E'\\n', '')) ORDER BY id), '[]') FROM user_skins WHERE user_id = $1),
-		'former_name', (SELECT jsonb_build_object('name', name, 'held_until', held_until) FROM former_names WHERE user_id = $1),
+		'former_names', (SELECT coalesce(jsonb_agg(jsonb_build_object('name', name, 'held_until', held_until)), '[]') FROM former_names WHERE user_id = $1),
 		'two_factor_enabled', EXISTS (SELECT 1 FROM mfa_credentials WHERE user_id = $1 AND confirmed_at IS NOT NULL),
 		'audit_log', (SELECT coalesce(jsonb_agg(jsonb_build_object('action', action, 'at', at, 'data', data) ORDER BY at), '[]')
 			FROM audit_log WHERE actor_id = $1 OR target_id = $1))`, caller(r).UserID).Scan(&out)
@@ -217,8 +221,9 @@ var usernamePattern = regexp.MustCompile(`^[a-z0-9_-]{3,32}$`)
 var reservedNames = []string{"admin", "administrator", "mod", "moderator", "modkitsu", "minecraft", "mojang", "official", "root", "staff", "support", "system"}
 
 const (
-	nameHeld = 30 * 24 * time.Hour // how long a name that was given up stays with its owner
-	nameFree = 24 * time.Hour      // how long somebody new may look for a name
+	nameHeld  = 30 * 24 * time.Hour // how long a name that was given up stays with its owner
+	nameEvery = 7 * 24 * time.Hour  // how long until a name can change again
+	nameFree  = 24 * time.Hour      // how long somebody new may look for a name
 )
 
 var (
@@ -240,22 +245,28 @@ func holdName(ctx context.Context, tx pgx.Tx, user uuid.UUID, old, name string, 
 	if held {
 		return errNameHeld
 	}
-	var mine string
-	var until time.Time
-	err := tx.QueryRow(ctx, "SELECT name, held_until FROM former_names WHERE user_id = $1 AND held_until > now()", user).Scan(&mine, &until)
+	var renamed *time.Time
+	if err := tx.QueryRow(ctx, "SELECT renamed_at FROM users WHERE id = $1", user).Scan(&renamed); err != nil {
+		return err
+	}
+	back, err := tx.Exec(ctx, "DELETE FROM former_names WHERE name = $1", name)
 	switch {
-	case err == nil && mine == name:
-		_, err = tx.Exec(ctx, "DELETE FROM former_names WHERE user_id = $1", user)
+	case err != nil:
 		return err
-	case err == nil:
-		return renamedError{until}
-	case !isNoRows(err):
-		return err
+	case renamed != nil && time.Since(*renamed) < nameEvery:
+		// Going back is no new name, so it does not count as one.
+		if back.RowsAffected() > 0 {
+			return nil
+		}
+		return renamedError{renamed.Add(nameEvery)}
 	case time.Since(created) < nameFree:
 		return nil
 	}
+	if _, err = tx.Exec(ctx, "UPDATE users SET renamed_at = now() WHERE id = $1", user); err != nil {
+		return err
+	}
 	_, err = tx.Exec(ctx, `INSERT INTO former_names (user_id, name, held_until) VALUES ($1, $2, $3)
-		ON CONFLICT (user_id) DO UPDATE SET name = excluded.name, held_until = excluded.held_until`, user, old, time.Now().Add(nameHeld))
+		ON CONFLICT (name) DO UPDATE SET user_id = excluded.user_id, held_until = excluded.held_until`, user, old, time.Now().Add(nameHeld))
 	return err
 }
 

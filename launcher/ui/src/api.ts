@@ -25,6 +25,8 @@ export type Status = {
 	games: [id: string, started: number][];
 	crash: Crash | null;
 	link: string | null;
+	/** Somebody signed in to ModKitsu from the window with its pages. */
+	signed: boolean;
 };
 export type Version = { id: string; kind: string; released: string };
 export type Versions = {
@@ -78,7 +80,22 @@ export type Project = {
 	icon: string;
 	downloads: number;
 	updated: string;
-	body: string;
+	/** Safe HTML, only of a single one. */
+	html: string;
+	authors: string[];
+	categories: string[];
+	followers: number;
+	loaders: string[];
+	about: {
+		games: string[];
+		published: string;
+		license: string;
+		license_url: string;
+		client: string;
+		server: string;
+		links: Record<string, string>;
+		gallery: { url: string; title: string; description: string }[];
+	};
 	page: string;
 	/** The same project elsewhere shares one of these. */
 	marks: string[];
@@ -96,7 +113,9 @@ export type Release = {
 	changelog: string;
 	games: string[];
 	loaders: string[];
+	needs: { project: string; version: string | null; required: boolean; incompatible: boolean }[];
 };
+export type Tag = { kind: string; id: string; name: string; heading: string; types: string[] };
 export type Update = { file: string; release: Release };
 export type Query = {
 	words: string;
@@ -104,6 +123,7 @@ export type Query = {
 	kind: Kind;
 	game: string | null;
 	loaders: string[];
+	categories: string[];
 	sort: 'relevance' | 'downloads' | 'updated';
 	page: number;
 };
@@ -115,6 +135,8 @@ export type Me = {
 	username: string;
 	display_name: string;
 	avatar_url: string;
+	/** Until then the user name stays. */
+	rename_after: string | null;
 };
 export type Newer = { version: string; installs: boolean };
 export type Skin = {
@@ -164,6 +186,8 @@ export const api = {
 	update: ask<Instance, One & { files?: string[] }>('update'),
 	search: ask<Found, { query: Query }>('search'),
 	project: ask<Project, One & { source: Source }>('project'),
+	brief: ask<Project, One & { source: Source }>('brief'),
+	tags: ask<Tag[]>('tags'),
 	releases: ask<Release[], { source: Source; project: string }>('releases'),
 	installPack: ask<Instance, OfProject>('install_pack'),
 	import: ask<Instance | null>('import'),
@@ -182,6 +206,7 @@ export const api = {
 	me: ask<Me | null>('me'),
 	modkitsuSignIn: ask<Me>('modkitsu_sign_in'),
 	modkitsuSignOut: ask<void>('modkitsu_sign_out'),
+	openSite: ask<void, { path: string }>('open_site'),
 	skins: ask<Skin[]>('skins'),
 	addSkin: ask<void, { name: string; slim: boolean; png: number[] }>('add_skin'),
 	wear: ask<void, One>('wear'),

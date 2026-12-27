@@ -28,7 +28,12 @@ const FLOW_COOKIE = '__Host-oauth';
 export function upstream(path: string): string {
 	if (/^\/v1\/projects\/[^/]+\/stats$/.test(path)) return ANALYTICS_URL;
 	if (/^\/v1\/(me\/(revenue|payouts)|admin\/revenue)(\/|$)/.test(path)) return REVENUE_URL;
-	if (path === '/v1/search' || /^\/v1\/projects\/[^/]+\/similar$/.test(path)) return SEARCH_URL;
+	if (
+		path === '/v1/search' ||
+		path.startsWith('/v1/content/') ||
+		/^\/v1\/projects\/[^/]+\/similar$/.test(path)
+	)
+		return SEARCH_URL;
 	if (/^\/v1\/(uploads\/|(versions|projects|organizations)\/[^/]+\/uploads$)/.test(path)) return FILE_URL;
 	if (/^\/v1\/versions\/[^/]+\/test-download$/.test(path)) return FILE_URL;
 	if (/^\/v1\/(moderation|reports)(\/|$)/.test(path)) return MODERATION_URL;

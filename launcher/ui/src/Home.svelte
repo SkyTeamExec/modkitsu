@@ -10,6 +10,7 @@
 	import { what } from './words.ts';
 
 	let creating = $state(false);
+	let edition = $state(localStorage.getItem('edition') === 'bedrock' ? 'bedrock' : 'java');
 
 	const bring = () =>
 		act('import', async () => {
@@ -32,70 +33,109 @@
 {/snippet}
 
 <div class="stack">
-	{#if app.players && !app.players.all.length}
-		<section class="panel row sign">
-			<div>
-				<h2>Sign in to play</h2>
-				<p class="muted">With the Microsoft account that owns Minecraft: Java Edition.</p>
-			</div>
-			{#if app.players.ready}
-				<button type="button" class="primary" disabled={app.busy['sign in']} onclick={signIn}>
-					{app.busy['sign in'] ? 'Go on in your browser' : 'Sign in with Microsoft'}
-				</button>
-			{:else}
-				<p class="muted">Not possible yet: this build is not registered with Microsoft.</p>
-			{/if}
-		</section>
-	{/if}
-	{#if app.instances?.length}
-		<header class="row">
-			<h1>Your instances</h1>
-			{@render ways()}
-		</header>
-		<ul>
-			{#each app.instances as instance (instance.id)}
-				<li>
-					<button type="button" class="open" onclick={() => go({ page: 'instance', id: instance.id })}>
-						<Face src={instance.icon} />
-						<span>
-							<strong>{instance.name}</strong>
-							<span class="muted">{what(instance)}</span>
-						</span>
+	<div class="picks" role="group" aria-label="Edition">
+		{#each [['java', 'Java Edition'], ['bedrock', 'Bedrock Edition']] as const as [value, name] (value)}
+			<label>
+				<input
+					type="radio"
+					name="edition"
+					checked={edition === value}
+					onchange={() => {
+						edition = value;
+						localStorage.setItem('edition', value);
+					}}
+				/>{name}
+			</label>
+		{/each}
+	</div>
+	{#if edition === 'bedrock'}
+		<h1>Bedrock Edition</h1>
+		<section class="panel stack">
+			{#if app.os === 'windows'}
+				<p>
+					ModKitsu opens Minecraft for Windows for you. You need the Microsoft account that owns it; you sign
+					in there, not here.
+				</p>
+				<div>
+					<button
+						type="button"
+						class="primary"
+						disabled={app.busy.bedrock}
+						onclick={() => act('bedrock', () => api.openBedrock())}
+					>
+						<Icon name="play" />Play Bedrock
 					</button>
-					<div class="line">
-						<span class="muted">
-							{#if instance.id in app.games}Running
-							{:else if instance.played}Played {formatAgo(new Date(instance.played * 1000).toISOString())}
-							{:else}Not played yet{/if}
-						</span>
-						<PlayButton {instance} />
-					</div>
-				</li>
-			{/each}
-		</ul>
-	{:else if app.instances}
-		<h1>Your instances</h1>
-		<EmptyState title="No instance yet">
-			<p>
-				An instance is one Minecraft with its own version, mods and worlds. You can have as many as you like.
-			</p>
-			{@render ways()}
-		</EmptyState>
-	{/if}
-	{#if app.os === 'windows'}
-		<section class="panel row sign">
-			<div>
-				<h2>Minecraft for Windows</h2>
-				<p class="muted">Bedrock Edition. ModKitsu only opens it; mods are for Java Edition.</p>
-			</div>
-			<button type="button" onclick={() => act('bedrock', () => api.openBedrock())}>Open Bedrock</button>
+				</div>
+			{:else}
+				<p>Bedrock Edition does not run on this system. On a computer it needs Windows.</p>
+			{/if}
+			<p class="muted">Instances, mods and the skins you wear here are for Java Edition.</p>
 		</section>
+	{:else}
+		{#if app.players && !app.players.all.length}
+			<section class="panel row sign">
+				<div>
+					<h2>To play, add your Minecraft</h2>
+					<p class="muted">
+						Only the button Play needs the Microsoft account that owns Minecraft: Java Edition. Everything
+						else works without it.
+					</p>
+				</div>
+				{#if app.players.ready}
+					<button type="button" class="primary" disabled={app.busy['sign in']} onclick={signIn}>
+						{app.busy['sign in'] ? 'Go on in your browser' : 'Sign in with Microsoft'}
+					</button>
+				{:else}
+					<p class="muted">Not possible yet: this build is not registered with Microsoft.</p>
+				{/if}
+			</section>
+		{/if}
+		{#if app.instances?.length}
+			<header class="row">
+				<h1>Your instances</h1>
+				{@render ways()}
+			</header>
+			<ul>
+				{#each app.instances as instance (instance.id)}
+					<li>
+						<button type="button" class="open" onclick={() => go({ page: 'instance', id: instance.id })}>
+							<Face src={instance.icon} />
+							<span>
+								<strong>{instance.name}</strong>
+								<span class="muted">{what(instance)}</span>
+							</span>
+						</button>
+						<div class="line">
+							<span class="muted">
+								{#if instance.id in app.games}Running
+								{:else if instance.played}Played {formatAgo(new Date(instance.played * 1000).toISOString())}
+								{:else}Not played yet{/if}
+							</span>
+							<PlayButton {instance} />
+						</div>
+					</li>
+				{/each}
+			</ul>
+		{:else if app.instances}
+			<h1>Your instances</h1>
+			<EmptyState title="No instance yet">
+				<p>
+					An instance is one Minecraft with its own version, mods and worlds. You can have as many as you
+					like.
+				</p>
+				{@render ways()}
+			</EmptyState>
+		{/if}
 	{/if}
 </div>
 
 {#if creating}<Create bind:open={creating} />{/if}
 
 <style>
+	/* The sky is behind them. */
+	.picks label:not(:hover, :has(:checked)) {
+		background: var(--surface);
+	}
 	header,
 	.sign {
 		justify-content: space-between;

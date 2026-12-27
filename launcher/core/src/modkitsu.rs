@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 use crate::{Error, Result, loopback::Loopback, said, secrets::Secrets};
 
 const TOKEN: &str = "modkitsu";
+/// The cookie of somebody signed in to the site.
+pub const SESSION: &str = "__Host-session";
 
 pub struct ModKitsu {
     pub client: Client,
@@ -22,6 +24,9 @@ pub struct Me {
     pub display_name: String,
     #[serde(default)]
     pub avatar_url: String,
+    /// Until when the user name stays, if it was changed a short time ago.
+    #[serde(default)]
+    pub rename_after: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -61,14 +66,16 @@ impl ModKitsu {
         Ok(answer.error_for_status()?)
     }
 
-    /// Signs in with the browser, where somebody signed in to the site allows it.
-    pub async fn sign_in(&self, open: impl FnOnce(&str) -> Result<()>) -> Result<Me> {
+    /// Signs in with the browser, where somebody signed in to the site allows it. Also gives the session
+    /// for the pages of the site.
+    pub async fn sign_in(&self, open: impl FnOnce(&str) -> Result<()>) -> Result<(Me, Option<String>)> {
         let back = Loopback::new().await?;
         let port = back.port.to_string();
         let query = [
             ("port", port.as_str()),
             ("state", &back.state),
             ("challenge", &back.challenge()),
+            ("site", "1"),
         ];
         let address = Url::parse_with_params(&self.url("/launcher/connect"), query);
         open(address.map_err(|e| Error::Said(e.to_string()))?.as_str())?;
@@ -92,11 +99,16 @@ impl ModKitsu {
         struct Given {
             token: String,
         }
+        let session = answer.headers().get_all("set-cookie").iter().find_map(|c| {
+            let (name, rest) = c.to_str().ok()?.split_once('=')?;
+            (name == SESSION).then(|| rest.split(';').next().unwrap_or_default().to_owned())
+        });
         let given: Given = answer.error_for_status()?.json().await?;
         self.secrets.set(TOKEN, &given.token);
-        self.me()
-            .await?
-            .map_or_else(|| said("ModKitsu did not accept the sign-in. Try again."), Ok)
+        match self.me().await? {
+            Some(me) => Ok((me, session)),
+            None => said("ModKitsu did not accept the sign-in. Try again."),
+        }
     }
 
     /// Who is signed in, if anybody.
@@ -118,11 +130,13 @@ impl ModKitsu {
         }
     }
 
-    /// The token stops working even if somebody has a copy of it.
-    pub async fn sign_out(&self) -> Result<()> {
-        let ended = self
-            .send(self.client.delete(self.url("/v1/auth/launcher/token")))
-            .await;
+    /// The token and the session stop working even if somebody has a copy of them.
+    pub async fn sign_out(&self, session: Option<String>) -> Result<()> {
+        let mut end = self.client.delete(self.url("/v1/auth/launcher/token"));
+        if let Some(session) = session {
+            end = end.json(&json!({"session": session}));
+        }
+        let ended = self.send(end).await;
         self.secrets.forget(TOKEN);
         match ended {
             Err(Error::Http(_)) => said(

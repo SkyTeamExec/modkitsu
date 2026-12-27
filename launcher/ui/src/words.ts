@@ -1,4 +1,4 @@
-import type { Instance, Item, Kind, Loader, Project, Source, Version } from './api.ts';
+import type { Instance, Item, Kind, Loader, Project, Source, Tag, Version } from './api.ts';
 
 export const KINDS = [
 	['release', 'Releases'],
@@ -52,6 +52,17 @@ export function left(bytes: number, speed: number): string {
 	return seconds < 60
 		? `about ${Math.max(5, Math.ceil(seconds / 5) * 5)} s left`
 		: `about ${Math.ceil(seconds / 60)} min left`;
+}
+
+/** The categories for this kind of project, under their headings. */
+export function filters(tags: Tag[], kind: Kind): [heading: string, tags: Tag[]][] {
+	const groups = new Map<string, Tag[]>();
+	for (const tag of tags) {
+		if (tag.kind !== 'category' || !tag.types.includes(kind)) continue;
+		const heading = tag.heading || 'Category';
+		groups.set(heading, [...(groups.get(heading) ?? []), tag]);
+	}
+	return [...groups];
 }
 
 const shares = (a: { marks: string[] }, b: { marks: string[] }) => a.marks.some((m) => b.marks.includes(m));

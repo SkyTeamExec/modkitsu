@@ -57,7 +57,7 @@ jobs:
             config=$(jq -nc --arg v "${GITHUB_REF_NAME#v}" --argjson sign "$SIGN" --arg key "$MODKITSU_UPDATE_PUBKEY" \
               '{version: $v, bundle: {createUpdaterArtifacts: $sign}, plugins: {updater: {pubkey: $key}}}')
           fi
-          ../ui/node_modules/.bin/tauri build --config "$config" --bundles "$BUNDLES" ${TARGET:+--target "$TARGET"} -- --locked
+          ../ui/node_modules/.bin/tauri build --verbose --config "$config" --bundles "$BUNDLES" ${TARGET:+--target "$TARGET"} -- --locked
         working-directory: launcher/app
         env:
           BUNDLES: ${{ matrix.bundles }}

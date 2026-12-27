@@ -228,6 +228,14 @@ on('DELETE', '/v1/me/accounts/{provider}', (call) => {
 	check(mine.size > 1, 'last_account', undefined, 409);
 	mine.delete(call.ids[0] as Provider);
 });
+// One list for everybody: there is no signing in on a second device here.
+on('GET', '/v1/me/sessions', () => ({ items: db.sessions, next_cursor: null }));
+on('DELETE', '/v1/me/sessions', () => {
+	db.sessions = db.sessions.filter((s) => s.current);
+});
+on('DELETE', '/v1/me/sessions/{id}', ({ ids }) => {
+	db.sessions = db.sessions.filter((s) => s.id !== ids[0]);
+});
 on('GET', '/v1/me/tokens', (call) => {
 	const { id } = call.user();
 	return page(

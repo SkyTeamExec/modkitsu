@@ -7,17 +7,21 @@
 	import Field from '#lib/components/Field.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import Problem from '#lib/components/Problem.svelte';
+	import { formatAgo, formatDate } from '#lib/content.ts';
 	import { at, submit } from '#lib/form.ts';
 
 	let { data, form } = $props();
+	let problem = $derived(form && 'problem' in form ? form.problem : undefined);
+	let ending = $derived(form && 'ending' in form ? form.ending : undefined);
 	let staff = $derived(['moderator', 'admin'].includes(data.account.role));
 	let setup = $derived(form && 'setup' in form ? form.setup : undefined);
+	const nameOf = (session: { device: string }) => session.device || 'Unknown device';
 </script>
 
 <Head title="Security settings" />
 
 {#snippet code()}
-	<Field label="Six-digit code" error={at(form?.problem, 'invalid_code')}>
+	<Field label="Six-digit code" error={at(problem, 'invalid_code')}>
 		{#snippet control(attrs)}
 			<input
 				class="code"
@@ -30,7 +34,7 @@
 			/>
 		{/snippet}
 	</Field>
-	<Problem problem={form?.problem} fields={['invalid_code']} />
+	<Problem {problem} fields={['invalid_code']} />
 {/snippet}
 
 <section class="panel setting">
@@ -107,9 +111,57 @@
 				</li>
 			</ol>
 		{:else}
-			<Problem problem={form?.problem} />
+			<Problem {problem} />
 			<form method="POST" action="?/start" {@attach enhance(submit())}>
 				<button class="primary">Set up two-factor</button>
+			</form>
+		{/if}
+	</div>
+</section>
+
+<section class="panel setting">
+	<div class="about">
+		<h2>Where you are signed in</h2>
+		<p>
+			Sign out what you do not recognize or no longer use. We keep the name of the browser and system, but not
+			the address or place.
+		</p>
+	</div>
+	<div class="stack">
+		<Problem problem={ending} />
+		<ul aria-label="Where you are signed in">
+			{#each data.sessions as session (session.id)}
+				<li>
+					<div>
+						<h3>{nameOf(session)}</h3>
+						<p class="muted">
+							{#if !session.current}Used <time datetime={session.last_used_at}>
+									{formatAgo(session.last_used_at)}
+								</time>, signed{:else}Signed{/if}
+							in <time datetime={session.created_at}>{formatDate(session.created_at)}</time>
+						</p>
+					</div>
+					{#if session.current}
+						<Badge tone="ok">This device</Badge>
+					{:else}
+						<form method="POST" action="?/end" {@attach enhance(submit(`Signed out ${nameOf(session)}`))}>
+							<button name="id" value={session.id}>
+								Sign out<span class="visually-hidden"> {nameOf(session)}</span>
+							</button>
+						</form>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+		{#if data.sessions.length > 1}
+			<form method="POST" action="?/end" {@attach enhance(submit('Signed out everywhere else'))}>
+				<button
+					class="danger"
+					data-confirm="Sign out all other devices? You stay signed in here and have to sign in again there. API tokens keep working."
+					data-action="Sign out all"
+				>
+					<Icon name="leave" />Sign out all other devices
+				</button>
 			</form>
 		{/if}
 	</div>
@@ -132,6 +184,26 @@
 	h3 {
 		font-size: 1rem;
 		font-weight: 600;
+	}
+	ul {
+		padding: 0;
+		list-style: none;
+	}
+	ul li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 0.9rem 0;
+	}
+	ul li + li {
+		border-top: 1px solid var(--line);
+	}
+	ul li:first-child {
+		padding-top: 0;
+	}
+	ul p {
+		font-size: var(--small);
 	}
 	ol {
 		padding-inline-start: 1.25rem;

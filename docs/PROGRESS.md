@@ -246,7 +246,8 @@ Read: every endpoint, the calls between services, the web server, logs, erasure 
 - Fixed: traces carried the visitor's address and browser to whoever receives them (`platform/httpx`).
 - Fixed: pictures were published with their metadata, such as where a photo was taken. Now only what makes the picture is kept (`services/file/image.go`). Pictures uploaded before stay as they are.
 - Fixed: some answers for one account, such as revenue, did not say `no-store` (`platform/auth`).
-- Open: see "Sessions", "Pictures of drafts" and "Visitor addresses" below.
+- Fixed since: people see where they are signed in, and can end one session or all others (`services/identity/device.go`).
+- Open: see "Pictures of drafts" and "Visitor addresses" below.
 
 ## Known gaps
 
@@ -274,7 +275,7 @@ Read: every endpoint, the calls between services, the web server, logs, erasure 
 - Deleted accounts' ids remain in outbox rows, NATS streams (until their retention ends) and audit logs.
 - `/v1/me/export` does not include follows, comments, notifications or preferences.
 - A sole owner who deletes their account leaves the project without members.
-- Sessions: nobody can see their sessions or end all of them. A stolen one lasts up to 30 days unless its owner turns two-factor on or deletes the account.
+- Sessions from before v0.5.4 show as "Unknown device" until they end. Nobody is told by email about a new sign-in.
 - Pictures of drafts and hidden projects are in the public bucket for good, at an address nobody can guess.
 - Visitor addresses: production uses `X-Real-IP` behind Cloudflare's proxy, so visitors may share one rate limit (`deploy/docker/README.md`).
 - Staff cannot suspend or close an account: identity has no route or command for it.

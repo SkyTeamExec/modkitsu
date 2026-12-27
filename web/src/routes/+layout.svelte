@@ -83,7 +83,8 @@
 				['/about', 'About'],
 				['/news', 'News'],
 				['/changelog', 'Changelog'],
-				['/help', 'Help']
+				['/help', 'Help'],
+				['https://discord.gg/uwvSB4zKtS', 'Discord']
 			]
 		],
 		[

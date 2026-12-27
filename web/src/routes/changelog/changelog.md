@@ -2,6 +2,7 @@
 
 ### Added
 
+- See where you are signed in, and sign out one device or all others, in the security settings.
 - Collections: keep projects together with the bookmark, and share them with a link or on your profile.
 - The number of followers, on projects and in every list.
 - Shaders, as a type of their own.

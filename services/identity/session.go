@@ -82,10 +82,16 @@ func (s store) Introspect(ctx context.Context, c auth.Credential) (auth.Principa
 			}
 		}
 	case c.Session != "":
-		err = s.pool.QueryRow(ctx, `SELECT u.id, u.username, u.role, s.csrf_token, s.mfa_passed, m.confirmed_at IS NOT NULL
+		var lastUsed *time.Time
+		err = s.pool.QueryRow(ctx, `SELECT s.last_used_at, u.id, u.username, u.role, s.csrf_token, s.mfa_passed, m.confirmed_at IS NOT NULL
 			FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN mfa_credentials m ON m.user_id = u.id
 			WHERE s.token_hash = $1 AND s.expires_at > now() AND u.deleted_at IS NULL`, digest(c.Session)).
-			Scan(&p.UserID, &p.Username, &p.Role, &p.CSRF, &passed, &enabled)
+			Scan(&lastUsed, &p.UserID, &p.Username, &p.Role, &p.CSRF, &passed, &enabled)
+		if err == nil && (lastUsed == nil || time.Since(*lastUsed) > time.Hour) {
+			if _, err := s.pool.Exec(ctx, "UPDATE sessions SET last_used_at = now() WHERE token_hash = $1", digest(c.Session)); err != nil {
+				return auth.Principal{}, fmt.Errorf("touch session: %w", err)
+			}
+		}
 		p.MFA = enabled && passed
 		p.MFAPending = enabled && !passed
 	default:
@@ -111,10 +117,10 @@ func effective(r auth.Role, mfa bool) auth.Role {
 }
 
 // newSession stores a session and hands its token to the browser.
-func (a *api) newSession(ctx context.Context, w http.ResponseWriter, userID uuid.UUID) error {
+func (a *api) newSession(ctx context.Context, w http.ResponseWriter, userID uuid.UUID, device string) error {
 	token := newSecret()
-	_, err := a.pool.Exec(ctx, "INSERT INTO sessions (token_hash, user_id, csrf_token, expires_at) VALUES ($1, $2, $3, $4)",
-		digest(token), userID, newSecret(), time.Now().Add(sessionTTL))
+	_, err := a.pool.Exec(ctx, "INSERT INTO sessions (token_hash, user_id, csrf_token, expires_at, device) VALUES ($1, $2, $3, $4, $5)",
+		digest(token), userID, newSecret(), time.Now().Add(sessionTTL), device)
 	if err != nil {
 		return fmt.Errorf("new session: %w", err)
 	}

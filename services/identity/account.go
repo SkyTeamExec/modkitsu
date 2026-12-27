@@ -84,7 +84,8 @@ func (a *api) export(w http.ResponseWriter, r *http.Request) {
 		'oauth_accounts', (SELECT coalesce(jsonb_agg(jsonb_build_object('provider', provider, 'provider_user_id', provider_user_id, 'email', email)), '[]')
 			FROM oauth_accounts WHERE user_id = $1),
 		'picture_jpeg_base64', (SELECT translate(encode(jpeg, 'base64'), E'\\n', '') FROM user_avatars WHERE user_id = $1),
-		'sessions', (SELECT coalesce(jsonb_agg(jsonb_build_object('created_at', created_at, 'expires_at', expires_at)), '[]')
+		'sessions', (SELECT coalesce(jsonb_agg(jsonb_build_object('device', device, 'created_at', created_at,
+			'expires_at', expires_at, 'last_used_at', last_used_at)), '[]')
 			FROM sessions WHERE user_id = $1),
 		'api_tokens', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'scopes', scopes,
 			'created_at', created_at, 'expires_at', expires_at, 'last_used_at', last_used_at)), '[]')

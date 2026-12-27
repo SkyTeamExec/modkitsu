@@ -559,6 +559,16 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 				...{ created_at: ago(20), expires_at: ago(-70), last_used_at: ago(1) }
 			}
 		],
+		sessions: (
+			[
+				['1', 'Firefox on Windows', 0, 2],
+				['2', 'Safari on iPhone', 1, 12],
+				['3', '', 9, 26]
+			] as const
+		).map(([n, device, used, made]) => ({
+			...{ id: `00000000-0000-7000-9000-00000000000${n}`, device, current: n === '1' },
+			...{ created_at: ago(made), last_used_at: ago(used), expires_at: ago(made - 30) }
+		})),
 		rates: [
 			{ period: month(3), creator_bps: 8000 },
 			{ period: month(-1), creator_bps: 8250 }

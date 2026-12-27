@@ -220,7 +220,7 @@ func (a *api) callback(w http.ResponseWriter, r *http.Request) {
 		internalError(w, r, err)
 		return
 	}
-	if err := a.newSession(r.Context(), w, userID); err != nil {
+	if err := a.newSession(r.Context(), w, userID, device(r.UserAgent())); err != nil {
 		internalError(w, r, err)
 		return
 	}

@@ -710,6 +710,119 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/me/sessions': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Where the caller is signed in: the session that asks first, then by last use */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description at most 100 sessions */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['sessions'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		/** End every session of the caller but the one that asks */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ended */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/sessions/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: components['parameters']['id'];
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** End another session of the caller */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: components['parameters']['id'];
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ended */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description this is the session that asks; use /v1/auth/logout */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/me/tokens': {
 		parameters: {
 			query?: never;
@@ -6214,6 +6327,26 @@ export interface components {
 			expires_at: string;
 			/** Format: date-time */
 			last_used_at: string | null;
+		};
+		sessions: {
+			next_cursor: string | null;
+			items: {
+				/** Format: uuid */
+				id: string;
+				/** @description browser and system, as in Firefox on Windows; empty if unknown */
+				device: string;
+				/** @description the session that asks */
+				current: boolean;
+				/** Format: date-time */
+				created_at: string;
+				/**
+				 * Format: date-time
+				 * @description right to the hour
+				 */
+				last_used_at: string;
+				/** Format: date-time */
+				expires_at: string;
+			}[];
 		};
 		tokens: {
 			next_cursor: string | null;

@@ -232,6 +232,38 @@ paths:
         "422": {description: wrong code}
         "429": {description: too many attempts}
         default: {$ref: "#/components/responses/problem"}
+  /v1/me/sessions:
+    get:
+      summary: "Where the caller is signed in: the session that asks first, then by last use"
+      security: [{session: []}]
+      responses:
+        "200":
+          description: at most 100 sessions
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/sessions"}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: End every session of the caller but the one that asks
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      responses:
+        "204": {description: ended}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/sessions/{id}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    delete:
+      summary: End another session of the caller
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      responses:
+        "204": {description: ended}
+        "404": {description: not found}
+        "409": {description: this is the session that asks; use /v1/auth/logout}
+        default: {$ref: "#/components/responses/problem"}
   /v1/me/tokens:
     get:
       summary: "List API tokens: items and next_cursor"
@@ -2099,6 +2131,23 @@ components:
         created_at: {type: string, format: date-time}
         expires_at: {type: string, format: date-time}
         last_used_at: {type: [string, "null"], format: date-time}
+    sessions:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        next_cursor: {type: [string, "null"]}
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, device, current, created_at, last_used_at, expires_at]
+            properties:
+              id: {type: string, format: uuid}
+              device: {type: string, description: "browser and system, as in Firefox on Windows; empty if unknown"}
+              current: {type: boolean, description: the session that asks}
+              created_at: {type: string, format: date-time}
+              last_used_at: {type: string, format: date-time, description: right to the hour}
+              expires_at: {type: string, format: date-time}
     tokens:
       type: object
       required: [items, next_cursor]

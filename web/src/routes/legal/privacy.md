@@ -9,7 +9,7 @@ When you open the page for copying projects from Modrinth, we ask Modrinth which
 We also store:
 
 - the projects, versions, files, reports and appeals you submit;
-- when your sessions and API tokens were made and when they expire, with the secrets kept only as hashes;
+- when your sessions and API tokens were made, last used and expire, with the secrets kept only as hashes, and for a session the name of the browser and system, such as Firefox on Windows;
 - the projects you follow, your comments, your notifications and what you want to hear about;
 - which versions you downloaded while signed in, to warn you if one turns out to be malicious;
 - your two-factor secret, encrypted, if you turn two-factor on;

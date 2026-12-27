@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { encode } from 'uqr';
-import { api, attempt, forwardSession } from '#lib/server/api.ts';
+import { api, attempt, forwardSession, ok } from '#lib/server/api.ts';
 import { read } from '#lib/server/form.ts';
 import { signedIn } from '#lib/server/session.ts';
 
@@ -17,7 +17,24 @@ const sixDigits = (value: string) =>
 	/^\d{6}$/.test(value.replace(/\s/g, '')) ? value.replace(/\s/g, '') : null;
 const notSixDigits = { status: 422, code: 'invalid_code', detail: 'The code has six digits.' };
 
+export async function load(event) {
+	await event.parent();
+	return { sessions: (await ok(api(event).GET('/v1/me/sessions'))).items };
+}
+
 export const actions = {
+	// One session, or without an id all but this one.
+	end: async (event) => {
+		const { csrf } = await signedIn(event);
+		const { id } = read(await event.request.formData(), 'id');
+		const { problem } = await attempt(
+			id
+				? api(event).DELETE('/v1/me/sessions/{id}', { params: { header: csrf, path: { id } } })
+				: api(event).DELETE('/v1/me/sessions', { params: { header: csrf } })
+		);
+		// It ended in the meantime, which is what was asked for.
+		if (problem && problem.status !== 404) return fail(problem.status, { ending: problem });
+	},
 	start: async (event) => {
 		const { csrf } = await signedIn(event);
 		const { data, problem } = await attempt(api(event).POST('/v1/me/mfa/totp', { params: { header: csrf } }));

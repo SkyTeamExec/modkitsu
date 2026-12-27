@@ -135,6 +135,7 @@ type client struct {
 	cookies      map[string]string
 	csrf, bearer string
 	accept       string
+	agent        string
 }
 
 func (a app) client() *client { return &client{a: a, cookies: map[string]string{}} }
@@ -165,6 +166,9 @@ func (c *client) do(t *testing.T, method, path, body string) response {
 	}
 	if c.accept != "" {
 		req.Header.Set("Accept", c.accept)
+	}
+	if c.agent != "" {
+		req.Header.Set("User-Agent", c.agent)
 	}
 	if c.bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+c.bearer)
@@ -592,6 +596,9 @@ func TestAccessMatrix(t *testing.T) {
 		"GET /v1/me/accounts":               people,
 		"POST /v1/me/accounts/{provider}":   people,
 		"DELETE /v1/me/accounts/{provider}": people,
+		"GET /v1/me/sessions":               people,
+		"DELETE /v1/me/sessions":            people,
+		"DELETE /v1/me/sessions/{id}":       people,
 		"GET /v1/me/tokens":                 people,
 		"POST /v1/me/tokens":                people,
 		"DELETE /v1/me/tokens/{id}":         people,

@@ -471,6 +471,48 @@ test('two-factor on and off', async ({ page }, info) => {
 	await expect(page.getByRole('button', { name: 'Set up two-factor' })).toBeVisible();
 });
 
+test('sign out other devices', async ({ page, browser }, info) => {
+	const name = `roams${unique()}`;
+	await signIn(page, name, '/settings/security');
+	const devices = main(page).getByRole('list', { name: 'Where you are signed in' }).getByRole('listitem');
+	await expect(devices).toHaveCount(1);
+	await expect(devices).toContainText('This device');
+	await expect(devices).toContainText(/ on /);
+	await expect(page.getByRole('button', { name: 'Sign out all other devices' })).toHaveCount(0);
+
+	const others: Page[] = [];
+	for (const userAgent of [
+		'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) Version/18.5 Mobile/15E148 Safari/604.1',
+		'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0',
+		'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/140.0.0.0 Safari/537.36'
+	]) {
+		const other = await (await browser.newContext({ userAgent })).newPage();
+		await signIn(other, name, '/settings');
+		await other.waitForURL('/settings');
+		others.push(other);
+	}
+	const signedOut = async (other: Page) => {
+		await other.goto('/settings');
+		return new URL(other.url()).pathname === '/signin';
+	};
+	await open(page, '/settings/security');
+	await expect(devices).toHaveCount(4);
+	await expect(devices.first()).toContainText('This device');
+	await inspectBoth(page, info, `sessions-${info.project.name}`);
+
+	await page.getByRole('button', { name: 'Sign out Safari on iPhone' }).click();
+	await expect(devices).toHaveCount(3);
+	expect(await Promise.all(others.map(signedOut))).toEqual([true, false, false]);
+
+	await page.getByRole('button', { name: 'Sign out all other devices' }).click();
+	await agree(page, 'Sign out all');
+	await expect(devices).toHaveCount(1);
+	expect(await Promise.all(others.map(signedOut))).toEqual([true, true, true]);
+	await page.reload();
+	await expect(devices).toContainText('This device');
+	for (const other of others) await other.context().close();
+});
+
 test('one account, several providers', async ({ page }, info) => {
 	const [name, other] = [`many${unique()}`, `other${unique()}`];
 	const linked = (provider: string) =>

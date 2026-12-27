@@ -47,7 +47,7 @@ services:
     entrypoint: [sh, -euc]
     command:
       - |
-        names="identity catalog file moderation search community notification analytics revenue"
+        names="identity catalog file moderation search community notification analytics revenue botkitsu"
         cd /certs
         fresh=yes
         for n in $$names; do
@@ -91,12 +91,15 @@ services:
       PASSWORD_notification: ${NOTIFICATION_DB_PASSWORD:?see env.sh}
       PASSWORD_analytics: ${ANALYTICS_DB_PASSWORD:?see env.sh}
       PASSWORD_revenue: ${REVENUE_DB_PASSWORD:?see env.sh}
+      # Only for the Discord bot (github.com/SkyTeamExec/BotKitsu); empty: no database for it.
+      PASSWORD_botkitsu: ${BOTKITSU_DB_PASSWORD:-}
     entrypoint: [sh, -euc]
     command:
       - |
         for i in $$(seq 60); do pg_isready -q && break; sleep 1; done
-        for name in identity catalog file scan moderation search community notification analytics revenue; do
+        for name in identity catalog file scan moderation search community notification analytics revenue botkitsu; do
           eval "password=\$$PASSWORD_$$name"
+          [ -n "$$password" ] || continue
           psql -qv ON_ERROR_STOP=1 -v name=$$name -v role=$${name}_app -v password="$$password" <<'SQL'
         SELECT format('CREATE DATABASE %I', :'name') WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'name') \gexec
         SELECT format('CREATE ROLE %I LOGIN', :'role') WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'role') \gexec

@@ -23,6 +23,102 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type GetUserByDiscordIDRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	DiscordId     string                 `protobuf:"bytes,1,opt,name=discord_id,json=discordId,proto3" json:"discord_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetUserByDiscordIDRequest) Reset() {
+	*x = GetUserByDiscordIDRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetUserByDiscordIDRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetUserByDiscordIDRequest) ProtoMessage() {}
+
+func (x *GetUserByDiscordIDRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetUserByDiscordIDRequest.ProtoReflect.Descriptor instead.
+func (*GetUserByDiscordIDRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *GetUserByDiscordIDRequest) GetDiscordId() string {
+	if x != nil {
+		return x.DiscordId
+	}
+	return ""
+}
+
+type GetUserByDiscordIDResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Username      string                 `protobuf:"bytes,2,opt,name=username,proto3" json:"username,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetUserByDiscordIDResponse) Reset() {
+	*x = GetUserByDiscordIDResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetUserByDiscordIDResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetUserByDiscordIDResponse) ProtoMessage() {}
+
+func (x *GetUserByDiscordIDResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetUserByDiscordIDResponse.ProtoReflect.Descriptor instead.
+func (*GetUserByDiscordIDResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *GetUserByDiscordIDResponse) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *GetUserByDiscordIDResponse) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
 type GetModrinthIDRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
@@ -32,7 +128,7 @@ type GetModrinthIDRequest struct {
 
 func (x *GetModrinthIDRequest) Reset() {
 	*x = GetModrinthIDRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[0]
+	mi := &file_identity_v1_identity_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -44,7 +140,7 @@ func (x *GetModrinthIDRequest) String() string {
 func (*GetModrinthIDRequest) ProtoMessage() {}
 
 func (x *GetModrinthIDRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[0]
+	mi := &file_identity_v1_identity_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -57,7 +153,7 @@ func (x *GetModrinthIDRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetModrinthIDRequest.ProtoReflect.Descriptor instead.
 func (*GetModrinthIDRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{0}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *GetModrinthIDRequest) GetUserId() string {
@@ -76,7 +172,7 @@ type GetModrinthIDResponse struct {
 
 func (x *GetModrinthIDResponse) Reset() {
 	*x = GetModrinthIDResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[1]
+	mi := &file_identity_v1_identity_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -88,7 +184,7 @@ func (x *GetModrinthIDResponse) String() string {
 func (*GetModrinthIDResponse) ProtoMessage() {}
 
 func (x *GetModrinthIDResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[1]
+	mi := &file_identity_v1_identity_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -101,7 +197,7 @@ func (x *GetModrinthIDResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetModrinthIDResponse.ProtoReflect.Descriptor instead.
 func (*GetModrinthIDResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{1}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *GetModrinthIDResponse) GetModrinthId() string {
@@ -120,7 +216,7 @@ type GetEmailRequest struct {
 
 func (x *GetEmailRequest) Reset() {
 	*x = GetEmailRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[2]
+	mi := &file_identity_v1_identity_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -132,7 +228,7 @@ func (x *GetEmailRequest) String() string {
 func (*GetEmailRequest) ProtoMessage() {}
 
 func (x *GetEmailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[2]
+	mi := &file_identity_v1_identity_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -145,7 +241,7 @@ func (x *GetEmailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetEmailRequest.ProtoReflect.Descriptor instead.
 func (*GetEmailRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{2}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GetEmailRequest) GetUserId() string {
@@ -165,7 +261,7 @@ type GetEmailResponse struct {
 
 func (x *GetEmailResponse) Reset() {
 	*x = GetEmailResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[3]
+	mi := &file_identity_v1_identity_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -177,7 +273,7 @@ func (x *GetEmailResponse) String() string {
 func (*GetEmailResponse) ProtoMessage() {}
 
 func (x *GetEmailResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[3]
+	mi := &file_identity_v1_identity_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -190,7 +286,7 @@ func (x *GetEmailResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetEmailResponse.ProtoReflect.Descriptor instead.
 func (*GetEmailResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{3}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *GetEmailResponse) GetEmail() string {
@@ -213,7 +309,7 @@ type IntrospectRequest struct {
 
 func (x *IntrospectRequest) Reset() {
 	*x = IntrospectRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[4]
+	mi := &file_identity_v1_identity_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -225,7 +321,7 @@ func (x *IntrospectRequest) String() string {
 func (*IntrospectRequest) ProtoMessage() {}
 
 func (x *IntrospectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[4]
+	mi := &file_identity_v1_identity_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -238,7 +334,7 @@ func (x *IntrospectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntrospectRequest.ProtoReflect.Descriptor instead.
 func (*IntrospectRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{4}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *IntrospectRequest) GetCredential() isIntrospectRequest_Credential {
@@ -298,7 +394,7 @@ type IntrospectResponse struct {
 
 func (x *IntrospectResponse) Reset() {
 	*x = IntrospectResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[5]
+	mi := &file_identity_v1_identity_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -310,7 +406,7 @@ func (x *IntrospectResponse) String() string {
 func (*IntrospectResponse) ProtoMessage() {}
 
 func (x *IntrospectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[5]
+	mi := &file_identity_v1_identity_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -323,7 +419,7 @@ func (x *IntrospectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntrospectResponse.ProtoReflect.Descriptor instead.
 func (*IntrospectResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{5}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *IntrospectResponse) GetUserId() string {
@@ -372,7 +468,13 @@ var File_identity_v1_identity_proto protoreflect.FileDescriptor
 
 const file_identity_v1_identity_proto_rawDesc = "" +
 	"\n" +
-	"\x1aidentity/v1/identity.proto\x12\videntity.v1\"/\n" +
+	"\x1aidentity/v1/identity.proto\x12\videntity.v1\":\n" +
+	"\x19GetUserByDiscordIDRequest\x12\x1d\n" +
+	"\n" +
+	"discord_id\x18\x01 \x01(\tR\tdiscordId\"Q\n" +
+	"\x1aGetUserByDiscordIDResponse\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1a\n" +
+	"\busername\x18\x02 \x01(\tR\busername\"/\n" +
 	"\x14GetModrinthIDRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\"8\n" +
 	"\x15GetModrinthIDResponse\x12\x1f\n" +
@@ -394,12 +496,13 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x06scopes\x18\x04 \x03(\tR\x06scopes\x12\x10\n" +
 	"\x03mfa\x18\x05 \x01(\bR\x03mfa\x12\x1d\n" +
 	"\n" +
-	"csrf_token\x18\x06 \x01(\tR\tcsrfToken2\x81\x02\n" +
+	"csrf_token\x18\x06 \x01(\tR\tcsrfToken2\xe8\x02\n" +
 	"\x0fIdentityService\x12M\n" +
 	"\n" +
 	"Introspect\x12\x1e.identity.v1.IntrospectRequest\x1a\x1f.identity.v1.IntrospectResponse\x12G\n" +
 	"\bGetEmail\x12\x1c.identity.v1.GetEmailRequest\x1a\x1d.identity.v1.GetEmailResponse\x12V\n" +
-	"\rGetModrinthID\x12!.identity.v1.GetModrinthIDRequest\x1a\".identity.v1.GetModrinthIDResponseBBZ@github.com/UnknowUser0/modkitsu/api/proto/identity/v1;identityv1b\x06proto3"
+	"\rGetModrinthID\x12!.identity.v1.GetModrinthIDRequest\x1a\".identity.v1.GetModrinthIDResponse\x12e\n" +
+	"\x12GetUserByDiscordID\x12&.identity.v1.GetUserByDiscordIDRequest\x1a'.identity.v1.GetUserByDiscordIDResponseBBZ@github.com/UnknowUser0/modkitsu/api/proto/identity/v1;identityv1b\x06proto3"
 
 var (
 	file_identity_v1_identity_proto_rawDescOnce sync.Once
@@ -413,24 +516,28 @@ func file_identity_v1_identity_proto_rawDescGZIP() []byte {
 	return file_identity_v1_identity_proto_rawDescData
 }
 
-var file_identity_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_identity_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_identity_v1_identity_proto_goTypes = []any{
-	(*GetModrinthIDRequest)(nil),  // 0: identity.v1.GetModrinthIDRequest
-	(*GetModrinthIDResponse)(nil), // 1: identity.v1.GetModrinthIDResponse
-	(*GetEmailRequest)(nil),       // 2: identity.v1.GetEmailRequest
-	(*GetEmailResponse)(nil),      // 3: identity.v1.GetEmailResponse
-	(*IntrospectRequest)(nil),     // 4: identity.v1.IntrospectRequest
-	(*IntrospectResponse)(nil),    // 5: identity.v1.IntrospectResponse
+	(*GetUserByDiscordIDRequest)(nil),  // 0: identity.v1.GetUserByDiscordIDRequest
+	(*GetUserByDiscordIDResponse)(nil), // 1: identity.v1.GetUserByDiscordIDResponse
+	(*GetModrinthIDRequest)(nil),       // 2: identity.v1.GetModrinthIDRequest
+	(*GetModrinthIDResponse)(nil),      // 3: identity.v1.GetModrinthIDResponse
+	(*GetEmailRequest)(nil),            // 4: identity.v1.GetEmailRequest
+	(*GetEmailResponse)(nil),           // 5: identity.v1.GetEmailResponse
+	(*IntrospectRequest)(nil),          // 6: identity.v1.IntrospectRequest
+	(*IntrospectResponse)(nil),         // 7: identity.v1.IntrospectResponse
 }
 var file_identity_v1_identity_proto_depIdxs = []int32{
-	4, // 0: identity.v1.IdentityService.Introspect:input_type -> identity.v1.IntrospectRequest
-	2, // 1: identity.v1.IdentityService.GetEmail:input_type -> identity.v1.GetEmailRequest
-	0, // 2: identity.v1.IdentityService.GetModrinthID:input_type -> identity.v1.GetModrinthIDRequest
-	5, // 3: identity.v1.IdentityService.Introspect:output_type -> identity.v1.IntrospectResponse
-	3, // 4: identity.v1.IdentityService.GetEmail:output_type -> identity.v1.GetEmailResponse
-	1, // 5: identity.v1.IdentityService.GetModrinthID:output_type -> identity.v1.GetModrinthIDResponse
-	3, // [3:6] is the sub-list for method output_type
-	0, // [0:3] is the sub-list for method input_type
+	6, // 0: identity.v1.IdentityService.Introspect:input_type -> identity.v1.IntrospectRequest
+	4, // 1: identity.v1.IdentityService.GetEmail:input_type -> identity.v1.GetEmailRequest
+	2, // 2: identity.v1.IdentityService.GetModrinthID:input_type -> identity.v1.GetModrinthIDRequest
+	0, // 3: identity.v1.IdentityService.GetUserByDiscordID:input_type -> identity.v1.GetUserByDiscordIDRequest
+	7, // 4: identity.v1.IdentityService.Introspect:output_type -> identity.v1.IntrospectResponse
+	5, // 5: identity.v1.IdentityService.GetEmail:output_type -> identity.v1.GetEmailResponse
+	3, // 6: identity.v1.IdentityService.GetModrinthID:output_type -> identity.v1.GetModrinthIDResponse
+	1, // 7: identity.v1.IdentityService.GetUserByDiscordID:output_type -> identity.v1.GetUserByDiscordIDResponse
+	4, // [4:8] is the sub-list for method output_type
+	0, // [0:4] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
@@ -441,7 +548,7 @@ func file_identity_v1_identity_proto_init() {
 	if File_identity_v1_identity_proto != nil {
 		return
 	}
-	file_identity_v1_identity_proto_msgTypes[4].OneofWrappers = []any{
+	file_identity_v1_identity_proto_msgTypes[6].OneofWrappers = []any{
 		(*IntrospectRequest_Session)(nil),
 		(*IntrospectRequest_Token)(nil),
 	}
@@ -451,7 +558,7 @@ func file_identity_v1_identity_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_identity_v1_identity_proto_rawDesc), len(file_identity_v1_identity_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

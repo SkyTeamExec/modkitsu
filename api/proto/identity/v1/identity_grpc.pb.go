@@ -21,9 +21,10 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	IdentityService_Introspect_FullMethodName    = "/identity.v1.IdentityService/Introspect"
-	IdentityService_GetEmail_FullMethodName      = "/identity.v1.IdentityService/GetEmail"
-	IdentityService_GetModrinthID_FullMethodName = "/identity.v1.IdentityService/GetModrinthID"
+	IdentityService_Introspect_FullMethodName         = "/identity.v1.IdentityService/Introspect"
+	IdentityService_GetEmail_FullMethodName           = "/identity.v1.IdentityService/GetEmail"
+	IdentityService_GetModrinthID_FullMethodName      = "/identity.v1.IdentityService/GetModrinthID"
+	IdentityService_GetUserByDiscordID_FullMethodName = "/identity.v1.IdentityService/GetUserByDiscordID"
 )
 
 // IdentityServiceClient is the client API for IdentityService service.
@@ -38,6 +39,9 @@ type IdentityServiceClient interface {
 	GetEmail(ctx context.Context, in *GetEmailRequest, opts ...grpc.CallOption) (*GetEmailResponse, error)
 	// GetModrinthID tells who a person is at Modrinth, for catalog alone. Empty: not linked.
 	GetModrinthID(ctx context.Context, in *GetModrinthIDRequest, opts ...grpc.CallOption) (*GetModrinthIDResponse, error)
+	// GetUserByDiscordID tells whose Discord account this is, for the Discord bot
+	// alone. Both fields empty: nobody's.
+	GetUserByDiscordID(ctx context.Context, in *GetUserByDiscordIDRequest, opts ...grpc.CallOption) (*GetUserByDiscordIDResponse, error)
 }
 
 type identityServiceClient struct {
@@ -78,6 +82,16 @@ func (c *identityServiceClient) GetModrinthID(ctx context.Context, in *GetModrin
 	return out, nil
 }
 
+func (c *identityServiceClient) GetUserByDiscordID(ctx context.Context, in *GetUserByDiscordIDRequest, opts ...grpc.CallOption) (*GetUserByDiscordIDResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetUserByDiscordIDResponse)
+	err := c.cc.Invoke(ctx, IdentityService_GetUserByDiscordID_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // IdentityServiceServer is the server API for IdentityService service.
 // All implementations must embed UnimplementedIdentityServiceServer
 // for forward compatibility.
@@ -90,6 +104,9 @@ type IdentityServiceServer interface {
 	GetEmail(context.Context, *GetEmailRequest) (*GetEmailResponse, error)
 	// GetModrinthID tells who a person is at Modrinth, for catalog alone. Empty: not linked.
 	GetModrinthID(context.Context, *GetModrinthIDRequest) (*GetModrinthIDResponse, error)
+	// GetUserByDiscordID tells whose Discord account this is, for the Discord bot
+	// alone. Both fields empty: nobody's.
+	GetUserByDiscordID(context.Context, *GetUserByDiscordIDRequest) (*GetUserByDiscordIDResponse, error)
 	mustEmbedUnimplementedIdentityServiceServer()
 }
 
@@ -108,6 +125,9 @@ func (UnimplementedIdentityServiceServer) GetEmail(context.Context, *GetEmailReq
 }
 func (UnimplementedIdentityServiceServer) GetModrinthID(context.Context, *GetModrinthIDRequest) (*GetModrinthIDResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetModrinthID not implemented")
+}
+func (UnimplementedIdentityServiceServer) GetUserByDiscordID(context.Context, *GetUserByDiscordIDRequest) (*GetUserByDiscordIDResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetUserByDiscordID not implemented")
 }
 func (UnimplementedIdentityServiceServer) mustEmbedUnimplementedIdentityServiceServer() {}
 func (UnimplementedIdentityServiceServer) testEmbeddedByValue()                         {}
@@ -184,6 +204,24 @@ func _IdentityService_GetModrinthID_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IdentityService_GetUserByDiscordID_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetUserByDiscordIDRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).GetUserByDiscordID(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_GetUserByDiscordID_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).GetUserByDiscordID(ctx, req.(*GetUserByDiscordIDRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // IdentityService_ServiceDesc is the grpc.ServiceDesc for IdentityService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -202,6 +240,10 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetModrinthID",
 			Handler:    _IdentityService_GetModrinthID_Handler,
+		},
+		{
+			MethodName: "GetUserByDiscordID",
+			Handler:    _IdentityService_GetUserByDiscordID_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

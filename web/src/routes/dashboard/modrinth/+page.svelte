@@ -25,7 +25,7 @@
 				<p>
 					<strong>{copied.title} is copied, with {count(copied.versions)}.</strong> The files follow in the
 					next minutes.
-					<a href="/dashboard/{copied.slug}">Open the project</a>
+					<a href="/dashboard/{copied.slug}/versions">Open the project</a>
 				</p>
 				{#if copied.left_out}
 					<p>
@@ -54,7 +54,7 @@
 								<p>{p.summary}</p>
 							</div>
 							{#if p.copied_to}
-								<p>Copied. <a href="/dashboard/{p.copied_to}">Open {p.title}</a></p>
+								<p>Copied. <a href="/dashboard/{p.copied_to}/versions">Open {p.title}</a></p>
 							{:else}
 								<form method="POST" class="stack" {@attach enhance(submit())}>
 									<input type="hidden" name="id" value={p.id} />

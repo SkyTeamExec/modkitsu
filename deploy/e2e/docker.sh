@@ -54,7 +54,10 @@ for await (const file of new Bun.Glob('*.yaml').scan(`${root}/deploy/docker`)) {
 			GITHUB_AUTH_URL: 'http://localhost:9096/authorize',
 			GITHUB_TOKEN_URL: 'http://fakeoauth:9096/token', GITHUB_USER_URL: 'http://fakeoauth:9096/github/user'
 		});
-	if (name === 'imgproxy') stack.services.imgproxy.environment.IMGPROXY_IGNORE_SSL_VERIFICATION = 'true';
+	if (name === 'imgproxy')
+		Object.assign(stack.services.imgproxy.environment, {
+			IMGPROXY_IGNORE_SSL_VERIFICATION: 'true', IMGPROXY_ALLOW_PRIVATE_SOURCE_ADDRESSES: 'true'
+		});
 	await Bun.write(`${out}/${name}/docker-compose.yml`, stringify(stack, { lineWidth: 1000 }));
 }
 TS

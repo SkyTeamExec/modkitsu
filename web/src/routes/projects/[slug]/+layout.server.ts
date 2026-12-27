@@ -1,4 +1,6 @@
 import { api } from '#lib/server/api.ts';
+import { followers } from '#lib/server/cards.ts';
+import { collections } from '#lib/server/collections.ts';
 import { picture, shared } from '#lib/server/images.ts';
 import { people } from '#lib/server/names.ts';
 import { published, project } from '#lib/server/projects.ts';
@@ -15,6 +17,8 @@ export async function load(event) {
 	const open = found.visibility === 'public' || found.visibility === 'unlisted';
 	const versions = published(event, found.id);
 	const names = people(event, found.authors ?? []);
+	const count = open ? followers(event, [found.id]) : undefined;
+	const kept = open && viewer ? collections(event, viewer.id, found.id) : undefined;
 	const follow =
 		open && viewer
 			? await api(event)
@@ -41,6 +45,8 @@ export async function load(event) {
 		fits: await versions,
 		open,
 		signedIn: !!viewer,
+		followers: (await count)?.[found.id],
+		collections: (await kept) ?? undefined,
 		following: follow?.data?.following
 	};
 }

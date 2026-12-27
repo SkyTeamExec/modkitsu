@@ -483,6 +483,10 @@ services:
                                   route: {cluster: moderation, timeout: 30s}
                                 - match: {safe_regex: {regex: "/v1/projects/[^/]+/(follow|comments)"}}
                                   route: {cluster: community, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/followers}
+                                  route: {cluster: community, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/collections}
+                                  route: {cluster: community, timeout: 30s}
                                 - match: {path_separated_prefix: /v1/comments}
                                   route: {cluster: community, timeout: 30s}
                                 - match: {path_separated_prefix: /v1/me/follows}

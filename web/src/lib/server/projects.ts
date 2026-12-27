@@ -6,7 +6,10 @@ import { signedIn } from '#lib/server/session.ts';
 
 type Event = Pick<RequestEvent, 'cookies' | 'getClientAddress'>;
 
-type Row = Pick<SearchItem, 'id' | 'slug' | 'title' | 'summary' | 'icon' | 'downloads' | 'updated_at'> & {
+export type Row = Pick<
+	SearchItem,
+	'id' | 'slug' | 'title' | 'summary' | 'icon' | 'downloads' | 'updated_at'
+> & {
 	type: string;
 	/** Only search knows these. */
 	loaders?: string[];
@@ -49,12 +52,13 @@ export async function trending(event: Event, query: Omit<Query, 'page'>) {
 	);
 	return data?.items.map((p) => ({ ...listed(p), downloads: p.downloads_week ?? 0 })) ?? null;
 }
+/** What changed last, as search has it. */
 export async function recent(event: Event, limit: number) {
 	const data = await part(
 		'search',
 		api(event).GET('/v1/search', { params: { query: { sort: 'updated', limit } } })
 	);
-	return data?.items.map(listed) ?? null;
+	return data?.items ?? null;
 }
 
 /**

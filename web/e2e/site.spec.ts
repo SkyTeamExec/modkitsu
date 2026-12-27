@@ -49,7 +49,7 @@ test('search with filters, open the project, download the matching file', async 
 	// Changing a filter is enough; focus stays on it.
 	await filter(page, 'Fabric');
 	await page.waitForURL(/loader=fabric/);
-	await expect(page.getByRole('checkbox', { name: 'Fabric' })).toBeFocused();
+	await expect(page.getByRole('checkbox', { name: 'Fabric', exact: true })).toBeFocused();
 	await filter(page, '1.21.4');
 	await page.waitForURL(/game_version=1\.21\.4/);
 	await expect(page.getByRole('checkbox', { name: '1.21.4', exact: true })).toBeChecked();
@@ -110,7 +110,23 @@ test('the ID of a project can be copied', async ({ page, context }) => {
 	await page.getByRole('main').getByRole('button', { name: 'More' }).click();
 	await page.getByRole('button', { name: 'Copy ID', exact: true }).click();
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(id);
-	await expect(page.getByRole('complementary').getByText(id)).toBeVisible();
+});
+
+test('back leads to where the visitor was, with its filters', async ({ page }) => {
+	const back = page.getByRole('main').getByRole('link', { name: 'Back', exact: true });
+	// Straight here: to the projects of this type.
+	await open(page, project);
+	await expect(back).toHaveAttribute('href', '/search?type=mod');
+
+	await open(page, '/search?type=mod&q=deep+dread&loader=fabric');
+	const from = new URL(page.url());
+	await page.locator(`a[href^="${project}?"]`).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deep Dread');
+	// The other parts of the project do not count as a place to go back to.
+	await page.getByRole('main').getByRole('link', { name: 'Versions', exact: true }).click();
+	await page.waitForURL(/\/versions/);
+	await back.click();
+	await page.waitForURL(`**${from.pathname}${from.search}`);
 });
 
 test('another loader offers another file, or says there is none', async ({ page }) => {
@@ -121,6 +137,69 @@ test('another loader offers another file, or says there is none', async ({ page 
 	await expect(
 		page.getByRole('heading', { name: 'No version for paper and Minecraft 1.8.9', exact: false })
 	).toBeVisible();
+});
+
+test('the filters fit the type, count their results and can leave things out', async ({ page }, info) => {
+	const group = (name: string) => page.getByRole('group', { name, exact: true });
+	const show = async () => {
+		const toggle = page.getByRole('button', { name: /^Filters/ });
+		if ((await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) !== 'true')
+			await toggle.click();
+	};
+	await open(page, '/search?type=resourcepack');
+	await show();
+	await expect(group('Resolution')).toBeVisible();
+	await expect(group('Runs on')).toHaveCount(0);
+	await inspectBoth(page, info, `filters-resourcepack-${info.project.name}`);
+	await open(page, '/search?type=plugin');
+	await show();
+	await expect(group('Platform')).toBeVisible();
+	await expect(group('Resolution')).toHaveCount(0);
+	await open(page, '/search?type=shader');
+	await show();
+	await expect(group('Performance impact')).toBeVisible();
+	await expect(group('Loader').getByRole('checkbox', { name: 'Iris', exact: true })).toBeVisible();
+
+	// Without words there is no ranking, so the numbers are those of the list.
+	const library = SLUG.replace('deep-dread', 'cavern-lib');
+	await open(page, `/search?type=mod&sort=downloads&depends_on=${library}`);
+	await expect(page.locator(`a[href^="${project}"]`)).toBeVisible();
+	await show();
+	await expect(
+		group('Loader').getByRole('checkbox', { name: 'Fabric', exact: true })
+	).toHaveAccessibleDescription(/^1\b/);
+	await group('Loader').getByRole('checkbox', { name: 'Leave out Fabric', exact: true }).click();
+	await page.waitForURL(/not_loader=fabric/);
+	await expect(page.locator(`a[href^="${project}"]`)).toHaveCount(0);
+	await show();
+	// Wanting it takes back leaving it out.
+	await group('Loader').getByRole('checkbox', { name: 'Fabric', exact: true }).click();
+	await page.waitForURL((url) => url.search.includes('loader=fabric') && !url.search.includes('not_loader'));
+	await expect(page.locator(`a[href^="${project}"]`)).toBeVisible();
+	await show();
+	await group('Loader').getByRole('link', { name: 'Clear Loader' }).click();
+	await page.waitForURL((url) => !url.search.includes('loader'));
+
+	// A name nobody has is said.
+	await open(page, '/search?depends_on=nobody-has-this');
+	await expect(page.getByText('There is no project called “nobody-has-this”.').last()).toBeVisible();
+});
+
+test('the page of a version says what changed and how to build with it', async ({ page, context }, info) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await open(page, `${project}/versions`);
+	await page.getByRole('link', { name: '1.0.0', exact: true }).click();
+	await expect(page.getByRole('heading', { name: '1.0.0' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Changes' })).toBeVisible();
+	await expect(combo(page, 'Minecraft version')).toHaveCount(0);
+	await page.getByText('Developer information').click();
+	const id = new URL(page.url()).searchParams.get('version')!;
+	await expect(page.locator('pre')).toContainText(`modkitsu:${SLUG}:${id}`);
+	await page.getByRole('button', { name: 'Copy Version ID' }).click();
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(id);
+	await inspectBoth(page, info, `version-${info.project.name}`);
+	await page.getByRole('link', { name: 'All versions' }).click();
+	await page.waitForURL(`**${project}/versions`);
 });
 
 test('a filter can be taken off, and a project says what it runs on', async ({ page }) => {
@@ -203,7 +282,7 @@ test('results go on while scrolling', async ({ page }) => {
 	const ids = await rows.evaluateAll((all) => all.map((row) => (row as HTMLElement).dataset.id));
 	expect(new Set(ids).size).toBe(ids.length);
 	// Back from a project, what was loaded is still there, also when that is at once.
-	await rows.nth(20).getByRole('link').click();
+	await rows.nth(20).getByRole('link').first().click();
 	await page.waitForURL(/\/projects\//);
 	await page.goBack();
 	await expect.poll(() => rows.count()).toBeGreaterThan(20);
@@ -233,7 +312,7 @@ test.describe('without JavaScript', () => {
 		await expect(page).toHaveURL(/cursor=/);
 		await expect(page.locator('main li[data-id]').first()).toBeVisible();
 		await page.goBack();
-		await page.getByRole('checkbox', { name: 'Fabric' }).check();
+		await page.getByRole('checkbox', { name: 'Fabric', exact: true }).check();
 		await page.getByRole('main').getByLabel('Search projects').fill('deep dread');
 		await page.getByRole('button', { name: 'Search' }).click();
 		await expect(page).toHaveURL(/type=mod.*loader=fabric/);
@@ -248,14 +327,24 @@ test.describe('without JavaScript', () => {
 	});
 });
 
-test('what authors write cannot run or load anything', async ({ page }) => {
+test('what authors write cannot run anything, and images come from our own server', async ({ page }) => {
+	const asked = new Set<string>();
+	page.on('request', (r) => asked.add(new URL(r.url()).hostname));
 	const response = await open(page, project);
 	const policy = response!.headers()['content-security-policy'];
 	expect(policy).toMatch(/script-src 'self' 'nonce-[^']+';/);
 	expect(policy).not.toMatch(/unsafe-(inline|eval)/);
 	expect(await page.evaluate(() => 'pwned' in window)).toBe(false);
-	await expect(page.locator('.prose :is(img, script)')).toHaveCount(0);
-	await expect(page.getByRole('link', { name: 'Screenshot' })).toHaveAttribute('rel', /nofollow/);
+	await expect(page.locator('.prose script')).toHaveCount(0);
+	await expect(page.locator('.prose').getByRole('link', { name: 'Source code' })).toHaveAttribute(
+		'rel',
+		/nofollow/
+	);
+	const image = page.locator('.prose').getByRole('img', { name: 'Screenshot' });
+	await image.scrollIntoViewIfNeeded();
+	await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1500);
+	// Nobody else learns who reads this page.
+	expect([...asked].filter((host) => !host.endsWith(new URL(page.url()).hostname))).toEqual([]);
 });
 
 test('images come resized from signed addresses only', async ({ page, request }) => {
@@ -349,6 +438,14 @@ test('keyboard only', async ({ page, viewport }) => {
 	// The home page lists projects too.
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Explore');
 
+	// The filters are many; a shortcut leads past them.
+	const skip = page.getByRole('link', { name: 'Skip to results' });
+	if (viewport!.width >= 768) {
+		for (let i = 0; i < 20 && !(await skip.evaluate((a) => a === document.activeElement)); i++)
+			await page.keyboard.press('Tab');
+		await expect(skip).toBeInViewport();
+		await page.keyboard.press('Enter');
+	}
 	const link = page.locator(`main a[href^="${project}"]`);
 	for (let i = 0; i < 60 && !(await link.evaluate((a) => a === document.activeElement)); i++)
 		await page.keyboard.press('Tab');

@@ -26,66 +26,75 @@
 
 <Head title="API tokens" />
 
-<section class="stack panel">
-	<h2>API tokens</h2>
-	<p class="narrow">
-		A token lets a script or build server use the API as you. Tokens cannot change your account, teams or
-		moderation.
-	</p>
-	<div role="status">
-		{#if created}
-			<Notice>
-				<div class="stack">
-					<p>
-						<strong>Copy the token "{created.name}" now.</strong> We keep only a hash and cannot show it again.
-					</p>
-					<div class="row"><code>{created.token}</code> <Copy text={created.token} what="Token" /></div>
-				</div>
-			</Notice>
+<section class="panel setting">
+	<div class="about">
+		<h2>API tokens</h2>
+		<p>
+			A token lets a script or build server use the API as you. Tokens cannot change your account, teams or
+			moderation.
+		</p>
+	</div>
+	<div class="stack">
+		<div role="status">
+			{#if created}
+				<Notice>
+					<div class="stack">
+						<p>
+							<strong>Copy the token "{created.name}" now.</strong> We keep only a hash and cannot show it again.
+						</p>
+						<div class="row"><code>{created.token}</code> <Copy text={created.token} what="Token" /></div>
+					</div>
+				</Notice>
+			{/if}
+		</div>
+		{#if data.tokens.length}
+			<Parts items={data.tokens} name="tokens" label="Pages of tokens">
+				{#snippet children(shown)}
+					<ul aria-label="Your API tokens">
+						{#each shown as token (token.id)}
+							<li>
+								<div>
+									<h3>{token.name}</h3>
+									<p class="scopes">
+										{#each token.scopes as scope (scope)}<code>{scope}</code>
+										{/each}
+									</p>
+									<p class="muted">
+										{#if Date.parse(token.expires_at) < Date.now()}<Badge tone="bad">Expired</Badge>
+										{:else}Expires <time datetime={token.expires_at}>
+												{formatDate(token.expires_at)}
+											</time>,{/if}
+										{#if token.last_used_at}last used
+											<time datetime={token.last_used_at}>{formatDate(token.last_used_at)}</time>
+										{:else}never used{/if}
+									</p>
+								</div>
+								<form method="POST" action="?/revoke" {@attach enhance(submit('Token revoked'))}>
+									<button
+										name="id"
+										value={token.id}
+										data-confirm="Revoke “{token.name}”? What uses it stops working at once."
+										data-action="Revoke"
+									>
+										Revoke<span class="visually-hidden"> {token.name}</span>
+									</button>
+								</form>
+							</li>
+						{/each}
+					</ul>
+				{/snippet}
+			</Parts>
+		{:else}
+			<p class="muted">You have no tokens.</p>
 		{/if}
 	</div>
-	{#if data.tokens.length}
-		<Parts items={data.tokens} name="tokens" label="Pages of tokens">
-			{#snippet children(shown)}
-				<ul aria-label="Your API tokens">
-					{#each shown as token (token.id)}
-						<li>
-							<div>
-								<h3>{token.name}</h3>
-								<p class="scopes">
-									{#each token.scopes as scope (scope)}<code>{scope}</code>
-									{/each}
-								</p>
-								<p class="muted">
-									{#if Date.parse(token.expires_at) < Date.now()}<Badge tone="bad">Expired</Badge>
-									{:else}Expires <time datetime={token.expires_at}>{formatDate(token.expires_at)}</time>,{/if}
-									{#if token.last_used_at}last used
-										<time datetime={token.last_used_at}>{formatDate(token.last_used_at)}</time>
-									{:else}never used{/if}
-								</p>
-							</div>
-							<form method="POST" action="?/revoke" {@attach enhance(submit('Token revoked'))}>
-								<button
-									name="id"
-									value={token.id}
-									data-confirm="Revoke “{token.name}”? What uses it stops working at once."
-									data-action="Revoke"
-								>
-									Revoke<span class="visually-hidden"> {token.name}</span>
-								</button>
-							</form>
-						</li>
-					{/each}
-				</ul>
-			{/snippet}
-		</Parts>
-	{:else}
-		<p class="muted">You have no tokens.</p>
-	{/if}
 </section>
 
-<section class="stack panel">
-	<h2>New token</h2>
+<section class="panel setting">
+	<div class="about">
+		<h2>New token</h2>
+		<p>It is shown once, right after you create it. Give it only what it needs.</p>
+	</div>
 	<form method="POST" action="?/create" class="stack" {@attach enhance(submit('', { reset: true }))}>
 		<Field
 			label="Name"
@@ -138,7 +147,6 @@
 	}
 	ul {
 		padding: 0;
-		border-bottom: 1px solid var(--line);
 		list-style: none;
 	}
 	li {
@@ -147,7 +155,12 @@
 		justify-content: space-between;
 		gap: 1rem;
 		padding: 0.9rem 0;
+	}
+	li + li {
 		border-top: 1px solid var(--line);
+	}
+	li:first-child {
+		padding-top: 0;
 	}
 	li > div {
 		display: grid;

@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { api, attempt, ok } from '#lib/server/api.ts';
 import { read } from '#lib/server/form.ts';
-import { picture } from '#lib/server/images.ts';
+import { outside, picture } from '#lib/server/images.ts';
 import { markdown } from '#lib/server/markdown.ts';
 import { named, people } from '#lib/server/names.ts';
 import { allVersions } from '#lib/server/projects.ts';
@@ -33,10 +33,10 @@ export async function load(event) {
 			...{ id, note },
 			name: known.find((t) => t.id === id)?.name ?? id
 		})),
-		body: markdown(project?.body_md ?? ''),
+		body: markdown(project?.body_md ?? '', outside),
 		version,
 		others: item.others.map((o) => ({ ...o, number: find(o.version_id)?.version_number ?? 'Unknown' })),
-		changelog: markdown(version?.changelog_md ?? ''),
+		changelog: markdown(version?.changelog_md ?? '', outside),
 		title: project?.title ?? (problem?.status === 404 ? 'Deleted project' : 'Could not load'),
 		// Nobody publishes what they could not read.
 		approvable: !!project && (!item.version_id || !!version),

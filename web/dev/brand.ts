@@ -212,7 +212,7 @@ type Scene = {
 	content: string;
 	ground?: number;
 };
-async function scene(path: string, { width, height, dark, season = 'none', content, ground = 0.5 }: Scene) {
+async function paint({ width, height, dark, season = 'none', content, ground = 0.5 }: Scene) {
 	await page.setViewportSize({ width, height });
 	await page.setContent(`<!doctype html><html data-theme="${dark ? 'dark' : 'light'}"><style>${css}
 		@font-face{font-family:Brand;src:url(data:font/woff2;base64,${font});font-weight:300 800}
@@ -227,8 +227,9 @@ async function scene(path: string, { width, height, dark, season = 'none', conte
 		<path fill="var(--cloud)" d="M770 54h32V38h64v16h48v16h32v16H738V70h32Z"/></svg>
 		<div class="hills">${land({ season })}</div>${content}</div></html>`);
 	await page.evaluate(() => document.fonts.ready);
-	await save(path, await page.screenshot());
+	return page.screenshot();
 }
+const scene = async (path: string, what: Scene) => save(path, await paint(what));
 const put = (style: string, inside: string) => `<div class="abs" style="${style}">${inside}</div>`;
 const sun = (dark?: boolean) =>
 	svg(
@@ -280,6 +281,105 @@ const wide = (width: number, height: number): Scene => ({
 });
 await scene(out('social/header-x.png'), wide(1500, 500));
 await scene(out('social/banner-discord.png'), wide(960, 540));
+
+// ---- The banner of each post in the news, named after its address
+const post = (slug: string) => site(`news/${slug}.png`);
+const size = { width: 1200, height: 630, ground: 0.46 };
+const lights = (y: number, colours: string[]) =>
+	colours.map((c, n) => p(c, `M${40 + n * 22} ${y + 22}h12v12h-12z`)).join('');
+/** A cabinet of three machines, as somebody would build it out of blocks. */
+const machines = svg(
+	'0 0 260 330',
+	p('#1b2540', 'M0 0h260v330H0z') +
+		[20, 120, 220]
+			.map(
+				(y, n) =>
+					p('#33415f', `M20 ${y}h220v90H20z`) +
+					p('#26324c', `M20 ${y + 60}h220v30H20z`) +
+					lights(
+						y,
+						[
+							['#7ad191', '#7ad191', '#ffb347'],
+							['#7ad191', '#4a6fa5'],
+							['#ff8f45', '#7ad191']
+						][n]!
+					) +
+					p('#51628a', `M150 ${y + 22}h70v8h-70zM150 ${y + 38}h70v8h-70z`)
+			)
+			.join('')
+);
+await scene(post('host-it-yourself'), {
+	...{ ...size, dark: true },
+	content:
+		put('right:110px;top:56px;width:96px', sun(true)) +
+		put('left:110px;bottom:70px;width:300px', machines) +
+		put('right:150px;bottom:60px;width:500px', crate)
+});
+// The same place by day and by night, cut along one line.
+const twice = (dark: boolean) =>
+	paint({
+		...{ ...size, dark },
+		content:
+			put(`${dark ? 'right:120px' : 'left:120px'};top:56px;width:104px`, sun(dark)) +
+			put('left:425px;bottom:50px;width:350px', cut.sit!)
+	});
+const [day, night] = [await twice(false), await twice(true)];
+const layer = (picture: Buffer, clip: string) =>
+	`<img style="position:absolute;inset:0;clip-path:${clip}" src="data:image/png;base64,${picture.toString('base64')}">`;
+await page.setContent(
+	`<style>*{margin:0}</style>${layer(day, 'none')}${layer(night, 'polygon(62% 0,100% 0,100% 100%,47% 100%)')}`
+);
+await save(post('new-look'), await page.screenshot());
+/** Six keys of different makers, all for the one door. */
+const key = (colour: string, shade: string) =>
+	svg(
+		'0 0 60 130',
+		`<path fill="${colour}" fill-rule="evenodd" d="M0 0h60v60H0zM20 20v20h20V20z"/>` +
+			p(colour, 'M20 60h20v70H20z') +
+			p(shade, 'M40 84h16v14H40zM40 108h16v14H40zM0 48h60v12H0z')
+	);
+const keys = [
+	...['#f2701d #c9520a', '#4a7fd0 #355f9f', '#3aa56b #2a7d50'],
+	...['#ffb347 #d98a1c', '#8a6fd1 #6a51ac', '#e0607e #b5435f']
+].map((pair) => key(...(pair.split(' ') as [string, string])));
+const door = svg(
+	'0 0 200 320',
+	p('#5b3a22', 'M0 0h200v320H0z') +
+		p('#a8713f', 'M20 20h160v300H20z') +
+		p('#8c5a30', 'M20 100h160v12H20zM20 200h160v12H20zM94 20h12v300H94z') +
+		p('#bfe0ee', 'M40 40h40v40H40zM120 40h40v40h-40z') +
+		p('#ffc46b', 'M146 150h20v26h-20z')
+);
+await scene(post('one-account'), {
+	...size,
+	content:
+		keys
+			.map((each, n) => put(`left:${90 + n * 108}px;top:${[96, 60, 84, 60, 96, 72][n]}px;width:58px`, each))
+			.join('') +
+		put('right:120px;bottom:60px;width:230px', door) +
+		put('left:250px;bottom:48px;width:290px', cut.up!)
+});
+/** A sign with what projects can say of themselves. */
+const sign = svg(
+	'0 0 300 260',
+	p('#6b4526', 'M136 150h28v110h-28z') +
+		p('#8c5a30', 'M0 0h300v170H0z') +
+		p('#a8713f', 'M12 12h276v146H12z') +
+		p('#fffaf5', 'M34 34h110v30H34zM34 106h70v30H34z') +
+		p('#f2701d', 'M156 34h70v30h-70z') +
+		p('#3aa56b', 'M34 70h84v30H34z') +
+		p('#4a7fd0', 'M130 70h120v30H130z') +
+		p('#ffc46b', 'M116 106h96v30h-96z')
+);
+await scene(post('organizations-and-tags'), {
+	...{ ...size, season: 'autumn' },
+	content:
+		put('left:90px;top:56px;width:96px', sun()) +
+		put('left:70px;bottom:56px;width:300px', sign) +
+		put('left:420px;bottom:120px;width:210px', cut.snow!) +
+		put('right:90px;bottom:120px;width:200px', cut.spring!) +
+		put('left:610px;bottom:40px;width:290px', cut.autumn!)
+});
 
 // ---- For printing
 /** Placed on a sheet: the drawing `w` wide with its corner at x, y. */

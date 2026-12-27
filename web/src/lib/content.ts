@@ -3,15 +3,18 @@ export const TYPES = {
 	plugin: { one: 'Plugin', many: 'Plugins' },
 	modpack: { one: 'Modpack', many: 'Modpacks' },
 	resourcepack: { one: 'Resource pack', many: 'Resource packs' },
-	datapack: { one: 'Data pack', many: 'Data packs' }
+	datapack: { one: 'Data pack', many: 'Data packs' },
+	shader: { one: 'Shader', many: 'Shaders' }
 } as const;
 export type ProjectType = keyof typeof TYPES;
 
 export const SIDES = { client: 'Client', server: 'Server', both: 'Client and server' } as const;
 
 const collator = new Intl.Collator('en', { numeric: true });
+// Only the versions before 1.0 begin with a letter.
+const old = (version: string) => Number(/^[a-z]/i.test(version));
 /** For sort: the newest Minecraft version first. */
-export const byAge = (a: string, b: string) => collator.compare(b, a);
+export const byAge = (a: string, b: string) => old(a) - old(b) || collator.compare(b, a);
 export const newestFirst = (versions: string[]) => versions.toSorted(byAge);
 
 type Offered = { status: string; channel: string; game_versions: string[]; loaders: string[] };
@@ -101,6 +104,22 @@ export function versionSays(v: {
 
 const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
 export const formatDate = (iso: string) => dates.format(new Date(iso));
+
+const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+const units = [
+	['year', 31_557_600],
+	['month', 2_629_800],
+	['week', 604_800],
+	['day', 86_400],
+	['hour', 3600],
+	['minute', 60]
+] as const;
+/** "2 days ago". */
+export function formatAgo(iso: string, now = Date.now()): string {
+	const seconds = (now - Date.parse(iso)) / 1000;
+	const [unit, size] = units.find(([, size]) => seconds >= size) ?? [];
+	return unit ? relative.format(-Math.floor(seconds / size), unit) : 'just now';
+}
 
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 /** 1234567 as 1.2M. */

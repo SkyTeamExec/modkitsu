@@ -1,102 +1,63 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import Earned from '#lib/components/Earned.svelte';
+	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Head from '#lib/components/Head.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import Pages from '#lib/components/Pages.svelte';
 	import Problem from '#lib/components/Problem.svelte';
 	import Transactions from '#lib/components/Transactions.svelte';
-	import { formatMoney } from '#lib/content.ts';
+	import { monthly } from '#lib/payouts.ts';
 
 	let { data, form } = $props();
-	const monthName = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-	const named = (period: string) => monthName.format(new Date(`${period}-01T00:00:00Z`));
-
-	/** What each month brought, oldest first. A month that goes on over the edge of this page is left out. */
-	let months = $derived.by(() => {
-		const sums: Record<string, number> = {};
-		for (const { period, amount_micros } of data.items)
-			if (period) sums[period] = (sums[period] ?? 0) + amount_micros;
-		const all = Object.entries(sums).sort(([a], [b]) => a.localeCompare(b));
-		return all.slice(data.next ? 1 : 0, page.url.searchParams.has('cursor') ? -1 : undefined);
+	let months = $derived(
+		monthly(data.items, { older: !!data.next, newer: page.url.searchParams.has('cursor') })
+	);
+	/** Newest first, as they come. */
+	let years = $derived.by(() => {
+		const all: { year: string; items: typeof data.items }[] = [];
+		for (const item of data.items) {
+			const year = item.created_at.slice(0, 4);
+			if (all.at(-1)?.year === year) all.at(-1)!.items.push(item);
+			else all.push({ year, items: [item] });
+		}
+		return all;
 	});
-	let most = $derived(Math.max(1, ...months.map(([, sum]) => sum)));
 </script>
 
 <Head title="Transactions" />
 
-<div class="stack narrow">
-	<nav aria-label="Breadcrumb"><a href="/revenue">Revenue</a></nav>
-	<h1 id="transactions">Transactions</h1>
-	{#if months.length > 1}
-		<figure class="panel">
-			<figcaption>Earned by month</figcaption>
-			<!-- The list below says the same in words. -->
-			<div class="bars" aria-hidden="true">
-				{#each months as [period, sum] (period)}
-					<div data-tip="{named(period)}: {formatMoney(sum)}">
-						<svg viewBox="0 0 10 100" preserveAspectRatio="none">
-							<rect
-								width="10"
-								height={(Math.max(0, sum) / most) * 100}
-								y={100 - (Math.max(0, sum) / most) * 100}
-							/>
-						</svg>
-					</div>
-				{/each}
-			</div>
-			<p class="ends" aria-hidden="true">
-				<span>{named(months[0]![0])}</span><span>{named(months.at(-1)![0])}</span>
-			</p>
-		</figure>
-	{/if}
+<div class="stack">
+	<header>
+		<a class="button quiet" href="/revenue"><Icon name="left" />Revenue</a>
+		<h1>Transactions</h1>
+	</header>
+	{#if months.length > 1}<Earned {months} />{/if}
 	<Problem problem={form?.problem} />
-	{#if data.items.length}
-		<Transactions items={data.items} labelledby="transactions" />
-		<Pages next={data.next} />
+	{#each years as { year, items } (year)}
+		<section>
+			<h2 id="year-{year}">{year}</h2>
+			<Transactions {items} labelledby="year-{year}" />
+		</section>
 	{:else}
-		<p class="muted">Nothing has been booked yet.</p>
-	{/if}
+		<EmptyState title="Nothing earned yet">
+			<p>When the revenue of a month is divided and your projects were viewed, your part appears here.</p>
+		</EmptyState>
+	{/each}
+	<Pages next={data.next} />
 </div>
 
 <style>
-	figure {
-		color: var(--ink-2);
-		font-size: var(--small);
-	}
-	.bars {
+	header {
 		display: grid;
-		grid-auto-columns: minmax(0, 1fr);
-		grid-auto-flow: column;
-		height: 9rem;
-		margin-top: 0.5rem;
-		border-bottom: 1px solid var(--line-strong);
+		justify-items: start;
+		gap: 0.25rem;
 	}
-	/* The whole column answers the pointer, not only the bar. */
-	.bars div {
+	header .button {
+		margin-inline-start: -0.7rem;
+	}
+	section {
 		display: grid;
-		justify-items: center;
-		min-height: 0;
-		padding-inline: 1px;
-	}
-	.bars div:hover {
-		background: var(--hover);
-	}
-	svg {
-		width: 100%;
-		max-width: 1.5rem;
-		height: 100%;
-		min-height: 0;
-	}
-	rect {
-		fill: var(--ok);
-	}
-	.ends {
-		display: flex;
-		justify-content: space-between;
-		padding-top: 0.35rem;
-	}
-	@media (forced-colors: active) {
-		rect {
-			fill: CanvasText;
-		}
+		gap: 0.75rem;
 	}
 </style>

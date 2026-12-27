@@ -1,7 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { api, attempt, ok } from '#lib/server/api.ts';
+import { cards } from '#lib/server/cards.ts';
 import { read } from '#lib/server/form.ts';
-import { picture } from '#lib/server/images.ts';
 import { part } from '#lib/server/projects.ts';
 import { signedIn } from '#lib/server/session.ts';
 
@@ -19,10 +19,7 @@ export async function load(event) {
 	]);
 	return {
 		invitations: invitations.items,
-		projects: items.map(({ id, slug, title, type, visibility, icon, downloads, updated_at }) => ({
-			...{ id, slug, title, type, visibility, downloads, updated_at },
-			icon: picture(icon, 'icon')
-		})),
+		projects: await cards(event, items),
 		next: next_cursor,
 		modrinth: providers.items.includes('modrinth'),
 		organizations: organizations.items.filter((o) => o.accepted).map(({ slug, name }) => ({ slug, name })),

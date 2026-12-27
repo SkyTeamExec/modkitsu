@@ -1,7 +1,7 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { api, ok, type ReviewItem } from '#lib/server/api.ts';
 import { picture } from '#lib/server/images.ts';
-import { followed, named, people } from '#lib/server/names.ts';
+import { named, people, wholeProjects } from '#lib/server/names.ts';
 
 type Event = Pick<RequestEvent, 'cookies' | 'getClientAddress' | 'url'>;
 type About = { project_id: string; by: string | null };
@@ -9,7 +9,7 @@ type About = { project_id: string; by: string | null };
 /** Rows of a moderation list with the project they are about and who sent them. */
 export async function cards<T extends About>(event: Event, rows: T[]) {
 	const [projects, names] = await Promise.all([
-		followed(
+		wholeProjects(
 			event,
 			rows.map((r) => r.project_id)
 		),

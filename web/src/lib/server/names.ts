@@ -34,12 +34,12 @@ export function named<T>(
 export const people = (event: Event, ids: (string | null)[]) =>
 	byId(ids, (user) => api(event).GET('/v1/users/{user}', { params: { path: { user } } }));
 
-/** Whole projects by id, for the list of what somebody follows. */
-export const followed = (event: Event, ids: string[]) =>
-	byId(ids, (slug) => api(event).GET('/v1/projects/{slug}', { params: { path: { slug } } }));
-
 export const projects = (event: Event, ids: string[]) =>
 	byId(ids, async (slug) => {
 		const { data, response } = await api(event).GET('/v1/projects/{slug}', { params: { path: { slug } } });
 		return { data: data && { slug: data.slug, title: data.title }, response };
 	});
+
+/** Whole projects by id, drafts and hidden ones too if the viewer may see them. */
+export const wholeProjects = (event: Event, ids: string[]) =>
+	byId(ids, (slug) => api(event).GET('/v1/projects/{slug}', { params: { path: { slug } } }));

@@ -3,6 +3,7 @@ import { atLeast } from '#lib/content.ts';
 import { api, attempt, ok } from '#lib/server/api.ts';
 import { appeal } from '#lib/server/appeal.ts';
 import { read } from '#lib/server/form.ts';
+import { outside } from '#lib/server/images.ts';
 import { markdown } from '#lib/server/markdown.ts';
 import { allVersions, managed } from '#lib/server/projects.ts';
 import { complete } from '#lib/server/upload.ts';
@@ -23,7 +24,7 @@ export async function load(event) {
 						})
 					)
 				).items;
-	return { version, decisions, changelog: markdown(version.changelog_md) };
+	return { version, decisions, changelog: markdown(version.changelog_md, outside) };
 }
 
 export const actions = {

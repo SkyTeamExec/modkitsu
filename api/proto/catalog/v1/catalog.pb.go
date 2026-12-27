@@ -514,8 +514,10 @@ type SearchDocument struct {
 	Loaders      []string `protobuf:"bytes,11,rep,name=loaders,proto3" json:"loaders,omitempty"`
 	Sides        []string `protobuf:"bytes,12,rep,name=sides,proto3" json:"sides,omitempty"` // a "both" version counts as client and server too
 	// "<game_version>|<loader>" pairs that one version has together.
-	Compat        []string `protobuf:"bytes,13,rep,name=compat,proto3" json:"compat,omitempty"`
-	Categories    []string `protobuf:"bytes,14,rep,name=categories,proto3" json:"categories,omitempty"` // featured ones first
+	Compat     []string `protobuf:"bytes,13,rep,name=compat,proto3" json:"compat,omitempty"`
+	Categories []string `protobuf:"bytes,14,rep,name=categories,proto3" json:"categories,omitempty"` // featured ones first
+	// Ids of the projects that a published version needs, can use or contains.
+	DependsOn     []string `protobuf:"bytes,15,rep,name=depends_on,json=dependsOn,proto3" json:"depends_on,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -644,6 +646,13 @@ func (x *SearchDocument) GetCompat() []string {
 func (x *SearchDocument) GetCategories() []string {
 	if x != nil {
 		return x.Categories
+	}
+	return nil
+}
+
+func (x *SearchDocument) GetDependsOn() []string {
+	if x != nil {
+		return x.DependsOn
 	}
 	return nil
 }
@@ -1029,7 +1038,7 @@ const file_catalog_v1_catalog_proto_rawDesc = "" +
 	"\x19CheckReportTargetResponse\"9\n" +
 	"\x18GetSearchDocumentRequest\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\tR\tprojectId\"\xf8\x02\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\"\x97\x03\n" +
 	"\x0eSearchDocument\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04slug\x18\x02 \x01(\tR\x04slug\x12\x12\n" +
@@ -1047,7 +1056,9 @@ const file_catalog_v1_catalog_proto_rawDesc = "" +
 	"\x06compat\x18\r \x03(\tR\x06compat\x12\x1e\n" +
 	"\n" +
 	"categories\x18\x0e \x03(\tR\n" +
-	"categories\"G\n" +
+	"categories\x12\x1d\n" +
+	"\n" +
+	"depends_on\x18\x0f \x03(\tR\tdependsOn\"G\n" +
 	"\x19ListPublicProjectsRequest\x12\x14\n" +
 	"\x05after\x18\x01 \x01(\tR\x05after\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x05R\x05limit\".\n" +

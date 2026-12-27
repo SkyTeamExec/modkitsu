@@ -11,7 +11,7 @@ import (
 )
 
 // modrinthRoutes answers like Modrinth's API and file server. Everybody owns a mod and,
-// through an organization, a data pack, has a shader, and helps with a mod of somebody else.
+// through an organization, a data pack, has a server, and helps with a mod of somebody else.
 func modrinthRoutes(mux *http.ServeMux, picture http.HandlerFunc) {
 	type object = map[string]any
 	jar := func(name string) []byte {
@@ -39,7 +39,7 @@ func modrinthRoutes(mux *http.ServeMux, picture http.HandlerFunc) {
 			project("mod", "Caves", nil),
 			project("mod", "pack", object{"loaders": []string{"datapack"}, "organization": "org~" + id, "team": "empty~" + id,
 				"license": object{"id": "MIT OR Apache-2.0"}, "client_side": "unsupported", "server_side": "required"}),
-			project("shader", "glow", nil),
+			project("minecraft_java_server", "glow", nil),
 			project("mod", "helped", object{"team": "other~" + id}),
 		})
 	})

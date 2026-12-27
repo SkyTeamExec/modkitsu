@@ -187,12 +187,11 @@ func idList(ids []string) string {
 }
 
 // Modrinth's loaders that go by another name here. A resource or data pack needs none.
-var loaderNames = map[string]string{"bukkit": "spigot", "purpur": "paper", "folia": "paper",
-	"minecraft": "vanilla", "datapack": "vanilla"}
+var loaderNames = map[string]string{"minecraft": "vanilla", "datapack": "vanilla"}
 
-var pluginLoaders = []string{"bukkit", "spigot", "paper", "purpur", "folia", "sponge", "bungeecord", "waterfall", "velocity"}
+var pluginLoaders = []string{"bukkit", "spigot", "paper", "purpur", "folia", "sponge", "bungeecord", "waterfall", "velocity", "geyser"}
 
-// kind is our type for the project, or nothing if there is none, as for shaders.
+// kind is our type for the project, or nothing if there is none, as for servers.
 // Modrinth calls plugins and data packs mods too and tells them apart by their loaders.
 func (p modrinthProject) kind() string {
 	only := func(loaders ...string) bool {
@@ -479,10 +478,15 @@ func (a *api) copyVersion(r *http.Request, tx pgx.Tx, project uuid.UUID, c copie
 	return nil
 }
 
+// Modrinth's categories that go by another name here.
+var categoryNames = map[string]string{"worldgen": "world-generation", "decoration": "building", "gui": "interface",
+	"simplistic": "simple", "8x-": "8x-or-lower", "512x+": "512x-or-higher",
+	"low": "low-impact", "medium": "medium-impact", "high": "high-impact"}
+
 func (p modrinthProject) categories() []string {
 	ids := slices.Concat([]string{}, p.Categories, p.More)
 	for i, id := range ids {
-		ids[i] = cmp.Or(map[string]string{"worldgen": "world-generation", "decoration": "building", "gui": "interface"}[id], id)
+		ids[i] = cmp.Or(categoryNames[id], id)
 	}
 	return ids
 }

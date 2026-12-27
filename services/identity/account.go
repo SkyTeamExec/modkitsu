@@ -180,9 +180,16 @@ func (a *api) listUsers(w http.ResponseWriter, r *http.Request) {
 	}
 	type listed struct {
 		person
-		Role auth.Role `json:"role"`
+		Role       auth.Role  `json:"role"`
+		Providers  []string   `json:"providers"`
+		MFA        bool       `json:"mfa"`
+		LastSignIn *time.Time `json:"last_sign_in"` // of the sessions that have not ended
 	}
-	rows, _ := a.pool.Query(r.Context(), `SELECT id, username, display_name, avatar_url, created_at, role FROM users
+	rows, _ := a.pool.Query(r.Context(), `SELECT id, username, display_name, avatar_url, created_at, role,
+			ARRAY(SELECT provider FROM oauth_accounts o WHERE o.user_id = users.id ORDER BY provider),
+			EXISTS (SELECT 1 FROM mfa_credentials m WHERE m.user_id = users.id AND confirmed_at IS NOT NULL),
+			(SELECT max(s.created_at) FROM sessions s WHERE s.user_id = users.id AND s.expires_at > now())
+		FROM users
 		WHERE deleted_at IS NULL AND lower(username) > $1 AND starts_with(lower(username), lower($2))
 		ORDER BY lower(username) LIMIT $3`, after, prefix, limit+1)
 	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[listed])

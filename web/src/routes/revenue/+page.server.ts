@@ -16,7 +16,8 @@ export async function load(event) {
 		processing: revenue.processing_micros,
 		total: revenue.balance_micros + revenue.processing_micros,
 		methods: revenue.methods,
-		items: revenue.items.slice(0, 5),
+		items: revenue.items,
+		older: !!revenue.next_cursor,
 		verified: !!mfa_passed,
 		// Sending the same form twice asks once.
 		request: crypto.randomUUID(),

@@ -109,7 +109,9 @@ SELECT slug, type, title, summary, body_md, coalesce(icon_blob, ''), downloads, 
 	ARRAY(SELECT DISTINCT s FROM v, unnest(CASE v.side WHEN 'both' THEN ARRAY['both','client','server'] ELSE ARRAY[v.side] END) s ORDER BY 1),
 	ARRAY(SELECT DISTINCT g.game_version || '|' || l.loader FROM v
 		JOIN version_game_versions g ON g.version_id = v.id JOIN version_loaders l ON l.version_id = v.id ORDER BY 1),
-	ARRAY(SELECT tag_id FROM project_tags t WHERE t.project_id = $1 AND kind = 'category' ORDER BY NOT featured, tag_id)
+	ARRAY(SELECT tag_id FROM project_tags t WHERE t.project_id = $1 AND kind = 'category' ORDER BY NOT featured, tag_id),
+	ARRAY(SELECT DISTINCT d.target_project_id::text FROM version_dependencies d JOIN v ON v.id = d.version_id
+		WHERE d.kind <> 'incompatible' ORDER BY 1)
 FROM projects WHERE id = $1 AND ` + listed
 
 // GetSearchDocument implements catalog.proto.
@@ -120,7 +122,7 @@ func (s grpcServer) GetSearchDocument(ctx context.Context, req *catalogv1.GetSea
 	}
 	d := &catalogv1.SearchDocument{Id: id.String()}
 	switch err := s.pool.QueryRow(ctx, searchDocument, id).Scan(&d.Slug, &d.Type, &d.Title, &d.Summary, &d.BodyMd, &d.Icon,
-		&d.Downloads, &d.UpdatedAtUnix, &d.GameVersions, &d.Loaders, &d.Sides, &d.Compat, &d.Categories); {
+		&d.Downloads, &d.UpdatedAtUnix, &d.GameVersions, &d.Loaders, &d.Sides, &d.Compat, &d.Categories, &d.DependsOn); {
 	case isNoRows(err):
 		return nil, status.Error(codes.NotFound, "no such public project")
 	case err != nil:

@@ -39,23 +39,19 @@ test('copy a project from Modrinth', async ({ page }, info) => {
 
 	// The files come by themselves, and then every draft can be submitted at once.
 	await expect(async () => {
-		await open(page, `/dashboard/${slug}`);
-		await expect(main(page).getByRole('row').filter({ hasText: 'Draft' })).toHaveCount(3);
-		await expect(main(page).getByRole('row').getByRole('cell', { name: '1', exact: true })).toHaveCount(3, {
-			timeout: 1000
-		});
+		await open(page, `/dashboard/${slug}/versions`);
+		await expect(main(page).getByRole('listitem').filter({ hasText: 'Draft' })).toHaveCount(3);
+		await expect(main(page).getByText('Ready to submit', { exact: true })).toHaveCount(3, { timeout: 1000 });
 	}).toPass({ timeout: 60_000 });
 	await shot('project');
 	await page.getByRole('button', { name: 'Submit all drafts' }).click();
 	await agree(page, 'Submit all drafts');
 	await expect(page.getByRole('button', { name: 'Submit all drafts' })).toHaveCount(0);
-	await expect(main(page).getByRole('row').filter({ hasText: 'Draft' })).toHaveCount(0);
+	await expect(main(page).getByRole('listitem').filter({ hasText: 'Draft' })).toHaveCount(0);
 	// The account is new, and yet nobody has to review what Modrinth serves.
 	await expect(async () => {
 		await page.reload();
-		await expect(main(page).getByRole('cell', { name: 'Published', exact: true })).toHaveCount(3, {
-			timeout: 1000
-		});
+		await expect(main(page).getByText('Published', { exact: true })).toHaveCount(3, { timeout: 1000 });
 	}).toPass({ timeout: 60_000 });
 	await main(page).getByRole('link', { name: 'Images' }).click();
 	await expect(page.getByRole('button', { name: 'Remove icon' })).toBeVisible();

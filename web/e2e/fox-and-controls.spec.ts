@@ -1,6 +1,18 @@
 import { expect } from '@playwright/test';
 import { png } from './files.ts';
-import { account, agree, combo, inspectBoth, main, menu, open, signIn, test, unique } from './helpers.ts';
+import {
+	account,
+	agree,
+	combo,
+	inspectBoth,
+	main,
+	menu,
+	open,
+	person,
+	signIn,
+	test,
+	unique
+} from './helpers.ts';
 
 const { ADMIN = '', ADMIN_SESSION = '', SLUG = '' } = process.env;
 const SLUG_DOWNLOAD = `/projects/${SLUG}/download`;
@@ -207,7 +219,7 @@ test('a picture of oneself', async ({ page }, info) => {
 	await expect(page.getByRole('button', { name: 'Remove picture' })).toHaveCount(0);
 });
 
-test('an administrator finds people', async ({ page, baseURL }, info) => {
+test('an administrator finds people and changes a role', async ({ browser, page, baseURL }, info) => {
 	await page.context().addCookies([
 		{
 			name: '__Host-session',
@@ -220,8 +232,29 @@ test('an administrator finds people', async ({ page, baseURL }, info) => {
 	await open(page, '/admin/users');
 	await page.getByPlaceholder('User name begins with').fill(ADMIN);
 	await main(page).getByRole('button', { name: 'Search' }).click();
-	await expect(main(page).getByText('Administrator (you)')).toBeVisible();
+	await expect(main(page).getByText('This is you')).toBeVisible();
 	await inspectBoth(page, info, `people-${info.project.name}`);
+
+	// Somebody else gets another role, in a dialog that says what each one may do.
+	const name = `role${unique()}`;
+	await person(browser, name);
+	await open(page, `/admin/users?q=${name}`);
+	await main(page)
+		.getByRole('link', { name: `Role of ${name}` })
+		.click();
+	const dialog = page.getByRole('dialog', { name: `Role of ${name}` });
+	await expect(dialog.getByRole('radio', { name: /^User/ })).toBeChecked();
+	await inspectBoth(page, info, `people-role-${info.project.name}`);
+	await dialog.getByRole('radio', { name: /^Creator/ }).check();
+	await dialog.getByRole('button', { name: 'Save role' }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(main(page).getByRole('row').filter({ hasText: name })).toContainText('Creator');
+
+	await open(page, '/admin/revenue');
+	await inspectBoth(page, info, `admin-revenue-${info.project.name}`);
+	await main(page).getByRole('link', { name: 'Settle a month' }).click();
+	await expect(page.getByRole('dialog', { name: 'Settle a month' })).toBeVisible();
+	await inspectBoth(page, info, `admin-settle-${info.project.name}`);
 });
 
 test('a long list has pages', async ({ page }) => {

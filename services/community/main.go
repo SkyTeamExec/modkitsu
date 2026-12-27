@@ -1,4 +1,4 @@
-// Command community owns follows and comments.
+// Command community owns follows, collections and comments.
 package main
 
 import (
@@ -23,7 +23,10 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-const commentCreated = "community.comment.created.v1"
+const (
+	commentCreated = "community.comment.created.v1"
+	projectDeleted = "catalog.project.deleted.v1"
+)
 
 type settings struct {
 	auth.Env
@@ -78,7 +81,7 @@ func newService(s settings) (service.Service, error) {
 		Name:       "community",
 		Migrations: migrations,
 		Publishes:  []string{commentCreated},
-		Consumes:   map[string]event.Handler{event.UserDeleted: event.Erase(eraseUser)},
+		Consumes:   map[string]event.Handler{event.UserDeleted: event.Erase(eraseUser), projectDeleted: onProjectDeleted},
 		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
 			(&api{pool: pool, catalog: catalog, limiter: m.Limiter}).register(mux, m)
 		},

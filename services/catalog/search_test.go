@@ -56,6 +56,12 @@ func TestSearchDocuments(t *testing.T) {
 	}
 	a.Exec(t, "UPDATE projects SET visibility = 'public' WHERE id = $1", m.id)
 
+	needed, clashing := a.team(t, "needed"), a.team(t, "clashing")
+	for id, kind := range map[string]string{needed.id: "embedded", clashing.id: "incompatible"} {
+		a.Exec(t, `INSERT INTO version_dependencies (id, version_id, target_project_id, kind)
+			SELECT gen_random_uuid(), id, $2, $3 FROM versions WHERE project_id = $1`, m.id, id, kind)
+	}
+
 	d, code := get(m.id)
 	if code != codes.OK || d.GetSlug() != "indexed" || d.GetTitle() != "T" || d.GetType() != "mod" || d.GetUpdatedAtUnix() == 0 {
 		t.Fatalf("public = %v %v", code, d)
@@ -65,6 +71,7 @@ func TestSearchDocuments(t *testing.T) {
 		"loaders":       {d.GetLoaders(), {"fabric", "forge"}},
 		"sides":         {d.GetSides(), {"both", "client", "server"}},
 		"compat":        {d.GetCompat(), {"1.20.1|forge", "1.21.4|fabric"}},
+		"depends_on":    {d.GetDependsOn(), {needed.id}},
 	} {
 		if !slices.Equal(got[0], got[1]) {
 			t.Errorf("%s = %v, want %v", name, got[0], got[1])

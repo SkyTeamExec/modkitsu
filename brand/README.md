@@ -41,6 +41,8 @@ letters are outlines, so no font has to be installed.
 
 ## For sharing and printing
 
+- [`web/static/news/`](../web/static/news/): the banner of each post in the news, named after its address. A new post
+  needs one: add its scene to `web/dev/brand.ts`
 - [`social/`](social/): link card, avatar (`logo/avatar.png`), headers for X and Discord, the README's banner
 - [`merch/`](merch/): [stickers](merch/stickers.svg) with a white edge to cut along, and prints for
   [light](merch/shirt-print-for-light.svg) and [dark](merch/shirt-print-for-dark.svg) shirts. Give a

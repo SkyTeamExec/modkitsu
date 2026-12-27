@@ -1,10 +1,13 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Band from '#lib/components/Band.svelte';
 	import Loaders from '#lib/components/Loaders.svelte';
+	import Collect from '#lib/components/Collect.svelte';
 	import Copy from '#lib/components/Copy.svelte';
+	import Dialog from '#lib/components/Dialog.svelte';
 	import DownloadDialog from '#lib/components/DownloadDialog.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
@@ -14,7 +17,7 @@
 	import Few from '#lib/components/Few.svelte';
 	import { formatCount, formatDate, TYPES } from '#lib/content.ts';
 	import { categoryName, loaderName } from '#lib/tags.ts';
-	import { submit } from '#lib/form.ts';
+	import { submit, takes } from '#lib/form.ts';
 	import { menu } from '#lib/popup.ts';
 
 	let { data, children } = $props();
@@ -27,17 +30,25 @@
 			.filter(([, value]) => value);
 		return pairs.length ? `?${new URLSearchParams(pairs)}` : '';
 	});
+	// Where the visitor was before they looked at projects, with its filters. Whoever came straight
+	// here, or has no scripts, gets the search for this type.
+	let before = $state('');
+	afterNavigate(({ from }) => {
+		if (from?.route.id && !/^\/(projects|signin)\b/.test(from.route.id))
+			before = from.url.pathname + from.url.search;
+	});
 	// The dialog, for whoever has scripts; the links lead to a page that does the same.
 	let asking = $state(false);
 	let wish = $state({ game: '', loader: '' });
 	let offers = $derived(data.fits?.offers ?? []);
 	function ask(e: MouseEvent, more: { game?: string; loader?: string } = {}) {
-		if (!offers.length || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-		e.preventDefault();
+		if (!offers.length || !takes(e)) return;
 		const query = page.url.searchParams;
 		wish = { game: query.get('game_version') ?? '', loader: query.get('loader') ?? '', ...more };
 		asking = true;
 	}
+	let saving = $state(false);
+	let saved = $derived(data.collections?.some((c) => c.has_project));
 	let tabs: [string, string][] = $derived([
 		[base, 'Description'],
 		[`${base}/versions`, 'Versions'],
@@ -56,6 +67,7 @@
 
 	<header>
 		<Band picture={data.icon} scene={data.scene} />
+		<a class="button back" href={before || `/search?type=${p.type}`}><Icon name="left" />Back</a>
 		<div class="head">
 			<ProjectIcon icon={data.icon} type={p.type} />
 			<div class="what">
@@ -85,6 +97,16 @@
 						<dt class="visually-hidden">Downloads</dt>
 						<dd><Icon name="download" />{formatCount(p.downloads)}</dd>
 					</div>
+					{#if data.followers !== undefined}
+						<div>
+							<dt class="visually-hidden">Followers</dt>
+							<dd>
+								<Icon name="heart" />{formatCount(data.followers)}<span class="muted">
+									{data.followers === 1 ? 'follower' : 'followers'}
+								</span>
+							</dd>
+						</div>
+					{/if}
 					{#if data.fits?.gameVersions.length}
 						<div>
 							<dt class="visually-hidden">Runs on</dt>
@@ -106,15 +128,34 @@
 			<div class="actions">
 				{#if data.open && !data.signedIn}
 					<a class="button" href="/signin?next={encodeURIComponent(page.url.pathname)}">
-						<Icon name="library" />Follow
+						<Icon name="heart" />Follow
+					</a>
+					<a
+						class="button save"
+						href="/signin?next={encodeURIComponent(`${base}/save`)}"
+						aria-label="Save to a collection"
+						data-tip="Save to a collection"
+					>
+						<Icon name="bookmark" />
 					</a>
 				{:else if data.following !== undefined}
 					<form method="POST" action="{base}/follow" {@attach enhance(submit())}>
 						<input type="hidden" name="back" value={page.url.pathname + page.url.search} />
 						<button name="follow" value={data.following ? '' : '1'}>
-							<Icon name={data.following ? 'check' : 'library'} />{data.following ? 'Unfollow' : 'Follow'}
+							<Icon name="heart" filled={data.following} />{data.following ? 'Unfollow' : 'Follow'}
 						</button>
 					</form>
+				{/if}
+				{#if data.collections && page.url.pathname !== `${base}/save`}
+					<a
+						class="button save"
+						href="{base}/save"
+						aria-label="Save to a collection"
+						data-tip={saved ? 'In your collections' : 'Save to a collection'}
+						onclick={(e) => takes(e) && (saving = true)}
+					>
+						<Icon name="bookmark" filled={saved} />
+					</a>
 				{/if}
 				{#if page.url.pathname !== `${base}/download`}
 					<a class="button primary" href="{base}/download{chosen}" onclick={ask}>
@@ -252,16 +293,17 @@
 						<dt>Created</dt>
 						<dd><time datetime={p.created_at}>{formatDate(p.created_at)}</time></dd>
 					</div>
-					<div class="id">
-						<dt>ID</dt>
-						<dd><code>{p.id}</code><Copy text={p.id} what="ID" of="of this project" /></dd>
-					</div>
 				</dl>
 			</section>
 		</aside>
 	</div>
 </div>
 
+{#if data.collections}
+	<Dialog bind:open={saving} title="Save to a collection">
+		<Collect slug={p.slug} collections={data.collections} />
+	</Dialog>
+{/if}
 {#if offers.length}
 	<DownloadDialog bind:open={asking} project={p} {offers} game={wish.game} loader={wish.loader} />
 {/if}
@@ -275,6 +317,14 @@
 		border-radius: 1.25rem;
 		background: var(--panel);
 		overflow-wrap: anywhere;
+	}
+	/* On the picture, where the page begins. */
+	.back {
+		position: absolute;
+		z-index: 1;
+		top: 0.75rem;
+		left: 0.75rem;
+		box-shadow: var(--shadow);
 	}
 	.head {
 		--size: 6rem;
@@ -325,7 +375,8 @@
 	.actions > .primary {
 		flex: 1;
 	}
-	.more {
+	.more,
+	.save {
 		width: 2.75rem;
 		padding: 0;
 	}
@@ -402,20 +453,6 @@
 	}
 	aside dd {
 		text-align: end;
-	}
-	aside .id {
-		display: grid;
-		gap: 0.25rem;
-	}
-	.id dd {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		text-align: start;
-	}
-	.id code {
-		min-width: 0;
-		font-size: 0.75rem;
 	}
 	@media (min-width: 48rem) {
 		.head {

@@ -7,14 +7,16 @@
 	import Field from '#lib/components/Field.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
-	import Picks from '#lib/components/Picks.svelte';
+	import Facet from '#lib/components/Facet.svelte';
+	import Suggest from '#lib/components/Suggest.svelte';
 	import ProjectList from '#lib/components/ProjectList.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import Types from '#lib/components/Types.svelte';
+	import { findProjects } from '#lib/find.ts';
 	import { fox } from '#lib/fox/home.svelte.ts';
 	import { SIDES, TYPES, type ProjectType } from '#lib/content.ts';
-	import { categoryName, loaderName, offered } from '#lib/tags.ts';
-	import type { Listed } from '#lib/server/projects.ts';
+	import { categoryName, grouped, loaderName, offered } from '#lib/tags.ts';
+	import type { Card } from '#lib/server/cards.ts';
 
 	let { data } = $props();
 	let f = $derived(data.filters);
@@ -22,9 +24,57 @@
 	let kinds = $derived(TYPES[f.type as ProjectType]?.many.toLowerCase() ?? 'mods, plugins and packs');
 
 	let versionName = $derived((id: string) => data.versions.find((v) => v.id === id)?.name ?? id);
-	const sides = (['client', 'server', 'both'] as const).map((id) => ({ id, name: SIDES[id], icon: id }));
-	const marked = (list: typeof data.loaders) =>
-		offered(list, f.type).map(({ id, name, icon }) => ({ id, name, svg: icon }));
+	type Name = keyof NonNullable<typeof data.counts>;
+	const count = (name: Name, id: string) => (data.counts ? (data.counts[name][id] ?? 0) : undefined);
+	let sides = $derived(
+		(['client', 'server', 'both'] as const).map((id) => ({
+			...{ id, name: SIDES[id], icon: id },
+			count: count('side', id)
+		}))
+	);
+	// Only these run on either side; a plugin, for one, always runs on a server.
+	const sided = (type: string) => ['', 'mod', 'modpack'].includes(type);
+	/**
+	 * The filters that one list gives for a type, one for each heading. While no type is chosen, those
+	 * that only make sense for one of them are left out, unless something in them is chosen.
+	 */
+	const facets = (name: 'loader' | 'category', legend: string, list: typeof data.loaders) => {
+		const chosen = [...f[name], ...f[`not_${name}`]];
+		const fits = offered(list, f.type).map((tag) => tag.id);
+		const groups = grouped(list.filter((tag) => fits.includes(tag.id) || chosen.includes(tag.id)))
+			.map(([heading, tags]) => ({
+				legend: heading || legend,
+				common: !heading,
+				options: tags.map(({ id, name: label, icon }) => ({
+					...{ id, name: label, svg: icon },
+					count: count(name, id)
+				}))
+			}))
+			.filter(
+				({ common, options }) =>
+					// A single choice is none.
+					options.some((o) => chosen.includes(o.id)) || ((f.type || common) && options.length > 1)
+			);
+		// One that is no longer on the list can still be in a link.
+		const gone = chosen.filter((id) => !list.some((tag) => tag.id === id));
+		if (gone.length)
+			groups.unshift({
+				legend,
+				common: true,
+				options: gone.map((id) => ({ id, name: id, svg: '', count: 0 }))
+			});
+		return groups;
+	};
+	let loaders = $derived(facets('loader', 'Loader', data.loaders));
+	let categories = $derived(facets('category', 'Category', data.categories));
+	// Newest first, but those that lead to something before the others: most lists only show the first few.
+	const leads = (id: string) => Number(count('game_version', id) !== 0 || f.game_version.includes(id));
+	let versions = $derived(
+		[
+			...data.versions,
+			...f.game_version.filter((v) => !data.versions.some((o) => o.id === v)).map((id) => ({ id, name: id }))
+		].sort((a, b) => leads(b.id) - leads(a.id))
+	);
 
 	type Change = Partial<Record<keyof typeof data.filters, string | string[]>> & { cursor?: string };
 	const query = (change: Change = {}) =>
@@ -37,21 +87,44 @@
 		const asked = query(change);
 		return asked ? `${path}?${asked}` : path;
 	};
-	const without = (name: 'game_version' | 'loader' | 'side' | 'category', value: string) =>
+	type Many = 'game_version' | 'loader' | 'not_loader' | 'side' | 'category' | 'not_category';
+	const without = (name: Many, value: string) =>
 		link('/search', { [name]: f[name].filter((v) => v !== value) });
+	/** Without what one filter has chosen. */
+	const cleared = (name: 'loader' | 'category', options: { id: string }[]) => {
+		const rest = (ids: string[]) => ids.filter((id) => !options.some((o) => o.id === id));
+		return link('/search', { [name]: rest(f[name]), [`not_${name}`]: rest(f[`not_${name}`]) });
+	};
+	/** Another type has other filters: what it does not know is not taken along. */
+	const typed = (type: string) => {
+		const known = (list: typeof data.loaders, ids: string[]) =>
+			ids.filter((id) => offered(list, type).some((tag) => tag.id === id));
+		return link('/search', {
+			...{ type, side: sided(type) ? f.side : [] },
+			...{ loader: known(data.loaders, f.loader), not_loader: known(data.loaders, f.not_loader) },
+			category: known(data.categories, f.category),
+			not_category: known(data.categories, f.not_category)
+		});
+	};
 	let chips = $derived([
 		...(f.q ? [{ label: `“${f.q}”`, off: link('/search', { q: '' }) }] : []),
 		...f.game_version.map((v) => ({ label: versionName(v), off: without('game_version', v) })),
 		...f.loader.map((v) => ({ label: loaderName(v), off: without('loader', v) })),
+		...f.not_loader.map((v) => ({ label: `Not ${loaderName(v)}`, off: without('not_loader', v) })),
 		...f.side.map((v) => ({ label: SIDES[v as keyof typeof SIDES] ?? v, off: without('side', v) })),
-		...f.category.map((v) => ({ label: categoryName(v), off: without('category', v) }))
+		...f.category.map((v) => ({ label: categoryName(v), off: without('category', v) })),
+		...f.not_category.map((v) => ({ label: `Not ${categoryName(v)}`, off: without('not_category', v) })),
+		...(f.depends_on
+			? [{ label: `Works with ${f.depends_on}`, off: link('/search', { depends_on: '' }) }]
+			: [])
 	]);
-	let chosen = $derived(f.game_version.length + f.loader.length + f.side.length + f.category.length);
+	let chosen = $derived(chips.length - (f.q ? 1 : 0));
 	// A download page is about one version and one loader.
 	const only = (values: string[]) => (values.length === 1 ? values : []);
 	let onward = $derived(
 		link('', {
 			...{ q: '', type: '', side: '', category: '', sort: '' },
+			...{ not_loader: '', not_category: '', depends_on: '' },
 			...{ game_version: only(f.game_version), loader: only(f.loader) }
 		})
 	);
@@ -64,7 +137,7 @@
 	});
 
 	// What was loaded while scrolling. It starts over with every new search.
-	let tail = $derived.by(() => ({ items: [] as Listed[], next: data.next }));
+	let tail = $derived.by(() => ({ items: [] as Card[], next: data.next }));
 	let items = $derived([...data.items, ...tail.items]);
 	let loading = $state(false);
 	let failed = $derived.by(() => !data);
@@ -78,7 +151,7 @@
 		try {
 			const response = await fetch(`/search/more?${query({ cursor: asked.next })}`);
 			if (!response.ok) throw new Error(String(response.status));
-			const { items: found, next }: { items: Listed[]; next: string | null } = await response.json();
+			const { items: found, next }: { items: Card[]; next: string | null } = await response.json();
 			// Another search began meanwhile.
 			if (tail === asked) {
 				const known = new Set(items.map((item) => item.id));
@@ -116,7 +189,7 @@
 	// Back from a project, the list is as long as it was, and at the same place.
 	export const snapshot = {
 		capture: () => ({ ...tail, y: scrollY }),
-		restore: async (was: { items: Listed[]; next: string | null; y: number }) => {
+		restore: async (was: { items: Card[]; next: string | null; y: number }) => {
 			if (!was.items.length) return;
 			tail = { items: was.items, next: was.next };
 			await tick();
@@ -148,7 +221,7 @@
 		}}
 	>
 		<div class="panel top">
-			<Types type={f.type} href={(type) => link('/search', { type })} />
+			<Types type={f.type} href={typed} />
 			{#if f.type}<input type="hidden" name="type" value={f.type} />{/if}
 			<div class="query">
 				<Icon name="search" />
@@ -174,6 +247,7 @@
 		</div>
 
 		<div class={['panel', 'filters', { shown }]} id="filters">
+			<a class="skip button" href="#results">Skip to results</a>
 			<Field label="Sort by">
 				{#snippet control(attrs)}
 					<Select
@@ -189,20 +263,64 @@
 					/>
 				{/snippet}
 			</Field>
-			<Picks name="loader" legend="Loader" options={marked(data.loaders)} on={f.loader} keep={4} />
-			<Picks name="side" legend="Runs on" options={sides} on={f.side} />
-			<Picks
+			<Facet
 				name="game_version"
 				legend="Minecraft version"
-				options={data.versions}
+				options={versions.map((v) => ({ ...v, count: count('game_version', v.id) }))}
 				on={f.game_version}
-				keep={8}
+				wide
+				clear={link('/search', { game_version: [] })}
 			/>
-			<Picks name="category" legend="Category" options={marked(data.categories)} on={f.category} />
+			{#each loaders as { legend, options } (legend)}
+				<Facet
+					{legend}
+					{options}
+					name="loader"
+					on={f.loader}
+					off={f.not_loader}
+					clear={cleared('loader', options)}
+				/>
+			{/each}
+			{#if sided(f.type) || f.side.length}
+				<Facet
+					name="side"
+					legend="Runs on"
+					options={sides}
+					on={f.side}
+					clear={link('/search', { side: [] })}
+				/>
+			{/if}
+			{#each categories as { legend, options } (legend)}
+				<Facet
+					{legend}
+					{options}
+					name="category"
+					on={f.category}
+					off={f.not_category}
+					clear={cleared('category', options)}
+				/>
+			{/each}
+			<Field
+				label={f.type === 'modpack' ? 'Contains' : 'Works with'}
+				hint="A project it needs, can use or contains."
+			>
+				{#snippet control(attrs)}
+					<Suggest
+						name="depends_on"
+						label="Projects"
+						find={findProjects}
+						value={f.depends_on}
+						placeholder="Type the name of a project"
+						autocapitalize="none"
+						spellcheck="false"
+						{...attrs}
+					/>
+				{/snippet}
+			</Field>
 		</div>
 	</form>
 
-	<div class="results stack" bind:this={results}>
+	<div class="results stack" id="results" tabindex="-1" bind:this={results}>
 		<h2 class="visually-hidden">Results</h2>
 		<div class="said">
 			<p role="status" class={{ 'visually-hidden': !items.length }}>

@@ -13,7 +13,7 @@ short version; [design.md](design.md) (in Indonesian) has the reasons and the da
 | scan | scan results | opens every file in isolation and looks for malware |
 | moderation | reviews, reports, appeals | the queue and its decisions |
 | search | nothing; its indexes can be rebuilt | words from Meilisearch and meaning from Qdrant, fused |
-| community | follows, comments | what people say about projects |
+| community | follows, collections, comments | what people say about projects |
 | notification | inbox and preferences | tells people; email goes through Novu, which is optional, to the address identity has. Tells open pages that something changed, over WebTransport or server-sent events |
 | analytics | views and downloads in ClickHouse | daily numbers without bots |
 | revenue | a ledger that is only added to | shares of advertising income, withdrawals that a person sends |

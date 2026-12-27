@@ -1,5 +1,5 @@
-# Resizes project images for the web app. Only signed URLs work, and only of
-# objects under img/ in the public bucket. Its pods start once the Secret
+# Resizes project images for the web app. Only signed URLs work: of objects under img/ in
+# the public bucket ("own:") and of images that descriptions show from elsewhere. Its pods start once the Secret
 # "imgproxy-env" exists; secrets.sh makes that and routes the host of IMAGES_URL here.
 apiVersion: apps/v1
 kind: Deployment
@@ -24,6 +24,10 @@ spec:
             # What services/file accepts: 2^24 pixels and 5 MiB.
             - {name: IMGPROXY_MAX_SRC_RESOLUTION, value: "17"}
             - {name: IMGPROXY_MAX_SRC_FILE_SIZE, value: "5242880"}
+            - {name: IMGPROXY_MAX_REDIRECTS, value: "3"}
+            - {name: IMGPROXY_MAX_ANIMATION_FRAMES, value: "100"}
+            - {name: IMGPROXY_MAX_ANIMATION_FRAME_RESOLUTION, value: "1"}
+            - {name: IMGPROXY_CACHE_CONTROL_PASSTHROUGH, value: "true"}
           ports:
             - {name: http, containerPort: 8080}
           readinessProbe:

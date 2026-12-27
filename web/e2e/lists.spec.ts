@@ -30,6 +30,8 @@ test('an administrator adds, changes and deletes entries of the lists', async ({
 	await shot(admin, 'admin-loaders');
 
 	// A loader, with an icon. What could run is refused, and what was written stays.
+	await main(admin).getByRole('link', { name: 'Add loader' }).click();
+	await shot(admin, 'admin-loader-new');
 	await admin.getByLabel('Name', { exact: true }).fill(name);
 	await admin.getByLabel('Icon').fill('<svg viewBox="0 0 16 16"><script>alert(1)</script></svg>');
 	await admin.getByRole('checkbox', { name: 'Mods', exact: true }).check();
@@ -39,8 +41,9 @@ test('an administrator adds, changes and deletes entries of the lists', async ({
 	await expect(admin.getByLabel('Name', { exact: true })).toHaveValue(name);
 	await admin.getByLabel('Icon').fill(icon('M2 2h12v12H2z'));
 	await admin.getByRole('button', { name: 'Add', exact: true }).click();
-	const row = admin.getByRole('row').filter({ hasText: loader });
-	await expect(row).toContainText(name);
+	const row = main(admin).getByRole('listitem').filter({ hasText: name });
+	await expect(row).toBeVisible();
+	await expect(admin.getByRole('dialog')).toHaveCount(0);
 	await expect(row.locator('svg path[d="M2 2h12v12H2z"]')).toHaveCount(1);
 
 	// People can choose it at once.
@@ -53,7 +56,7 @@ test('an administrator adds, changes and deletes entries of the lists', async ({
 	await admin.getByLabel('Name', { exact: true }).fill(`${name} two`);
 	await admin.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(row).toContainText(`${name} two`);
-	await expect(admin.getByRole('heading', { name: 'New loader' })).toBeVisible();
+	await expect(admin.getByRole('dialog')).toHaveCount(0);
 	await row.getByRole('button', { name: `Delete ${name} two` }).click();
 	await agree(admin, 'Delete');
 	await expect(row).toHaveCount(0);
@@ -63,6 +66,7 @@ test('an administrator adds, changes and deletes entries of the lists', async ({
 	// A version; far down, so that it is in nobody's way.
 	await main(admin).getByRole('link', { name: 'Minecraft versions' }).click();
 	const version = `1.0-${id}`;
+	await main(admin).getByRole('link', { name: 'Add Minecraft version' }).click();
 	await admin.getByLabel('Version', { exact: true }).fill('1.21.4');
 	await admin.getByRole('button', { name: 'Add', exact: true }).click();
 	await expect(admin.getByLabel('Version', { exact: true })).toHaveAttribute('aria-invalid', 'true');
@@ -70,39 +74,38 @@ test('an administrator adds, changes and deletes entries of the lists', async ({
 	await admin.getByLabel('Version', { exact: true }).fill(version);
 	await admin.getByLabel('Position').fill('9000');
 	await admin.getByRole('button', { name: 'Add', exact: true }).click();
-	await expect(admin.getByLabel('Version', { exact: true })).toHaveValue('');
+	await expect(admin.getByRole('dialog')).toHaveCount(0);
 	await open(page, '/search');
 	await filter(page, version);
 	await page.waitForURL(new RegExp(`game_version=${version}`));
 	await open(admin, `/admin/tags/versions?edit=${version}`);
 	await admin.getByLabel('Version', { exact: true }).fill(`${version}-b`);
 	await admin.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(admin.getByRole('heading', { name: 'New Minecraft version' })).toBeVisible();
+	await expect(admin.getByRole('dialog')).toHaveCount(0);
 	const answer = await admin.request.get('/v1/tags');
 	const ids = (await answer.json()).items.map((t: { id: string }) => t.id);
 	expect(ids).toContain(`${version}-b`);
 	expect(ids).not.toContain(version);
-	// It is on the last page of the list.
-	const last = main(admin)
-		.getByRole('navigation')
-		.getByRole('link', { name: /^(Page )?\d+$/ })
-		.last();
-	await last.click();
+	await admin.getByPlaceholder('Find a Minecraft version').fill(version);
+	// The box above the list leaves only what was looked for.
+	await expect(main(admin).getByRole('button', { name: /^Delete/ })).toHaveCount(1);
 	await admin.getByRole('button', { name: `Delete ${version}-b` }).click();
 	await agree(admin, 'Delete');
 	await expect(admin.getByRole('button', { name: `Delete ${version}-b` })).toHaveCount(0);
 
-	for (const what of ['Categories', 'Content disclosures']) {
+	for (const [what, one] of [
+		['Categories', 'category'],
+		['Content disclosures', 'content disclosure']
+	] as const) {
 		await main(admin).getByRole('link', { name: what }).click();
+		await main(admin)
+			.getByRole('link', { name: `Add ${one}` })
+			.click();
 		await admin.getByLabel('Name', { exact: true }).fill(`${what} ${id}`);
 		await admin.getByLabel('Position').fill('9000');
 		await admin.getByRole('button', { name: 'Add', exact: true }).click();
-		await expect(admin.getByLabel('Name', { exact: true })).toHaveValue('');
+		await expect(admin.getByRole('dialog')).toHaveCount(0);
 		await shot(admin, `admin-${what.split(' ')[0]!.toLowerCase()}`);
-		const numbers = main(admin)
-			.getByRole('navigation')
-			.getByRole('link', { name: /^(Page )?\d+$/ });
-		if (await numbers.count()) await numbers.last().click();
 		await admin.getByRole('button', { name: `Delete ${what} ${id}` }).click();
 		await agree(admin, 'Delete');
 		await expect(admin.getByRole('button', { name: `Delete ${what} ${id}` })).toHaveCount(0);
@@ -194,17 +197,11 @@ test('every loader and side has an icon', async ({ page }) => {
 	if (await toggle.isVisible()) await toggle.click();
 	for (const name of ['Fabric', 'NeoForge', 'Forge', 'Quilt', 'Paper', 'Spigot']) {
 		await reveal(page, name);
-		await expect(
-			page
-				.locator('label')
-				.filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) })
-				.locator('svg')
-		).toHaveCount(1);
+		const box = page.getByRole('checkbox', { name, exact: true });
+		await expect(page.locator('label').filter({ has: box }).locator('svg')).toHaveCount(1);
 	}
-	await expect(
-		page
-			.locator('label')
-			.filter({ hasText: /^\s*(Client|Server|Client and server)\s*$/ })
-			.locator('svg')
-	).toHaveCount(3);
+	for (const name of ['Client', 'Server', 'Client and server']) {
+		const box = page.getByRole('checkbox', { name, exact: true });
+		await expect(page.locator('label').filter({ has: box }).locator('svg')).toHaveCount(1);
+	}
 });

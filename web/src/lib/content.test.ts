@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
-import { formatBytes, formatMoney, newestFirst, parseDecimal, shorten } from './content.ts';
+import { formatAgo, formatBytes, formatMoney, newestFirst, parseDecimal, shorten } from './content.ts';
 
 test('orders versions by number', () => {
-	expect(newestFirst(['1.9', '1.21.4', '26.1', '1.21.10'])).toEqual(['26.1', '1.21.10', '1.21.4', '1.9']);
+	expect(newestFirst(['1.9', 'b1.7.3', '1.21.4', '26.1', '1.21.10'])).toEqual([
+		...['26.1', '1.21.10', '1.21.4', '1.9', 'b1.7.3']
+	]);
 });
 
 test('shortens lists and sizes', () => {
@@ -24,4 +26,18 @@ test('money and rates are whole numbers, never floats', () => {
 	expect(parseDecimal('82.5', 2)).toBe(8250);
 	for (const bad of ['', '-1', '1.2.3', '1e3', ' 1', '1.0000001', '1,5'])
 		expect(parseDecimal(bad, 6)).toBeUndefined();
+});
+
+test('says how long ago something was', () => {
+	const now = Date.parse('2026-12-27T12:00:00Z');
+	const says = {
+		'2026-12-27T11:59:30Z': 'just now',
+		'2026-12-27T12:00:30Z': 'just now',
+		'2026-12-27T11:00:00Z': '1 hour ago',
+		'2026-12-26T11:00:00Z': 'yesterday',
+		'2026-12-25T11:00:00Z': '2 days ago',
+		'2026-12-10T12:00:00Z': '2 weeks ago',
+		'2024-06-01T12:00:00Z': '2 years ago'
+	};
+	for (const [at, text] of Object.entries(says)) expect(formatAgo(at, now)).toBe(text);
 });

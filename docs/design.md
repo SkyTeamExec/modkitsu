@@ -49,7 +49,7 @@ Semua fitur web tersedia sejak rilis pertama.
 | Akun | Login GitHub, Discord, Google, GitLab, Microsoft, Modrinth, dan Steam, foto profil, 2FA, sesi, API token |
 | Proyek | Mod, plugin Paper dan Spigot, modpack, resource pack, datapack; versi, dependency, changelog, galeri |
 | Penemuan | Pencarian, filter versi dan loader, proyek serupa |
-| Komunitas | Follow, komentar, notifikasi |
+| Komunitas | Follow, koleksi, komentar, notifikasi |
 | Tim | Anggota, hak akses, pembagian pendapatan |
 | Keamanan | Scan file, laporan, moderasi, banding |
 | Kreator | Statistik unduhan dan view, saldo, riwayat pendapatan |
@@ -60,7 +60,7 @@ Semua fitur web tersedia sejak rilis pertama.
 | Peran | Hak |
 | --- | --- |
 | Guest | Mencari dan mengunduh |
-| User | Follow, komentar, melapor |
+| User | Follow, membuat koleksi, komentar, melapor |
 | Creator | Mengelola proyek dan timnya |
 | Moderator | Meninjau, menyembunyikan, memutuskan laporan |
 | Admin | Mengelola peran, tarif bagi hasil, daftar loader, versi Minecraft, kategori dan disclosure, tema musim, dan sistem |
@@ -143,7 +143,7 @@ Penyimpanan · PostgreSQL · Redis · Meilisearch · Qdrant · ClickHouse · Clo
 | scan | Hasil pemeriksaan | Karantina dan analisis malware |
 | moderation | Laporan, keputusan, banding | Antrean tinjauan |
 | search | Tidak ada (indeks bisa dibangun ulang) | Gabungan Meilisearch dan Qdrant |
-| community | Follow, komentar | Interaksi pengguna |
+| community | Follow, koleksi, komentar | Interaksi pengguna |
 | analytics | Event unduhan dan view | Statistik dan deteksi bot |
 | revenue | Ledger, tarif, pencairan | Bagi hasil |
 | notification | Preferensi, status kirim | Penghubung ke Novu |
@@ -186,7 +186,7 @@ Setiap service hanya membaca database miliknya. Referensi antarservice disimpan 
 CREATE TABLE projects (
   id           uuid PRIMARY KEY,
   slug         text NOT NULL UNIQUE CHECK (slug ~ '^[a-z0-9-]{3,64}$'),
-  type         text NOT NULL CHECK (type IN ('mod','plugin','modpack','resourcepack','datapack')),
+  type         text NOT NULL CHECK (type IN ('mod','plugin','modpack','resourcepack','datapack','shader')),
   title        text NOT NULL,
   summary      text NOT NULL,
   body_md      text NOT NULL DEFAULT '',
@@ -333,7 +333,7 @@ Event mentah disimpan 13 bulan, sedangkan ringkasan harian disimpan permanen. `v
 | file | `uploads`, `blobs` dengan `sha512` sebagai kunci |
 | scan | `scans`, `scan_findings`, `hash_verdicts` |
 | moderation | `reports`, `review_items`, `decisions`, `appeals` |
-| community | `follows`, `comments` |
+| community | `follows`, `collections`, `collection_projects`, `comments` |
 | notification | `preferences`, `deliveries` |
 
 ## API dan event
@@ -442,7 +442,7 @@ Embedding dibuat oleh model multilingual kecil di CPU, dengan `multilingual-e5-s
 
 ### Gambar
 
-imgproxy mengubah ukuran dan format gambar dari R2, lalu Cloudflare menyimpan hasilnya di cache. URL wajib bertanda tangan, sumber dibatasi ke bucket ModKitsu, dan SVG unggahan pengguna ditolak.
+imgproxy mengubah ukuran dan format gambar dari R2, lalu Cloudflare menyimpan hasilnya di cache. URL wajib bertanda tangan. Sumbernya bucket ModKitsu, dan gambar `https` dari luar yang dipasang di deskripsi, supaya server lain tidak tahu siapa yang membaca, dan SVG unggahan pengguna ditolak.
 
 ### Bagi hasil
 
@@ -528,7 +528,7 @@ Kerjakan satu tahap sampai kriterianya lolos sebelum lanjut. Setiap tahap mencak
 | 4. Scan dan moderation | Pipeline scan, antrean, banding | File EICAR ditolak, file bersih terbit |
 | 5. Search | Meilisearch, Qdrant, fallback | Pencarian tetap jalan saat Qdrant mati |
 | 6. Web | Desain sistem, halaman inti, imgproxy | Dua alur utama lolos Playwright |
-| 7. Community dan notification | Follow, komentar, Novu | Follower menerima kabar versi baru |
+| 7. Community dan notification | Follow, koleksi, komentar, Novu | Follower menerima kabar versi baru |
 | 8. Analytics dan revenue | Statistik, ledger, bagi hasil | Total ledger nol dan event ganda tidak terhitung |
 | 9. Landing page | Storytelling GSAP dan maskot | Batas performa dan reduced motion terpenuhi |
 | 10. Hardening | Uji beban, restore, rollback, uji keamanan | Semua target di bagian Testing tercapai |

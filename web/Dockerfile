@@ -9,7 +9,7 @@ RUN bun run build
 # Only the binary comes from the Bun image: its distroless base lags behind
 # Debian's security updates.
 FROM gcr.io/distroless/cc-debian13:nonroot
-COPY --from=oven/bun:1.4.5-distroless /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=oven/bun:1.5.0-distroless /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app
 # Every dependency is bundled into the build.
 COPY --from=build /src/build build

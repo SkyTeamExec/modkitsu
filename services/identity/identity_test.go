@@ -49,7 +49,8 @@ func start(t *testing.T, tweak ...func(*settings)) app {
 
 	s := settings{
 		Key: []byte(strings.Repeat("k", 32)), PublicURL: "http://" + ln.Addr().String(), WebURL: web, RedisURL: redisURL,
-		PerIP: 100000, PerCaller: 100000, AuthPerIP: 100000, Providers: map[string]providerConfig{},
+		LeaseKey: leaseKey,
+		PerIP:    100000, PerCaller: 100000, AuthPerIP: 100000, Providers: map[string]providerConfig{},
 	}
 	for name := range providerDefaults {
 		s.Providers[name] = providerConfig{
@@ -613,8 +614,12 @@ func TestAccessMatrix(t *testing.T) {
 		"POST /v1/me/skins":                 append(slices.Clone(people), "admin token"),
 		"PUT /v1/me/skins/active":           append(slices.Clone(people), "admin token"),
 		"DELETE /v1/me/skins/{id}":          append(slices.Clone(people), "admin token"),
-		"GET /v1/me/offline-player":         append(slices.Clone(people), "admin token"),
-		"PUT /v1/me/offline-player":         append(slices.Clone(people), "admin token"),
+		"GET /v1/me/capes":                  append(slices.Clone(people), "admin token"),
+		"POST /v1/me/capes":                 append(slices.Clone(people), "admin token"),
+		"PUT /v1/me/capes/active":           append(slices.Clone(people), "admin token"),
+		"DELETE /v1/me/capes/active":        append(slices.Clone(people), "admin token"),
+		"DELETE /v1/me/capes/{id}":          append(slices.Clone(people), "admin token"),
+		"POST /v1/me/offline-lease":         append(slices.Clone(people), "admin token"),
 	}
 	_, victim := a.seed(t, auth.RoleUser, false)
 	protected := 0

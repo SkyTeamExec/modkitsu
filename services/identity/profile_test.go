@@ -54,7 +54,9 @@ func TestRealNamesStayPrivate(t *testing.T) {
 			t.Errorf("%s: a new account is sent to %q", provider, got)
 		}
 		me := c.want(t, "GET", "/v1/me", "", 200, "")
-		if !strings.HasPrefix(me.s("username"), "player-") || strings.Contains(strings.ToLower(me.raw), "doe") || me.s("avatar_url") != "" {
+		// The proof is random, and spells it now and then.
+		told := strings.ReplaceAll(me.raw, me.s("csrf_token"), "")
+		if !strings.HasPrefix(me.s("username"), "player-") || strings.Contains(strings.ToLower(told), "doe") || me.s("avatar_url") != "" {
 			t.Errorf("%s: me = %s", provider, me.raw)
 		}
 		c = a.client()

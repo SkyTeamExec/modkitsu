@@ -1,9 +1,135 @@
 package main
 
 import (
+	"bytes"
+	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
+
+// The key of start and of launcher/core/tests/offline.rs.
+var leaseKey = ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, 32))
+
+// The launcher has the same lease in its tests, so that both agree on every byte of it.
+func TestLeaseIsWhatTheLauncherChecks(t *testing.T) {
+	l := lease{AccountID: "0198c0de-0000-7000-8000-000000000001", Handle: "kitsune_fox", Epoch: 1,
+		IssuedAt: 1798400000, ExpiresAt: 1799004800, Nonce: "n"}
+	l.sign(leaseKey)
+	got, err := json.Marshal(l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"account_id":"0198c0de-0000-7000-8000-000000000001","handle":"kitsune_fox","epoch":1,"issued_at":1798400000,"expires_at":1799004800,"nonce":"n","signature":"uZrKD0xXKtypvzH6g/99oT5m5LQFeWXu35tr8XGNP4UxKGh6VUlHUtRRP6K1grx5YWJUt84silFmvXtR264MBg=="}`; string(got) != want {
+		t.Errorf("lease = %s", got)
+	}
+}
+
+func TestOfflineHandle(t *testing.T) {
+	for username, want := range map[string]string{
+		"alice": "alice", "kitsune-fox": "kitsune_fox", "a-name-longer-than-sixteen": "a_name_longer_th",
+		"user-admin": "user_admin", "---": "___",
+	} {
+		if got := offlineHandle(username, 0); got != want {
+			t.Errorf("offlineHandle(%s) = %s, want %s", username, got, want)
+		}
+		for try := 1; try < 50; try++ {
+			if got := offlineHandle(username, try); !offlineHandlePattern.MatchString(got) || got == want {
+				t.Errorf("offlineHandle(%s, %d) = %s", username, try, got)
+			}
+		}
+	}
+}
+
+func TestOfflineLease(t *testing.T) {
+	a := start(t)
+	c, bob := a.login(t, "github", "alice"), a.login(t, "github", "bob")
+	const nonce = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ-_01234"
+	ask := func(c *client) lease {
+		t.Helper()
+		r := c.want(t, "POST", "/v1/me/offline-lease", `{"nonce":"`+nonce+`"}`, 200, "")
+		var l lease
+		if err := json.Unmarshal([]byte(r.raw), &l); err != nil {
+			t.Fatal(err)
+		}
+		signature, err := base64.StdEncoding.DecodeString(l.Signature)
+		words := fmt.Sprintf("modkitsu-offline-lease-v1\n%s\n%s\n%d\n%d\n%d\n%s", l.AccountID, l.Handle, l.Epoch, l.IssuedAt, l.ExpiresAt, l.Nonce)
+		if err != nil || !ed25519.Verify(leaseKey.Public().(ed25519.PublicKey), []byte(words), signature) {
+			t.Errorf("not signed: %s", r.raw)
+		}
+		if now := time.Now().Unix(); l.Nonce != nonce || l.IssuedAt < now-60 || l.IssuedAt > now || l.ExpiresAt-l.IssuedAt != 7*24*3600 {
+			t.Errorf("lease = %s", r.raw)
+		}
+		return l
+	}
+	first := ask(c)
+	if id := c.want(t, "GET", "/v1/me", "", 200, "").s("id"); first.AccountID != id || first.Handle != "alice" || first.Epoch != 1 {
+		t.Errorf("lease = %+v", first)
+	}
+
+	// Nobody chooses, and nobody asks for the name of somebody else.
+	for _, body := range []string{
+		`{"nonce":"` + nonce + `","handle":"Notch"}`, `{"nonce":"` + nonce + `","name":"Notch"}`,
+		`{"nonce":"` + nonce + `","account_id":"` + ask(bob).AccountID + `"}`, `[]`, ``,
+	} {
+		c.want(t, "POST", "/v1/me/offline-lease", body, 400, "invalid_json")
+	}
+	for _, bad := range []string{"", "short", strings.Repeat("a", 65), `aaaaaaaaaaaaaaaaaaaa\nb`, "aaaaaaaaaaaaaaaaaaaa b"} {
+		c.want(t, "POST", "/v1/me/offline-lease", `{"nonce":"`+bad+`"}`, 422, "invalid_nonce")
+	}
+	c.want(t, "PUT", "/v1/me/offline-player", `{"name":"Notch"}`, 404, "")
+
+	// The name stays when the user name changes, and somebody who takes the old one gets another.
+	c.want(t, "PATCH", "/v1/me", `{"username":"kitsune"}`, 200, "")
+	if l := ask(c); l.Handle != "alice" {
+		t.Errorf("the name became %s", l.Handle)
+	}
+	a.exec(t, "DELETE FROM former_names")
+	a.exec(t, "DELETE FROM offline_players WHERE name = 'bob'")
+	bob.want(t, "PATCH", "/v1/me", `{"username":"alice"}`, 200, "")
+	if l := ask(bob); !strings.HasPrefix(l.Handle, "alice_") || !offlineHandlePattern.MatchString(l.Handle) {
+		t.Errorf("bob plays as %s", l.Handle)
+	}
+	a.exec(t, "UPDATE offline_players SET epoch = epoch + 1 WHERE name = 'alice'")
+	if l := ask(c); l.Epoch != 2 {
+		t.Errorf("epoch = %d", l.Epoch)
+	}
+	if r := c.want(t, "GET", "/v1/me/export", "", 200, ""); !strings.Contains(r.raw, offlineUUID("alice").String()) {
+		t.Errorf("the export lacks the name: %s", r.raw)
+	}
+	c.want(t, "DELETE", "/v1/me", "", 204, "")
+}
+
+// Two launchers of one account that ask at once get the same name.
+func TestOfflineLeaseAtOnce(t *testing.T) {
+	a := start(t)
+	c := a.login(t, "github", "alice")
+	var wait sync.WaitGroup
+	names := make([]string, 8)
+	for i := range names {
+		wait.Go(func() {
+			names[i] = c.do(t, "POST", "/v1/me/offline-lease", `{"nonce":"aaaaaaaaaaaaaaaaaaaaaa"}`).s("handle")
+		})
+	}
+	wait.Wait()
+	for _, name := range names {
+		if name != "alice" {
+			t.Fatalf("names = %q", names)
+		}
+	}
+}
+
+// Without a key everything else goes on.
+func TestOfflineLeaseWithoutKey(t *testing.T) {
+	a := start(t, func(s *settings) { s.LeaseKey = nil })
+	c := a.login(t, "github", "alice")
+	c.want(t, "POST", "/v1/me/offline-lease", `{"nonce":"aaaaaaaaaaaaaaaaaaaaaa"}`, 503, "offline_unavailable")
+	c.want(t, "GET", "/v1/me", "", 200, "")
+}
 
 func TestOfflineUUID(t *testing.T) {
 	// What the game itself makes of this name.
@@ -16,50 +142,4 @@ func TestOfflineUUID(t *testing.T) {
 	if offlineUUID("Steve") == offlineUUID("steve") {
 		t.Error("the game tells these apart")
 	}
-}
-
-func TestOfflinePlayer(t *testing.T) {
-	a := start(t)
-	c, bob := a.login(t, "github", "alice"), a.login(t, "github", "bob")
-	put := func(c *client, name string, status int, code string) response {
-		t.Helper()
-		return c.want(t, "PUT", "/v1/me/offline-player", `{"name":"`+name+`"}`, status, code)
-	}
-	c.want(t, "GET", "/v1/me/offline-player", "", 404, "not_found")
-	for _, bad := range []string{"", "ab", "a-b", "a b", "Füchsin", strings.Repeat("a", 17), `a\"`} {
-		put(c, bad, 422, "invalid_name")
-	}
-	put(c, "Mojang", 422, "invalid_name")
-	// Nobody plays as somebody else of ModKitsu, but everybody as themselves.
-	put(c, "Bob", 409, "name_taken")
-	linked := c.accounts(t)
-	made := put(c, "alice", 200, "")
-	if made.s("uuid") != offlineUUID("alice").String() || made.s("name") != "alice" {
-		t.Errorf("made = %s", made.raw)
-	}
-	// Linked accounts, Microsoft among them, are another thing.
-	if after := c.accounts(t); after != linked {
-		t.Errorf("accounts changed: %s, then %s", linked, after)
-	}
-	// A mistake can be undone at first.
-	fox := put(c, "Kitsune_Fox", 200, "")
-	if got := c.want(t, "GET", "/v1/me/offline-player", "", 200, ""); got.s("uuid") != fox.s("uuid") || got.s("name") != "Kitsune_Fox" {
-		t.Errorf("got %s", got.raw)
-	}
-	put(bob, "kitsune_fox", 409, "name_taken") // servers compare without case
-	put(bob, "alice", 409, "name_taken")       // still her user name
-	a.exec(t, "UPDATE offline_players SET created_at = now() - interval '2 days'")
-	put(c, "Kitsune_Fox", 200, "") // the same name is no new one
-	put(c, "Fox", 409, "renamed_recently")
-	if got := c.want(t, "GET", "/v1/me/offline-player", "", 200, ""); got.s("rename_after") == "" {
-		t.Error("nobody is told when the next name can be taken")
-	}
-	a.exec(t, "UPDATE offline_players SET renamed_at = now() - interval '7 days'")
-	put(c, "Fox", 200, "")
-	put(bob, "Kitsune_Fox", 200, "") // given up, so free again
-	if r := c.want(t, "GET", "/v1/me/export", "", 200, ""); !strings.Contains(r.raw, `"Fox"`) {
-		t.Errorf("the export lacks the name: %s", r.raw)
-	}
-	c.want(t, "DELETE", "/v1/me", "", 204, "")
-	put(bob, "Fox", 200, "")
 }

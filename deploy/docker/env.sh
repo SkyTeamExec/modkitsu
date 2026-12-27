@@ -80,6 +80,9 @@ S3_PUBLIC_BUCKET=modkitsu-public
 
 # Losing it disables every enrolled two-factor.
 IDENTITY_KEY=$(openssl rand -base64 32)
+# Signs the names to play offline with in the launcher. identity logs its public half when it starts:
+# launchers are built with that (launcher/README.md), and a new key needs new launchers.
+OFFLINE_LEASE_KEY=$(openssl rand -base64 32)
 POSTGRES_PASSWORD=$(hex)
 $(for name in IDENTITY CATALOG FILE SCAN MODERATION SEARCH COMMUNITY NOTIFICATION ANALYTICS REVENUE; do
   echo "${name}_DB_PASSWORD=$(hex)"

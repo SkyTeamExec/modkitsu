@@ -1487,14 +1487,76 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
-	'/v1/me/offline-player': {
+	'/v1/me/offline-lease': {
 		parameters: {
 			query?: never;
 			header?: never;
 			path?: never;
 			cookie?: never;
 		};
-		/** The name and UUID the caller plays with without Microsoft (scope player:write) */
+		get?: never;
+		put?: never;
+		/**
+		 * Have ModKitsu sign for the name that the caller plays offline with (scope player:write)
+		 * @description One name per account, which ModKitsu chooses at the first question and which stays. The launcher checks the signature, starts nothing offline after expires_at and asks again; launcher/README.md says what is signed.
+		 */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						nonce: string;
+					};
+				};
+			};
+			responses: {
+				/** @description signed, for a week */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['offlineLease'];
+					};
+				};
+				/** @description invalid nonce */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description this server has no key to sign with */
+				503: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/capes': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The caller's capes, newest first (scope skin:write) */
 		get: {
 			parameters: {
 				query?: never;
@@ -1504,17 +1566,64 @@ export interface paths {
 			};
 			requestBody?: never;
 			responses: {
-				/** @description the offline player */
+				/** @description capes, of which slim says nothing */
 				200: {
 					headers: {
 						[name: string]: unknown;
 					};
 					content: {
-						'application/json': components['schemas']['offlinePlayer'];
+						'application/json': {
+							items: components['schemas']['skin'][];
+						};
 					};
 				};
-				/** @description none chosen yet */
-				404: {
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		/** Add a cape; at most 30 are kept (scope skin:write) */
+		post: {
+			parameters: {
+				query: {
+					name: string;
+				};
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'image/png': string;
+				};
+			};
+			responses: {
+				/** @description added */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['skin'];
+					};
+				};
+				/** @description too many capes */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description too large */
+				413: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not a cape */
+				422: {
 					headers: {
 						[name: string]: unknown;
 					};
@@ -1523,10 +1632,21 @@ export interface paths {
 				default: components['responses']['problem'];
 			};
 		};
-		/**
-		 * Choose the name to play with without Microsoft; its UUID is the one offline servers make of it (scope player:write)
-		 * @description One per account. Nobody else of ModKitsu may have the name, as an offline name or a username, without case. Another name is another player to the game; after the first day it can change once a week.
-		 */
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/capes/active': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		/** Wear one of the caller's capes (scope skin:write) */
 		put: {
 			parameters: {
 				query?: never;
@@ -1539,29 +1659,21 @@ export interface paths {
 			requestBody: {
 				content: {
 					'application/json': {
-						name: string;
+						/** Format: uuid */
+						id: string;
 					};
 				};
 			};
 			responses: {
-				/** @description chosen */
-				200: {
-					headers: {
-						[name: string]: unknown;
-					};
-					content: {
-						'application/json': components['schemas']['offlinePlayer'];
-					};
-				};
-				/** @description name taken or renamed recently */
-				409: {
+				/** @description worn */
+				204: {
 					headers: {
 						[name: string]: unknown;
 					};
 					content?: never;
 				};
-				/** @description invalid or reserved name */
-				422: {
+				/** @description not found */
+				404: {
 					headers: {
 						[name: string]: unknown;
 					};
@@ -1571,7 +1683,76 @@ export interface paths {
 			};
 		};
 		post?: never;
-		delete?: never;
+		/** Wear no cape (scope skin:write) */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description taken off */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/capes/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: components['parameters']['id'];
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Delete one of the caller's capes (scope skin:write) */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: components['parameters']['id'];
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description deleted */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -1605,6 +1786,8 @@ export interface paths {
 						'application/json': {
 							slim: boolean;
 							url: string;
+							/** @description path of the PNG of the cape over it, if there is one */
+							cape?: string;
 						};
 					};
 				};
@@ -1633,7 +1816,7 @@ export interface paths {
 			path?: never;
 			cookie?: never;
 		};
-		/** The picture of a skin; it never changes */
+		/** The picture of a skin or cape; it never changes */
 		get: {
 			parameters: {
 				query?: never;
@@ -6890,18 +7073,28 @@ export interface components {
 			/** @description path of its PNG */
 			url: string;
 		};
-		offlinePlayer: {
-			name: string;
+		offlineLease: {
+			/** Format: uuid */
+			account_id: string;
+			handle: string;
 			/**
-			 * Format: uuid
-			 * @description version 3, from OfflinePlayer:<name>
+			 * Format: int64
+			 * @description goes up when the handle changes
 			 */
-			uuid: string;
+			epoch: number;
 			/**
-			 * Format: date-time
-			 * @description until then the name cannot change
+			 * Format: int64
+			 * @description seconds since 1970
 			 */
-			rename_after?: string;
+			issued_at: number;
+			/**
+			 * Format: int64
+			 * @description seconds since 1970
+			 */
+			expires_at: number;
+			nonce: string;
+			/** @description Ed25519, 64 bytes in base64 */
+			signature: string;
 		};
 		/** @enum {unknown} */
 		payoutMethodID: 'paypal' | 'usdc' | 'gift_card' | 'charity';

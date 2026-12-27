@@ -15,16 +15,31 @@
 		add: (name, slim, png) => action('add', { name, slim: String(slim), png }),
 		wear: ({ id }) => action('wear', { id }),
 		remove: (id) => action('remove', { id }),
-		link: ({ url }) => url
+		link: ({ url }) => url,
+		capes: {
+			list: async () => ((await (await get('/v1/me/capes')).json()) as { items: Kept[] }).items,
+			picture: async ({ url }) => (await get(url)).blob(),
+			add: (name, png) => action('addCape', { name, png }),
+			wear: (id) => action('wearCape', { id: id ?? '' }),
+			remove: (id) => action('removeCape', { id })
+		}
 	};
 </script>
 
 <Head title="Skins" />
 
-<div class="room"><SkinRoom {store} worn="It is on your profile now" level={2} /></div>
+<div class="room">
+	<SkinRoom
+		{store}
+		worn="It is on your profile now"
+		seen="Everybody sees yours on your profile, over the skin you wear."
+		level={2}
+	/>
+</div>
 <p class="muted">
 	Everybody can see the skin you wear on your profile. To wear one in Minecraft: Java Edition, choose it in
 	<a href="/launcher">the launcher</a>. For Bedrock Edition, download it and import the PNG in the game.
+	Minecraft itself only shows capes that Mojang gave to an account.
 </p>
 <noscript><p>Skins need JavaScript: they are drawn in your browser.</p></noscript>
 

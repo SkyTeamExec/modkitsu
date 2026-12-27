@@ -4,11 +4,11 @@
 
 - ModKitsu Launcher, for Windows, macOS and Linux: set up Minecraft: Java Edition with what you find here, at Modrinth and at CurseForge. Playing has to wait until Mojang allows it to sign people in.
 - Skins: draw one on a player in 3D, or upload it, and show it on your profile.
+- Capes: upload one, or take ours, and wear it over your skin on your profile.
 - Your user name stays yours for 30 days after you change it, and you can change it once a week.
 - The launcher filters by site, version, loader and category, and shows the description, pictures, links and changelogs of a project.
 - The launcher opens your library, projects, inbox and settings in a window of its own, signed in with your ModKitsu account.
 - Choose between Java Edition and Bedrock Edition in the launcher, and wear Steve or Alex.
-- Play offline in the launcher, on your own, on a LAN or on servers that check nobody, next to a Microsoft account that owns the game. ModKitsu gives out the name, so nobody else here plays with it.
 - See where you are signed in, and sign out one device or all others, in the security settings.
 - Collections: keep projects together with the bookmark, and share them with a link or on your profile.
 - The number of followers, on projects and in every list.

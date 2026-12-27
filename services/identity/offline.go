@@ -2,36 +2,55 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/md5" //nolint:gosec // the game's own way to make an offline UUID, not a protection
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
+	"fmt"
+	"math/big"
 	"net/http"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
 )
 
-// A person can play without Microsoft: on their own, on a LAN or on servers that ask nobody.
-// Then the game knows them only by a name and the UUID made from it. ModKitsu hands out that
-// name, one per account, so that no two of its people share one and nobody plays under the
-// name of somebody else of ModKitsu. Whether they may play at all is the launcher's to check:
-// it only offers this next to a Microsoft account that owns the game.
+// A person can play without a token of Microsoft: on their own, on a LAN or on servers that ask
+// nobody. Then the game knows them only by a name and the UUID made from it. ModKitsu chooses that
+// name, one per account and for good, so that no two of its people share one and nobody plays under
+// the name of somebody else of ModKitsu. It signs for the name for a while; the launcher starts
+// nothing offline without that (launcher/core/src/offline.rs). Whether they may play at all is the
+// launcher's to check: it only offers this next to a Microsoft account that owns the game.
 
-// The names the game takes.
-var offlineNamePattern = regexp.MustCompile(`^[A-Za-z0-9_]{3,16}$`)
+const leaseFor = 7 * 24 * time.Hour
 
-var errOfflineNameTaken = errors.New("somebody else has this name")
+var (
+	// The names the game takes.
+	offlineHandlePattern = regexp.MustCompile(`^[A-Za-z0-9_]{3,16}$`)
+	noncePattern         = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
+)
 
-type offlinePlayer struct {
-	Name        string     `json:"name"`
-	UUID        uuid.UUID  `json:"uuid"`
-	RenameAfter *time.Time `json:"rename_after,omitempty"`
+// lease says that an account plays offline as Handle until ExpiresAt. Times are in seconds since 1970.
+type lease struct {
+	AccountID string `json:"account_id"`
+	Handle    string `json:"handle"`
+	Epoch     int64  `json:"epoch"`
+	IssuedAt  int64  `json:"issued_at"`
+	ExpiresAt int64  `json:"expires_at"`
+	Nonce     string `json:"nonce"`
+	Signature string `json:"signature"`
+}
+
+// sign covers every field, each on a line of its own. None of them can hold a line break.
+func (l *lease) sign(key ed25519.PrivateKey) {
+	words := fmt.Sprintf("modkitsu-offline-lease-v1\n%s\n%s\n%d\n%d\n%d\n%s",
+		l.AccountID, l.Handle, l.Epoch, l.IssuedAt, l.ExpiresAt, l.Nonce)
+	l.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(key, []byte(words)))
 }
 
 // offlineUUID is what the game and offline servers make of a name (Java's
@@ -43,106 +62,67 @@ func offlineUUID(name string) uuid.UUID {
 	return uuid.UUID(sum)
 }
 
-// renameAfter says when another name can be taken: soon after the first one, a mistake can still be undone.
-func renameAfter(created, renamed time.Time) *time.Time {
-	if time.Since(created) < nameFree {
-		return nil
+// offlineHandle makes a name for the game from a user name: that itself at first, then with a number.
+func offlineHandle(username string, try int) string {
+	name := strings.ReplaceAll(username, "-", "_")
+	if try == 0 {
+		return name[:min(len(name), 16)]
 	}
-	if until := renamed.Add(nameEvery); time.Now().Before(until) {
-		return &until
-	}
-	return nil
+	n, _ := rand.Int(rand.Reader, big.NewInt(10000)) // never fails
+	return fmt.Sprintf("%s_%04d", name[:min(len(name), 11)], n)
 }
 
-func (a *api) getOfflinePlayer(w http.ResponseWriter, r *http.Request) {
-	var p offlinePlayer
-	var created, renamed time.Time
-	err := a.pool.QueryRow(r.Context(), "SELECT name, uuid, created_at, renamed_at FROM offline_players WHERE user_id = $1",
-		caller(r).UserID).Scan(&p.Name, &p.UUID, &created, &renamed)
-	if isNoRows(err) {
-		notFound(w)
-		return
-	}
-	if err != nil {
-		internalError(w, r, err)
-		return
-	}
-	p.RenameAfter = renameAfter(created, renamed)
-	httpx.WriteJSON(w, http.StatusOK, p)
-}
-
-// putOfflinePlayer takes a name, or another one. Another name is another player to the game.
-func (a *api) putOfflinePlayer(w http.ResponseWriter, r *http.Request) {
+// leaseOffline signs for the name that the caller plays offline with. The question holds no name:
+// a launcher or a script that sends one is refused by DecodeJSON.
+func (a *api) leaseOffline(w http.ResponseWriter, r *http.Request) {
 	in, ok := httpx.DecodeJSON[struct {
-		Name string `json:"name"`
+		Nonce string `json:"nonce"`
 	}](w, r)
 	if !ok {
 		return
 	}
-	if !offlineNamePattern.MatchString(in.Name) {
-		invalid(w, "invalid_name", "a name has 3 to 16 letters, digits or underscores")
+	if !noncePattern.MatchString(in.Nonce) {
+		invalid(w, "invalid_nonce", "a nonce has 16 to 64 letters, digits, dashes or underscores")
 		return
 	}
-	if slices.Contains(reservedNames, strings.ToLower(in.Name)) {
-		invalid(w, "invalid_name", errNameReserved.Error())
+	if a.LeaseKey == nil {
+		httpx.WriteProblem(w, http.StatusServiceUnavailable, "offline_unavailable", "this server gives out no offline names")
 		return
 	}
-	user := caller(r).UserID
-	var out offlinePlayer
-	err := pgx.BeginFunc(r.Context(), a.pool, func(tx pgx.Tx) error {
-		ctx := r.Context()
-		var created, renamed time.Time
-		err := tx.QueryRow(ctx, "SELECT name, uuid, created_at, renamed_at FROM offline_players WHERE user_id = $1 FOR UPDATE", user).
-			Scan(&out.Name, &out.UUID, &created, &renamed)
-		switch {
-		case isNoRows(err):
-		case err != nil:
-			return err
-		case out.Name == in.Name:
-			out.RenameAfter = renameAfter(created, renamed)
-			return nil
-		default:
-			if until := renameAfter(created, renamed); until != nil {
-				return renamedError{*until}
-			}
-		}
-		if err := othersName(ctx, tx, user, in.Name); err != nil {
-			return err
-		}
-		out = offlinePlayer{Name: in.Name, UUID: offlineUUID(in.Name)}
-		rows, _ := tx.Query(ctx, `INSERT INTO offline_players (user_id, name, uuid) VALUES ($1, $2, $3)
-			ON CONFLICT (user_id) DO UPDATE SET name = $2, uuid = $3, renamed_at = now()
-			RETURNING created_at, renamed_at`, user, out.Name, out.UUID)
-		row, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[struct{ Created, Renamed time.Time }])
-		if err != nil {
-			return err
-		}
-		out.RenameAfter = renameAfter(row.Created, row.Renamed)
-		return nil
-	})
-	if e, ok := errors.AsType[renamedError](err); ok {
-		httpx.WriteProblem(w, http.StatusConflict, "renamed_recently", "you can take another name from "+e.until.UTC().Format("2 January 2006")+" on")
-		return
-	}
-	if e, ok := errors.AsType[*pgconn.PgError](err); errors.Is(err, errOfflineNameTaken) || ok && e.Code == "23505" {
-		httpx.WriteProblem(w, http.StatusConflict, "name_taken", errOfflineNameTaken.Error())
-		return
-	}
-	if err != nil {
+	user, now := caller(r).UserID, time.Now()
+	l := lease{AccountID: user.String(), IssuedAt: now.Unix(), ExpiresAt: now.Add(leaseFor).Unix(), Nonce: in.Nonce}
+	var err error
+	if l.Handle, l.Epoch, err = a.bindHandle(r.Context(), user); err != nil {
 		internalError(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	l.sign(a.LeaseKey)
+	httpx.WriteJSON(w, http.StatusOK, l)
 }
 
-// othersName keeps the name of somebody else of ModKitsu, and one they gave up a short time ago,
-// for them, so that nobody plays as them. Their own name anybody may take.
-func othersName(ctx context.Context, tx pgx.Tx, user uuid.UUID, name string) error {
-	var taken bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE lower(username) = lower($2) AND id <> $1 AND deleted_at IS NULL)
-		OR EXISTS (SELECT 1 FROM former_names WHERE name = lower($2) AND user_id <> $1 AND held_until > now())`, user, name).Scan(&taken)
-	if err == nil && taken {
-		return errOfflineNameTaken
-	}
-	return err
+// bindHandle finds the name of an account, or gives it one the first time.
+func (a *api) bindHandle(ctx context.Context, user uuid.UUID) (name string, epoch int64, err error) {
+	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+		// Locked, so that two launchers that ask at once get the same name.
+		var username string
+		if err := tx.QueryRow(ctx, "SELECT username FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE", user).Scan(&username); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, "SELECT name, epoch FROM offline_players WHERE user_id = $1", user).Scan(&name, &epoch); !isNoRows(err) {
+			return err
+		}
+		for try := range 20 {
+			name = offlineHandle(username, try)
+			// Not the name of somebody else of ModKitsu, nor one they gave up a short time ago.
+			err := tx.QueryRow(ctx, `INSERT INTO offline_players (user_id, name, uuid) SELECT $1, $2, $3
+				WHERE NOT EXISTS (SELECT 1 FROM users WHERE lower(username) = lower($2) AND id <> $1 AND deleted_at IS NULL)
+				AND NOT EXISTS (SELECT 1 FROM former_names WHERE name = lower($2) AND user_id <> $1 AND held_until > now())
+				ON CONFLICT DO NOTHING RETURNING epoch`, user, name, offlineUUID(name)).Scan(&epoch)
+			if !isNoRows(err) {
+				return err
+			}
+		}
+		return errors.New("no free offline name for " + username)
+	})
+	return name, epoch, err
 }

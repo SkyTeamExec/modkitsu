@@ -129,6 +129,8 @@ services:
       WEB_URL: https://${SITE_HOST}
       # Losing it disables every enrolled two-factor: keep a copy.
       IDENTITY_KEY: ${IDENTITY_KEY:?see env.sh}
+      # Signs the names to play offline with. Empty: none are given out.
+      OFFLINE_LEASE_KEY: ${OFFLINE_LEASE_KEY:-}
       # A provider without a client id is disabled.
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}

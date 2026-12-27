@@ -12,6 +12,7 @@ Change the value in Infisical first, then the cluster Secret (run `secrets.sh` a
 | `pg-<service>-app`, `pg-<service>` | `password` | CloudNativePG sets the role's password (the Secret's `cnpg.io/reload` label); then run `secrets.sh` ([Secrets](../deploy-k3s.md#secrets)), which rewrites `DATABASE_URL`, and restart. Open connections stay, new ones fail until then. |
 | `identity-env` | OAuth client secrets | identity |
 | `identity-env` | `IDENTITY_KEY` | Do not rotate casually: it encrypts two-factor keys. After a leak: new key, then `kubectl -n modkitsu exec deploy/identity -- /app reset-mfa <username>` for each enrolled person. |
+| `identity-env` | `OFFLINE_LEASE_KEY` | identity. Launchers know only its public half, so nobody plays offline until they have one built with the new key ([launcher](../../launcher/README.md#playing-offline)). |
 | `analytics-env`, `web-env` | `INGEST_TOKEN` | the same value in both; analytics, web |
 | `analytics-env` | `CLICKHOUSE_PASSWORD` | clickhouse, analytics |
 | `search-env` | `MEILI_KEY` | meilisearch, search |

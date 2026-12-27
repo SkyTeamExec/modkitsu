@@ -18,7 +18,7 @@
 		['project:write', 'Create and edit projects'],
 		['version:write', 'Upload and submit versions'],
 		['skin:write', 'Add, wear and delete skins'],
-		['player:write', 'Choose the name to play offline with']
+		['player:write', 'Get your name to play offline with']
 	];
 	const here = ['invalid_name', 'invalid_scopes', 'invalid_expiry'];
 	let values = $derived(form && 'values' in form ? form.values : undefined);

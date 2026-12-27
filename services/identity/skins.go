@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,10 +21,11 @@ import (
 )
 
 const (
-	maxSkins     = 30 // per user, so the list needs no pagination
+	maxSkins     = 30 // and as many capes per user, so the lists need no pagination
 	maxSkinBytes = 128 << 10
 )
 
+// A cape is one too; slim says nothing about it.
 type skin struct {
 	ID        uuid.UUID `json:"id"`
 	Name      string    `json:"name"`
@@ -36,9 +38,9 @@ type skin struct {
 const skinColumns = "id, name, slim, active, created_at, '/v1/users/' || user_id || '/skins/' || id"
 
 // makeSkin accepts what the game does. Coding it anew drops everything else a file can carry.
-func makeSkin(raw []byte) ([]byte, error) {
+func makeSkin(raw []byte, heights ...int) ([]byte, error) {
 	c, err := png.DecodeConfig(bytes.NewReader(raw))
-	if err != nil || c.Width != 64 || (c.Height != 64 && c.Height != 32) {
+	if err != nil || c.Width != 64 || !slices.Contains(heights, c.Height) {
 		return nil, errors.New("not a skin")
 	}
 	src, err := png.Decode(bytes.NewReader(raw))
@@ -56,40 +58,51 @@ func makeSkin(raw []byte) ([]byte, error) {
 	return out.Bytes(), err
 }
 
-func (a *api) listSkins(w http.ResponseWriter, r *http.Request) {
-	rows, _ := a.pool.Query(r.Context(), "SELECT "+skinColumns+" FROM user_skins WHERE user_id = $1 ORDER BY id DESC", caller(r).UserID)
-	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[skin])
-	if err != nil {
-		internalError(w, r, err)
-		return
+func (a *api) listSkins(cape bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		rows, _ := a.pool.Query(r.Context(), "SELECT "+skinColumns+" FROM user_skins WHERE user_id = $1 AND cape = $2 ORDER BY id DESC", caller(r).UserID, cape)
+		items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[skin])
+		if err != nil {
+			internalError(w, r, err)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (a *api) addSkin(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	name := strings.TrimSpace(q.Get("name"))
-	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 64 || strings.ContainsFunc(name, unsafeInName) {
-		invalid(w, "invalid_name", "name must be 1 to 64 characters on one line")
-		return
-	}
-	slim, err := strconv.ParseBool(q.Get("slim"))
+	slim, err := strconv.ParseBool(r.URL.Query().Get("slim"))
 	if err != nil {
 		invalid(w, "invalid_model", "slim must be true or false")
+		return
+	}
+	a.keepSkin(w, r, slim, false)
+}
+
+func (a *api) addCape(w http.ResponseWriter, r *http.Request) { a.keepSkin(w, r, false, true) }
+
+func (a *api) keepSkin(w http.ResponseWriter, r *http.Request, slim, cape bool) {
+	name := strings.TrimSpace(r.URL.Query().Get("name"))
+	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 64 || strings.ContainsFunc(name, unsafeInName) {
+		invalid(w, "invalid_name", "name must be 1 to 64 characters on one line")
 		return
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxSkinBytes))
 	if err != nil {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			httpx.WriteProblem(w, http.StatusRequestEntityTooLarge, "body_too_large", "a skin may have at most 128 KiB")
+			httpx.WriteProblem(w, http.StatusRequestEntityTooLarge, "body_too_large", "the picture may have at most 128 KiB")
 			return
 		}
-		httpx.WriteProblem(w, http.StatusBadRequest, "invalid_body", "could not read the skin")
+		httpx.WriteProblem(w, http.StatusBadRequest, "invalid_body", "could not read the picture")
 		return
 	}
-	picture, err := makeSkin(raw)
+	heights, code, says := []int{64, 32}, "invalid_skin", "a skin is a PNG of 64 by 64 or 64 by 32 pixels"
+	if cape {
+		heights, code, says = []int{32}, "invalid_cape", "a cape is a PNG of 64 by 32 pixels"
+	}
+	picture, err := makeSkin(raw, heights...)
 	if err != nil {
-		invalid(w, "invalid_skin", "a skin is a PNG of 64 by 64 or 64 by 32 pixels")
+		invalid(w, code, says)
 		return
 	}
 	id, err := uuid.NewV7()
@@ -103,14 +116,14 @@ func (a *api) addSkin(w http.ResponseWriter, r *http.Request) {
 		if err := lockUser(ctx, tx, user); err != nil {
 			return err
 		}
-		rows, _ := tx.Query(ctx, `INSERT INTO user_skins (id, user_id, name, slim, png) SELECT $1, $2, $3, $4, $5
-			WHERE (SELECT count(*) FROM user_skins WHERE user_id = $2) < $6 RETURNING `+skinColumns, id, user, name, slim, picture, maxSkins)
+		rows, _ := tx.Query(ctx, `INSERT INTO user_skins (id, user_id, name, slim, png, cape) SELECT $1, $2, $3, $4, $5, $7
+			WHERE (SELECT count(*) FROM user_skins WHERE user_id = $2 AND cape = $7) < $6 RETURNING `+skinColumns, id, user, name, slim, picture, maxSkins, cape)
 		made, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[skin])
 		return err
 	})
 	switch {
 	case isNoRows(err):
-		httpx.WriteProblem(w, http.StatusConflict, "too_many_skins", "delete a skin before adding another")
+		httpx.WriteProblem(w, http.StatusConflict, "too_many_skins", "delete one before adding another")
 	case err != nil:
 		internalError(w, r, err)
 	default:
@@ -118,41 +131,50 @@ func (a *api) addSkin(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (a *api) wearSkin(w http.ResponseWriter, r *http.Request) {
-	in, ok := httpx.DecodeJSON[struct {
-		ID uuid.UUID `json:"id"`
-	}](w, r)
-	if !ok {
-		return
+func (a *api) wearSkin(cape bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		in, ok := httpx.DecodeJSON[struct {
+			ID uuid.UUID `json:"id"`
+		}](w, r)
+		if !ok {
+			return
+		}
+		ctx, user := r.Context(), caller(r).UserID
+		err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+			if err := lockUser(ctx, tx, user); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, "UPDATE user_skins SET active = false WHERE user_id = $1 AND cape = $2 AND active", user, cape); err != nil {
+				return err
+			}
+			tag, err := tx.Exec(ctx, "UPDATE user_skins SET active = true WHERE user_id = $1 AND cape = $2 AND id = $3", user, cape, in.ID)
+			if err == nil && tag.RowsAffected() == 0 {
+				return pgx.ErrNoRows
+			}
+			return err
+		})
+		a.changed(w, r, err)
 	}
-	ctx, user := r.Context(), caller(r).UserID
-	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
-		if err := lockUser(ctx, tx, user); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, "UPDATE user_skins SET active = false WHERE user_id = $1 AND active", user); err != nil {
-			return err
-		}
-		tag, err := tx.Exec(ctx, "UPDATE user_skins SET active = true WHERE user_id = $1 AND id = $2", user, in.ID)
-		if err == nil && tag.RowsAffected() == 0 {
-			return pgx.ErrNoRows
-		}
-		return err
-	})
+}
+
+func (a *api) takeOffCape(w http.ResponseWriter, r *http.Request) {
+	_, err := a.pool.Exec(r.Context(), "UPDATE user_skins SET active = false WHERE user_id = $1 AND cape AND active", caller(r).UserID)
 	a.changed(w, r, err)
 }
 
-func (a *api) deleteSkin(w http.ResponseWriter, r *http.Request) {
-	id, err := uuid.Parse(r.PathValue("id"))
-	if err != nil {
-		notFound(w)
-		return
+func (a *api) deleteSkin(cape bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, err := uuid.Parse(r.PathValue("id"))
+		if err != nil {
+			notFound(w)
+			return
+		}
+		tag, err := a.pool.Exec(r.Context(), "DELETE FROM user_skins WHERE id = $1 AND user_id = $2 AND cape = $3", id, caller(r).UserID, cape)
+		if err == nil && tag.RowsAffected() == 0 {
+			err = pgx.ErrNoRows
+		}
+		a.changed(w, r, err)
 	}
-	tag, err := a.pool.Exec(r.Context(), "DELETE FROM user_skins WHERE id = $1 AND user_id = $2", id, caller(r).UserID)
-	if err == nil && tag.RowsAffected() == 0 {
-		err = pgx.ErrNoRows
-	}
-	a.changed(w, r, err)
 }
 
 func (a *api) changed(w http.ResponseWriter, r *http.Request, err error) {
@@ -166,20 +188,26 @@ func (a *api) changed(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-// getWornSkin tells everybody which skin somebody wears.
+// getWornSkin tells everybody which skin somebody wears, and the cape over it if there is one.
 func (a *api) getWornSkin(w http.ResponseWriter, r *http.Request) {
 	id, err := uuid.Parse(r.PathValue("user"))
 	if err != nil {
 		notFound(w)
 		return
 	}
-	rows, _ := a.pool.Query(r.Context(), "SELECT "+skinColumns+" FROM user_skins WHERE user_id = $1 AND active", id)
-	worn, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[skin])
+	var worn struct {
+		Slim bool    `json:"slim"`
+		URL  string  `json:"url"`
+		Cape *string `json:"cape,omitempty"`
+	}
+	const path = "'/v1/users/' || user_id || '/skins/' || id"
+	err = a.pool.QueryRow(r.Context(), "SELECT slim, "+path+", (SELECT "+path+` FROM user_skins WHERE user_id = $1 AND active AND cape)
+		FROM user_skins WHERE user_id = $1 AND active AND NOT cape`, id).Scan(&worn.Slim, &worn.URL, &worn.Cape)
 	if err != nil {
 		a.changed(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"slim": worn.Slim, "url": worn.URL})
+	httpx.WriteJSON(w, http.StatusOK, worn)
 }
 
 func (a *api) getSkin(w http.ResponseWriter, r *http.Request) {

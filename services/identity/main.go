@@ -2,6 +2,7 @@
 package main
 
 import (
+	"crypto/ed25519"
 	"embed"
 	"encoding/base64"
 	"errors"
@@ -28,9 +29,10 @@ const userDeleted = event.UserDeleted
 
 // settings is what identity needs beyond the shared configuration.
 type settings struct {
-	Key                  []byte // 32 bytes, encrypts TOTP secrets and the OAuth flow cookie
-	PublicURL            string // where the browser reaches this service
-	WebURL               string // where the browser is sent after signing in
+	Key                  []byte             // 32 bytes, encrypts TOTP secrets and the OAuth flow cookie
+	LeaseKey             ed25519.PrivateKey // signs the names to play offline with; nil: none are given out
+	PublicURL            string             // where the browser reaches this service
+	WebURL               string             // where the browser is sent after signing in
 	RedisURL             string
 	Providers            map[string]providerConfig
 	PerIP, PerCaller     int // per minute, 0 for the default
@@ -46,6 +48,10 @@ func main() {
 		if s, err = loadSettings(); err != nil {
 			slog.Error("exit", "error", err)
 			os.Exit(1)
+		}
+		if s.LeaseKey != nil {
+			// Public: launchers are built with it.
+			slog.Info("offline names are signed", "MODKITSU_LEASE_PUBKEY", base64.StdEncoding.EncodeToString(s.LeaseKey.Public().(ed25519.PublicKey)))
 		}
 	}
 	def, err := newService(s)
@@ -91,6 +97,13 @@ func loadSettings() (settings, error) {
 		errs = append(errs, errors.New("IDENTITY_KEY must be 32 bytes in base64 (openssl rand -base64 32)"))
 	}
 	s.Key = key
+	if v := os.Getenv("OFFLINE_LEASE_KEY"); v != "" {
+		if seed, err := base64.StdEncoding.DecodeString(v); err != nil || len(seed) != ed25519.SeedSize {
+			errs = append(errs, errors.New("OFFLINE_LEASE_KEY must be 32 bytes in base64 (openssl rand -base64 32), or empty"))
+		} else {
+			s.LeaseKey = ed25519.NewKeyFromSeed(seed)
+		}
+	}
 	for name, v := range map[string]string{"PUBLIC_URL": s.PublicURL, "WEB_URL": s.WebURL} {
 		if u, err := url.Parse(v); err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 			errs = append(errs, fmt.Errorf("%s must be an http(s) URL", name))

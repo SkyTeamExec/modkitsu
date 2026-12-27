@@ -58,7 +58,7 @@ func TestLauncherSignIn(t *testing.T) {
 	}
 	// It is for skins, the name and the name to play offline with only.
 	launcher.want(t, "GET", "/v1/me/skins", "", 200, "")
-	launcher.want(t, "GET", "/v1/me/offline-player", "", 404, "not_found")
+	launcher.want(t, "POST", "/v1/me/offline-lease", `{"nonce":"aaaaaaaaaaaaaaaaaaaaaa"}`, 200, "")
 	launcher.want(t, "PATCH", "/v1/me", `{"username":"mallory"}`, 403, "insufficient_scope")
 	launcher.want(t, "POST", "/v1/auth/launcher", `{"challenge":"`+challenge+`"}`, 403, "insufficient_scope")
 	launcher.want(t, "DELETE", "/v1/auth/launcher/token", "", 204, "")
@@ -170,6 +170,34 @@ func TestSkins(t *testing.T) {
 			t.Errorf("worn = %s", worn.raw)
 		}
 	}
+
+	// Capes are apart from skins, and go away without one taking their place.
+	c.want(t, "POST", "/v1/me/capes?name=Square", skinFile(t, 64, 64), 422, "invalid_cape")
+	cape := c.want(t, "POST", "/v1/me/capes?name=Red", skinFile(t, 64, 32), 201, "")
+	c.want(t, "PUT", "/v1/me/skins/active", `{"id":"`+cape.s("id")+`"}`, 404, "not_found")
+	c.want(t, "PUT", "/v1/me/capes/active", `{"id":"`+old.s("id")+`"}`, 404, "not_found")
+	c.want(t, "DELETE", "/v1/me/skins/"+cape.s("id"), "", 404, "not_found")
+	bob.want(t, "PUT", "/v1/me/capes/active", `{"id":"`+cape.s("id")+`"}`, 404, "not_found")
+	if r := a.client().want(t, "GET", "/v1/users/"+id+"/skin", "", 200, ""); r.body["cape"] != nil {
+		t.Errorf("a cape nobody put on: %s", r.raw)
+	}
+	c.want(t, "PUT", "/v1/me/capes/active", `{"id":"`+cape.s("id")+`"}`, 204, "")
+	if r := a.client().want(t, "GET", "/v1/users/"+id+"/skin", "", 200, ""); r.s("url") != old.s("url") || r.s("cape") != cape.s("url") {
+		t.Errorf("worn with a cape = %s", r.raw)
+	}
+	a.client().want(t, "GET", cape.s("url"), "", 200, "")
+	for path, n := range map[string]int{"/v1/me/skins": 2, "/v1/me/capes": 1} {
+		if r := c.want(t, "GET", path, "", 200, ""); len(r.body["items"].([]any)) != n {
+			t.Errorf("%s = %s", path, r.raw)
+		}
+	}
+	bob.want(t, "DELETE", "/v1/me/capes/active", "", 204, "")
+	c.want(t, "DELETE", "/v1/me/capes/active", "", 204, "")
+	if r := a.client().want(t, "GET", "/v1/users/"+id+"/skin", "", 200, ""); r.body["cape"] != nil {
+		t.Errorf("a cape that was taken off: %s", r.raw)
+	}
+	c.want(t, "DELETE", "/v1/me/capes/"+cape.s("id"), "", 204, "")
+
 	bob.want(t, "PUT", "/v1/me/skins/active", `{"id":"`+first.s("id")+`"}`, 404, "not_found")
 	bob.want(t, "DELETE", "/v1/me/skins/"+first.s("id"), "", 404, "not_found")
 	if r := bob.want(t, "GET", "/v1/me/skins", "", 200, ""); len(r.body["items"].([]any)) != 0 {

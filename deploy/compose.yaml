@@ -76,6 +76,7 @@ services:
       REDIS_URL: redis://redis:6379
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
       IDENTITY_KEY: ZGV2LW9ubHktbm90LWEtc2VjcmV0LTMyLWJ5dGVzISE= # DEV ONLY
+      OFFLINE_LEASE_KEY: ZGV2LW9ubHktbm90LWEtc2VjcmV0LWxlYXNlLWtleSE= # DEV ONLY
       TRUSTED_PROXY_HOPS: "1"
       PUBLIC_URL: http://localhost:8080
       WEB_URL: http://localhost:8080

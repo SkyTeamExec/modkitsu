@@ -497,23 +497,12 @@ paths:
         "204": {description: deleted}
         "404": {description: not found}
         default: {$ref: "#/components/responses/problem"}
-  /v1/me/offline-player:
-    get:
-      summary: The name and UUID the caller plays with without Microsoft (scope player:write)
-      security: [{session: []}, {apiToken: []}]
-      responses:
-        "200":
-          description: the offline player
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/offlinePlayer"}
-        "404": {description: none chosen yet}
-        default: {$ref: "#/components/responses/problem"}
-    put:
-      summary: Choose the name to play with without Microsoft; its UUID is the one offline servers make of it (scope player:write)
+  /v1/me/offline-lease:
+    post:
+      summary: Have ModKitsu sign for the name that the caller plays offline with (scope player:write)
       description: >-
-        One per account. Nobody else of ModKitsu may have the name, as an offline name or a username, without case.
-        Another name is another player to the game; after the first day it can change once a week.
+        One name per account, which ModKitsu chooses at the first question and which stays. The launcher checks the
+        signature, starts nothing offline after expires_at and asks again; launcher/README.md says what is signed.
       security: [{session: []}, {apiToken: []}]
       parameters:
         - $ref: "#/components/parameters/csrf"
@@ -521,15 +510,82 @@ paths:
         required: true
         content:
           application/json:
-            schema: {type: object, required: [name], properties: {name: {type: string, pattern: "^[A-Za-z0-9_]{3,16}$"}}}
+            schema: {type: object, additionalProperties: false, required: [nonce], properties: {nonce: {type: string, pattern: "^[A-Za-z0-9_-]{16,64}$"}}}
       responses:
         "200":
-          description: chosen
+          description: signed, for a week
           content:
             application/json:
-              schema: {$ref: "#/components/schemas/offlinePlayer"}
-        "409": {description: name taken or renamed recently}
-        "422": {description: invalid or reserved name}
+              schema: {$ref: "#/components/schemas/offlineLease"}
+        "422": {description: invalid nonce}
+        "503": {description: this server has no key to sign with}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/capes:
+    get:
+      summary: The caller's capes, newest first (scope skin:write)
+      security: [{session: []}, {apiToken: []}]
+      responses:
+        "200":
+          description: capes, of which slim says nothing
+          content:
+            application/json:
+              schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/skin"}}}}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: Add a cape; at most 30 are kept (scope skin:write)
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+        - {name: name, in: query, required: true, schema: {type: string, maxLength: 64}}
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema: {type: string, format: binary, description: "64 by 32 pixels, at most 128 KiB"}
+      responses:
+        "201":
+          description: added
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/skin"}
+        "409": {description: too many capes}
+        "413": {description: too large}
+        "422": {description: not a cape}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/capes/active:
+    put:
+      summary: Wear one of the caller's capes (scope skin:write)
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [id], properties: {id: {type: string, format: uuid}}}
+      responses:
+        "204": {description: worn}
+        "404": {description: not found}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Wear no cape (scope skin:write)
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      responses:
+        "204": {description: taken off}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/capes/{id}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    delete:
+      summary: Delete one of the caller's capes (scope skin:write)
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      responses:
+        "204": {description: deleted}
+        "404": {description: not found}
         default: {$ref: "#/components/responses/problem"}
   /v1/users/{user}/skin:
     get:
@@ -542,12 +598,12 @@ paths:
           description: the skin
           content:
             application/json:
-              schema: {type: object, required: [slim, url], properties: {slim: {type: boolean}, url: {type: string}}}
+              schema: {type: object, required: [slim, url], properties: {slim: {type: boolean}, url: {type: string}, cape: {type: string, description: "path of the PNG of the cape over it, if there is one"}}}
         "404": {description: they wear none}
         default: {$ref: "#/components/responses/problem"}
   /v1/users/{user}/skins/{id}:
     get:
-      summary: The picture of a skin; it never changes
+      summary: The picture of a skin or cape; it never changes
       security: []
       parameters:
         - {name: user, in: path, required: true, schema: {type: string, format: uuid}}
@@ -2156,13 +2212,17 @@ components:
         active: {type: boolean}
         created_at: {type: string, format: date-time}
         url: {type: string, description: path of its PNG}
-    offlinePlayer:
+    offlineLease:
       type: object
-      required: [name, uuid]
+      required: [account_id, handle, epoch, issued_at, expires_at, nonce, signature]
       properties:
-        name: {type: string}
-        uuid: {type: string, format: uuid, description: "version 3, from OfflinePlayer:<name>"}
-        rename_after: {type: string, format: date-time, description: until then the name cannot change}
+        account_id: {type: string, format: uuid}
+        handle: {type: string, pattern: "^[A-Za-z0-9_]{3,16}$"}
+        epoch: {type: integer, format: int64, description: goes up when the handle changes}
+        issued_at: {type: integer, format: int64, description: seconds since 1970}
+        expires_at: {type: integer, format: int64, description: seconds since 1970}
+        nonce: {type: string}
+        signature: {type: string, description: "Ed25519, 64 bytes in base64"}
     payoutMethodID: {enum: [paypal, usdc, gift_card, charity]}
     payoutMethod:
       type: object

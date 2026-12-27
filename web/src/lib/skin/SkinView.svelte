@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { boxes, pick, rotation, SIZE, type Pixels, type Texel } from './skin.ts';
+	import { boxes, CAPE, cape as cloth, pick, rotation, SIZE, type Pixels, type Texel } from './skin.ts';
 	// A player in 3D. It draws only when something changed, so that it costs nothing to look at.
 	type Props = {
 		pixels: Pixels;
 		slim: boolean;
+		cape?: Pixels | undefined;
 		label: string;
 		/** Parts that are not shown. */
 		hidden?: ReadonlySet<string>;
@@ -14,7 +15,17 @@
 		ondone?: () => void;
 	};
 	const nothing: ReadonlySet<string> = new Set();
-	let { pixels, slim, label, hidden = nothing, outer = true, layer = 0, onpaint, ondone }: Props = $props();
+	let {
+		pixels,
+		slim,
+		cape,
+		label,
+		hidden = nothing,
+		outer = true,
+		layer = 0,
+		onpaint,
+		ondone
+	}: Props = $props();
 
 	const HALF = 18; // of the height that is seen, in pixels of the model
 	const light = { top: 1, front: 0.96, back: 0.9, right: 0.84, left: 0.84, bottom: 0.66 };
@@ -41,7 +52,7 @@
 			[
 				made.FRAGMENT_SHADER,
 				`precision mediump float; uniform sampler2D skin; uniform float grid; varying vec3 at;
-				void main() { vec4 c = texture2D(skin, at.xy / 64.0); if (c.a < 0.02) discard;
+				void main() { vec4 c = texture2D(skin, at.xy / vec2(64.0, 96.0)); if (c.a < 0.02) discard;
 				float odd = mod(floor(at.x) + floor(at.y), 2.0);
 				gl_FragColor = vec4(mix(c.rgb, vec3(0.5), odd * grid) * at.z, c.a); }`
 			]
@@ -100,22 +111,22 @@
 	let corners = $derived(
 		boxes(slim)
 			.filter((b) => !hidden.has(b.part) && (outer || !b.layer))
-			.flatMap(({ faces }) =>
-				faces.flatMap(({ from, across, down, u, v, w, h, side }) =>
-					(
-						[
-							[0, 0],
-							[1, 0],
-							[0, 1],
-							[0, 1],
-							[1, 0],
-							[1, 1]
-						] as const
-					).flatMap(([a, b]) => [
-						...from.map((n, i) => n + a * across[i]! + b * down[i]!),
-						...[u + a * w, v + b * h, light[side]]
-					])
-				)
+			.flatMap(({ faces }) => faces)
+			.concat(cape ? cloth : [])
+			.flatMap(({ from, across, down, u, v, w, h, side }) =>
+				(
+					[
+						[0, 0],
+						[1, 0],
+						[0, 1],
+						[0, 1],
+						[1, 0],
+						[1, 1]
+					] as const
+				).flatMap(([a, b]) => [
+					...from.map((n, i) => n + a * across[i]! + b * down[i]!),
+					...[u + a * w, v + b * h, light[side]]
+				])
 			)
 	);
 	$effect(() => {
@@ -125,17 +136,10 @@
 		canvas.height = size.height * dense;
 		gl.viewport(0, 0, canvas.width, canvas.height);
 		gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(corners), gl.DYNAMIC_DRAW);
-		gl.texImage2D(
-			gl.TEXTURE_2D,
-			0,
-			gl.RGBA,
-			SIZE,
-			SIZE,
-			0,
-			gl.RGBA,
-			gl.UNSIGNED_BYTE,
-			new Uint8Array(pixels)
-		);
+		const [kind, bytes] = [gl.RGBA, gl.UNSIGNED_BYTE];
+		gl.texImage2D(gl.TEXTURE_2D, 0, kind, SIZE, SIZE + CAPE, 0, kind, bytes, null);
+		gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIZE, SIZE, kind, bytes, new Uint8Array(pixels));
+		if (cape) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, SIZE, SIZE, CAPE, kind, bytes, new Uint8Array(cape));
 		// Columns of its transpose, which `place * turn` undoes.
 		gl.uniformMatrix3fv(turn, false, rotation(yaw, pitch).flat());
 		gl.uniform2f(scale, size.height / size.width / HALF, 1 / HALF);
@@ -183,6 +187,10 @@
 		if (!step) return;
 		e.preventDefault();
 		tilt(step[0]! / 5, step[1]! / 5);
+	}
+	/** Shows its back, where a cape is. */
+	export function behind() {
+		yaw = Math.PI - 0.5;
 	}
 	/** Shows its other side. */
 	export function around() {

@@ -58,6 +58,18 @@ const [wide, thin] = [build(false), build(true)];
 /** The inner layer first. */
 export const boxes = (slim: boolean) => (slim ? thin : wide);
 
+/** A cape is half as high as a skin, and lies under it where both are one picture. */
+export const CAPE = SIZE / 2;
+/** It hangs from the shoulders with its front to the outside, a little away from the legs. */
+export const cape: Face[] = (() => {
+	const [s, c] = [Math.sin(0.18), Math.cos(0.18)];
+	const hang = ([x, y, z]: Vector): Vector => [-x, y * c + z * s, y * s - z * c];
+	return box('body', 0, [10, 16, 1], [0, -8, 0.5], 0, SIZE).faces.map((face) => {
+		const [x, y, z] = hang(face.from);
+		return { ...face, from: [x, y + 8, z - 2.3], across: hang(face.across), down: hang(face.down) };
+	});
+})();
+
 /** Turned by `yaw`, then tipped by `pitch`: rows of the matrix. */
 export function rotation(yaw: number, pitch: number): [Vector, Vector, Vector] {
 	const [s, c, t, p] = [Math.sin(yaw), Math.cos(yaw), Math.sin(pitch), Math.cos(pitch)];
@@ -185,6 +197,25 @@ export const unhex = (text: string): Colour => [
 	...([1, 3, 5].map((n) => parseInt(text.slice(n, n + 2), 16)) as [number, number, number]),
 	255
 ];
+
+/** The cape one can begin with: a fox's face on a coat, like our skin. Drawn here, taken from nowhere. */
+export function foxCape(): Pixels {
+	const inks = { '.': '#3a4663', o: '#f2701d', d: '#c9520a', w: '#fff1d6', e: '#13232b', s: '#2f7f8c' };
+	const rows = [
+		...['ssssssssss', '..........', '..........', '.oo....oo.', '.odo..odo.', '.oooooooo.', '.oooooooo.'],
+		...['.oeooooeo.', '.wwooooww.', '..wwwwww..', '...weew...', '....ww....', '..........', '..........'],
+		...['ssssssssss', 'ssssssssss']
+	];
+	let pixels: Pixels = new Uint8ClampedArray(SIZE * CAPE * 4);
+	for (const { side, u, v, w, h } of cape)
+		for (let x = 0; x < w; x++)
+			for (let y = 0; y < h; y++) {
+				// The sides go on as the edge of the front does.
+				const ink = side === 'front' ? rows[y]![x]! : h > 1 ? rows[y]![0]! : 's';
+				pixels = paint(pixels, [{ x: u + x, y: v - SIZE + y }], unhex(inks[ink as keyof typeof inks]));
+			}
+	return pixels;
+}
 
 /** The colours a skin has most of. */
 export function colours(pixels: Pixels, most: number): string[] {

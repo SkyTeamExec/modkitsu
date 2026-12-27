@@ -244,41 +244,50 @@ on('POST', '/v1/auth/launcher', (call) => {
 
 // Skins
 
-const skin = ({ user_id, ...rest }: Data['skins'][number]) => ({
-	...rest,
-	url: `/v1/users/${user_id}/skins/${rest.id}`
+const skin = ({ user_id, id, name, slim, active, created_at }: Data['skins'][number]) => ({
+	...{ id, name, slim, active, created_at },
+	url: `/v1/users/${user_id}/skins/${id}`
 });
-const skinsOf = (id: string) => db.skins.filter((s) => s.user_id === id);
-on('GET', '/v1/me/skins', (call) => ({ items: skinsOf(call.user().id).map(skin) }));
-on('POST', '/v1/me/skins', (call) => {
-	const data = call.body as unknown as Uint8Array;
-	const mine = skinsOf(call.user().id);
-	check(mine.length < 30, 'too_many_skins', 'you can keep 30 skins', 409);
-	// The size of a PNG is at a fixed place in it.
-	const [width, height] = [data[19], data[23]];
-	check(width === 64 && (height === 64 || height === 32), 'invalid_skin');
-	const made = {
-		...{ user_id: call.user().id, id: newId(), name: call.query.get('name') ?? '' },
-		...{ slim: call.query.get('slim') === 'true', active: false, created_at: now() }
-	};
-	db.blobs.set(made.id, data);
-	db.skins.unshift(made);
-	return skin(made);
-});
-on('PUT', '/v1/me/skins/active', (call) => {
-	const mine = skinsOf(call.user().id);
-	if (!mine.some((s) => s.id === call.body.id)) throw missing();
-	for (const s of mine) s.active = s.id === call.body.id;
-	return undefined as never;
-});
-on('DELETE', '/v1/me/skins/{id}', (call) => {
-	const { id } = call.user();
-	db.skins = db.skins.filter((s) => s.id !== call.ids[0] || s.user_id !== id);
+const skinsOf = (id: string, cape: boolean) => db.skins.filter((s) => s.user_id === id && s.cape === cape);
+for (const [kind, cape] of [
+	['skins', false],
+	['capes', true]
+] as const) {
+	on('GET', `/v1/me/${kind}`, (call) => ({ items: skinsOf(call.user().id, cape).map(skin) }));
+	on('POST', `/v1/me/${kind}`, (call) => {
+		const data = call.body as unknown as Uint8Array;
+		const user_id = call.user().id;
+		check(skinsOf(user_id, cape).length < 30, 'too_many_skins', `you can keep 30 ${kind}`, 409);
+		// The size of a PNG is at a fixed place in it.
+		const [width, height] = [data[19], data[23]];
+		const fits = width === 64 && (height === 32 || (height === 64 && !cape));
+		check(fits, cape ? 'invalid_cape' : 'invalid_skin');
+		const made = {
+			...{ user_id, id: newId(), name: call.query.get('name') ?? '', cape },
+			...{ slim: call.query.get('slim') === 'true', active: false, created_at: now() }
+		};
+		db.blobs.set(made.id, data);
+		db.skins.unshift(made);
+		return skin(made);
+	});
+	on('PUT', `/v1/me/${kind}/active`, (call) => {
+		const mine = skinsOf(call.user().id, cape);
+		if (!mine.some((s) => s.id === call.body.id)) throw missing();
+		for (const s of mine) s.active = s.id === call.body.id;
+		return undefined as never;
+	});
+	on('DELETE', `/v1/me/${kind}/{id}`, (call) => {
+		const mine = skinsOf(call.user().id, cape);
+		db.skins = db.skins.filter((s) => s.id !== call.ids[0] || !mine.includes(s));
+	});
+}
+on('DELETE', '/v1/me/capes/active', (call) => {
+	for (const s of skinsOf(call.user().id, true)) s.active = false;
 });
 on('GET', '/v1/users/{user}/skin', ({ ids }) => {
-	const worn = skinsOf(person(ids[0]!).id).find((s) => s.active);
+	const [worn, cape] = [false, true].map((kind) => skinsOf(person(ids[0]!).id, kind).find((s) => s.active));
 	if (!worn) throw missing();
-	return { slim: worn.slim, url: skin(worn).url };
+	return { slim: worn.slim, url: skin(worn).url, ...(cape && { cape: skin(cape).url }) };
 });
 on('GET', '/v1/me/tokens', (call) => {
 	const { id } = call.user();

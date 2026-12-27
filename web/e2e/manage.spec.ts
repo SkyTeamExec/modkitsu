@@ -549,10 +549,10 @@ test('one account, several providers', async ({ page }, info) => {
 test('API tokens are shown once', async ({ page, playwright }, info) => {
 	await signIn(page, `robot${unique()}`, '/settings/tokens');
 	await page.waitForFunction(() => document.querySelector('#svelte-announcer'));
-	await page.getByLabel('Name').fill('build server');
+	await page.getByLabel('Name', { exact: true }).fill('build server');
 	await page.getByRole('button', { name: 'Create token' }).click();
 	await expect(page.getByText('Choose at least one.')).toBeVisible();
-	await expect(page.getByLabel('Name')).toHaveValue('build server');
+	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('build server');
 	await page.getByRole('checkbox', { name: 'Read your profile' }).check();
 	await page.getByRole('button', { name: 'Create token' }).click();
 	const token = (await page.getByRole('status').locator('code').textContent())!;

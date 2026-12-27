@@ -95,7 +95,7 @@ func (a *api) export(w http.ResponseWriter, r *http.Request) {
 		'api_tokens', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'scopes', scopes,
 			'created_at', created_at, 'expires_at', expires_at, 'last_used_at', last_used_at)), '[]')
 			FROM api_tokens WHERE user_id = $1),
-		'skins', (SELECT coalesce(jsonb_agg(jsonb_build_object('name', name, 'slim', slim, 'active', active, 'created_at', created_at,
+		'skins', (SELECT coalesce(jsonb_agg(jsonb_build_object('name', name, 'slim', slim, 'cape', cape, 'active', active, 'created_at', created_at,
 			'png_base64', translate(encode(png, 'base64'), E'\\n', '')) ORDER BY id), '[]') FROM user_skins WHERE user_id = $1),
 		'offline_player', (SELECT jsonb_build_object('name', name, 'uuid', uuid, 'renamed_at', renamed_at) FROM offline_players WHERE user_id = $1),
 		'former_names', (SELECT coalesce(jsonb_agg(jsonb_build_object('name', name, 'held_until', held_until)), '[]') FROM former_names WHERE user_id = $1),

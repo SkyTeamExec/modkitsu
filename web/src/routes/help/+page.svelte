@@ -56,7 +56,7 @@
 				],
 				[
 					'How do I change my skin?',
-					'In Settings, under Skins, draw one or upload a PNG. It shows on your profile. Choose it in the launcher to wear it in Minecraft: Java Edition.'
+					'In Settings, under Skins, draw one or upload a PNG. It shows on your profile, with the cape you choose there. Choose the skin in the launcher to wear it in Minecraft: Java Edition.'
 				],
 				[
 					'Can I use several ways to sign in for one account?',

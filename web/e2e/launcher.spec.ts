@@ -30,9 +30,30 @@ test('a skin is drawn, worn, seen by others and deleted', async ({ page, browser
 	await expect(page.getByText('You wear this')).toBeVisible();
 	await inspectBoth(page, info, `skins-${info.project.name}`);
 
+	const capes = page.getByRole('radiogroup', { name: 'Cape' });
+	const ours = capes.getByRole('radio', { name: 'ModKitsu' });
+	await ours.focus();
+	await page.keyboard.press('Space');
+	await expect(ours).toBeChecked();
+	await page.getByLabel('Upload a cape').setInputFiles({
+		...{ name: 'not.png', mimeType: 'image/png', buffer: Buffer.from('no picture') }
+	});
+	await expect(main(page).getByRole('alert')).toContainText('64 by 32');
+	await inspectBoth(page, info, `capes-${info.project.name}`);
+
 	const visitor = await (await browser.newContext()).newPage();
 	await open(visitor, `/users/${name}`);
 	await expect(visitor.getByLabel(`The skin of ${name}`)).toBeVisible();
+
+	const { id } = await (await page.request.get(`/v1/users/${name}`)).json();
+	const worn = async () => (await (await page.request.get(`/v1/users/${id}/skin`)).json()).cape;
+	expect(await worn()).toMatch(/^\/v1\/users\//);
+	await capes.getByText('No cape').click();
+	await expect(capes.getByRole('radio', { name: 'No cape' })).toBeChecked();
+	expect(await worn()).toBeUndefined();
+	await page.getByRole('button', { name: 'Delete ModKitsu' }).click();
+	await agree(page, 'Delete');
+	await expect(page.getByRole('button', { name: 'Delete ModKitsu' })).toBeHidden();
 
 	await page.getByRole('button', { name: 'Delete Forest fox' }).click();
 	await agree(page, 'Delete');

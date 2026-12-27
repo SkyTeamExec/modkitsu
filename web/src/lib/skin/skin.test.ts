@@ -1,9 +1,12 @@
 import { expect, test } from 'bun:test';
 import {
 	boxes,
+	CAPE,
+	cape,
 	colours,
 	fill,
 	fox,
+	foxCape,
 	isSlim,
 	mirrored,
 	modern,
@@ -73,6 +76,28 @@ test('an old skin gets its left arm and leg from the right ones', () => {
 	expect(at(made, 44, 20)).toEqual([1, 2, 3, 255]);
 	expect(at(made, 39, 52)).toEqual([1, 2, 3, 255]);
 	expect(modern(made)).toBe(made);
+});
+
+test('a cape hangs behind the body, its front to the outside, and ours fills it', () => {
+	const pixels = foxCape();
+	expect(pixels.length).toBe(SIZE * CAPE * 4);
+	for (const { side, from, across, down, u, v, w, h } of cape) {
+		for (const [a, b] of [
+			[0, 0],
+			[1, 0],
+			[0, 1],
+			[1, 1]
+		] as const) {
+			// Behind the outer layer of the body, and off the ground.
+			expect(from[2] + a * across[2] + b * down[2]).toBeLessThan(-2.25);
+			expect(from[1] + a * across[1] + b * down[1]).toBeGreaterThan(-16);
+		}
+		const outwards = across[0] * down[1] - across[1] * down[0];
+		if (side === 'front') expect(outwards).toBeGreaterThan(0);
+		for (let x = u; x < u + w; x++)
+			for (let y = v - SIZE; y < v - SIZE + h; y++) expect(at(pixels, x, y)[3]).toBe(255);
+	}
+	expect(cape.find((f) => f.side === 'front')).toMatchObject({ u: 1, v: SIZE + 1, w: 10, h: 16 });
 });
 
 test('painting leaves the old picture alone, and filling stays on its face', () => {

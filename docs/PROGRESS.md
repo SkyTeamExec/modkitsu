@@ -22,7 +22,7 @@
 | 18. Followers, collections, filters for each type | main | done in the sandbox (Go tests, Playwright with axe in light and dark, the snippet with a real Gradle); in v0.5.0, in production since 2026-12-27; needs `search reindex` after upgrading |
 | 19. Images in descriptions, news with banners, withdrawals | main | done in the sandbox (Playwright with axe in light and dark, a real imgproxy); in v0.5.1. Upgrading needs the new `deploy/docker/imgproxy.yaml` together with the app; in the cluster run `secrets.sh` again |
 | 20. Modrinth projects as cards, organizations in pages, projects made in an organization | main | done in the sandbox (Go tests, Playwright with axe in light and dark, against a stand-in for Modrinth); in v0.5.2, in production since 2026-12-27 |
-| 21. Launcher | main | built, and tried for real on Linux in the sandbox and on Windows 11 ([what was tested and what differs from the plan](plans/stage-21-launcher.md), part 12). Never run: macOS, a licensed sign-in, Bedrock, the installer, `.github/workflows/launcher.yml`. Nobody can play until ModKitsu is registered with Microsoft, and CurseForge is left out until `CURSEFORGE_API_KEY` is set |
+| 21. Launcher | main | built, and tried for real on Linux in the sandbox and on Windows 11 ([what was tested and what differs from the plan](plans/stage-21-launcher.md), part 12). Never run: macOS, a licensed sign-in, Bedrock, the installer, `.github/workflows/launcher.yml`. In v0.6.0. Nobody can play until Mojang grants the Minecraft API, and CurseForge is left out until `CURSEFORGE_API_KEY` is set |
 
 Since stage 10 every service, the web app and their engines also run on a real k3s in the sandbox
 (`deploy/e2e/cluster.sh`).
@@ -289,7 +289,7 @@ Read: every endpoint, the calls between services, the web server, logs, erasure 
 
 ## Blockers (need the user)
 
-- Launcher: register an app with Microsoft and ask for the Minecraft API, and make the key for updates (`launcher/README.md`, "Releasing it").
+- Launcher: wait for Mojang to grant the Minecraft API, then take the notice off `/launcher`; make the key for updates (`launcher/README.md`, "Releasing it").
 - CurseForge: `CURSEFORGE_API_KEY` in the environment of the app stack (`deploy/docker/env.sh` says where from). CurseForge announced that downloads will need a key too; the launcher has none, so they would then fail.
 - VPS: run `deploy/cluster/install.sh`; set repo secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`. The SSH user needs helm, kubectl and read access to the k3s kubeconfig.
 - Infisical: fill the values of `deploy/.env.example`; `deploy/cluster/secrets.sh` makes the Secrets.

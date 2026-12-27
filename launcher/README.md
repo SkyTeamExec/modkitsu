@@ -42,13 +42,13 @@ All are optional.
 
 | Name | What for | Without it |
 | --- | --- | --- |
-| `MODKITSU_MS_CLIENT_ID` (V) | Signing in with Microsoft | Nobody can sign in, so nobody can play |
+| `MODKITSU_MS_CLIENT_ID` (V) | Signing in with Microsoft | Nobody can play, so a release gets no installers |
 | `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (S) | Signs updates | The launcher says that there is a new version and opens the download page |
 | `MODKITSU_UPDATE_PUBKEY` (V) | The launcher installs only updates of this key | The same |
 
-- **Microsoft:** register an application in Microsoft Entra for personal accounts only, as a public client with the
-  redirect address `http://localhost`. Then ask for the Minecraft API at <https://aka.ms/mce-reviewappid>; until that is
-  granted, Mojang answers 403.
+- **Microsoft:** register an application in Microsoft Entra for personal accounts only, with the redirect address
+  `http://localhost` of the platform "Mobile and desktop applications"; the one for signing in to the site will do. Then
+  ask for the Minecraft API at <https://aka.ms/mce-reviewappid>; until that is granted, Mojang answers 403.
 - **Updates:** `bun run tauri signer generate` in `ui/` makes both keys. Keep the private one safe: launchers that are
   out there accept no other.
 - Windows and macOS warn before they open an installer without a certificate, which costs money at both.

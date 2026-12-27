@@ -72,20 +72,21 @@ jobs:
           name: launcher-${{ runner.os }}
           if-no-files-found: error
           path: |
-            launcher/target/**/bundle/**/*.exe
-            launcher/target/**/bundle/**/*.dmg
-            launcher/target/**/bundle/**/*.deb
-            launcher/target/**/bundle/**/*.AppImage
-            launcher/target/**/bundle/**/*.app.tar.gz
-            launcher/target/**/bundle/**/*.sig
+            launcher/target/**/bundle/*/*.exe
+            launcher/target/**/bundle/*/*.dmg
+            launcher/target/**/bundle/*/*.deb
+            launcher/target/**/bundle/*/*.AppImage
+            launcher/target/**/bundle/*/*.app.tar.gz
+            launcher/target/**/bundle/*/*.sig
 
   # Beside the release that started it, with the file that the site and the launchers ask for news.
+  # Everything but the last step runs for each change, so that a release is not the first try.
   publish:
-    if: github.event_name == 'release'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
+      actions: read
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,7 +96,11 @@ jobs:
       - run: gh run download "$GITHUB_RUN_ID" --dir built
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: bun launcher/release.ts built out "$GITHUB_REF_NAME"
-      - run: gh release upload "$GITHUB_REF_NAME" out/* --clobber
+      - run: bun launcher/release.ts built out "$TAG"
+        env:
+          TAG: ${{ github.event_name == 'release' && github.ref_name || 'v0.0.0' }}
+      # Without the id nobody can sign in to play: nothing to offer yet.
+      - if: github.event_name == 'release' && vars.MODKITSU_MS_CLIENT_ID != ''
+        run: gh release upload "$GITHUB_REF_NAME" out/* --clobber
         env:
           GH_TOKEN: ${{ github.token }}

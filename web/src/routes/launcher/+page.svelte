@@ -73,6 +73,13 @@
 				You need to own Minecraft: Java Edition and sign in with your Microsoft account to play. On Windows it
 				also opens Bedrock Edition.
 			</p>
+			<!-- Take this away once Mojang has granted the Minecraft API. -->
+			<Notice>
+				<p>
+					Playing has to wait a little: Mojang has yet to allow this launcher to sign people in. Until then
+					you can already set up instances, mods and skins.
+				</p>
+			</Notice>
 		</div>
 		<div class="art">
 			<SkinView pixels={fox()} slim={false} label="The fox skin of ModKitsu" />

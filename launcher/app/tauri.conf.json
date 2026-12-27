@@ -31,6 +31,7 @@
 		}
 	},
 	"bundle": {
+		"publisher": "ModKitsu",
 		"active": true,
 		"targets": [
 			"nsis",

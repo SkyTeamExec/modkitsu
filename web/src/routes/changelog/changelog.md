@@ -2,7 +2,7 @@
 
 ### Added
 
-- ModKitsu Launcher, for Windows, macOS and Linux: play Minecraft: Java Edition with what you find here, at Modrinth and at CurseForge.
+- ModKitsu Launcher, for Windows, macOS and Linux: set up Minecraft: Java Edition with what you find here, at Modrinth and at CurseForge. Playing has to wait until Mojang allows it to sign people in.
 - Skins: draw one on a player in 3D, or upload it, and show it on your profile.
 - Your user name stays yours for 30 days after you change it.
 - See where you are signed in, and sign out one device or all others, in the security settings.

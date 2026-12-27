@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Head from '#lib/components/Head.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
+	import Collections from '#lib/components/Collections.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Pages from '#lib/components/Pages.svelte';
@@ -44,6 +45,10 @@
 		</EmptyState>
 	{/if}
 	<Pages next={data.next} />
+	{#if data.collections.length}
+		<h2>Collections</h2>
+		<Collections items={data.collections} />
+	{/if}
 </div>
 
 <style>

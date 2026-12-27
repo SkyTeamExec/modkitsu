@@ -1,7 +1,7 @@
 image:
   repository: ghcr.io/skyteamexec/modkitsu/notification
   tag: dev
-paths: [/v1/me/notifications, /v1/me/notification-preferences]
+paths: [/v1/me/notifications, /v1/me/notification-preferences, /v1/live]
 tls: true
 # The Secret "notification-env" adds WEB_URL, and NOVU_URL and NOVU_API_KEY to send email.
 env:

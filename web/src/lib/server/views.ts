@@ -12,7 +12,9 @@ export function recordView(
 ) {
 	const { method, headers } = event.request;
 	const shown = project.visibility === 'public' || project.visibility === 'unlisted';
-	if (!shown || project.member_role || method !== 'GET' || headers.get('sec-purpose')) return;
+	if (!shown || project.member_role || method !== 'GET') return;
+	// Nobody came: the browser fetched it ahead, or lib/poll.ts brings an open page up to date.
+	if (headers.has('sec-purpose') || headers.has('x-refresh')) return;
 	void fetch(`${ANALYTICS_URL}/v1/views`, {
 		method: 'POST',
 		body: JSON.stringify({ project_id: project.id }),

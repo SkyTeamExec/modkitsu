@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -23,15 +24,15 @@ const (
 	ClientSecret = "fake-secret"
 )
 
-type grant struct{ login, challenge, redirect string }
+type grant struct{ login, challenge, redirect, scope string }
 
 var form = template.Must(template.New("").Parse(`<!doctype html><html lang="en"><title>Fake sign-in</title>
 <form>{{range $k, $v := .}}<input type="hidden" name="{{$k}}" value="{{index $v 0}}">{{end}}
 <label>Sign in as <input name="login" required></label> <button>Continue</button>
 <button name="cancel" value="1" formnovalidate>Cancel</button></form>`))
 
-// Handler serves /authorize, /token, /<provider>/user, a picture, and Steam's OpenID
-// under /steam/openid/login with its Web API at /steam/user.
+// Handler serves /authorize, /token, /<provider>/user, a picture, Steam's OpenID under
+// /steam/openid/login with its Web API at /steam/user, and what is copied from Modrinth.
 func Handler() http.Handler {
 	var mu sync.Mutex
 	codes, tokens := map[string]grant{}, map[string]string{}
@@ -59,7 +60,7 @@ func Handler() http.Handler {
 		}
 		code := rand.Text()
 		mu.Lock()
-		codes[code] = grant{q.Get("login"), q.Get("code_challenge"), q.Get("redirect_uri")}
+		codes[code] = grant{q.Get("login"), q.Get("code_challenge"), q.Get("redirect_uri"), q.Get("scope")}
 		mu.Unlock()
 		to.RawQuery = url.Values{"code": {code}, "state": {q.Get("state")}}.Encode()
 		http.Redirect(w, r, to.String(), http.StatusFound)
@@ -72,7 +73,9 @@ func Handler() http.Handler {
 		delete(codes, r.PostFormValue("code")) // single use
 		sum := sha256.Sum256([]byte(r.PostFormValue("code_verifier")))
 		if !ok || r.PostFormValue("client_id") != ClientID || r.PostFormValue("client_secret") != ClientSecret ||
-			r.PostFormValue("redirect_uri") != g.redirect || base64.RawURLEncoding.EncodeToString(sum[:]) != g.challenge {
+			r.PostFormValue("redirect_uri") != g.redirect ||
+			// Modrinth reads the secret from the header alone.
+			(strings.Contains(g.scope, "USER_READ") && r.Header.Get("Authorization") != ClientSecret) || base64.RawURLEncoding.EncodeToString(sum[:]) != g.challenge {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
@@ -100,21 +103,26 @@ func Handler() http.Handler {
 	real := user(func(id, login string) any {
 		return map[string]any{"sub": id, "name": login, "email": login + "@example.test", "email_verified": true, "picture": "https://example.test/a.png"}
 	})
+	mux.HandleFunc("GET /modrinth/user", user(func(id, login string) any {
+		return map[string]any{"id": "mr" + id, "username": login, "name": nil, "avatar_url": nil, "email": login + "@example.test", "email_verified": true}
+	}))
 	mux.HandleFunc("GET /google/user", real)
 	mux.HandleFunc("GET /microsoft/user", real)
 	mux.HandleFunc("GET /gitlab/user", user(func(id, login string) any {
 		n, _ := strconv.Atoi(id)
 		return map[string]any{"id": n, "username": login, "name": login, "avatar_url": nil, "email": login + "@example.test", "confirmed_at": "2026-01-01"}
 	}))
-	mux.HandleFunc("GET /picture.png", func(w http.ResponseWriter, _ *http.Request) {
+	picture := func(w http.ResponseWriter, _ *http.Request) {
 		img := image.NewGray(image.Rect(0, 0, 300, 300))
 		for i := range img.Pix {
 			img.Pix[i] = uint8(i / 300)
 		}
 		w.Header().Set("Content-Type", "image/png")
 		_ = png.Encode(w, img)
-	})
+	}
+	mux.HandleFunc("GET /picture.png", picture)
 	steamRoutes(mux)
+	modrinthRoutes(mux, picture)
 	mux.HandleFunc("GET /github/user", func(w http.ResponseWriter, r *http.Request) {
 		user(func(id, login string) any {
 			n, _ := strconv.Atoi(id)

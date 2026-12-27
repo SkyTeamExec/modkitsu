@@ -12,6 +12,16 @@ service IdentityService {
   rpc Introspect(IntrospectRequest) returns (IntrospectResponse);
   // GetEmail tells where to write to a person, for notification alone. Empty: nowhere.
   rpc GetEmail(GetEmailRequest) returns (GetEmailResponse);
+  // GetModrinthID tells who a person is at Modrinth, for catalog alone. Empty: not linked.
+  rpc GetModrinthID(GetModrinthIDRequest) returns (GetModrinthIDResponse);
+}
+
+message GetModrinthIDRequest {
+  string user_id = 1;
+}
+
+message GetModrinthIDResponse {
+  string modrinth_id = 1;
 }
 
 message GetEmailRequest {

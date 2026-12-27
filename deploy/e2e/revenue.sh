@@ -127,7 +127,22 @@ equals "$(sql revenue "SELECT count(*) FROM (SELECT 1 FROM ledger_entries GROUP 
 equals "$(sql revenue "SELECT sum(amount_micros) FROM ledger_entries")" 0 "ledger sum"
 # shellcheck disable=SC2016 # a literal dollar sign
 grep -q '\$0\.62' <<<"$(curl -sS -b "$work/creator" "$site/revenue")" || fail "the revenue page does not show the balance"
-equals "$(status -X POST -b "$work/creator" -H "X-CSRF-Token: $(cat "$work/creator.csrf")" "$site/v1/me/payouts")" 409 payout
+# ask: what the site answers to a withdrawal of the creator
+ask() {
+  curl -sS -X POST -b "$work/creator" -H "X-CSRF-Token: $(cat "$work/creator.csrf")" \
+    -d "{\"id\":\"$(python3 -c 'import uuid; print(uuid.uuid4())')\",\"method\":\"charity\",\"amount_micros\":100000,\"destination\":\"Example Fund\"}" \
+    "$site/v1/me/payouts" | jq -r .code
+}
+# method <id> <true|false>
+method() {
+  api admin PUT "$site/v1/admin/revenue/methods/$1" \
+    "{\"enabled\":$2,\"fee_bps\":0,\"min_fee_micros\":0,\"minimum_micros\":1000}" >/dev/null
+}
+for id in paypal usdc gift_card charity; do method "$id" false; done
+equals "$(ask)" payouts_disabled "a withdrawal while no method is on"
+method charity true
+equals "$(ask)" two_factor_needed "a withdrawal without two-factor"
+method charity false
 told() { api member GET "$site/v1/me/notifications" | jq -e --arg m "$month" 'any(.items[]; .kind == "revenue" and (.message | contains($m)))' >/dev/null; }
 wait_for "the member to be told" told
 

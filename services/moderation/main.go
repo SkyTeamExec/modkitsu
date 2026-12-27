@@ -23,12 +23,14 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-// Events. scan publishes the first, catalog the second, moderation the third.
+// Events. scan publishes the first two, catalog the next two, moderation the rest.
 const (
 	scanCompleted   = "scan.completed.v1"
 	hashUnblocked   = "scan.hash.unblocked.v1"
 	reviewRequested = "catalog.review.requested.v1"
+	projectDeleted  = "catalog.project.deleted.v1"
 	decisionMade    = "moderation.decision.made.v1"
+	queueChanged    = "moderation.queue.changed.v1"
 )
 
 type settings struct {
@@ -83,8 +85,8 @@ func newService(s settings) (service.Service, error) {
 	return service.Service{
 		Name:       "moderation",
 		Migrations: migrations,
-		Publishes:  []string{decisionMade},
-		Consumes: map[string]event.Handler{scanCompleted: onScanCompleted, reviewRequested: onReviewRequested, hashUnblocked: onHashUnblocked,
+		Publishes:  []string{decisionMade, queueChanged},
+		Consumes: map[string]event.Handler{scanCompleted: onScanCompleted, reviewRequested: onReviewRequested, hashUnblocked: onHashUnblocked, projectDeleted: onProjectDeleted,
 			event.UserDeleted: event.Erase(eraseUser)},
 		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
 			(&api{pool: pool, catalog: catalog}).register(mux, m)

@@ -1008,6 +1008,15 @@ export interface paths {
 							items: (components['schemas']['person'] & {
 								/** @enum {unknown} */
 								role: 'user' | 'creator' | 'moderator' | 'admin';
+								/** @description the accounts they sign in with */
+								providers: components['schemas']['provider'][];
+								/** @description two-factor authentication is on */
+								mfa: boolean;
+								/**
+								 * Format: date-time
+								 * @description of the sessions that have not ended
+								 */
+								last_sign_in: string | null;
 							})[];
 						};
 					};
@@ -1210,7 +1219,9 @@ export interface paths {
 			parameters: {
 				query?: {
 					sort?: 'updated' | 'trending';
-					type?: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack';
+					type?: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader';
+					/** @description these projects, public or unlisted, in no order and on one page; other parameters do not count then */
+					id?: string[];
 					/** @description only what this person works on */
 					member?: string;
 					/** @description only projects of this organization */
@@ -1263,7 +1274,7 @@ export interface paths {
 					'application/json': {
 						slug: string;
 						/** @enum {unknown} */
-						type: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack';
+						type: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader';
 						title: string;
 						summary: string;
 						body_md?: string;
@@ -1372,7 +1383,51 @@ export interface paths {
 		get?: never;
 		put?: never;
 		post?: never;
-		delete?: never;
+		/** Delete a project for good (owner); its slug is free again */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description deleted */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not an owner */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description blocked by moderators */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
 		options?: never;
 		head?: never;
 		/** Change content (maintainer) or visibility; only moderators set or lift hidden */
@@ -1903,6 +1958,61 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/versions/{id}/test-download': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** Redirect to a file that waits for review, for a minute; it is not counted (moderator) */
+		get: {
+			parameters: {
+				query: {
+					sha512: string;
+				};
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description to the file in quarantine */
+				302: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description no such file of that version */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description the file is malicious */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/files/lookup': {
 		parameters: {
 			query?: never;
@@ -1971,13 +2081,23 @@ export interface paths {
 				query?: {
 					page?: number;
 					q?: string;
-					type?: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack';
+					type?: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader';
 					/** @description repeat it to accept any of several */
 					game_version?: string[];
 					/** @description any of these; with game_version, one published version has both */
 					loader?: string[];
 					/** @description any of these */
 					category?: string[];
+					/** @description a comma-separated list: any of these. Repeat it for more lists, all of which a project must fit */
+					categories?: string[];
+					/** @description none of these */
+					not_loader?: string[];
+					/** @description none of these */
+					not_category?: string[];
+					/** @description projects with a published version that requires, embeds or can use any of these */
+					depends_on?: string[];
+					/** @description also count the results behind every value of the filters */
+					facets?: boolean;
 					/** @description any of these */
 					side?: ('client' | 'server' | 'both')[];
 					sort?: 'relevance' | 'downloads' | 'updated';
@@ -2122,6 +2242,117 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/me/modrinth/projects': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Projects the caller owns at Modrinth and can copy (session only)
+		 * @description The caller must have linked their Modrinth account. Only projects they own there, themselves or through an organization, and only of a type there is here.
+		 */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description projects */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: {
+								/** @description at Modrinth */
+								id: string;
+								/** @description a proposal; the caller chooses */
+								slug: string;
+								title: string;
+								summary: string;
+								/** @enum {unknown} */
+								type: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader';
+								/** @description slug of the copy, or empty */
+								copied_to: string;
+							}[];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/modrinth/projects/{modrinth_id}/copy': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Copy a project the caller owns at Modrinth (session only)
+		 * @description Makes a draft with the texts, pictures and up to 50 of the newest versions, each a draft too. The files arrive a little later and are scanned like an upload. A submitted version with no other files than these is published without a review if the scan finds nothing. Once per project.
+		 */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					modrinth_id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						slug: string;
+					};
+				};
+			};
+			responses: {
+				/** @description copied */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							project: components['schemas']['project'];
+							/** @description how many were copied */
+							versions: number;
+							/** @description how many were not */
+							left_out: number;
+							/** @description Minecraft versions an administrator has not added */
+							unknown_game_versions: string[];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/tags': {
 		parameters: {
 			query?: never;
@@ -2169,10 +2400,11 @@ export interface paths {
 						kind: 'loader' | 'game_version' | 'category' | 'disclosure';
 						id: string;
 						name: string;
+						heading?: string;
 						description?: string;
 						/** @description an SVG, or empty */
 						icon?: string;
-						types?: ('mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack')[];
+						types?: ('mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader')[];
 						position?: number;
 					};
 				};
@@ -2354,10 +2586,11 @@ export interface paths {
 					'application/json': {
 						id?: string;
 						name?: string;
+						heading?: string;
 						description?: string;
 						/** @description an SVG, or empty */
 						icon?: string;
-						types?: ('mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack')[];
+						types?: ('mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader')[];
 						position?: number;
 					};
 				};
@@ -3262,6 +3495,48 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/moderation/summary': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** How much waits for a moderator (moderator) */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description counts */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							projects: number;
+							versions: number;
+							reports: number;
+							appeals: number;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/moderation/queue': {
 		parameters: {
 			query?: never;
@@ -3273,6 +3548,7 @@ export interface paths {
 		get: {
 			parameters: {
 				query?: {
+					kind?: 'project' | 'version' | 'report';
 					limit?: components['parameters']['limit'];
 					/** @description next_cursor of the previous page */
 					cursor?: components['parameters']['cursor'];
@@ -3358,7 +3634,11 @@ export interface paths {
 		};
 		get?: never;
 		put?: never;
-		/** Approve, reject or hide (moderator) */
+		/**
+		 * Approve, hide the project, reject a version or return a project to its team (moderator)
+		 * @description Approving a project publishes its versions that wait and makes a draft public.
+		 *     Returning it makes them drafts again.
+		 */
 		post: {
 			parameters: {
 				query?: never;
@@ -3374,7 +3654,7 @@ export interface paths {
 				content: {
 					'application/json': {
 						/** @enum {unknown} */
-						decision: 'approve' | 'reject' | 'hide';
+						decision: 'approve' | 'reject' | 'return' | 'hide';
 						reason: string;
 					};
 				};
@@ -4024,6 +4304,324 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/followers': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** How many people follow each of up to 100 projects; 0 for one that does not exist */
+		get: {
+			parameters: {
+				query: {
+					project: string[];
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: string | null;
+							items: {
+								/** Format: uuid */
+								project_id: string;
+								followers: number;
+							}[];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/collections': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Collections of a person, the last changed first; the public ones, or all of them for the owner */
+		get: {
+			parameters: {
+				query: {
+					owner: string;
+					/** @description each collection then says in has_project whether it holds this one */
+					project?: string;
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description all of them; a person has at most 100 */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: string | null;
+							items: components['schemas']['collection'][];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		/** Make a collection of projects */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						name: string;
+						description?: string;
+						/**
+						 * @default private
+						 * @enum {unknown}
+						 */
+						visibility?: 'public' | 'unlisted' | 'private';
+					};
+				};
+			};
+			responses: {
+				/** @description made */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['collection'];
+					};
+				};
+				/** @description the account has 100 already */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/collections/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** A collection with the ids of its projects, the last added first; a private one only for its owner */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['collectionPage'];
+					};
+				};
+				/** @description no such collection, or a private one of somebody else */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		/** Delete a collection of the caller; a moderator may delete one that others can see */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description deleted */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		/** Change a collection of the caller */
+		patch: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						name?: string;
+						description?: string;
+						/** @enum {unknown} */
+						visibility?: 'public' | 'unlisted' | 'private';
+					};
+				};
+			};
+			responses: {
+				/** @description changed */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['collection'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		trace?: never;
+	};
+	'/v1/collections/{id}/projects/{project_id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				project_id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		/** Put a public or unlisted project into a collection of the caller */
+		put: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+					project_id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description it is in there */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description no such collection or project */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description the collection holds 500 already */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		/** Take a project out of a collection of the caller */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+					project_id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description it is not in there */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/projects/{id}/comments': {
 		parameters: {
 			query?: never;
@@ -4284,6 +4882,115 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/live': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * A stream that says when something changed, never what (server-sent events)
+		 * @description "notifications" for a signed-in caller, "project" for the named one, "moderation" for moderators.
+		 *     It ends after an hour at the latest; read everything anew when you connect again.
+		 */
+		get: {
+			parameters: {
+				query?: {
+					project?: string;
+					moderation?: boolean;
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the stream */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'text/event-stream': string;
+					};
+				};
+				/** @description nothing to follow */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description too many open pages */
+				429: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/live/ticket': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Lets the caller open the same stream over WebTransport, once and within half a minute */
+		get: {
+			parameters: {
+				query?: {
+					project?: string;
+					moderation?: boolean;
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description where to connect */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							url: string;
+							/** @description SHA-256 of the certificate in base64, for serverCertificateHashes */
+							certificate_hash: string;
+						};
+					};
+				};
+				/** @description no WebTransport on this server */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/me/notification-preferences': {
 		parameters: {
 			query?: never;
@@ -4487,12 +5194,32 @@ export interface paths {
 					};
 					content: {
 						'application/json': {
-							/** @description millionths of a dollar */
+							/** @description millionths of a dollar: available_micros and all of pending */
 							balance_micros: number;
+							/** @description what can be withdrawn now; below zero when a settlement was reversed after a withdrawal */
+							available_micros: number;
+							/** @description settled months, by the day they become available */
+							pending: {
+								/** Format: date */
+								date: string;
+								amount_micros: number;
+							}[];
+							/** @description withdrawals that are not sent yet; no longer part of the balance */
+							processing_micros: number;
+							/** @description the ways to be paid that are switched on */
+							methods: components['schemas']['payoutMethod'][];
 							currency: string;
 							payouts_enabled: boolean;
 							next_cursor: string | null;
 							items: {
+								/** @description set, like the fields that follow, on a withdrawal and on its return */
+								payout_id: string | null;
+								method: components['schemas']['payoutMethodID'] | null;
+								/** @enum {unknown} */
+								status: 'requested' | 'paid' | 'rejected' | 'cancelled' | null;
+								destination_hint: string | null;
+								fee_micros: number | null;
+								note: string | null;
 								/** Format: uuid */
 								id: string;
 								/** Format: uuid */
@@ -4528,7 +5255,7 @@ export interface paths {
 		};
 		get?: never;
 		put?: never;
-		/** Ask to be paid. Payouts are switched off */
+		/** Ask to be paid. The amount leaves the available balance at once; an administrator sends it */
 		post: {
 			parameters: {
 				query?: never;
@@ -4538,9 +5265,51 @@ export interface paths {
 				path?: never;
 				cookie?: never;
 			};
-			requestBody?: never;
+			requestBody: {
+				content: {
+					'application/json': {
+						/**
+						 * Format: uuid
+						 * @description chosen by the caller; repeating a request with it asks once
+						 */
+						id: string;
+						method: components['schemas']['payoutMethodID'];
+						/** @description what leaves the balance, the fee included */
+						amount_micros: number;
+						/** @description an email address, a Polygon address or the name of a charity */
+						destination: string;
+						/** @description for a gift card, two letters */
+						country?: string;
+					};
+				};
+			};
 			responses: {
-				/** @description payouts_disabled */
+				/** @description asked before with this ID */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['payout'];
+					};
+				};
+				/** @description asked */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['payout'];
+					};
+				};
+				/** @description two_factor_needed: the session has not passed two-factor authentication */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description payouts_disabled, method_unavailable, not_enough or id_taken */
 				409: {
 					headers: {
 						[name: string]: unknown;
@@ -4550,6 +5319,269 @@ export interface paths {
 				default: components['responses']['problem'];
 			};
 		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/payouts/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Take back a withdrawal that was not sent yet */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description cancelled; the money is back in the balance */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description no such withdrawal of the caller */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description already_decided */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/revenue/payouts': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Withdrawals that wait, oldest first, or those decided, latest first */
+		get: {
+			parameters: {
+				query?: {
+					status?: 'requested' | 'decided';
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: null;
+							items: (components['schemas']['payout'] & {
+								/** Format: uuid */
+								user_id: string;
+								/** @description where to send it, until it is decided */
+								destination: string | null;
+							})[];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/revenue/payouts/{id}/decision': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Record that the money was sent, or that it will not be */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** @enum {unknown} */
+						decision: 'paid' | 'rejected';
+						/** @description the reference of the payment, or the reason; its owner reads it */
+						note: string;
+					};
+				};
+			};
+			responses: {
+				/** @description recorded */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description no such withdrawal */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description already_decided */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/revenue/methods': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The ways to be paid, also those switched off */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: null;
+							items: components['schemas']['payoutMethod'][];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/revenue/methods/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: components['schemas']['payoutMethodID'];
+			};
+			cookie?: never;
+		};
+		get?: never;
+		/** Switch a way to be paid on or off, and set its fee */
+		put: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: components['schemas']['payoutMethodID'];
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						enabled: boolean;
+						fee_bps: number;
+						min_fee_micros: number;
+						minimum_micros: number;
+					};
+				};
+			};
+			responses: {
+				/** @description set */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description no such method */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -4789,6 +5821,36 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
+		/** @enum {unknown} */
+		payoutMethodID: 'paypal' | 'usdc' | 'gift_card' | 'charity';
+		payoutMethod: {
+			id: components['schemas']['payoutMethodID'];
+			enabled: boolean;
+			/** @description of the amount, in hundredths of a percent */
+			fee_bps: number;
+			/** @description the fee is never lower */
+			min_fee_micros: number;
+			/** @description the least that can be withdrawn */
+			minimum_micros: number;
+		};
+		payout: {
+			/** Format: uuid */
+			id: string;
+			method: components['schemas']['payoutMethodID'];
+			/** @description what left the balance, the fee included */
+			amount_micros: number;
+			fee_micros: number;
+			/** @description the destination, shortened */
+			destination_hint: string;
+			country: string;
+			/** @enum {unknown} */
+			status: 'requested' | 'paid' | 'rejected' | 'cancelled';
+			note: string;
+			/** Format: date-time */
+			created_at: string;
+			/** Format: date-time */
+			decided_at: string | null;
+		};
 		season: {
 			/**
 			 * @description what the pages wear now
@@ -4824,11 +5886,13 @@ export interface components {
 			kind: 'loader' | 'game_version' | 'category' | 'disclosure';
 			id: string;
 			name: string;
+			/** @description what it is listed under, such as Feature; empty for the name of the list */
+			heading: string;
 			description: string;
 			/** @description an SVG of plain shapes that is safe to put into a page, or empty */
 			icon: string;
 			/** @description project types it is offered for; empty for all */
-			types: ('mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack')[];
+			types: ('mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader')[];
 			position: number;
 		};
 		tags: {
@@ -4947,7 +6011,7 @@ export interface components {
 			id: string;
 			slug: string;
 			/** @enum {unknown} */
-			type: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack';
+			type: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader';
 			title: string;
 			summary: string;
 			/** @description raw Markdown; sanitize what you render */
@@ -4955,6 +6019,8 @@ export interface components {
 			license: string;
 			/** @enum {unknown} */
 			visibility: 'draft' | 'unlisted' | 'public' | 'hidden';
+			/** @description it passed its review; its versions are published once they are scanned */
+			approved: boolean;
 			/**
 			 * @description the caller's role, only in GET /v1/projects/{slug} and only for the team
 			 * @enum {unknown}
@@ -4980,12 +6046,33 @@ export interface components {
 			downloads: number;
 			/** @description in the last seven closed days, only with sort=trending */
 			downloads_week?: number;
-			/** @description who works on it, owners first; only in GET /v1/projects/{slug} */
+			/** @description who works on it, owners first; not in GET /v1/me/projects */
 			authors?: string[];
 			/** Format: date-time */
 			created_at: string;
 			/** Format: date-time */
 			updated_at: string;
+		};
+		collection: {
+			/** Format: uuid */
+			id: string;
+			/** Format: uuid */
+			owner_id: string;
+			name: string;
+			description: string;
+			/** @enum {unknown} */
+			visibility: 'public' | 'unlisted' | 'private';
+			/** @description how many are in it */
+			projects: number;
+			/** @description only in a list that was asked with project */
+			has_project?: boolean;
+			/** Format: date-time */
+			created_at: string;
+			/** Format: date-time */
+			updated_at: string;
+		};
+		collectionPage: components['schemas']['collection'] & {
+			project_ids: string[];
 		};
 		projects: {
 			next_cursor: string | null;
@@ -5036,6 +6123,22 @@ export interface components {
 		searchResults: {
 			/** @description about how many match, at most 1000; not given with the cursor of a sorted list */
 			total?: number;
+			/** @description how many projects each value would leave, for which a filter ignores what is chosen in itself; only if asked for, and not with a ranking (q and sort=relevance) */
+			facets?: {
+				loader: {
+					[key: string]: number;
+				};
+				game_version: {
+					[key: string]: number;
+				};
+				side: {
+					[key: string]: number;
+				};
+				/** @description first for categories in none of the asked lists, then for each categories parameter */
+				category: {
+					[key: string]: number;
+				}[];
+			};
 			next_cursor: string | null;
 			items: {
 				/** Format: uuid */
@@ -5061,7 +6164,7 @@ export interface components {
 			id: string;
 		};
 		/** @enum {unknown} */
-		provider: 'github' | 'discord' | 'google' | 'gitlab' | 'microsoft' | 'steam';
+		provider: 'github' | 'discord' | 'google' | 'gitlab' | 'microsoft' | 'modrinth' | 'steam';
 		person: {
 			/** @description a path on this host, or empty */
 			avatar_url: string;
@@ -5157,7 +6260,7 @@ export interface components {
 			/** Format: uuid */
 			id: string;
 			/** @enum {unknown} */
-			kind: 'version' | 'report';
+			kind: 'project' | 'version' | 'report';
 			/** Format: uuid */
 			project_id: string;
 			/** Format: uuid */
@@ -5167,16 +6270,26 @@ export interface components {
 			 * @description the reporter, for a report
 			 */
 			submitted_by: string | null;
-			new_creator: boolean;
 			files: components['schemas']['reviewFile'][];
 			/** @enum {unknown} */
-			status: 'scanning' | 'open' | 'closed';
+			status: 'scanning' | 'waiting' | 'open' | 'closed';
+			/** Format: date-time */
+			created_at: string;
 			outcome: string | null;
 			/** @description by SHA-512 */
 			findings: {
 				[key: string]: components['schemas']['finding'][] | null;
 			};
-			/** @description files against the last published version; null for a report */
+			/** @description the versions that are published together with a project */
+			others: {
+				/** Format: uuid */
+				version_id: string;
+				files: components['schemas']['reviewFile'][];
+				findings: {
+					[key: string]: components['schemas']['finding'][] | null;
+				};
+			}[];
+			/** @description files against the last published version; only for a version */
 			diff: null | {
 				added: components['schemas']['reviewFile'][];
 				removed: components['schemas']['reviewFile'][];
@@ -5215,7 +6328,7 @@ export interface components {
 			/** Format: uuid */
 			version_id: string | null;
 			/** @enum {unknown} */
-			decision: 'approved' | 'rejected' | 'hidden' | 'restored' | 'dismissed';
+			decision: 'approved' | 'rejected' | 'returned' | 'hidden' | 'restored' | 'dismissed';
 			reason: string;
 			/** Format: date-time */
 			created_at: string;

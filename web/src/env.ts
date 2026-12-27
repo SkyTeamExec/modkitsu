@@ -30,6 +30,10 @@ export const variables = defineEnvVars({
 	},
 	IMAGES_URL: { schema: url, description: 'where browsers reach imgproxy; an origin of its own' },
 	UPLOADS_URL: { schema: url, description: 'object storage that browsers upload to' },
+	LIVE_URL: {
+		schema: (value: string | undefined) => (value ? url(value) : ''),
+		description: 'where browsers reach WebTransport of notification; empty without it'
+	},
 	IMGPROXY_KEY: { schema: hex, description: 'hex key imgproxy checks signatures with' },
 	IMGPROXY_SALT: { schema: hex, description: 'hex salt imgproxy checks signatures with' }
 });

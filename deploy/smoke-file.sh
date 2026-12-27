@@ -16,6 +16,7 @@ expect() {
 id=00000000-0000-0000-0000-000000000000
 expect 401 -X POST "$base/v1/versions/$id/uploads"
 expect 401 -X POST "$base/v1/projects/$id/uploads"
+expect 401 "$base/v1/versions/$id/test-download"
 # A made-up session is checked with identity, so this fails without it.
 expect 401 -X POST -H 'Cookie: __Host-session=smoke' "$base/v1/uploads/$id/complete"
 echo "smoke ok: file"

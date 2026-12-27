@@ -169,7 +169,7 @@ func recordScan(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 type decisionData struct {
 	ProjectID   uuid.UUID     `json:"project_id"`
 	VersionID   *uuid.UUID    `json:"version_id"`
-	Decision    string        `json:"decision"` // in_review, approved, rejected, hidden or restored
+	Decision    string        `json:"decision"` // in_review, approved, rejected, returned, hidden or restored
 	ModeratorID *uuid.UUID    `json:"moderator_id"`
 	Files       []fileVerdict `json:"files"`
 }
@@ -182,7 +182,7 @@ func applyDecision(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	}
 	// Project before version, the lock order of every transaction here.
 	var visibility string
-	err := tx.QueryRow(ctx, "SELECT visibility FROM projects WHERE id = $1 FOR UPDATE", d.ProjectID).Scan(&visibility)
+	err := tx.QueryRow(ctx, "SELECT visibility FROM projects WHERE id = $1 AND deleted_at IS NULL FOR UPDATE", d.ProjectID).Scan(&visibility)
 	if isNoRows(err) {
 		return nil // a report about something that does not exist
 	} else if err != nil {
@@ -193,7 +193,7 @@ func applyDecision(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 		return setHidden(ctx, tx, d, visibility, at)
 	}
 	if d.VersionID == nil {
-		return nil
+		return reviewed(ctx, tx, d, visibility)
 	}
 	var status string
 	var decidedAt *time.Time
@@ -214,8 +214,13 @@ func applyDecision(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 		}
 	}
 	switch {
-	case d.Decision == "in_review" && status == "scanning":
+	case d.Decision == "in_review" && (status == "scanning" || status == "rejected"): // after an appeal, the latter
 		_, err = tx.Exec(ctx, "UPDATE versions SET status = 'in_review' WHERE id = $1", d.VersionID)
+		if err != nil {
+			return err
+		}
+		// Only for the pages that show it: nothing about the project was updated.
+		_, err = event.Enqueue(ctx, tx, projectChanged, projectData{d.ProjectID})
 		return err
 	case d.Decision == "approved" && status != "draft" && status != "withdrawn":
 		// Also when already published: file may have seen the rejection that
@@ -231,6 +236,25 @@ func applyDecision(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 		return changed(ctx, tx, d.ProjectID)
 	}
 	return nil
+}
+
+// reviewed applies what a moderator said about a whole project. Its versions are
+// published one by one, each with a decision of its own.
+func reviewed(ctx context.Context, tx pgx.Tx, d decisionData, visibility string) error {
+	switch {
+	case d.Decision == "approved" && visibility == "draft":
+		if _, err := tx.Exec(ctx, "UPDATE projects SET visibility = 'public' WHERE id = $1", d.ProjectID); err != nil {
+			return err
+		}
+	case d.Decision == "returned":
+		// The team changes something and sends them again.
+		if _, err := tx.Exec(ctx, "UPDATE versions SET status = 'draft' WHERE project_id = $1 AND status IN ('scanning', 'in_review')", d.ProjectID); err != nil {
+			return err
+		}
+	default:
+		return nil
+	}
+	return changed(ctx, tx, d.ProjectID)
 }
 
 func publishVersion(ctx context.Context, tx pgx.Tx, d decisionData, visibility string, at time.Time, again bool) error {
@@ -299,7 +323,7 @@ func attachImage(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 		return err
 	}
 	var id uuid.UUID
-	err := tx.QueryRow(ctx, "SELECT id FROM projects WHERE id = $1 FOR UPDATE", d.ProjectID).Scan(&id)
+	err := tx.QueryRow(ctx, "SELECT id FROM projects WHERE id = $1 AND deleted_at IS NULL FOR UPDATE", d.ProjectID).Scan(&id)
 	if isNoRows(err) {
 		return nil
 	} else if err != nil {

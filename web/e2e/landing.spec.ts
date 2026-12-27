@@ -197,6 +197,7 @@ test('small interactions are short, and off with reduced motion', async ({ page,
 		await page.waitForURL(/versions$/);
 		await expect(page.getByRole('link', { name: 'Versions', exact: true })).toHaveAttribute('aria-current');
 		await page.getByRole('link', { name: 'Download', exact: true }).first().click();
+		await page.getByRole('link', { name: 'Changes and other files' }).click();
 		await page.waitForURL(/download/);
 		await page.getByRole('link', { name: 'About', exact: true }).click();
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('A place for mods that shows its work');

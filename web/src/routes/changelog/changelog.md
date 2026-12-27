@@ -1,7 +1,44 @@
+## 2026-12-27
+
+### Added
+
+- Collections: keep projects together with the bookmark, and share them with a link or on your profile.
+- The number of followers, on projects and in every list.
+- Shaders, as a type of their own.
+- Filters that suit what you look for: resolutions for resource packs, performance for shaders, platforms for plugins. They show how many projects each choice gives, and can leave things out.
+- Find the projects that build on another one.
+- The page of a version shows what changed, what it runs on, and how to use it in a Gradle build.
+- Descriptions and changelogs show images. They come through our server, so that no other site learns who reads a page.
+- A banner for each post in the news.
+
+### Changed
+
+- Following a project is a heart; the bookmark is for collections.
+- Cards and rows show the author, the loaders, the downloads, the followers and the last update.
+- New pages for your projects, the inbox, the revenue and the settings.
+- Administrators change lists, roles and settlements in dialogs, and see more about each person.
+- The menu of a project follows the order in which you fill it in, and managing one starts with its details.
+- Your projects show the same cards as the rest of the site.
+- New pages for the news and for the withdrawals that administrators send.
+
+### Fixed
+
+- Text and icons in pills and buttons stand exactly in the middle.
+- The keyboard gets past the filters to the results with one key.
+
 ## 2026-12-26
 
 ### Added
 
+- The revenue page shows what you can withdraw now, what follows on which day and what is on its way, with a page for all transactions.
+- Withdrawals: choose a method, an amount and where it goes. They open once a payment method is set up.
+- The Download button asks for your Minecraft version and loader, and skips what has only one answer.
+- Pages show news by themselves, without a reload.
+- Delete a project you own.
+- Copy the ID of a project.
+- Moderators can try a file before it is published. That does not count as a download.
+- Copy the projects you own at Modrinth, with their versions and files, and sign in with Modrinth. They are published after the scan, without waiting for a review.
+- Submit all drafts of a project at once.
 - Link several sign-in providers to one account.
 - Sign in with Google, GitLab, Microsoft and Steam, next to GitHub and Discord.
 - A picture and a public profile for every account.
@@ -21,6 +58,9 @@
 
 ### Changed
 
+- Moderators review a project once, with one version to try, in place of the first three versions of a creator. They can also ask for changes.
+- Simpler pages for moderators: what to look at, what to test, and what each answer does.
+- A new project cannot take the address of a project at Modrinth, so that its owner can copy it here.
 - New design in light and dark, with a sidebar that folds.
 - Search takes any number of versions, loaders and sides, and goes on as you scroll.
 - New pages for projects, your projects, revenue, the inbox and the settings.
@@ -30,6 +70,7 @@
 ### Fixed
 
 - A menu that was opened a second time flashed before it unrolled.
+- Leaving a page while a long filter was opening no longer causes an error.
 - Going back while a page was still opening could leave the wrong page on the screen.
 
 ## 2026-12-25

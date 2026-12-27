@@ -1,35 +1,75 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import Head from '#lib/components/Head.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Post from '#lib/components/Post.svelte';
 	import { formatDate } from '#lib/content.ts';
 
 	let { data } = $props();
+	let banner = $derived(`/news/${data.slug}.png`);
 </script>
 
 <Head
 	title={data.title}
 	about={data.summary}
 	type="article"
+	image={{ url: page.url.origin + banner, width: 1200, height: 630, alt: data.title }}
 	data={{
 		...{ '@type': 'BlogPosting', headline: data.title, description: data.summary },
 		...{ datePublished: data.date, author: { '@type': 'Organization', name: 'ModKitsu' } }
 	}}
 />
 
-<article class="stack">
+<div class="stack">
 	<div><a class="button" href="/news"><Icon name="left" />All news</a></div>
-	<header>
-		<h1>{data.title}</h1>
-		<p>{data.summary}</p>
-		<time class="muted" datetime={data.date}>{formatDate(data.date)}</time>
-	</header>
-	<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitized in lib/server/markdown.ts -->
-	<div class="prose panel">{@html data.body}</div>
-</article>
+	<div class="split">
+		<article class="panel">
+			<img src={banner} alt="" width="1200" height="630" />
+			<div class="text">
+				<header>
+					<h1>{data.title}</h1>
+					<p>{data.summary}</p>
+					<time class="muted" datetime={data.date}>{formatDate(data.date)}</time>
+				</header>
+				<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitized in lib/server/markdown.ts -->
+				<div class="prose">{@html data.body}</div>
+			</div>
+		</article>
+		{#if data.more.length}
+			<section class="stack" aria-labelledby="more">
+				<h2 id="more">More news</h2>
+				<ul>
+					{#each data.more as post (post.slug)}<li><Post {post} level="h3" /></li>{/each}
+				</ul>
+			</section>
+		{/if}
+	</div>
+</div>
 
 <style>
 	article {
-		max-width: 52rem;
+		padding: 0;
+		overflow: hidden;
+	}
+	img {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	.text {
+		display: grid;
+		gap: 1.75rem;
+		padding: clamp(1.25rem, 4cqw, 2.5rem);
+	}
+	section h2 {
+		font-size: 1.1875rem;
+	}
+	ul {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+		gap: 1rem;
+		padding: 0;
+		list-style: none;
 	}
 	header {
 		display: grid;

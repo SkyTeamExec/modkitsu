@@ -36,7 +36,7 @@ type api struct {
 
 type route struct {
 	pattern string
-	rule    *auth.Rule // nil: anyone may read
+	rule    *auth.Rule // nil: anyone may read, and may see more when signed in
 	handle  func(http.ResponseWriter, *http.Request) error
 }
 
@@ -49,6 +49,14 @@ func (a *api) routes() []route {
 		{"PUT /v1/projects/{id}/follow", user, a.follow},
 		{"DELETE /v1/projects/{id}/follow", user, a.unfollow},
 		{"GET /v1/me/follows", user, a.myFollows},
+		{"GET /v1/followers", nil, a.followers},
+		{"GET /v1/collections", nil, a.listCollections},
+		{"POST /v1/collections", user, a.createCollection},
+		{"GET /v1/collections/{id}", nil, a.getCollection},
+		{"PATCH /v1/collections/{id}", user, a.patchCollection},
+		{"DELETE /v1/collections/{id}", user, a.deleteCollection},
+		{"PUT /v1/collections/{id}/projects/{project_id}", user, a.collect},
+		{"DELETE /v1/collections/{id}/projects/{project_id}", user, a.drop},
 		{"GET /v1/projects/{id}/comments", nil, a.comments},
 		{"POST /v1/projects/{id}/comments", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.comment},
 		{"DELETE /v1/comments/{id}", user, a.removeComment},
@@ -59,7 +67,11 @@ func (a *api) register(mux *http.ServeMux, m *auth.Middleware) {
 	for _, r := range a.routes() {
 		h := httpx.Handle(r.handle)
 		if r.rule == nil {
-			mux.Handle(r.pattern, m.Public(0, h))
+			if strings.HasPrefix(r.pattern, "GET /v1/collections") {
+				mux.Handle(r.pattern, m.Optional("", h)) // no token has the empty scope
+			} else {
+				mux.Handle(r.pattern, m.Public(0, h))
+			}
 			continue
 		}
 		mux.Handle(r.pattern, m.Protect(*r.rule, func(w http.ResponseWriter, req *http.Request) {

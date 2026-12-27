@@ -69,7 +69,7 @@ func makeAvatar(raw []byte) ([]byte, error) {
 }
 
 // avatarHosts are where the providers keep pictures, next to their own API.
-var avatarHosts = []string{"avatars.githubusercontent.com", "cdn.discordapp.com", "secure.gravatar.com",
+var avatarHosts = []string{"avatars.githubusercontent.com", "cdn.discordapp.com", "secure.gravatar.com", "cdn.modrinth.com",
 	"avatars.steamstatic.com", "avatars.akamai.steamstatic.com", "avatars.fastly.steamstatic.com", "avatars.cloudflare.steamstatic.com"}
 
 // allowedAvatar keeps the address in a provider's answer from sending us elsewhere,

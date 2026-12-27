@@ -23,7 +23,7 @@ var (
 	slugPattern    = regexp.MustCompile(`^[a-z0-9-]{3,64}$`)
 	licensePattern = regexp.MustCompile(`^[A-Za-z0-9.+-]{1,64}$`) // an SPDX id or LicenseRef-…
 	sha512Pattern  = regexp.MustCompile(`^[0-9a-f]{128}$`)
-	projectTypes   = []string{"mod", "plugin", "modpack", "resourcepack", "datapack"}
+	projectTypes   = []string{"mod", "plugin", "modpack", "resourcepack", "datapack", "shader"}
 )
 
 const maxMarkdown = 64 << 10 // bytes; stored raw, sanitized where it is rendered
@@ -37,6 +37,7 @@ type project struct {
 	Body         string           `json:"body_md"`
 	License      string           `json:"license"`
 	Visibility   string           `json:"visibility"`
+	Approved     bool             `json:"approved"` // needs no review by a person any more
 	Icon         string           `json:"icon"`
 	Gallery      []string         `json:"gallery"`
 	Categories   []string         `json:"categories"`
@@ -46,13 +47,18 @@ type project struct {
 	Downloads    int64            `json:"downloads"`
 	CreatedAt    time.Time        `json:"created_at"`
 	UpdatedAt    time.Time        `json:"updated_at"`
+	Authors      []uuid.UUID      `json:"authors,omitempty" db:"-"` // only where everybody may look
 }
 
 // listed is what appears in public listings and search: a public project with
 // something to download. The visibility stays, so it returns by itself.
 const listed = `visibility = 'public' AND EXISTS (SELECT 1 FROM versions v WHERE v.project_id = projects.id AND v.status = 'published')`
 
-const projectColumns = `id, slug, type, title, summary, body_md, license, visibility, coalesce(icon_blob, ''),
+// approved is a project that passed its review: one of its versions was published, or it
+// was copied by its owner from Modrinth.
+const approved = `(projects.modrinth_id IS NOT NULL OR EXISTS (SELECT 1 FROM versions v WHERE v.project_id = projects.id AND v.published_at IS NOT NULL))`
+
+const projectColumns = `id, slug, type, title, summary, body_md, license, visibility, ` + approved + `, coalesce(icon_blob, ''),
 	ARRAY(SELECT sha512 FROM project_gallery g WHERE g.project_id = projects.id ORDER BY created_at, sha512),
 	ARRAY(SELECT tag_id FROM project_tags t WHERE t.project_id = projects.id AND kind = 'category' ORDER BY NOT featured, tag_id),
 	ARRAY(SELECT tag_id FROM project_tags t WHERE t.project_id = projects.id AND kind = 'category' AND featured ORDER BY tag_id),
@@ -63,7 +69,7 @@ const projectColumns = `id, slug, type, title, summary, body_md, license, visibi
 	downloads, created_at, updated_at`
 
 func loadProject(ctx context.Context, q querier, where string, args ...any) (project, error) {
-	rows, _ := q.Query(ctx, "SELECT "+projectColumns+" FROM projects WHERE "+where, args...)
+	rows, _ := q.Query(ctx, "SELECT "+projectColumns+" FROM (SELECT * FROM projects WHERE deleted_at IS NULL) projects WHERE "+where, args...)
 	p, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[project])
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = httpx.ErrNotFound
@@ -118,6 +124,9 @@ func (a *api) createProject(w http.ResponseWriter, r *http.Request) error {
 		return httpx.Invalid("invalid_type", "type must be one of "+strings.Join(projectTypes, ", "))
 	}
 	if err := in.check(); err != nil {
+		return err
+	}
+	if err := a.freeAtModrinth(r.Context(), in.Slug, ""); err != nil {
 		return err
 	}
 	id, err := uuid.NewV7()
@@ -191,19 +200,16 @@ func (a *api) getProject(w http.ResponseWriter, r *http.Request) error {
 	if !visible(p.Visibility, role, caller(r)) {
 		return httpx.ErrNotFound
 	}
-	rows, _ := a.pool.Query(r.Context(), `SELECT user_id FROM project_members WHERE project_id = $1 AND accepted AND role <> 'viewer'
-		ORDER BY CASE role WHEN 'owner' THEN 1 WHEN 'maintainer' THEN 2 ELSE 3 END, user_id`, p.ID)
-	authors, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-	if err != nil {
+	one := []project{p}
+	if err := addAuthors(r.Context(), a.pool, one, func(p *project) *project { return p }); err != nil {
 		return err
 	}
 	// Everybody sees who made it. The team also sees what it may do; nobody else
 	// learns that roles exist.
 	out := struct {
 		project
-		Authors    []uuid.UUID `json:"authors"`
-		MemberRole string      `json:"member_role,omitempty"`
-	}{project: p, Authors: append([]uuid.UUID{}, authors...)}
+		MemberRole string `json:"member_role,omitempty"`
+	}{project: one[0]}
 	for name, rank := range projectRoles {
 		if rank == role {
 			out.MemberRole = name
@@ -214,6 +220,9 @@ func (a *api) getProject(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a *api) listProjects(w http.ResponseWriter, r *http.Request) error {
+	if ids := r.URL.Query()["id"]; len(ids) > 0 {
+		return a.projectsByID(w, r, ids)
+	}
 	limit, err := pageSize(r)
 	if err != nil {
 		return err
@@ -250,10 +259,57 @@ func (a *api) listProjects(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if err := addAuthors(r.Context(), a.pool, items, func(p *project) *project { return p }); err != nil {
+		return err
+	}
 	page(w, items, limit, func(p project) string {
 		return base64.RawURLEncoding.EncodeToString([]byte(p.UpdatedAt.UTC().Format(time.RFC3339Nano) + " " + p.ID.String()))
 	})
 	return nil
+}
+
+// projectsByID gives the public and unlisted ones of up to a hundred projects, in no
+// particular order: for lists that another service keeps, which hold ids only.
+func (a *api) projectsByID(w http.ResponseWriter, r *http.Request, given []string) error {
+	if len(given) > 100 {
+		return httpx.Invalid("invalid_id", "at most 100 ids")
+	}
+	ids := make([]uuid.UUID, len(given))
+	for i, raw := range given {
+		var err error
+		if ids[i], err = uuid.Parse(raw); err != nil {
+			return httpx.Invalid("invalid_id", "id must be an id")
+		}
+	}
+	rows, _ := a.pool.Query(r.Context(), "SELECT "+projectColumns+" FROM projects WHERE id = ANY($1) AND visibility IN ('public', 'unlisted')", ids)
+	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[project])
+	if err != nil {
+		return err
+	}
+	if err := addAuthors(r.Context(), a.pool, items, func(p *project) *project { return p }); err != nil {
+		return err
+	}
+	page(w, items, len(items), nil)
+	return nil
+}
+
+// addAuthors fills in who works on each project of a public list, owners first.
+func addAuthors[T any](ctx context.Context, q querier, items []T, of func(*T) *project) error {
+	at := map[uuid.UUID]*project{}
+	ids := make([]uuid.UUID, len(items))
+	for i := range items {
+		p := of(&items[i])
+		p.Authors = []uuid.UUID{}
+		at[p.ID], ids[i] = p, p.ID
+	}
+	rows, _ := q.Query(ctx, `SELECT project_id, user_id FROM project_members WHERE project_id = ANY($1) AND accepted AND role <> 'viewer'
+		ORDER BY CASE role WHEN 'owner' THEN 1 WHEN 'maintainer' THEN 2 ELSE 3 END, user_id`, ids)
+	var id, user uuid.UUID
+	_, err := pgx.ForEachRow(rows, []any{&id, &user}, func() error {
+		at[id].Authors = append(at[id].Authors, user)
+		return nil
+	})
+	return err
 }
 
 type filter struct {
@@ -285,6 +341,9 @@ func (a *api) trending(w http.ResponseWriter, r *http.Request, only filter, limi
 		WHERE `+listed+` AND `+chosen+` ORDER BY week DESC, projects.downloads DESC, id DESC LIMIT $5`, append(only.args(), limit)...)
 	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[popular])
 	if err != nil {
+		return err
+	}
+	if err := addAuthors(r.Context(), a.pool, items, func(p *popular) *project { return &p.project }); err != nil {
 		return err
 	}
 	page(w, items, limit, nil)
@@ -451,6 +510,50 @@ func moderated(ctx context.Context, tx pgx.Tx, id, actor uuid.UUID, from, to str
 	}
 	_, err := tx.Exec(ctx, "INSERT INTO audit_log (actor_id, action, target_id) VALUES ($1, $2, $3)", actor, action, id)
 	return err
+}
+
+// deleteProject takes a project away for good. See the migration for what stays.
+func (a *api) deleteProject(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	ctx, me := r.Context(), caller(r)
+	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+		if p, _, err := authorize(ctx, tx, id, me, owner); err != nil {
+			return err
+		} else if p.Visibility == "hidden" {
+			return httpx.Conflict("project_hidden", "moderators blocked this project; it cannot be deleted")
+		}
+		// The title stays for the warning to whoever downloaded a file found malicious later.
+		for _, query := range []string{
+			`UPDATE projects SET deleted_at = now(), visibility = 'hidden', slug = 'deleted-' || id, summary = '', body_md = '',
+				icon_blob = NULL, modrinth_id = NULL, organization_id = NULL WHERE id = $1`,
+			"DELETE FROM project_gallery WHERE project_id = $1",
+			"DELETE FROM project_tags WHERE project_id = $1",
+			"DELETE FROM project_members WHERE project_id = $1 AND NOT accepted",
+			"DELETE FROM version_dependencies WHERE version_id IN (SELECT id FROM versions WHERE project_id = $1)",
+			"UPDATE versions SET status = 'withdrawn', changelog_md = '' WHERE project_id = $1",
+		} {
+			if _, err := tx.Exec(ctx, query, id); err != nil {
+				return err
+			}
+		}
+		// file takes the files out of the public bucket, search forgets the project,
+		// and moderation has nothing left to decide.
+		for _, subject := range []string{projectHidden, projectDeleted} {
+			if _, err := event.Enqueue(ctx, tx, subject, projectData{id}); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, "INSERT INTO audit_log (actor_id, action, target_id) VALUES ($1, 'project.delete', $2)", me.UserID, id)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
 }
 
 func (a *api) deleteImage(w http.ResponseWriter, r *http.Request) error {

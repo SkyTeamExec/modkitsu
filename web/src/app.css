@@ -37,6 +37,8 @@
 	--ok: light-dark(#17612f, #7fd198);
 	--warn: light-dark(#734900, #f0bf57);
 	--bad: light-dark(#b3261e, #ff9a92);
+	/* Behind white, for what cannot be undone. */
+	--alarm: light-dark(#b3261e, #cf352d);
 	/* The scene behind every page. Text may stand on any of these. */
 	--hill-1: light-dark(#d9ebe6, #151d2e);
 	--hill-2: light-dark(#cfe5d6, #172333);
@@ -720,6 +722,16 @@ form[aria-busy='true'] button {
 	border-color: var(--bad);
 	color: var(--bad);
 }
+/* What cannot be undone. */
+.destroy,
+.destroy:hover {
+	border-color: var(--alarm);
+	background: var(--alarm);
+	color: #fff;
+}
+.destroy:hover {
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--alarm) 45%, transparent);
+}
 .primary {
 	border-color: var(--accent);
 	background: var(--cap), var(--accent);
@@ -847,6 +859,7 @@ form[aria-busy='true'] button {
 	position: relative;
 	display: inline-flex;
 	align-items: center;
+	gap: 0.45rem;
 	min-height: 2.25rem;
 	padding: 0 0.75rem;
 	border: 1px solid var(--line-strong);
@@ -912,6 +925,13 @@ form[aria-busy='true'] button {
 	align-items: center;
 	gap: 0.5rem 0.75rem;
 }
+/* The buttons of a form in a dialog. */
+.answers {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 0.6rem;
+}
 .error {
 	color: var(--bad);
 	font-size: var(--small);
@@ -972,6 +992,16 @@ form[aria-busy='true'] button {
 	padding-inline-start: 1rem;
 	border-inline-start: 3px solid var(--line-strong);
 	color: var(--ink-2);
+}
+.prose img {
+	display: inline-block;
+	max-width: 100%;
+	border-radius: var(--radius);
+	vertical-align: middle;
+}
+/* A width alone, or both: the shape stays when the page is narrower. */
+.prose img:is([width], :not([height])) {
+	height: auto;
 }
 .prose hr {
 	border: 0;
@@ -1049,4 +1079,15 @@ form[aria-busy='true'] button {
 	::view-transition-new(*) {
 		animation: none !important;
 	}
+}
+
+/* A shortcut for who uses the keyboard, seen only while it has the focus. */
+.skip {
+	position: fixed;
+	z-index: 5;
+	top: 0.5rem;
+	left: 0.5rem;
+}
+.skip:not(:focus) {
+	transform: translateY(-4rem);
 }

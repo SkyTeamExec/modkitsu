@@ -62,7 +62,15 @@ test('a change shows until the data is reset', async () => {
 });
 
 test('an uploaded version goes through scan and review to a download', async () => {
-	const { id } = await find('kitsune', 'deep-dread');
+	const { id } = (
+		await as('kitsune', 'POST', '/v1/projects', {
+			type: 'mod',
+			slug: 'first-one',
+			title: 'First',
+			summary: 'x',
+			license: 'MIT'
+		})
+	).body;
 	const made = await as('kitsune', 'POST', `/v1/projects/${id}/versions`, {
 		...{ version_number: '9.0.0', channel: 'release', side: 'both', changelog_md: '' },
 		...{ loaders: ['fabric'], game_versions: ['1.21.4'], dependencies: [] }
@@ -80,6 +88,10 @@ test('an uploaded version goes through scan and review to a download', async () 
 	await Bun.sleep(30);
 	const queue = (await as('momiji', 'GET', '/v1/moderation/queue')).body.items;
 	const item = queue.find((i: { version_id: string }) => i.version_id === version);
+	expect(item.kind).toBe('project');
+	const testing = `${site}/v1/versions/${version}/test-download?sha512=${item.files[0].sha512}`;
+	expect((await handle(new Request(testing))).status).toBe(404);
+	expect((await as('kitsune', 'GET', '/v1/projects/first-one')).body.approved).toBe(false);
 	expect((await as('kitsune', 'GET', '/v1/moderation/queue')).status).toBe(403);
 	await as('momiji', 'POST', `/v1/moderation/items/${item.id}/decision`, {
 		decision: 'approve',
@@ -87,7 +99,12 @@ test('an uploaded version goes through scan and review to a download', async () 
 	});
 	const file = await handle(new Request(`${site}/v1/versions/${version}/download`));
 	expect(await file.text()).toBe('abc');
-	expect((await as('kitsune', 'GET', '/v1/me/notifications')).body.items[0].message).toContain('9.0.0');
+	expect((await as('kitsune', 'GET', '/v1/me/notifications')).body.items[0].message).toContain(
+		'First was approved'
+	);
+	expect((await as('', 'GET', '/v1/projects/first-one')).body).toMatchObject({
+		...{ visibility: 'public', approved: true }
+	});
 });
 
 test('a person can change name and picture, and others see it', async () => {
@@ -119,7 +136,7 @@ test('search has numbered pages and trending its own order', async () => {
 
 test('pictures come for sample and uploaded hashes', async () => {
 	const { icon } = await find('', 'deep-dread');
-	const picture = await handle(new Request(`${site}/signature/rs:fill:96:96/plain/${icon}@avif`));
+	const picture = await handle(new Request(`${site}/signature/rs:fill:96:96/plain/own:${icon}@avif`));
 	expect(picture.headers.get('content-type')).toBe('image/svg+xml');
 });
 
@@ -195,4 +212,45 @@ test('one season is on at a time, by an administrator or by the date', async () 
 		]
 	];
 	for (const periods of bad) expect((await patch({ periods })).body.code).toBe('invalid_period');
+});
+
+test('collections are seen by whom their owner allows', async () => {
+	const made = await as('kitsune', 'POST', '/v1/collections', { name: 'Mine' });
+	expect(made).toMatchObject({ body: { name: 'Mine', visibility: 'private', projects: 0 } });
+	const one = `/v1/collections/${made.body.id}`;
+	const { id } = await find('', 'deep-dread');
+	expect((await as('kitsune', 'PUT', `${one}/projects/${id}`)).status).toBe(204);
+	const list = (user: string) => as(user, 'GET', `/v1/collections?owner=${made.body.owner_id}&project=${id}`);
+	const names = async (user: string) => (await list(user)).body.items.map((c: { name: string }) => c.name);
+	expect(await names('kitsune')).toContain('Mine');
+	expect(await names('player')).not.toContain('Mine');
+	expect((await as('player', 'GET', one)).status).toBe(404);
+	await as('kitsune', 'PATCH', one, { visibility: 'unlisted' });
+	expect((await as('', 'GET', one)).body.project_ids).toEqual([id]);
+	expect(await names('player')).not.toContain('Mine');
+	expect((await as('player', 'PATCH', one, { name: 'Theirs' })).status).toBe(403);
+	expect((await as('player', 'DELETE', one)).status).toBe(403);
+	expect((await as('momiji', 'DELETE', one)).status).toBe(204);
+});
+
+test('followers are counted', async () => {
+	const { id } = await find('', 'deep-dread');
+	const count = async () => (await as('', 'GET', `/v1/followers?project=${id}`)).body.items[0].followers;
+	const before = await count();
+	await as('kitsune', 'PUT', `/v1/projects/${id}/follow`);
+	expect(await count()).toBe(before + 1);
+});
+
+test('search counts, leaves out and follows dependencies', async () => {
+	const search = async (query: string) => (await as('', 'GET', `/v1/search?limit=100&${query}`)).body;
+	const all = await search('type=mod&facets=true');
+	const fabric = all.facets.loader.fabric;
+	expect((await search('type=mod&loader=fabric')).total).toBe(fabric);
+	// A filter does not count itself out.
+	expect((await search('type=mod&loader=fabric&facets=true')).facets.loader).toEqual(all.facets.loader);
+	expect((await search('type=mod&not_loader=fabric')).total).toBe(all.total - fabric);
+	const { id } = await find('', 'cavern-lib');
+	const users = (await search(`depends_on=${id}`)).items.map((i: { slug: string }) => i.slug);
+	expect(users).toContain('deep-dread');
+	expect((await search('q=caves&facets=true')).facets).toBeUndefined();
 });

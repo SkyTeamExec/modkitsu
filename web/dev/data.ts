@@ -1,6 +1,7 @@
 // What `bun run dev` starts with when there is no .env. All of it is made up.
 import { createHash } from 'node:crypto';
 import type { components, paths } from '../src/lib/api/schema.d.ts';
+import { fee } from '../src/lib/payouts.ts';
 
 import { sampleTags } from './tags.ts';
 
@@ -11,6 +12,7 @@ type Items<P extends keyof paths> = paths[P] extends {
 	? T
 	: never;
 type Role = Schemas['member']['role'];
+type Visibility = Schemas['collection']['visibility'];
 
 export const hash = (value: string | Uint8Array) => createHash('sha512').update(value).digest('hex');
 let made = 0;
@@ -38,7 +40,8 @@ export function sampleData() {
 		avatar: role === 'user' ? '' : hash(`face of ${username}`),
 		created_at: ago(400 - username.length * 31),
 		// Staff pages need two-factor.
-		mfa: role === 'moderator' || role === 'admin'
+		// The creator can withdraw, the new player is asked for two-factor first.
+		mfa: role !== 'user' || username === 'kitsune'
 	});
 	const kitsune = person('kitsune', 'Kitsune');
 	const player = person('player', 'New Player', 'user');
@@ -50,7 +53,7 @@ export function sampleData() {
 
 	type Member = { user_id: string; role: Role; share_bps: number; accepted: boolean };
 	type Organization = Schemas['organization'] & { members: Schemas['organizationMember'][] };
-	type Project = Omit<Schemas['project'], 'member_role' | 'authors' | 'organization'> & {
+	type Project = Omit<Schemas['project'], 'approved' | 'member_role' | 'authors' | 'organization'> & {
 		members: Member[];
 		week: number;
 		organization: Organization | null;
@@ -125,6 +128,10 @@ export function sampleData() {
 			gallery: [hash('scene 1'), hash('scene 2'), hash('scene 3')],
 			body_md: `Caves are too friendly. **Deep Dread** makes the dark below Y=0 worth fearing again, without adding a single new block.
 
+[![Minecraft 26.1](https://img.shields.io/badge/Minecraft-26.1-3aa56b)](https://example.com/deep-dread) ![License MIT](https://img.shields.io/badge/license-MIT-4a7fd0)
+
+![The fox of ModKitsu carries a crate](https://raw.githubusercontent.com/SkyTeamExec/modkitsu/main/brand/social/readme-dark.png)
+
 ## What it does
 
 - Light falls off faster underground, and torches flicker.
@@ -198,6 +205,9 @@ clear-ores|resourcepack|Clear Ores|Ore textures that colour-blind players can te
 three-hearts|datapack|Three Hearts|Everyone starts with three hearts and earns the rest|vanilla|1.21.4
 fair-trades|datapack|Fair Trades|Villager prices follow what the village lacks|vanilla|1.21.1
 night-market|datapack|Night Market|A trader camp appears on every full moon|vanilla|1.21.4
+soft-dusk|shader|Soft Dusk|Long shadows and warm light when the day ends|iris optifine|1.21.4 1.21.1
+paper-moon|shader|Paper Moon|A drawn look with thick outlines that old laptops can run|iris|1.21.4
+clear-lakes|shader|Clear Lakes|Water that mirrors the sky, and light that bends below it|iris canvas|1.21.11 1.21.4
 kite-season|mod|Kite Season|Fly kites that show the direction of the weather|fabric|1.21.4
 map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.split('\n')) {
 		const [slug, type, title, summary, loader, games] = line.split('|') as [
@@ -254,6 +264,14 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 	const strange = version(of('door-bells'), '1.1.0', 'paper', '1.21.4', { status: 'in_review' });
 	strange.files[0]!.verdict = 'suspicious';
 
+	const waits = project(rowan, 'ember-lamps', 'mod', 'Ember Lamps', 'Lamps that glow brighter near lava', {
+		...{ visibility: 'draft', downloads: 0, week: 0, categories: ['building'] }
+	});
+	const earlier = version(waits, '0.9.0', 'fabric', '1.21.1', { status: 'in_review' });
+	const tested = version(waits, '1.0.0', 'fabric quilt', '1.21.4', {
+		...{ status: 'in_review', changelog_md: 'The first version for everybody.', dependencies: depends }
+	});
+
 	const reviewFiles = (v: Schemas['version']) =>
 		v.files.map(({ sha512, filename, size_bytes, is_primary }) => ({
 			sha512,
@@ -263,13 +281,23 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 		}));
 	const review = (of: Project, v: Schemas['version'] | null, more: Partial<Schemas['reviewItem']>) => ({
 		...{ id: newId(), kind: 'version' as const, project_id: of.id, version_id: v?.id ?? null },
-		...{ submitted_by: of.members[0]!.user_id, new_creator: false, files: v ? reviewFiles(v) : [] },
-		...{ status: 'open' as const, outcome: null, findings: {}, report: null },
+		...{ submitted_by: of.members[0]!.user_id, files: v ? reviewFiles(v) : [], created_at: ago(2) },
+		...{ status: 'open' as const, outcome: null, findings: {}, others: [], report: null },
 		diff: v && { added: reviewFiles(v), removed: [] },
 		...more
 	});
 	const items: Schemas['reviewItem'][] = [
-		review(dread, waiting, { new_creator: true }),
+		review(waits, tested, {
+			...{ kind: 'project', diff: null },
+			others: [{ version_id: earlier.id, files: reviewFiles(earlier), findings: {} }]
+		}),
+		review(dread, waiting, {
+			findings: {
+				[waiting.files[0]!.sha512]: [
+					{ engine: 'classfile', rule: 'native_code', severity: 'suspicious', detail: 'brings native code' }
+				]
+			}
+		}),
 		review(of('door-bells'), strange, {
 			findings: {
 				[strange.files[0]!.sha512]: [
@@ -292,7 +320,7 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 	const reports: Schemas['report'][] = [
 		{
 			...{ id: newId(), reporter_id: rowan.id, project_id: of('kite-season').id, version_id: null },
-			...{ reason: items[2]!.report!, item_id: items[2]!.id, status: 'open', created_at: ago(1) }
+			...{ reason: items[3]!.report!, item_id: items[3]!.id, status: 'open', created_at: ago(1) }
 		},
 		{
 			...{ id: newId(), reporter_id: player.id, project_id: hidden.id, version_id: null },
@@ -363,7 +391,9 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 		settlement(2, 96_500_000),
 		...Array.from({ length: 28 }, (_, n) => settlement(n + 3, 90_000_000 - n * 2_500_000))
 	];
+	const unpaid = { payout_id: null, method: null, status: null } as const;
 	const ledger: (Items<'/v1/me/revenue'> & { user_id: string })[] = settlements.map((s) => ({
+		...{ ...unpaid, destination_hint: null, fee_micros: null, note: null },
 		...{
 			user_id: kitsune.id,
 			id: newId(),
@@ -373,6 +403,32 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 		},
 		...{ amount_micros: s.net_micros / 5, currency: 'USD', created_at: s.created_at }
 	}));
+	const method = (id: Schemas['payoutMethodID'], fee_bps: number, min_fee_micros: number) => ({
+		...{ id, enabled: true, fee_bps, min_fee_micros, minimum_micros: 1_000_000 }
+	});
+	const methods = [
+		...[method('paypal', 384, 250_000), method('usdc', 100, 0)],
+		...[method('gift_card', 0, 0), method('charity', 0, 0)]
+	];
+	const payouts: (Schemas['payout'] & { user_id: string; destination: string | null })[] = [];
+	const withdrawal = (to: string | null, amount_micros: number, days: number) => {
+		const id = newId();
+		const status = to ? ('requested' as const) : ('paid' as const);
+		const about = { method: 'paypal', status, destination_hint: 'k…@example.test' } as const;
+		const booked = { note: to ? '' : 'Sample payment 1042', created_at: ago(days) };
+		const fee_micros = fee(methods[0]!, amount_micros);
+		payouts.push({
+			...{ ...about, ...booked, id, user_id: kitsune.id, amount_micros, fee_micros, country: '' },
+			...{ destination: to, decided_at: to ? null : ago(days - 1) }
+		});
+		ledger.push({
+			...{ ...about, ...booked, id: newId(), user_id: kitsune.id, transaction_id: newId(), payout_id: id },
+			...{ kind: 'payout', period: '', amount_micros: -amount_micros, currency: 'USD', fee_micros }
+		});
+	};
+	withdrawal('kitsune@example.test', 25_000_000, 1);
+	withdrawal(null, 60_000_000, 40);
+	ledger.sort((a, b) => b.created_at.localeCompare(a.created_at));
 
 	const tagged: Record<string, string> = {
 		'deep-dread': 'adventure mobs cursed',
@@ -385,11 +441,15 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 		'quiet-nights': 'management game-mechanics',
 		'claim-stakes': 'management social',
 		'town-ledger': 'economy social',
-		'first-winter': 'adventure',
-		'rail-and-ruin': 'adventure technology',
-		'plain-paper': 'simple',
-		'mossy-stone': 'themed',
-		'clear-ores': 'simple interface',
+		'first-winter': 'adventure challenging',
+		'small-steps': 'lightweight optimization',
+		'rail-and-ruin': 'quests technology',
+		'plain-paper': 'simple interface items 16x',
+		'mossy-stone': 'themed blocks 32x',
+		'clear-ores': 'tweaks blocks 16x',
+		'soft-dusk': 'realistic shadows atmosphere high-impact',
+		'paper-moon': 'cartoon potato',
+		'clear-lakes': 'semi-realistic reflections foliage medium-impact',
 		'three-hearts': 'game-mechanics',
 		'fair-trades': 'economy',
 		'night-market': 'economy adventure'
@@ -439,6 +499,7 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 		} as Omit<Schemas['season'], 'season'>,
 		organizations,
 		...{ users, projects, versions, items, reports, decisions, appeals, settlements, ledger },
+		...{ methods, payouts },
 		comments: [
 			comment(dread, rowan, 'The echoes got me. I sealed the tunnel and moved house.', 1),
 			comment(dread, maple, 'Runs fine next to **Lantern Trails**.', 5),
@@ -448,6 +509,19 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 		],
 		/** "user project" */
 		follows: new Set([`${kitsune.id} ${of('lantern-trails').id}`, `${player.id} ${dread.id}`]),
+		collections: [
+			{
+				...{ id: newId(), owner_id: kitsune.id, name: 'Cosy winter evenings' },
+				description: 'Small things that make a base feel like home, for when it snows outside.',
+				...{ visibility: 'public' as Visibility, created_at: ago(40), updated_at: ago(2) },
+				inside: [of('lantern-trails').id, library.id, of('harvest-helper').id]
+			},
+			{
+				...{ id: newId(), owner_id: kitsune.id, name: 'To try next', description: '' },
+				...{ visibility: 'private' as Visibility, created_at: ago(9), updated_at: ago(5) },
+				inside: [dread.id]
+			}
+		],
 		notifications: [
 			notice(kitsune, 'comment', 'Rowan commented on Deep Dread', '/projects/deep-dread/comments', 1),
 			notice(kitsune, 'new_version', 'Lantern Trails 1.0.0 is out', '/projects/lantern-trails/versions', 2),

@@ -131,6 +131,33 @@ func (s *store) hide(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
 	return s.unpublish(ctx, tx, "project_id", d.ProjectID)
 }
 
+// forget removes the pictures of a deleted project that nothing else shows. Its files
+// went with catalog.project.hidden.v1.
+func (s *store) forget(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
+	var d struct {
+		ProjectID uuid.UUID `json:"project_id"`
+	}
+	if err := json.Unmarshal(e.Data, &d); err != nil {
+		return fmt.Errorf("decode %s: %w", e.Type, err)
+	}
+	rows, _ := tx.Query(ctx, `DELETE FROM uploads u WHERE project_id = $1 AND purpose IN ('icon', 'gallery') RETURNING CASE WHEN status = 'completed'
+		AND NOT EXISTS (SELECT 1 FROM uploads o WHERE o.sha512 = u.sha512 AND o.project_id <> $1 AND o.purpose <> 'file' AND o.status = 'completed')
+		THEN sha512 END`, d.ProjectID)
+	pictures, err := pgx.CollectRows(rows, pgx.RowTo[*string])
+	if err != nil {
+		return err
+	}
+	for _, sha := range pictures {
+		if sha == nil {
+			continue
+		}
+		if err := s.remove(ctx, s.bucket, "img/"+*sha); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // unpublish drops the references of a project or version, and the public objects
 // nothing else refers to. column is one of our own names.
 func (s *store) unpublish(ctx context.Context, tx pgx.Tx, column string, id uuid.UUID) error {

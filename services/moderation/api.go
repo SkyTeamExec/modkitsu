@@ -44,6 +44,7 @@ func (a *api) routes() []route {
 	moderator := auth.Rule{Role: auth.RoleModerator}
 	user := auth.Rule{Role: auth.RoleUser}
 	return []route{
+		{"GET /v1/moderation/summary", moderator, a.summary},
 		{"GET /v1/moderation/queue", moderator, a.queue},
 		{"GET /v1/moderation/items/{id}", moderator, a.item},
 		{"POST /v1/moderation/items/{id}/decision", moderator, a.decideItem},
@@ -120,9 +121,16 @@ func page[T any](w http.ResponseWriter, items []T, limit int, id func(T) uuid.UU
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": items, "next_cursor": next})
 }
 
+type judged struct {
+	VersionID *uuid.UUID           `json:"version_id"`
+	Files     []file               `json:"files"`
+	Findings  map[string][]finding `json:"findings"` // by SHA-512
+}
+
 type queued struct {
 	item
 	Findings map[string][]finding `json:"findings"` // by SHA-512
+	Others   []judged             `json:"others"`   // that are published with the project
 	Diff     *diff                `json:"diff"`     // against the last published version
 	Report   *string              `json:"report"`
 }
@@ -142,22 +150,49 @@ func without(files, others []file) []file {
 	return out
 }
 
+func findings(ctx context.Context, tx pgx.Tx, files []file) (map[string][]finding, error) {
+	all := map[string][]finding{}
+	for _, f := range files {
+		var found []finding
+		err := tx.QueryRow(ctx, "SELECT findings FROM file_verdicts WHERE sha512 = $1", f.SHA512).Scan(&found)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, err
+		}
+		all[f.SHA512] = found
+	}
+	return all, nil
+}
+
 func describe(ctx context.Context, tx pgx.Tx, it item) (queued, error) {
-	q := queued{item: it, Findings: map[string][]finding{}}
+	q := queued{item: it, Findings: map[string][]finding{}, Others: []judged{}}
 	if it.Kind == "report" {
 		err := tx.QueryRow(ctx, "SELECT reason FROM reports WHERE item_id = $1", it.ID).Scan(&q.Report)
 		return q, err
 	}
-	for _, f := range it.Files {
-		var found []finding
-		err := tx.QueryRow(ctx, "SELECT findings FROM file_verdicts WHERE sha512 = $1", f.SHA512).Scan(&found)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if it.Kind == "project" {
+		versions, err := loadItems(ctx, tx, "kind = 'version' AND project_id = $1 AND (version_id = $2 OR status = 'waiting') ORDER BY id DESC", it.ProjectID, it.VersionID)
+		if err != nil {
 			return q, err
 		}
-		q.Findings[f.SHA512] = found
+		for _, v := range versions {
+			found, err := findings(ctx, tx, v.Files)
+			if err != nil {
+				return q, err
+			}
+			if it.VersionID != nil && *v.VersionID == *it.VersionID {
+				q.Files, q.Findings = v.Files, found
+			} else {
+				q.Others = append(q.Others, judged{v.VersionID, v.Files, found})
+			}
+		}
+		return q, nil
+	}
+	var err error
+	if q.Findings, err = findings(ctx, tx, it.Files); err != nil {
+		return q, err
 	}
 	var previous []file
-	err := tx.QueryRow(ctx, `SELECT files FROM review_items WHERE project_id = $1 AND kind = 'version' AND outcome = 'approved'
+	err = tx.QueryRow(ctx, `SELECT files FROM review_items WHERE project_id = $1 AND kind = 'version' AND outcome = 'approved'
 		AND id < $2 ORDER BY id DESC LIMIT 1`, it.ProjectID, it.ID).Scan(&previous)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return q, err
@@ -166,15 +201,36 @@ func describe(ctx context.Context, tx pgx.Tx, it item) (queued, error) {
 	return q, nil
 }
 
+// summary counts what waits for a moderator.
+func (a *api) summary(w http.ResponseWriter, r *http.Request) error {
+	var out struct {
+		Projects int `json:"projects"`
+		Versions int `json:"versions"`
+		Reports  int `json:"reports"`
+		Appeals  int `json:"appeals"`
+	}
+	if err := a.pool.QueryRow(r.Context(), `SELECT count(*) FILTER (WHERE kind = 'project'), count(*) FILTER (WHERE kind = 'version'),
+		count(*) FILTER (WHERE kind = 'report'), (SELECT count(*) FROM appeals WHERE status = 'open') FROM review_items WHERE status = 'open'`).
+		Scan(&out.Projects, &out.Versions, &out.Reports, &out.Appeals); err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+	return nil
+}
+
 // queue lists open items, the oldest first.
 func (a *api) queue(w http.ResponseWriter, r *http.Request) error {
 	limit, after, err := paging(r, uuid.Nil)
 	if err != nil {
 		return err
 	}
+	kind := r.URL.Query().Get("kind")
+	if kind != "" && !slices.Contains([]string{"project", "version", "report"}, kind) {
+		return httpx.Invalid("invalid_kind", "kind must be project, version or report")
+	}
 	var out []queued
 	err = pgx.BeginFunc(r.Context(), a.pool, func(tx pgx.Tx) error {
-		items, err := loadItems(r.Context(), tx, "status = 'open' AND id > $1 ORDER BY id LIMIT $2", after, limit+1)
+		items, err := loadItems(r.Context(), tx, "status = 'open' AND id > $1 AND ($3 = '' OR kind = $3) ORDER BY id LIMIT $2", after, limit+1, kind)
 		if err != nil {
 			return err
 		}
@@ -237,9 +293,9 @@ func (a *api) decideItem(w http.ResponseWriter, r *http.Request) error {
 	if !ok {
 		return nil
 	}
-	outcome := map[string]string{"approve": approved, "reject": rejected, "hide": hidden}[in.Decision]
+	outcome := map[string]string{"approve": approved, "reject": rejected, "return": returned, "hide": hidden}[in.Decision]
 	if outcome == "" {
-		return httpx.Invalid("invalid_decision", "decision must be approve, reject or hide")
+		return httpx.Invalid("invalid_decision", "decision must be approve, reject, return or hide")
 	}
 	if in.Reason, err = reason(in.Reason); err != nil {
 		return err
@@ -265,12 +321,19 @@ func (a *api) decideItem(w http.ResponseWriter, r *http.Request) error {
 			return httpx.Conflict("not_open", "this item is not waiting for a decision")
 		case it.SubmittedBy != nil && *it.SubmittedBy == me:
 			return &httpx.Error{Status: http.StatusForbidden, Code: "own_submission", Detail: "someone else must review what you submitted"}
+		// A project is not rejected for good: its team changes it, or it is hidden.
+		case (it.Kind == "project" && outcome == rejected) || (it.Kind != "project" && outcome == returned):
+			return httpx.Invalid("invalid_decision", "return a project; reject a version")
 		case it.Kind == "report" && outcome == approved:
 			outcome = "dismissed"
 		case it.Kind == "report" && outcome == rejected && it.VersionID == nil:
 			return httpx.Invalid("no_version", "the report names no version; dismiss it or hide the project")
 		}
-		if err := decide(ctx, tx, it, &me, outcome, in.Reason); err != nil {
+		apply := decide
+		if it.Kind == "project" {
+			apply = decideProject
+		}
+		if err := apply(ctx, tx, it, &me, outcome, in.Reason); err != nil {
 			return err
 		}
 		return audit(ctx, tx, me, "item."+outcome, it.ID)
@@ -336,7 +399,10 @@ func (a *api) report(w http.ResponseWriter, r *http.Request) error {
 		}
 		_, err := tx.Exec(ctx, "INSERT INTO reports (id, reporter_id, project_id, version_id, reason, item_id) VALUES ($1, $2, $3, $4, $5, $6)",
 			id, me, in.ProjectID, in.VersionID, in.Reason, itemID)
-		return err
+		if err != nil {
+			return err
+		}
+		return queueMoved(ctx, tx)
 	})
 	if err != nil {
 		return err
@@ -516,13 +582,19 @@ func (a *api) appeal(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	tag, err := a.pool.Exec(ctx, `INSERT INTO appeals (id, decision_id, user_id, reason) VALUES ($1, $2, $3, $4)
-		ON CONFLICT (decision_id) DO NOTHING`, id, decision, me, in.Reason)
+	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `INSERT INTO appeals (id, decision_id, user_id, reason) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (decision_id) DO NOTHING`, id, decision, me, in.Reason)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return httpx.Conflict("already_appealed", "this decision has been appealed")
+		}
+		return queueMoved(ctx, tx)
+	})
 	if err != nil {
 		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return httpx.Conflict("already_appealed", "this decision has been appealed")
 	}
 	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"id": id})
 	return nil
@@ -598,6 +670,9 @@ func (a *api) decideAppeal(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
+		if err := queueMoved(ctx, tx); err != nil {
+			return err
+		}
 		return audit(ctx, tx, me, "appeal."+outcome, id)
 	})
 	if err != nil {
@@ -619,9 +694,11 @@ func overturn(ctx context.Context, tx pgx.Tx, itemID uuid.UUID, was string, me u
 		}
 		// A version hidden from the queue was never decided on its merits; one
 		// rejected since then stays rejected.
-		_, err := tx.Exec(ctx, "UPDATE review_items SET status = 'open', outcome = NULL WHERE id = $1 AND kind = 'version' AND outcome = $2",
-			it.ID, hidden)
-		return err
+		if _, err := tx.Exec(ctx, "UPDATE review_items SET status = 'open', outcome = NULL WHERE id = $1 AND kind <> 'report' AND outcome = $2",
+			it.ID, hidden); err != nil {
+			return err
+		}
+		return queueProject(ctx, tx, it.ProjectID)
 	}
 	if it.Kind == "report" {
 		// The files are known from the review of the version.
@@ -632,6 +709,19 @@ func overturn(ctx context.Context, tx pgx.Tx, itemID uuid.UUID, was string, me u
 		if len(versions) == 1 {
 			it = versions[0]
 		}
+	}
+	// The first review of its project is still to come, so the version waits for that.
+	if known, err := passed(ctx, tx, it); err != nil {
+		return err
+	} else if !known && it.Kind == "version" {
+		found, err := publishable(ctx, tx, it)
+		if err != nil {
+			return err
+		}
+		if err := review(ctx, tx, it, "waiting", found); err != nil {
+			return err
+		}
+		return queueProject(ctx, tx, it.ProjectID)
 	}
 	return decide(ctx, tx, it, &me, approved, why)
 }

@@ -23,6 +23,7 @@ type Caller struct {
 	Role   auth.Role // effective role
 	Token  bool      // authenticate with an API token instead of a session
 	Scopes []string  // of the token
+	MFA    bool      // the session passed two-factor authentication
 }
 
 // NewCaller returns a session caller with a fresh user id.
@@ -32,7 +33,7 @@ const csrf = "test-csrf"
 
 type fakeIdentity struct{}
 
-// Introspect reads the principal out of the credential: "role.uuid[.scopes]".
+// Introspect reads the principal out of the credential: "role.uuid[.scopes]", or "role.uuid[.mfa]" for a session.
 func (fakeIdentity) Introspect(_ context.Context, c auth.Credential) (auth.Principal, error) {
 	parts := strings.Split(c.Session+c.Token, ".")
 	if len(parts) < 2 {
@@ -43,7 +44,9 @@ func (fakeIdentity) Introspect(_ context.Context, c auth.Credential) (auth.Princ
 		return auth.Principal{}, auth.ErrUnauthenticated
 	}
 	p := auth.Principal{UserID: id, Role: auth.Role(parts[0]), CSRF: csrf}
-	if len(parts) > 2 {
+	if c.Session != "" {
+		p.MFA = len(parts) > 2
+	} else if len(parts) > 2 {
 		p.Scopes = strings.Split(parts[2], ",")
 	}
 	return p, nil
@@ -69,6 +72,14 @@ func (addresses) GetEmail(_ context.Context, r *identityv1.GetEmailRequest) (*id
 		return &identityv1.GetEmailResponse{}, nil
 	}
 	return &identityv1.GetEmailResponse{Email: r.UserId + "@example.test"}, nil
+}
+
+// GetModrinthID links everybody but NoEmail, whose only account is elsewhere.
+func (addresses) GetModrinthID(_ context.Context, r *identityv1.GetModrinthIDRequest) (*identityv1.GetModrinthIDResponse, error) {
+	if r.UserId == NoEmail.String() {
+		return &identityv1.GetModrinthIDResponse{}, nil
+	}
+	return &identityv1.GetModrinthIDResponse{ModrinthId: r.UserId}, nil
 }
 
 // GRPC serves the registered services on a local port and returns its address.
@@ -111,6 +122,9 @@ func Do(t *testing.T, c *Caller, method, url, body string, header ...string) Res
 		if c.Token {
 			req.Header.Set("Authorization", "Bearer "+credential+"."+strings.Join(c.Scopes, ","))
 		} else {
+			if c.MFA {
+				credential += ".mfa"
+			}
 			req.AddCookie(&http.Cookie{Name: auth.SessionCookie, Value: credential})
 			req.Header.Set(auth.CSRFHeader, csrf)
 		}

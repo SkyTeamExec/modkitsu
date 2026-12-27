@@ -37,7 +37,7 @@ one stack never holds the passwords of another. This prints them for `postgres`:
       while read -r name; do grep "^$name=" .env; done
 
 Fill in at least one way to
-sign in: GitHub, Discord, Google, GitLab, Microsoft or Steam. [docs/sign-in.md](../../docs/sign-in.md)
+sign in: GitHub, Discord, Google, GitLab, Microsoft, Modrinth or Steam. [docs/sign-in.md](../../docs/sign-in.md)
 shows for each of them where to get the ID and the secret.
 
 Every image comes from the `latest` tag, which CI moves after it tested and scanned a change.
@@ -156,6 +156,22 @@ from the start. The address comes from the provider they sign in with.
    effect with the next deploy of the app.
 
 Whoever was signed in before v0.2.0 has no address stored until they sign in again.
+
+## WebTransport
+
+Open pages show news by themselves: over HTTPS from the start, and over WebTransport (HTTP/3, QUIC)
+once a UDP port leads to the server. Neither Traefik nor Envoy passes WebTransport on, so browsers
+connect to the notification service itself. It makes its own certificate, which the page trusts by its
+fingerprint, so there is none to install.
+
+1. Open UDP port 4433 in the firewall of the server and of its provider.
+2. In the environment of the app stack set `LIVE_URL=https://example.com:4433` and `LIVE_BIND=0.0.0.0`,
+   then deploy it. An environment made before this feature has neither; without them nothing is open.
+3. Open a project page in Chrome. `<html data-live="webtransport">` says that it works, `events` that
+   the page took the other way.
+
+The name in `LIVE_URL` must lead straight to the server. Cloudflare's proxy does not pass this port on:
+behind it use a name that is "DNS only", as in `https://live.example.com:4433`.
 
 ## Cloudflare
 

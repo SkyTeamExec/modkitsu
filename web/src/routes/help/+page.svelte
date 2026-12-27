@@ -31,7 +31,7 @@
 			[
 				[
 					'Are the files safe?',
-					'Every file is scanned before it can be downloaded, and people review the first versions of new creators. No scan can prove that a file is safe, so download only what you need, from creators you trust.'
+					'Every file is scanned before it can be downloaded, and a person reviews every new project. No scan can prove that a file is safe, so download only what you need, from creators you trust.'
 				],
 				[
 					'I found something bad. How do I report it?',
@@ -69,11 +69,19 @@
 			[
 				[
 					'Why is my project not public?',
-					'A project can be made public once one of its versions has been published, which happens after the scan and, for your first three versions, a review by a person.'
+					'A moderator reviews each project once, with a version to try. Add a version, submit it, and the project becomes public with the approval. If something has to change, its page says what.'
 				],
 				[
 					'My version was rejected. What now?',
 					'The page of the version says why. Upload a corrected one as a new version, or appeal; another moderator decides about the appeal.'
+				],
+				[
+					'Why can I not use an address that is free here?',
+					'A project at Modrinth has it. If that is yours, copy it from Modrinth and keep the address; otherwise choose another one.'
+				],
+				[
+					'How do I delete a project?',
+					'Its owners can, at the end of the Details page. It cannot be undone, and the address becomes free for others.'
 				],
 				[
 					'Can I replace a published file?',

@@ -1,6 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { api, ok } from '#lib/server/api.ts';
-import { listed } from '#lib/server/projects.ts';
+import { cards } from '#lib/server/cards.ts';
+import { collections } from '#lib/server/collections.ts';
 import { me } from '#lib/server/session.ts';
 
 export async function load(event) {
@@ -10,14 +11,17 @@ export async function load(event) {
 	// The API also finds an account by its id; the page has one address.
 	if (person.username !== name) redirect(301, `/users/${person.username}`);
 	const cursor = event.url.searchParams.get('cursor') ?? undefined;
-	const [projects, viewer] = await Promise.all([
+	const [projects, kept, viewer] = await Promise.all([
 		ok(api(event).GET('/v1/projects', { params: { query: { member: person.id, cursor } } })),
+		cursor ? null : collections(event, person.id),
 		me(event)
 	]);
 	return {
 		person: { ...person, name: person.display_name || person.username },
 		own: !!viewer && 'id' in viewer && viewer.id === person.id,
-		projects: projects.items.map(listed),
+		projects: await cards(event, projects.items),
+		// As others see it: the owner is sent the private ones too.
+		collections: kept?.filter((c) => c.visibility === 'public') ?? [],
 		next: projects.next_cursor
 	};
 }

@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,14 +32,17 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-// Events. catalog publishes the first two, moderation the third, community the
-// fourth; revenue will publish the last.
+// Events. catalog publishes the first three, moderation the next two, community the
+// sixth; revenue will publish the last.
 const (
 	versionPublished = "catalog.version.published.v1"
 	versionBlocked   = "catalog.version.blocked.v1"
+	projectChanged   = "catalog.project.changed.v1"
 	decisionMade     = "moderation.decision.made.v1"
+	queueChanged     = "moderation.queue.changed.v1"
 	commentCreated   = "community.comment.created.v1"
 	periodSettled    = "revenue.period.settled.v1"
+	payoutDecided    = "revenue.payout.decided.v1"
 )
 
 type settings struct {
@@ -51,6 +55,8 @@ type settings struct {
 	NovuAccount, NovuPassword string
 	Mail                      mailServer
 	RetryDelay                time.Duration // before the second attempt; 0 for the default
+	// WebTransport is optional: the UDP address to listen on, and the https origin that reaches it.
+	LiveAddr, LiveURL string
 }
 
 func main() {
@@ -77,6 +83,7 @@ func loadSettings() (settings, error) {
 		CatalogAddr: os.Getenv("CATALOG_ADDR"), CommunityAddr: os.Getenv("COMMUNITY_ADDR"),
 		WebURL:  strings.TrimSuffix(os.Getenv("WEB_URL"), "/"),
 		NovuURL: strings.TrimSuffix(os.Getenv("NOVU_URL"), "/"), NovuKey: os.Getenv("NOVU_API_KEY"),
+		LiveAddr: os.Getenv("LIVE_ADDR"), LiveURL: strings.TrimSuffix(os.Getenv("LIVE_URL"), "/"),
 		NovuAccount: os.Getenv("NOVU_ACCOUNT"), NovuPassword: os.Getenv("NOVU_PASSWORD"),
 		Mail: mailServer{Host: os.Getenv("SMTP_HOST"), Port: cmp.Or(os.Getenv("SMTP_PORT"), "587"),
 			User: os.Getenv("SMTP_USER"), Password: os.Getenv("SMTP_PASSWORD"), From: os.Getenv("SMTP_FROM")},
@@ -91,6 +98,9 @@ func loadSettings() (settings, error) {
 		if u, err := url.Parse(v); (v != "" || name == "WEB_URL") && (err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https")) {
 			errs = append(errs, fmt.Errorf("%s must be an http(s) URL", name))
 		}
+	}
+	if u, err := url.Parse(s.LiveURL); (s.LiveURL == "") != (s.LiveAddr == "") || (s.LiveURL != "" && (err != nil || u.Scheme != "https" || u.Host == "" || u.Path != "")) {
+		errs = append(errs, errors.New("LIVE_ADDR and LIVE_URL go together, and LIVE_URL is https://host:port"))
 	}
 	if s.Mail.Host != "" && !strings.Contains(s.Mail.From, "@") {
 		errs = append(errs, errors.New("SMTP_FROM must be an email address when SMTP_HOST is set"))
@@ -124,6 +134,7 @@ func newService(s settings) (service.Service, error) {
 	default:
 		slog.Warn("no email is sent: NOVU_URL needs NOVU_API_KEY, or NOVU_PASSWORD and SMTP_HOST")
 	}
+	news := newLive(s, m.ClientIP)
 	n := &notifier{webURL: s.WebURL, novu: novu, retryDelay: s.RetryDelay}
 	if novu != nil && s.Mail.Host != "" {
 		n.prepare = func(ctx context.Context) error {
@@ -159,15 +170,21 @@ func newService(s settings) (service.Service, error) {
 		Migrations: migrations,
 		Consumes: map[string]event.Handler{
 			versionPublished: n.onPublished, versionBlocked: n.onBlocked, decisionMade: n.onDecision,
-			commentCreated: n.onComment, periodSettled: n.onSettled, event.UserDeleted: event.Erase(n.eraseUser),
+			projectChanged: onProjectChanged, queueChanged: onQueueChanged,
+			commentCreated: n.onComment, periodSettled: n.onSettled, payoutDecided: n.onPayout, event.UserDeleted: event.Erase(n.eraseUser),
 		},
 		// A popular project has many followers to page through.
 		HandlerTimeout: 2 * time.Minute,
 		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
 			n.pool = pool // Routes runs before any event is consumed.
-			(&api{pool: pool}).register(mux, m)
+			(&api{pool: pool, live: news}).register(mux, m)
 		},
-		Background: func(ctx context.Context, pool *pgxpool.Pool, _ jetstream.JetStream) { n.send(ctx, pool) },
+		Background: func(ctx context.Context, pool *pgxpool.Pool, _ jetstream.JetStream) {
+			var wg sync.WaitGroup
+			wg.Go(func() { news.run(ctx, pool) })
+			n.send(ctx, pool)
+			wg.Wait()
+		},
 		Commands: map[string]func(context.Context, *pgxpool.Pool, []string) error{
 			// "notification setup-novu email [in_app]" creates the workflows in Novu.
 			"setup-novu": func(ctx context.Context, _ *pgxpool.Pool, args []string) error {

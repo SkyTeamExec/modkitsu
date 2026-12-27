@@ -3,29 +3,34 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Badge from '#lib/components/Badge.svelte';
 	import ProjectIcon from '#lib/components/ProjectIcon.svelte';
-	import Tabs from '#lib/components/Tabs.svelte';
+	import SideNav from '#lib/components/SideNav.svelte';
 	import { atLeast, formatCount, formatDate, TYPES, VISIBILITIES } from '#lib/content.ts';
 
 	let { data, children } = $props();
 	let p = $derived(data.project);
 	let base = $derived(`/dashboard/${p.slug}`);
 	let adding = $derived(`${base}/versions/new`);
-	let tabs: [string, string][] = $derived([
-		[base, 'Versions'],
-		[`${base}/stats`, 'Statistics'],
+	// In the order somebody fills a new project; what is only looked at comes last.
+	let parts = $derived([
 		...(atLeast(data.role, 'maintainer')
-			? ([
-					[`${base}/details`, 'Details'],
-					[`${base}/tags`, 'Tags'],
-					[`${base}/images`, 'Images']
-				] as [string, string][])
+			? [
+					{ href: base, label: 'Details', icon: 'settings' as const },
+					{ href: `${base}/tags`, label: 'Tags', icon: 'tag' as const },
+					{ href: `${base}/images`, label: 'Images', icon: 'resourcepack' as const }
+				]
 			: []),
-		...(data.role === 'owner' ? ([[`${base}/team`, 'Team']] as [string, string][]) : [])
+		{
+			...{ href: `${base}/versions`, label: 'Versions', icon: 'modpack' as const },
+			under: `${base}/versions`
+		},
+		...(data.role === 'owner' ? [{ href: `${base}/team`, label: 'Team', icon: 'people' as const }] : []),
+		{ href: `${base}/stats`, label: 'Statistics', icon: 'charts' as const }
 	]);
 </script>
 
-<div class="stack">
+<div class="manage">
 	<header>
+		<a class="button quiet" href="/dashboard"><Icon name="left" />All projects</a>
 		<div class="head">
 			<ProjectIcon icon={data.icon} type={p.type} />
 			<div class="what">
@@ -54,7 +59,6 @@
 				</dl>
 			</div>
 			<div class="row actions">
-				<a class="button" href="/dashboard"><Icon name="left" />All projects</a>
 				<a class="button" href="/projects/{p.slug}"><Icon name="open" />View page</a>
 				{#if atLeast(data.role, 'uploader') && p.visibility !== 'hidden' && page.url.pathname !== adding}
 					<!-- Making the project public is the next step then. -->
@@ -64,18 +68,26 @@
 				{/if}
 			</div>
 		</div>
-		<Tabs label="Manage project" {tabs} />
 	</header>
-	{@render children()}
+	<SideNav label="Manage project" {parts} tall />
+	<div class="work"><div class="stack">{@render children()}</div></div>
 </div>
 
 <style>
+	.manage {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-items: start;
+		gap: 1.5rem;
+	}
 	header {
-		overflow: hidden;
-		border: 1px solid var(--line);
-		border-radius: 1.25rem;
-		background: var(--panel);
+		display: grid;
+		gap: 0.75rem;
 		overflow-wrap: anywhere;
+	}
+	header > .button {
+		justify-self: start;
+		margin-inline-start: -0.7rem;
 	}
 	.head {
 		--size: 4rem;
@@ -83,7 +95,6 @@
 		grid-template-columns: auto minmax(0, 1fr);
 		align-items: center;
 		gap: 1rem;
-		padding: 1rem;
 	}
 	.head > :global(.project-icon) {
 		view-transition-name: project-icon;
@@ -110,32 +121,25 @@
 	.actions {
 		grid-column: 1 / -1;
 	}
-	/* On its own line where not all fit. */
-	.actions > .primary {
+	.actions > .button {
 		flex: 1 0 auto;
 	}
-	/* The tabs stand on the lower edge of the panel. */
-	header > :global(nav ul) {
-		padding-inline: 0.25rem;
-		border-top: 1px solid var(--line);
-		border-bottom: 0;
+	/* What stands in it measures the room beside the navigation, not the whole page. */
+	.work {
+		container-type: inline-size;
+		min-width: 0;
 	}
-	@container (min-width: 48rem) {
-		.actions > .primary {
-			flex: none;
+	@container (min-width: 50rem) {
+		.manage {
+			grid-template-columns: 12.5rem minmax(0, 1fr);
+		}
+		header {
+			grid-column: 1 / -1;
 		}
 		.head {
-			--size: 5.5rem;
-			gap: 1.25rem;
-			padding: 1.5rem;
-		}
-		header > :global(nav ul) {
-			padding-inline: 0.75rem;
-		}
-	}
-	@container (min-width: 64rem) {
-		.head {
+			--size: 5rem;
 			grid-template-columns: auto minmax(0, 1fr) auto;
+			gap: 1.25rem;
 		}
 		.actions {
 			grid-column: auto;

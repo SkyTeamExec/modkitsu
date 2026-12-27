@@ -2,14 +2,13 @@
 	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
 	import Badge from '#lib/components/Badge.svelte';
-	import Band from '#lib/components/Band.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
-	import ProjectIcon from '#lib/components/ProjectIcon.svelte';
+	import ProjectList from '#lib/components/ProjectList.svelte';
 	import Pages from '#lib/components/Pages.svelte';
 	import Parts from '#lib/components/Parts.svelte';
 	import Problem from '#lib/components/Problem.svelte';
-	import { formatCount, formatDate, formatMoney, ROLES, TYPES, VISIBILITIES } from '#lib/content.ts';
+	import { formatMoney, ROLES } from '#lib/content.ts';
 	import { submit } from '#lib/form.ts';
 	import { NOTICES } from '#lib/notices.ts';
 
@@ -21,9 +20,12 @@
 <div class="stack">
 	<div class="row head">
 		<h1>Your projects</h1>
-		{#if data.projects.length}<a class="button primary" href="/dashboard/new">
-				<Icon name="plus" />New project
-			</a>{/if}
+		{#if data.projects.length}
+			<div class="row">
+				{#if data.modrinth}<a class="button" href="/dashboard/modrinth">Copy from Modrinth</a>{/if}
+				<a class="button primary" href="/dashboard/new"><Icon name="plus" />New project</a>
+			</div>
+		{/if}
 	</div>
 	<Problem problem={form?.problem} />
 	{#if data.invitations.length}
@@ -50,35 +52,13 @@
 	<div class="split">
 		<div class="stack">
 			{#if data.projects.length}
-				<ul class="projects">
-					{#each data.projects as p (p.id)}
-						<li>
-							<Band picture={p.icon} />
-							<ProjectIcon icon={p.icon} type={p.type} />
-							<Badge tone={VISIBILITIES[p.visibility]!.tone}>{VISIBILITIES[p.visibility]!.label}</Badge>
-							<div>
-								<h2><a href="/dashboard/{p.slug}">{p.title}</a></h2>
-								<p class="muted">{TYPES[p.type].one}</p>
-							</div>
-							<dl>
-								<div>
-									<dt><Icon name="download" /><span class="visually-hidden">Downloads</span></dt>
-									<dd>{formatCount(p.downloads)}</dd>
-								</div>
-								<div>
-									<dt><Icon name="calendar" /><span class="visually-hidden">Updated</span></dt>
-									<dd><time datetime={p.updated_at}>{formatDate(p.updated_at)}</time></dd>
-								</div>
-							</dl>
-						</li>
-					{/each}
-				</ul>
+				<h2 class="visually-hidden">Projects</h2>
+				<ProjectList items={data.projects} cards manage />
 			{:else}
 				<EmptyState title="You have no projects yet">
-					<p>
-						Create one, upload a version, and it appears on ModKitsu once it has passed the scan and review.
-					</p>
+					<p>Create one and upload a version. It appears on ModKitsu once a moderator has approved it.</p>
 					<a class="button primary" href="/dashboard/new">New project</a>
+					{#if data.modrinth}<a class="button" href="/dashboard/modrinth">Copy from Modrinth</a>{/if}
 				</EmptyState>
 			{/if}
 			<Pages next={data.next} />
@@ -145,86 +125,6 @@
 	ul {
 		padding: 0;
 		list-style: none;
-	}
-	.projects {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
-		gap: 1rem;
-	}
-	.projects li {
-		--size: 4.5rem;
-		--band: 5rem;
-		position: relative;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-content: space-between;
-		gap: 0.75rem;
-		padding: 0 1.1rem 1rem;
-		overflow: hidden;
-		border: 1px solid var(--line);
-		border-radius: 1.1rem;
-		background: var(--panel);
-		overflow-wrap: anywhere;
-		transition: border-color 0.15s;
-	}
-	.projects li:hover {
-		border-color: var(--line-strong);
-	}
-	.projects li > :global(.project-icon) {
-		position: relative;
-		margin-top: calc(var(--band) - 2.5rem);
-		border: 0;
-		border-radius: 0.8rem;
-		outline: 4px solid var(--surface);
-	}
-	/* Beside the icon, under the band. */
-	.projects li > :global(.project-icon + span) {
-		align-self: end;
-	}
-	.projects li > :is(div:not([aria-hidden]), dl) {
-		grid-column: 1 / -1;
-	}
-	h2 {
-		font-size: 1.125rem;
-		font-weight: 500;
-		letter-spacing: -0.01em;
-	}
-	h2 a {
-		color: inherit;
-		text-decoration: none;
-	}
-	/* The whole card leads there. */
-	h2 a::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-		border-radius: 1.1rem;
-	}
-	h2 a:focus-visible {
-		outline: none;
-	}
-	h2 a:focus-visible::after {
-		outline: var(--focus);
-		outline-offset: -3px;
-	}
-	dl {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		gap: 0.25rem 1rem;
-		font-size: var(--small);
-	}
-	dl div {
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
-	}
-	dt {
-		display: flex;
-		color: var(--ink-2);
-	}
-	.projects p {
-		font-size: var(--small);
 	}
 	aside section {
 		display: grid;

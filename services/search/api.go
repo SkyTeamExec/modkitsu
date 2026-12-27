@@ -32,6 +32,7 @@ const (
 	maxOffset = 1000 // Meilisearch's maxTotalHits
 	maxQuery  = 200  // characters
 	maxChosen = 100  // values of one filter; far more than there are to choose from
+	maxLists  = 10   // of categories, one for each heading they stand under
 
 	keywordCursor = "k" // starts the cursor of pages ranked by keyword only
 	sortedCursor  = "s" // starts the cursor of a list in a chosen order
@@ -41,7 +42,7 @@ const (
 var (
 	gamePattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$`)
 	loaderPattern = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
-	types         = []string{"mod", "plugin", "modpack", "resourcepack", "datapack"}
+	types         = []string{"mod", "plugin", "modpack", "resourcepack", "datapack", "shader"}
 	sides         = []string{"client", "server", "both"}
 	sorts         = map[string][]string{"downloads": {"downloads:desc", "updated_at:desc"}, "updated": {"updated_at:desc", "downloads:desc"}}
 )
@@ -68,7 +69,7 @@ func (a *api) register(mux *http.ServeMux, m *auth.Middleware) {
 	mux.Handle("GET /v1/projects/{id}/similar", m.Public(0, httpx.Handle(a.similar)))
 }
 
-func write(w http.ResponseWriter, documents []document, next string, total int) {
+func write(w http.ResponseWriter, documents []document, next string, total int, counts *facets) {
 	items := make([]item, len(documents))
 	// The API promises lists, but a public project whose versions were all
 	// rejected later is indexed without any, which would come out as null.
@@ -84,6 +85,9 @@ func write(w http.ResponseWriter, documents []document, next string, total int) 
 	out := map[string]any{"items": items, "next_cursor": cursor}
 	if total >= 0 {
 		out["total"] = total
+	}
+	if counts != nil {
+		out["facets"] = counts
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
@@ -101,72 +105,125 @@ func number(value string, def, least, most int) (int, bool) {
 	return n, err == nil && n >= least && n <= most
 }
 
-// filters reads the conditions. A parameter given more than once asks for any of its values.
-func filters(params url.Values) ([]condition, error) {
-	var out []condition
-	add := func(field string, values ...string) {
-		if len(values) > 0 {
-			out = append(out, condition{field, values})
-		}
-	}
-	chosen := func(name string, valid func(string) bool, detail string) ([]string, error) {
-		values := slices.DeleteFunc(slices.Clone(params[name]), func(v string) bool { return v == "" })
-		slices.Sort(values)
-		values = slices.Compact(values)
-		if len(values) > maxChosen || slices.ContainsFunc(values, func(v string) bool { return !valid(v) }) {
-			return nil, httpx.Invalid("invalid_"+name, detail)
-		}
-		return values, nil
-	}
+// chosen is what a search is narrowed to. A project fits with any value of one
+// list, and must fit all of the lists.
+type chosen struct {
+	types, games, loaders, sides, dependsOn []string
+	categories                              [][]string
+	notLoaders, notCategories               []string
+}
+
+// choose reads the filters. A parameter given more than once asks for any of its
+// values, except categories: each of those is a list by itself.
+func choose(params url.Values) (c chosen, err error) {
 	oneOf := func(allowed []string) func(string) bool {
 		return func(v string) bool { return slices.Contains(allowed, v) }
 	}
-	kinds, err := chosen("type", oneOf(types), "type must be mod, plugin, modpack, resourcepack or datapack")
-	if err != nil {
-		return nil, err
+	isID := func(v string) bool { return uuid.Validate(v) == nil && len(v) == 36 }
+	read := func(name string, given []string, valid func(string) bool, detail string) []string {
+		values := slices.DeleteFunc(slices.Clone(given), func(v string) bool { return v == "" })
+		slices.Sort(values)
+		values = slices.Compact(values)
+		if len(values) > maxChosen || slices.ContainsFunc(values, func(v string) bool { return !valid(v) }) {
+			if err == nil {
+				err = httpx.Invalid("invalid_"+name, detail)
+			}
+		}
+		return values
 	}
-	games, err := chosen("game_version", gamePattern.MatchString, "not a game version, or more than 100")
-	if err != nil {
-		return nil, err
+	c.types = read("type", params["type"], oneOf(types), "type must be mod, plugin, modpack, resourcepack, datapack or shader")
+	c.games = read("game_version", params["game_version"], gamePattern.MatchString, "not a game version, or more than 100")
+	c.loaders = read("loader", params["loader"], loaderPattern.MatchString, "not a loader, or more than 100")
+	c.sides = read("side", params["side"], oneOf(sides), "side must be client, server or both")
+	c.dependsOn = read("depends_on", params["depends_on"], isID, "depends_on must be the id of a project")
+	c.notLoaders = read("not_loader", params["not_loader"], loaderPattern.MatchString, "not a loader, or more than 100")
+	c.notCategories = read("not_category", params["not_category"], loaderPattern.MatchString, "not a category, or more than 100")
+	const detail = "not a category, more than 100, or more than 10 lists"
+	lists := [][]string{params["category"]}
+	for _, list := range params["categories"] {
+		lists = append(lists, strings.Split(list, ","))
 	}
-	loaders, err := chosen("loader", loaderPattern.MatchString, "not a loader, or more than 100")
-	if err != nil {
-		return nil, err
+	if len(lists) > maxLists+1 {
+		return c, httpx.Invalid("invalid_categories", detail)
 	}
-	among, err := chosen("side", oneOf(sides), "side must be client, server or both")
-	if err != nil {
-		return nil, err
+	for i, list := range lists {
+		list = read([]string{"category", "categories"}[min(i, 1)], list, loaderPattern.MatchString, detail)
+		if i == 0 || len(list) > 0 {
+			c.categories = append(c.categories, list)
+		}
 	}
-	categories, err := chosen("category", loaderPattern.MatchString, "not a category, or more than 100")
-	if err != nil {
-		return nil, err
+	return c, err
+}
+
+// conditions are what both engines filter by.
+func (c chosen) conditions() []condition {
+	var out []condition
+	add := func(not bool, field string, values ...string) {
+		if len(values) > 0 {
+			out = append(out, condition{field, values, not})
+		}
 	}
-	add("type", kinds...)
-	add("categories", categories...)
-	add("sides", among...)
-	if len(games) == 0 || len(loaders) == 0 {
-		add("game_versions", games...)
-		add("loaders", loaders...)
-		return out, nil
+	add(false, "type", c.types...)
+	for _, list := range c.categories {
+		add(false, "categories", list...)
+	}
+	add(false, "sides", c.sides...)
+	add(false, "depends_on", c.dependsOn...)
+	add(true, "loaders", c.notLoaders...)
+	add(true, "categories", c.notCategories...)
+	if len(c.games) == 0 || len(c.loaders) == 0 {
+		add(false, "game_versions", c.games...)
+		add(false, "loaders", c.loaders...)
+		return out
 	}
 	// Together they must hold for one version.
 	var pairs []string
-	for _, game := range games {
-		for _, loader := range loaders {
+	for _, game := range c.games {
+		for _, loader := range c.loaders {
 			pairs = append(pairs, game+"|"+loader)
 		}
 	}
-	add("compat", pairs...)
-	return out, nil
+	add(false, "compat", pairs...)
+	return out
+}
+
+// facets says how many results each value of a filter would leave. For that a
+// list ignores itself: with Fabric chosen, Forge still says what it would add.
+type facets struct {
+	Loader      map[string]int `json:"loader"`
+	GameVersion map[string]int `json:"game_version"`
+	Side        map[string]int `json:"side"`
+	// First for categories outside of the asked lists, then for each "categories" list.
+	Category []map[string]int `json:"category"`
+}
+
+// shortcut: with a game version and a loader chosen, these count projects that have both but maybe
+// not in one version; count the pairs in "compat" if that misleads people.
+func (a *api) facets(ctx context.Context, q string, c chosen) (*facets, error) {
+	noLoaders, noGames, noSides := c, c, c
+	noLoaders.loaders, noGames.games, noSides.sides = nil, nil, nil
+	asked := []count{{noLoaders.conditions(), "loaders"}, {noGames.conditions(), "game_versions"},
+		{noSides.conditions(), "sides"}, {c.conditions(), "categories"}}
+	for i := range c.categories[1:] {
+		without := c
+		without.categories = slices.Delete(slices.Clone(c.categories), i+1, i+2)
+		asked = append(asked, count{without.conditions(), "categories"})
+	}
+	counts, err := a.ix.meili.count(ctx, q, asked)
+	if err != nil {
+		return nil, err
+	}
+	return &facets{counts[0], counts[1], counts[2], counts[3:]}, nil
 }
 
 func (a *api) search(w http.ResponseWriter, r *http.Request) error {
 	params := r.URL.Query()
 	q, order := params.Get("q"), cmp.Or(params.Get("sort"), "relevance")
-	conditions, err := filters(params)
+	wish, err := choose(params)
 	if err != nil {
 		return err
 	}
+	conditions := wish.conditions()
 	limit, limitOK := number(params.Get("limit"), 20, 1, 100)
 	// Once a page came without meaning, the following ones must too: the fused
 	// and the keyword ranking differ, so mixing them repeats and skips results.
@@ -237,7 +294,14 @@ func (a *api) search(w http.ResponseWriter, r *http.Request) error {
 	if after.set {
 		total = -1 // what was counted are the results from there on
 	}
-	write(w, found, next, total)
+	var counts *facets
+	// A ranking also has results that no filter counts, so numbers would contradict it.
+	if params.Get("facets") == "true" && !ranked {
+		if counts, err = a.facets(r.Context(), q, wish); err != nil {
+			slog.WarnContext(r.Context(), "facets left out", "error", err)
+		}
+	}
+	write(w, found, next, total, counts)
 	return nil
 }
 
@@ -393,6 +457,6 @@ func (a *api) similar(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return unavailable(r, "search_unavailable", err)
 	}
-	write(w, found, "", -1)
+	write(w, found, "", -1, nil)
 	return nil
 }

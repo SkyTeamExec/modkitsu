@@ -1,3 +1,4 @@
+import type { Version } from './api.ts';
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 
 mock.module('$app/env/private', () => ({
@@ -16,15 +17,18 @@ mock.module('$app/env/private', () => ({
 	IMGPROXY_KEY: Buffer.from('943b421c9eb07c830af81030552c86009268de4e532ba2ee2eab8247c6da0881', 'hex'),
 	IMGPROXY_SALT: Buffer.from('520f986b998545b4785e0defbc4f3c1203f22de2374a3d53cb7a7fe9fea309c5', 'hex')
 }));
+mock.module('$app/state', () => ({ page: {} }));
 const { attempt, upstream } = await import('./api.ts');
 const { destination, localPath, me, signedIn, staff } = await import('./session.ts');
-const { picture } = await import('./images.ts');
-const { bestVersion, runsOn } = await import('./projects.ts');
+const { outside, picture } = await import('./images.ts');
+const { bestVersion } = await import('#lib/content.ts');
+const { offers, runsOn } = await import('./projects.ts');
 const { actions } = await import('../../routes/signin/+page.server.ts');
 const { people, named } = await import('./names.ts');
 const { recordView } = await import('./views.ts');
 const { forgetTags, tags } = await import('./tags.ts');
 const { admin } = await import('./session.ts');
+const { read, sets } = await import('./search.ts');
 const { load: review } = await import('../../routes/moderation/items/[id]/+page.server.ts');
 
 afterEach(() => mock.restore());
@@ -61,6 +65,7 @@ test('signing out never pretends', async () => {
 test('routes like the gateway', () => {
 	expect(upstream('/v1/me')).toBe('http://identity');
 	expect(upstream('/v1/me/projects')).toBe('http://catalog');
+	expect(upstream('/v1/me/modrinth/projects')).toBe('http://catalog');
 	expect(upstream('/v1/auth/mfa')).toBe('http://identity');
 	expect(upstream('/v1/projects/x/similar')).toBe('http://search');
 	expect(upstream('/v1/projects/similar')).toBe('http://catalog');
@@ -70,6 +75,10 @@ test('routes like the gateway', () => {
 	expect(upstream('/v1/uploads/x/complete')).toBe('http://file');
 	expect(upstream('/v1/projects/uploads')).toBe('http://catalog');
 	expect(upstream('/v1/versions/x/submit')).toBe('http://catalog');
+	expect(upstream('/v1/versions/x/test-download')).toBe('http://file');
+	expect(upstream('/v1/versions/x/download')).toBe('http://catalog');
+	expect(upstream('/v1/live')).toBe('http://notification');
+	expect(upstream('/v1/live/ticket')).toBe('http://notification');
 	expect(upstream('/v1/moderation/queue')).toBe('http://moderation');
 	expect(upstream('/v1/reports')).toBe('http://moderation');
 	expect(upstream('/v1/users/x')).toBe('http://identity');
@@ -80,6 +89,9 @@ test('routes like the gateway', () => {
 	expect(upstream('/v1/me/follows')).toBe('http://community');
 	expect(upstream('/v1/projects/x/follow')).toBe('http://community');
 	expect(upstream('/v1/projects/x/comments')).toBe('http://community');
+	expect(upstream('/v1/followers')).toBe('http://community');
+	expect(upstream('/v1/collections')).toBe('http://community');
+	expect(upstream('/v1/collections/x/projects/y')).toBe('http://community');
 	expect(upstream('/v1/comments/x')).toBe('http://community');
 	expect(upstream('/v1/me/notifications/read')).toBe('http://notification');
 	expect(upstream('/v1/me/notification-preferences')).toBe('http://notification');
@@ -133,13 +145,17 @@ test('signs image addresses', () => {
 	expect(picture('', 'icon')).toBeNull();
 	// Computed with Python's hmac module.
 	expect(picture('abc', 'icon')?.webp).toBe(
-		'http://images/SJM1zvLp1np9lxLqlNQcZgNgjMsM1336gGmB2OVEZgU/rs:fill:96:96/plain/abc@webp'
+		'http://images/u08gMCn9D4dfkhB-LqOZ1h82DrPo7Sg91CYudTmAC_I/rs:fill:96:96/plain/own:abc@webp'
 	);
+	expect(outside('https://example.com/a?b.png')).toBe(
+		'http://images/xRPJISBROVipD7NhZl2mbscyWGODNvPLfmva65Km83E/rs:fit:1600:0/aHR0cHM6Ly9leGFtcGxlLmNvbS9hP2IucG5n'
+	);
+	expect(outside(`https://example.com/${'a'.repeat(2000)}`)).toBeNull();
 });
 
 test('offers the newest release that fits', () => {
 	const version = (id: string, channel: string, game: string, loader: string, status = 'published') =>
-		({ id, channel, status, game_versions: [game], loaders: [loader] }) as never;
+		({ id, channel, status, game_versions: [game], loaders: [loader] }) as unknown as Version;
 	const all = [
 		version('draft', 'release', '1.21.4', 'fabric', 'draft'),
 		version('beta', 'beta', '1.21.4', 'fabric'),
@@ -149,6 +165,38 @@ test('offers the newest release that fits', () => {
 	expect(bestVersion(all, '1.21.4', 'fabric')?.id).toBe('release');
 	expect(bestVersion(all, '', 'forge')?.id).toBe('forge');
 	expect(bestVersion(all, '1.20.1', 'fabric')).toBeUndefined();
+});
+
+test('the download dialog gets few versions and still offers the same ones', () => {
+	const version = (n: number, channel: string, games: string, loaders: string) => ({
+		...{ id: `v${n}`, version_number: `${n}`, channel, status: 'published', side: 'both' },
+		...{ game_versions: games.split(' '), loaders: loaders.split(' ') },
+		files: [
+			{ sha512: 'extra', filename: 'sources.jar', size_bytes: 1, is_primary: false },
+			{ sha512: `sha${n}`, filename: `${n}.jar`, size_bytes: 2, is_primary: true }
+		],
+		dependencies: [
+			{ kind: 'required', project_slug: 'lib', project_title: 'Lib' },
+			{ kind: 'optional', project_slug: 'map', project_title: 'Map' }
+		]
+	});
+	const all = [
+		version(5, 'beta', '1.21.4 1.21', 'fabric'),
+		version(4, 'release', '1.21', 'fabric quilt'),
+		version(3, 'release', '1.21', 'fabric'),
+		version(2, 'release', '1.20.1', 'forge fabric'),
+		version(1, 'release', '1.20.1', 'forge')
+	] as never[];
+	const few = offers(all);
+	expect(few.map((o) => o.id)).toEqual(['v5', 'v4', 'v2']);
+	expect(few[1]).toMatchObject({
+		file: { sha512: 'sha4', filename: '4.jar' },
+		needs: [{ project_slug: 'lib', project_title: 'Lib' }]
+	});
+	for (const game of ['1.21.4', '1.21', '1.20.1'])
+		for (const loader of ['fabric', 'quilt', 'forge'])
+			expect(bestVersion(few, game, loader)?.id).toBe(bestVersion(all, game, loader)?.['id']);
+	expect(offers([])).toEqual([]);
 });
 
 /** What a guard does for a visitor whom identity answers like this. */
@@ -263,7 +311,15 @@ test('says deleted only for what is gone', async () => {
 });
 
 test('nothing is approved that could not be read', async () => {
-	const item = { id: 'i', kind: 'version', project_id: 'p', version_id: 'v', files: [], submitted_by: null };
+	const item = {
+		id: 'i',
+		kind: 'version',
+		project_id: 'p',
+		version_id: 'v',
+		files: [],
+		others: [],
+		submitted_by: null
+	};
 	const project = {
 		id: 'p',
 		slug: 'p',
@@ -271,7 +327,8 @@ test('nothing is approved that could not be read', async () => {
 		summary: '',
 		body_md: '',
 		categories: [],
-		disclosures: []
+		disclosures: [],
+		gallery: []
 	};
 	const version = { id: 'v', changelog_md: '' };
 	const event = {
@@ -314,6 +371,7 @@ test("a view is the visitor's, and only of what strangers can see", async () => 
 	view({ member_role: 'viewer' }); // the team looking at its own page earns nothing
 	view({}, {}, 'POST');
 	view({}, { 'sec-purpose': 'prefetch' });
+	view({}, { 'x-refresh': '1' }); // the page brings itself up to date
 	expect(sent).toEqual([]);
 	view({}, { 'user-agent': 'Firefox', 'cf-ipcountry': 'ID' });
 	expect(sent.length).toBe(1);
@@ -356,4 +414,24 @@ test('says what the versions of a project run on together', () => {
 	).toEqual({ gameVersions: ['1.21', '1.9'], loaders: ['fabric', 'quilt'], side: 'both' });
 	expect(runsOn([version('client', [], []), version('server', [], [])]).side).toBeNull();
 	expect(runsOn([])).toEqual({ gameVersions: [], loaders: [], side: null });
+});
+
+test('the address of the search is read as filters', () => {
+	const of = (query: string) => read(new URLSearchParams(query));
+	expect(of('loader=fabric&loader=&loader=fabric&loader=quilt').loader).toEqual(['fabric', 'quilt']);
+	// Without scripts both sides of one can be on.
+	expect(of('loader=fabric&not_loader=fabric&not_loader=forge').not_loader).toEqual(['forge']);
+	expect(of('depends_on=+cavern-lib+').depends_on).toBe('cavern-lib');
+});
+
+test('categories under one heading are alternatives', () => {
+	const known = [
+		{ id: '16x', heading: 'Resolution' },
+		{ id: '32x', heading: 'Resolution' },
+		{ id: 'simple', heading: '' }
+	];
+	const asked = sets(['16x', 'simple', '32x', 'gone'], known);
+	expect(asked).toHaveLength(2);
+	expect(asked).toContainEqual({ heading: 'Resolution', ids: ['16x', '32x'] });
+	expect(asked).toContainEqual({ heading: '', ids: ['simple', 'gone'] });
 });

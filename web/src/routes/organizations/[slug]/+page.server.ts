@@ -3,7 +3,7 @@ import { api, ok } from '#lib/server/api.ts';
 import { picture } from '#lib/server/images.ts';
 import { people } from '#lib/server/names.ts';
 import { organization } from '#lib/server/organizations.ts';
-import { listed } from '#lib/server/projects.ts';
+import { cards } from '#lib/server/cards.ts';
 import { isStaff, me } from '#lib/server/session.ts';
 
 export async function load(event) {
@@ -35,7 +35,7 @@ export async function load(event) {
 		}),
 		manages:
 			atLeast(found.member_role, 'maintainer') || (!!viewer && 'role' in viewer && isStaff(viewer.role)),
-		projects: projects.items.map(listed),
+		projects: await cards(event, projects.items),
 		next: projects.next_cursor
 	};
 }

@@ -99,13 +99,15 @@ type document struct {
 	Sides        []string `json:"sides"`
 	Categories   []string `json:"categories"`
 	Compat       []string `json:"compat,omitempty"`
+	DependsOn    []string `json:"depends_on,omitempty"`
 }
 
 // condition is one filter, applied the same way by both engines.
-// A project meets it with any one of the values.
+// A project meets it with any one of the values, or, if not is set, with none of them.
 type condition struct {
 	field  string
 	values []string
+	not    bool
 }
 
 type meili struct{ client }
@@ -151,10 +153,12 @@ func (m meili) create(ctx context.Context, index string) error {
 	}
 	return m.task(ctx, http.MethodPatch, "/indexes/"+index+"/settings", map[string]any{
 		"searchableAttributes": []string{"title", "slug", "summary", "body"},
-		"filterableAttributes": []string{"id", "type", "game_versions", "loaders", "sides", "categories", "compat", "downloads", "updated_at"},
+		"filterableAttributes": []string{"id", "type", "game_versions", "loaders", "sides", "categories", "compat", "depends_on", "downloads", "updated_at"},
 		"sortableAttributes":   []string{"downloads", "updated_at"},
 		// "sort" first, so that an asked for order is exact; without one it does nothing.
 		"rankingRules": []string{"sort", "words", "typo", "proximity", "attribute", "exactness"},
+		// Counts of a list are cut off here; there are more Minecraft versions than the 100 it begins with.
+		"faceting": map[string]any{"maxValuesPerFacet": 1000},
 	})
 }
 
@@ -178,7 +182,11 @@ func (m meili) exists(ctx context.Context, id string) (bool, error) {
 func meiliFilter(conditions []condition) string {
 	var parts []string
 	for _, c := range conditions {
-		parts = append(parts, c.field+` IN ["`+strings.Join(c.values, `","`)+`"]`)
+		op := " IN "
+		if c.not {
+			op = " NOT IN "
+		}
+		parts = append(parts, c.field+op+`["`+strings.Join(c.values, `","`)+`"]`)
 	}
 	return strings.Join(parts, " AND ")
 }
@@ -198,6 +206,38 @@ func (m meili) search(ctx context.Context, q, filter string, sort []string, offs
 		return nil, 0, nil
 	}
 	return res.Hits, res.Total, err
+}
+
+// count is a list of values to count among the projects that meet the conditions.
+type count struct {
+	conditions []condition
+	field      string
+}
+
+// count says how many projects have each value, in the order of asked.
+func (m meili) count(ctx context.Context, q string, asked []count) ([]map[string]int, error) {
+	queries := make([]any, len(asked))
+	for i, c := range asked {
+		queries[i] = map[string]any{"indexUid": liveIndex, "q": q, "filter": meiliFilter(c.conditions), "facets": []string{c.field}, "limit": 0}
+	}
+	var res struct {
+		Results []struct {
+			Facets map[string]map[string]int `json:"facetDistribution"`
+		} `json:"results"`
+	}
+	if err := m.do(ctx, http.MethodPost, "/multi-search", map[string]any{"queries": queries}, &res); err != nil {
+		return nil, err
+	}
+	if len(res.Results) != len(asked) {
+		return nil, errors.New("multi-search: an answer is missing")
+	}
+	out := make([]map[string]int, len(asked))
+	for i, r := range res.Results {
+		if out[i] = r.Facets[asked[i].field]; out[i] == nil {
+			out[i] = map[string]int{}
+		}
+	}
+	return out, nil
 }
 
 // byID returns the listed documents that exist and match, in the order of ids.
@@ -222,7 +262,7 @@ func (q qdrant) create(ctx context.Context, collection string) error {
 	if err != nil && !hasStatus(err, http.StatusConflict) {
 		return err
 	}
-	for _, field := range []string{"type", "game_versions", "loaders", "sides", "categories", "compat"} {
+	for _, field := range []string{"type", "game_versions", "loaders", "sides", "categories", "compat", "depends_on"} {
 		if err := q.do(ctx, http.MethodPut, "/collections/"+collection+"/index?wait=true",
 			map[string]string{"field_name": field, "field_schema": "keyword"}, nil); err != nil {
 			return err
@@ -269,7 +309,7 @@ func (q qdrant) drop(ctx context.Context, collection string) error {
 func (q qdrant) put(ctx context.Context, collection string, d document, vector []float32) error {
 	return q.do(ctx, http.MethodPut, "/collections/"+collection+"/points?wait=true", map[string]any{"points": []any{map[string]any{
 		"id": d.ID, "vector": vector,
-		"payload": map[string]any{"type": d.Type, "game_versions": d.GameVersions, "loaders": d.Loaders, "sides": d.Sides, "categories": d.Categories, "compat": d.Compat},
+		"payload": map[string]any{"type": d.Type, "game_versions": d.GameVersions, "loaders": d.Loaders, "sides": d.Sides, "categories": d.Categories, "compat": d.Compat, "depends_on": d.DependsOn},
 	}}}, nil)
 }
 
@@ -280,9 +320,14 @@ func (q qdrant) delete(ctx context.Context, collection, id string) error {
 // nearest returns ids close to query: a vector, or the id of an indexed project,
 // which is then not among them.
 func (q qdrant) nearest(ctx context.Context, query any, conditions []condition, limit int) ([]string, error) {
-	must := []any{}
+	must, not := []any{}, []any{}
 	for _, c := range conditions {
-		must = append(must, map[string]any{"key": c.field, "match": map[string][]string{"any": c.values}})
+		match := map[string]any{"key": c.field, "match": map[string][]string{"any": c.values}}
+		if c.not {
+			not = append(not, match)
+		} else {
+			must = append(must, match)
+		}
 	}
 	var res struct {
 		Result struct {
@@ -292,7 +337,7 @@ func (q qdrant) nearest(ctx context.Context, query any, conditions []condition, 
 		} `json:"result"`
 	}
 	if err := q.do(ctx, http.MethodPost, "/collections/"+liveIndex+"/points/query",
-		map[string]any{"query": query, "filter": map[string]any{"must": must}, "limit": limit}, &res); err != nil {
+		map[string]any{"query": query, "filter": map[string]any{"must": must, "must_not": not}, "limit": limit}, &res); err != nil {
 		return nil, err
 	}
 	ids := make([]string, len(res.Result.Points))

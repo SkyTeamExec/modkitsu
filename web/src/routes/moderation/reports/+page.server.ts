@@ -1,5 +1,5 @@
 import { api, ok } from '#lib/server/api.ts';
-import { named, people, projects } from '#lib/server/names.ts';
+import { cards } from '#lib/server/queue.ts';
 
 export async function load(event) {
 	await event.parent();
@@ -7,22 +7,9 @@ export async function load(event) {
 	const { items, next_cursor } = await ok(
 		api(event).GET('/v1/moderation/reports', { params: { query: { cursor } } })
 	);
-	const [projectNames, names] = await Promise.all([
-		projects(
-			event,
-			items.map((r) => r.project_id)
-		),
-		people(
-			event,
-			items.map((r) => r.reporter_id)
-		)
-	]);
-	return {
-		reports: items.map((r) => ({
-			...r,
-			project: named(projectNames, r.project_id, (p) => p.title, 'Deleted project'),
-			by: named(names, r.reporter_id, (u) => u.username, 'Deleted account')
-		})),
-		next: next_cursor
-	};
+	const rows = items.map((r) => ({
+		...{ id: r.item_id, project_id: r.project_id, by: r.reporter_id, since: r.created_at },
+		...{ reason: r.reason, open: r.status === 'open' }
+	}));
+	return { reports: await cards(event, rows), next: next_cursor };
 }

@@ -1,13 +1,21 @@
-# Resizes project images, for signed URLs only and only from img/ in the public
-# bucket. Envoy in the app stack serves it on IMAGES_HOST: it needs no domain here.
+# Resizes project images, for signed URLs only: those under img/ in the public bucket
+# ("own:") and those that descriptions show from elsewhere, so that no other server learns
+# who reads a page. Envoy in the app stack serves it on IMAGES_HOST: it needs no domain here.
 services:
   imgproxy:
     image: ghcr.io/imgproxy/imgproxy:v4.0.28
     environment:
       IMGPROXY_KEY: ${IMGPROXY_KEY:?see env.sh}
       IMGPROXY_SALT: ${IMGPROXY_SALT:?see env.sh}
-      IMGPROXY_BASE_URL: ${PUBLIC_FILES_URL:?see env.sh}/img/
-      IMGPROXY_ALLOWED_SOURCES: ${PUBLIC_FILES_URL}/img/
+      IMGPROXY_URL_REPLACEMENTS: own:=${PUBLIC_FILES_URL:?see env.sh}/img/
+      IMGPROXY_ALLOWED_SOURCES: ${PUBLIC_FILES_URL}/img/,https://
+      # Anyone can write an address into a description: never one of our own network.
+      IMGPROXY_ALLOW_PRIVATE_SOURCE_ADDRESSES: "false"
+      IMGPROXY_MAX_REDIRECTS: "3"
+      IMGPROXY_MAX_ANIMATION_FRAMES: "100"
+      IMGPROXY_MAX_ANIMATION_FRAME_RESOLUTION: "1"
+      # Badges change: how long an image is kept is for its own server to say.
+      IMGPROXY_CACHE_CONTROL_PASSTHROUGH: "true"
       # What the file service accepts: 2^24 pixels and 5 MiB.
       IMGPROXY_MAX_SRC_RESOLUTION: "17"
       IMGPROXY_MAX_SRC_FILE_SIZE: "5242880"

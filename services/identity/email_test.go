@@ -25,7 +25,7 @@ func TestEmail(t *testing.T) {
 	if got := c.email(t); got != "alice@example.test" {
 		t.Fatalf("email = %q", got)
 	}
-	for _, provider := range []string{"google", "gitlab", "discord"} {
+	for _, provider := range []string{"google", "gitlab", "discord", "modrinth"} {
 		if got := a.login(t, provider, "bob-"+provider).email(t); got != "bob-"+provider+"@example.test" {
 			t.Errorf("%s: email = %q", provider, got)
 		}
@@ -85,7 +85,7 @@ func TestOnlyNotificationReadsEmail(t *testing.T) {
 		cert := &x509.Certificate{DNSNames: []string{name}}
 		return peer.NewContext(t.Context(), &peer.Peer{AuthInfo: credentials.TLSInfo{State: tls.ConnectionState{PeerCertificates: []*x509.Certificate{cert}}}})
 	}
-	if !mayReadEmail(as("notification")) || mayReadEmail(as("catalog")) || mayReadEmail(t.Context()) {
+	if !calledBy(as("notification"), "notification") || calledBy(as("catalog"), "notification") || calledBy(t.Context(), "notification") {
 		t.Error("the wrong services may read addresses")
 	}
 }

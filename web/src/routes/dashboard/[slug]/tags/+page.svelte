@@ -5,7 +5,7 @@
 	import Problem from '#lib/components/Problem.svelte';
 	import { TYPES } from '#lib/content.ts';
 	import { submit } from '#lib/form.ts';
-	import { categoryName, offered } from '#lib/tags.ts';
+	import { categoryName, grouped, offered } from '#lib/tags.ts';
 
 	let { data, form } = $props();
 	const most = 3;
@@ -30,14 +30,19 @@
 			Choose all that fit what your {TYPES[p.type].one.toLowerCase()} is about. People filter by them.
 		</p>
 		{#if categories.length}
-			<div class="choices">
-				{#each categories as c (c.id)}
-					<label class="choice">
-						<input type="checkbox" name="category" value={c.id} bind:group={chosen} />
-						<Mark svg={c.icon} />{c.name}
-					</label>
-				{/each}
-			</div>
+			{#each grouped(categories) as [heading, list] (heading)}
+				<div role="group" aria-label={heading || 'Category'}>
+					{#if heading}<h3>{heading}</h3>{/if}
+					<div class="choices">
+						{#each list as c (c.id)}
+							<label class="choice">
+								<input type="checkbox" name="category" value={c.id} bind:group={chosen} />
+								<Mark svg={c.icon} />{c.name}
+							</label>
+						{/each}
+					</div>
+				</div>
+			{/each}
 		{:else}
 			<p>There are no categories for this type of project.</p>
 		{/if}
@@ -101,6 +106,10 @@
 		margin-bottom: 0.25rem;
 		font-size: 1.375rem;
 		letter-spacing: -0.02em;
+	}
+	h3 {
+		margin-top: 1.5rem;
+		font-size: 1rem;
 	}
 	.choices,
 	.picks,

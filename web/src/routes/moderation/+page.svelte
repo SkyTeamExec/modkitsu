@@ -1,50 +1,38 @@
 <script lang="ts">
 	import Head from '#lib/components/Head.svelte';
 	import Badge from '#lib/components/Badge.svelte';
+	import Cases from '#lib/components/Cases.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Pages from '#lib/components/Pages.svelte';
-	import Table from '#lib/components/Table.svelte';
 
 	let { data } = $props();
 </script>
 
-<Head title="Review queue" />
+<Head title="New projects" />
 
 <section class="stack">
-	<h2>Waiting for a decision</h2>
 	{#if data.items.length}
-		<p class="muted">Oldest first.</p>
-		<Table caption="Review queue" columns={['Project', 'Kind', 'From', 'Files', 'Scan']} items={data.items}>
-			{#snippet row(item)}
-				<td><a href="/moderation/items/{item.id}">{item.project}</a></td>
-				<td>
-					{#if item.kind === 'report'}<Badge tone="warn">Report</Badge>{:else}<Badge>Version</Badge>{/if}
-				</td>
-				<td>
-					<div class="row">
-						{item.by}{#if item.new_creator}
-							<Badge>New creator</Badge>{/if}
-					</div>
-				</td>
-				<td class="files">{item.files.join(', ')}</td>
-				<td>
-					{#if item.findings}<Badge tone="bad">
-							{item.findings}
-							{item.findings === 1 ? 'finding' : 'findings'}
-						</Badge>
-					{:else if item.kind === 'version'}No known threats found{/if}
-				</td>
+		<div>
+			<h2>New projects</h2>
+			<p class="muted">
+				Nobody else sees these yet. Look at the project, try one version, then decide. The oldest is first.
+			</p>
+		</div>
+		<Cases items={data.items}>
+			{#snippet about(item)}
+				<p>{item.summary}</p>
+				{#if item.versions > 1}<p class="muted">{item.versions} versions wait together.</p>{/if}
 			{/snippet}
-		</Table>
+			{#snippet state(item)}
+				{#if item.warnings}
+					<Badge tone="warn">{item.warnings} {item.warnings === 1 ? 'warning' : 'warnings'}</Badge>
+				{:else}<Badge tone="ok">Scan found nothing</Badge>{/if}
+			{/snippet}
+		</Cases>
 	{:else}
-		<EmptyState title="Nothing is waiting"><p>New versions and reports appear here.</p></EmptyState>
+		<EmptyState title="No project is waiting">
+			<p>A project comes here once, when its first version has been scanned.</p>
+		</EmptyState>
 	{/if}
 	<Pages next={data.next} />
 </section>
-
-<style>
-	.files {
-		min-width: 10rem;
-		overflow-wrap: anywhere;
-	}
-</style>

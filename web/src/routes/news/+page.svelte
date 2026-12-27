@@ -2,27 +2,26 @@
 	import Head from '#lib/components/Head.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Parts from '#lib/components/Parts.svelte';
-	import { formatDate } from '#lib/content.ts';
+	import Post from '#lib/components/Post.svelte';
 
 	let { data } = $props();
 </script>
 
 <Head title="News" about="What is new on ModKitsu, told by the people who make it." />
 
-<div class="stack page">
-	<div class="row head">
-		<h1>News</h1>
+<div class="stack">
+	<header>
+		<div>
+			<h1>News</h1>
+			<p>What is new on ModKitsu, told by the people who make it.</p>
+		</div>
 		<a class="button" href="/changelog"><Icon name="calendar" />Changelog</a>
-	</div>
+	</header>
 	<Parts items={data.posts} name="page" size={10} label="Pages of news">
 		{#snippet children(shown)}
 			<ul>
-				{#each shown as p (p.slug)}
-					<li class="panel">
-						<time class="muted" datetime={p.date}>{formatDate(p.date)}</time>
-						<h2><a href="/news/{p.slug}">{p.title}</a></h2>
-						<p>{p.summary}</p>
-					</li>
+				{#each shown as post, n (post.slug)}
+					<li class={{ first: n === 0 }}><Post {post} lead={n === 0} /></li>
 				{/each}
 			</ul>
 		{/snippet}
@@ -30,53 +29,24 @@
 </div>
 
 <style>
-	.page {
-		max-width: 52rem;
-	}
-	.head {
+	header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
 		justify-content: space-between;
+		gap: 0.75rem 1.5rem;
+	}
+	header p {
+		margin-top: 0.35rem;
 	}
 	ul {
 		display: grid;
-		gap: 1rem;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+		gap: 1.25rem;
 		padding: 0;
 		list-style: none;
 	}
-	li {
-		position: relative;
-		display: grid;
-		gap: 0.4rem;
-		transition: border-color 0.15s;
-	}
-	/* The newest one is what people come for. */
-	li:first-child {
-		padding-block: 2.25rem;
-	}
-	li:first-child h2 {
-		font-size: clamp(1.5rem, 5cqw, 2.25rem);
-	}
-	li:hover {
-		border-color: var(--line-strong);
-	}
-	time {
-		font-size: var(--small);
-	}
-	a:not(.button) {
-		color: inherit;
-		text-decoration: none;
-	}
-	/* The whole panel leads there. */
-	li a::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-		border-radius: var(--radius-lg);
-	}
-	li a:focus-visible {
-		outline: none;
-	}
-	li a:focus-visible::after {
-		outline: var(--focus);
-		outline-offset: 2px;
+	.first {
+		grid-column: 1 / -1;
 	}
 </style>

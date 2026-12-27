@@ -52,6 +52,7 @@
 			{versionSays({
 				status: v.status,
 				visibility: data.project.visibility,
+				approved: data.project.approved,
 				role: data.role,
 				decision: data.decisions[0]?.decision
 			})}
@@ -110,10 +111,16 @@
 						method="POST"
 						action="?/submit"
 						class="stack"
-						{@attach enhance(submit('Submitted for review'))}
+						{@attach enhance(
+							submit(data.project.approved ? 'Submitted to the scan' : 'Submitted for review')
+						)}
 					>
 						<Problem {problem} />
-						<div><button class="primary">Submit for review</button></div>
+						<div>
+							<button class="primary">
+								{data.project.approved ? 'Scan and publish' : 'Submit for review'}
+							</button>
+						</div>
 					</form>
 				{/if}
 			{/if}

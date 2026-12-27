@@ -20,7 +20,7 @@ static_resources:
                       routes:
                         - match: {safe_regex: {regex: "/v1/projects/[^/]+/similar"}}
                           route: {cluster: search, timeout: 30s}
-                        - match: {safe_regex: {regex: "/v1/(versions|projects|organizations)/[^/]+/uploads"}}
+                        - match: {safe_regex: {regex: "/v1/((versions|projects|organizations)/[^/]+/uploads|versions/[^/]+/test-download)"}}
                           route: {cluster: file, timeout: 30s}
                         - match: {path_separated_prefix: /v1/uploads}
                           route: {cluster: file, timeout: 30s}
@@ -32,12 +32,18 @@ static_resources:
                           route: {cluster: moderation, timeout: 30s}
                         - match: {safe_regex: {regex: "/v1/projects/[^/]+/(follow|comments)"}}
                           route: {cluster: community, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/followers}
+                          route: {cluster: community, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/collections}
+                          route: {cluster: community, timeout: 30s}
                         - match: {path_separated_prefix: /v1/comments}
                           route: {cluster: community, timeout: 30s}
                         - match: {path_separated_prefix: /v1/me/follows}
                           route: {cluster: community, timeout: 30s}
                         - match: {safe_regex: {regex: "/v1/me/notification(s|-preferences)(/.*)?"}}
                           route: {cluster: notification, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/live}
+                          route: {cluster: notification, timeout: 0s} # a stream without an end
                         - match: {safe_regex: {regex: "/v1/projects/[^/]+/stats"}}
                           route: {cluster: analytics, timeout: 30s}
                         - match: {path_separated_prefix: /v1/me/revenue}
@@ -51,6 +57,8 @@ static_resources:
                         - match: {path_separated_prefix: /v1/me/organizations}
                           route: {cluster: catalog, timeout: 30s}
                         - match: {path_separated_prefix: /v1/me/projects}
+                          route: {cluster: catalog, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/me/modrinth}
                           route: {cluster: catalog, timeout: 30s}
                         - match: {safe_regex: {regex: "/v1/(auth|me|users)(/.*)?"}}
                           route: {cluster: identity, timeout: 30s}

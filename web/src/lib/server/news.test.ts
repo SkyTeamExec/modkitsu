@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 
 // Vite reads them when the site is built; a file that breaks the pattern would only fail there.
 test('every post has a day, an address, a title and a summary', () => {
@@ -14,5 +14,8 @@ test('every post has a day, an address, a title and a summary', () => {
 		expect(title).toMatch(/^[^#\n]+$/);
 		expect(summary).toMatch(/^[^#\n]+$/);
 		expect(rest.length).toBeGreaterThan(0);
+		// `bun run brand` draws it.
+		const banner = `../../../static/news/${name.slice(11, -3)}.png`;
+		expect(existsSync(new URL(banner, import.meta.url))).toBeTrue();
 	}
 });

@@ -20,7 +20,7 @@ FILES_HOST=files.$site
 CLIENT_IP_HEADER=X-Real-IP
 
 # Sign-in. Callback URL: https://$site/v1/auth/<provider>/callback, provider being github,
-# discord, google, gitlab or microsoft. What stays empty is not offered. How to get
+# discord, google, gitlab, microsoft or modrinth. What stays empty is not offered. How to get
 # each of them, step by step: docs/sign-in.md
 GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
@@ -32,6 +32,9 @@ GITLAB_CLIENT_ID=
 GITLAB_CLIENT_SECRET=
 MICROSOFT_CLIENT_ID=
 MICROSOFT_CLIENT_SECRET=
+# Also lets people copy their projects from there.
+MODRINTH_CLIENT_ID=
+MODRINTH_CLIENT_SECRET=
 # From https://steamcommunity.com/dev/apikey; Steam has no callback URL.
 STEAM_API_KEY=
 
@@ -49,6 +52,12 @@ NOVU_MONGO_PASSWORD=$(hex)
 NOVU_JWT_SECRET=$(hex)
 NOVU_ENCRYPTION_KEY=$(hex 16)
 NOVU_SECRET_KEY=$(hex)
+
+# News on open pages over WebTransport (QUIC). Empty: the same news over HTTPS. To use it, open the UDP
+# port in the firewall and set LIVE_URL=https://$site:4433 and LIVE_BIND=0.0.0.0 (README.md, "WebTransport").
+LIVE_URL=
+LIVE_BIND=127.0.0.1
+LIVE_PORT=4433
 
 # Files, on this server (storage.yaml). For Cloudflare R2 leave storage.yaml out and set
 # S3_ENDPOINT=https://<account>.r2.cloudflarestorage.com, S3_PUBLIC_ENDPOINT= (empty),

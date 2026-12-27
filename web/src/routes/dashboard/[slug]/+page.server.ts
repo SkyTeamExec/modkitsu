@@ -1,53 +1,57 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { atLeast } from '#lib/content.ts';
 import { api, attempt, ok } from '#lib/server/api.ts';
-import { appeal } from '#lib/server/appeal.ts';
+import { read } from '#lib/server/form.ts';
 import { managed } from '#lib/server/projects.ts';
+import { answers, standing } from '#lib/server/standing.ts';
 
 export async function load(event) {
 	const { project, role } = await event.parent();
-	const cursor = event.url.searchParams.get('cursor') ?? undefined;
-	const path = { id: project.id };
-	const { items, next_cursor } = await ok(
-		api(event).GET('/v1/projects/{id}/versions', { params: { path, query: { cursor } } })
+	// Who only uploads has nothing to change here.
+	if (!atLeast(role, 'maintainer')) redirect(307, `/dashboard/${project.slug}/versions`);
+	const { items } = await ok(
+		api(event).GET('/v1/projects/{id}/versions', { params: { path: { id: project.id } } })
 	);
-	let decisions = undefined;
-	if (project.visibility === 'hidden' && atLeast(role, 'maintainer')) {
-		const all = await ok(
-			api(event).GET('/v1/moderation/projects/{id}/decisions', { params: { path, query: { limit: 100 } } })
-		);
-		// The others are about single versions, which show them.
-		decisions = all.items.filter(({ decision }) => decision === 'hidden' || decision === 'restored');
+	return standing(event, project, role, items);
+}
+
+async function change(
+	event: Parameters<typeof managed>[0],
+	body: Partial<Record<'title' | 'summary' | 'license' | 'body_md', string>> & {
+		visibility?: 'draft' | 'unlisted' | 'public';
 	}
-	const ready =
-		project.visibility === 'draft' &&
-		atLeast(role, 'maintainer') &&
-		items.some((v) => v.status === 'published');
-	return { versions: items, next: next_cursor, decisions, ready };
+) {
+	const { csrf, project } = await managed(event);
+	return attempt(
+		api(event).PATCH('/v1/projects/{id}', { params: { header: csrf, path: { id: project.id } }, body })
+	);
 }
 
 export const actions = {
-	appeal,
-	leave: async (event) => {
-		const { csrf, project, id } = await managed(event);
-		const { problem } = await attempt(
-			api(event).DELETE('/v1/projects/{id}/members/{user_id}', {
-				params: { header: csrf, path: { id: project.id, user_id: id! } }
-			})
-		);
-		if (problem?.status === 404 && project.organization)
-			problem.detail = `You are here through ${project.organization.name}. Leave the organization instead.`;
-		if (problem) return fail(problem.status, { leave: problem });
-		redirect(303, '/dashboard');
+	...answers,
+	save: async (event) => {
+		const names = ['title', 'summary', 'license', 'body_md'] as const;
+		const values = read(await event.request.formData(), ...names);
+		const { problem } = await change(event, values);
+		if (problem) return fail(problem.status, { problem, values });
 	},
-	publish: async (event) => {
+	visibility: async (event) => {
+		const { visibility } = read(await event.request.formData(), 'visibility');
+		// Anything else is refused by catalog.
+		const { problem } = await change(event, { visibility: visibility as 'draft' });
+		if (problem) return fail(problem.status, { refused: problem });
+	},
+	remove: async (event) => {
 		const { csrf, project } = await managed(event);
+		const { slug } = read(await event.request.formData(), 'slug');
+		if (slug !== project.slug)
+			return fail(422, {
+				removal: { code: 'unconfirmed', detail: `Write ${project.slug} to delete this project.` }
+			});
 		const { problem } = await attempt(
-			api(event).PATCH('/v1/projects/{id}', {
-				params: { header: csrf, path: { id: project.id } },
-				body: { visibility: 'public' }
-			})
+			api(event).DELETE('/v1/projects/{id}', { params: { header: csrf, path: { id: project.id } } })
 		);
-		if (problem) return fail(problem.status, { problem });
+		if (problem) return fail(problem.status, { removal: problem });
+		redirect(303, '/dashboard');
 	}
 };

@@ -35,6 +35,28 @@ test.each([
 	}
 });
 
+test('images come through our own server, with the size the author gave', () => {
+	const show = (source: string) => markdown(source, (url) => `https://img.test/${btoa(url)}`);
+	const cave = `https://img.test/${btoa('https://example.com/a.png')}`;
+	expect(show('![Cave](https://example.com/a.png)')).toBe(
+		`<p><img src="${cave}" alt="Cave" loading="lazy" decoding="async" /></p>\n`
+	);
+	expect(show('[![Build](https://example.com/a.png)](https://example.com/ci)')).toBe(
+		`<p><a href="https://example.com/ci" rel="nofollow ugc noopener noreferrer"><img src="${cave}" alt="Build" loading="lazy" decoding="async" /></a></p>\n`
+	);
+	expect(show('<p align="center"><img width="50%" src="https://example.com/a.png"></p>')).toBe(
+		`<p align="center"><img src="${cave}" alt="" width="50%" loading="lazy" decoding="async" /></p>`
+	);
+	// A width is a number, and nothing else of the author gets into the tag.
+	const odd = show('<img src="https://example.com/a.png" width="1;x" style="x" class="button" onload="x">');
+	expect(odd).toBe(`<img src="${cave}" alt="" loading="lazy" decoding="async" />`);
+	// What our server would not fetch stays a link, or goes.
+	expect(show('![x](http://example.com/a.png)')).toContain('<a href="http://example.com/a.png"');
+	expect(show('![x](/v1/auth/logout)')).not.toContain('<img');
+	for (const bad of ['javascript:alert(1)', 'data:image/svg+xml,<svg>', '//example.com/a.png', 'https://'])
+		expect(show(`![x](<${bad}>)`)).not.toContain('<img');
+});
+
 test('images become links, and never links inside links', () => {
 	expect(markdown('![Cave](https://example.com/a.png)')).toBe(
 		'<p><a href="https://example.com/a.png" rel="nofollow ugc noopener noreferrer">Cave</a></p>\n'

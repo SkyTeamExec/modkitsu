@@ -68,8 +68,13 @@ it is scanned and published. All routes are in [api/openapi.yaml](../api/openapi
 
 Compose also runs the scanner, ClamAV (about 2 GB of RAM) and moderation on
 <http://localhost:8084>. Submitting a version (`POST :8082/v1/versions/{id}/submit`)
-sends it through the pipeline: malicious files are rejected, suspicious ones and the first
-three versions of a new creator wait in `GET /v1/moderation/queue`, the rest publish.
+sends it through the pipeline: malicious files are rejected, a new project waits in
+`GET /v1/moderation/queue` with its newest version, and once it is approved only versions with
+something suspicious wait there; the rest publish.
+
+Pages hear of changes over WebTransport (notification, UDP port 4433), or over server-sent events
+(`GET /v1/live`) where a browser or network has none. The page then reads its data again.
+`<html data-live>` says which one is in use.
 The whole flow, with EICAR and a clean file, is a script (needs curl, jq and python3):
 
     docker compose -f deploy/compose.yaml up -d --wait --build
@@ -137,8 +142,13 @@ To close days by hand, for good:
     docker compose -f deploy/compose.yaml exec analytics /app close 2027-07-01 2027-07-31
 
 An administrator with two-factor sets the creators' share and settles finished months at
-<http://localhost:8080/admin/revenue>. No ad network is connected and payouts are switched
-off. `deploy/e2e/revenue.sh` runs the whole way from a download to a reversal.
+<http://localhost:8080/admin/revenue>. No ad network is connected.
+`deploy/e2e/revenue.sh` runs the whole way from a download to a reversal.
+
+A settled month can be withdrawn 60 days after it ended. Every payment method is switched off
+until an administrator turns it on at <http://localhost:8080/admin/payouts>. No payment provider
+is connected either: an administrator sends the money outside ModKitsu and records the reference
+there, or refuses, which puts the amount back. The address is deleted with the decision.
 
 ## Web
 

@@ -105,6 +105,11 @@ services:
       MICROSOFT_AUTH_URL: http://localhost:9096/authorize
       MICROSOFT_TOKEN_URL: http://fakeoauth:9096/token
       MICROSOFT_USER_URL: http://fakeoauth:9096/microsoft/user
+      MODRINTH_CLIENT_ID: fake-client
+      MODRINTH_CLIENT_SECRET: fake-secret
+      MODRINTH_AUTH_URL: http://localhost:9096/authorize
+      MODRINTH_TOKEN_URL: http://fakeoauth:9096/token
+      MODRINTH_USER_URL: http://fakeoauth:9096/modrinth/user
       STEAM_API_KEY: fake-secret
       STEAM_AUTH_URL: http://localhost:9096/steam/openid/login
       STEAM_TOKEN_URL: http://fakeoauth:9096/steam/openid/login
@@ -155,6 +160,7 @@ services:
       TRUSTED_PROXY_HOPS: "1"
       IDENTITY_ADDR: identity:9090
       PUBLIC_FILES_URL: http://localhost:9000/modkitsu-public
+      MODRINTH_API_URL: http://fakeoauth:9096
     ports: ["127.0.0.1:8082:8080"]
     volumes: ["certs:/certs:ro"]
     depends_on:
@@ -233,6 +239,7 @@ services:
       TRUSTED_PROXY_HOPS: "1"
       IDENTITY_ADDR: identity:9090
       CATALOG_ADDR: catalog:9090
+      MODRINTH_FILES_URL: http://fakeoauth:9096
     ports: ["127.0.0.1:8083:8080"]
     volumes: ["certs:/certs:ro"]
     depends_on:
@@ -438,6 +445,8 @@ services:
       CATALOG_ADDR: catalog:9090
       COMMUNITY_ADDR: community:9090
       WEB_URL: http://localhost:8080
+      LIVE_ADDR: ":4433"
+      LIVE_URL: https://127.0.0.1:4433
       # Empty without the "novu" profile: the inbox works, no email is sent.
       NOVU_URL: ${NOVU_URL:-}
       NOVU_API_KEY: ${NOVU_API_KEY:-}
@@ -449,7 +458,7 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
-    ports: ["127.0.0.1:8088:8080"]
+    ports: ["127.0.0.1:8088:8080", "127.0.0.1:4433:4433/udp"]
     volumes: ["certs:/certs:ro"]
     depends_on:
       certs: {condition: service_completed_successfully}
@@ -599,15 +608,20 @@ services:
       meilisearch: {condition: service_started}
       qdrant: {condition: service_started}
       embedding: {condition: service_started}
-  # Resizes what is under img/ in the public bucket, for signed URLs only. An
+  # Resizes what is under img/ in the public bucket ("own:") and the images that descriptions
+  # show from elsewhere, for signed URLs only. An
   # origin of its own, like the files: http://localhost:8086.
   imgproxy:
     image: ghcr.io/imgproxy/imgproxy:v4.0.28
     environment:
       IMGPROXY_KEY: 6465762d6f6e6c792d696d6770726f78792d6b6579 # DEV ONLY
       IMGPROXY_SALT: 6465762d6f6e6c792d696d6770726f78792d73616c74 # DEV ONLY
-      IMGPROXY_BASE_URL: http://rustfs:9000/modkitsu-public/img/
-      IMGPROXY_ALLOWED_SOURCES: http://rustfs:9000/modkitsu-public/img/
+      IMGPROXY_URL_REPLACEMENTS: own:=http://rustfs:9000/modkitsu-public/img/
+      IMGPROXY_ALLOWED_SOURCES: http://rustfs:9000/modkitsu-public/img/,https://
+      IMGPROXY_MAX_REDIRECTS: "3"
+      IMGPROXY_MAX_ANIMATION_FRAMES: "100"
+      IMGPROXY_MAX_ANIMATION_FRAME_RESOLUTION: "1"
+      IMGPROXY_CACHE_CONTROL_PASSTHROUGH: "true"
       IMGPROXY_MAX_SRC_RESOLUTION: "17"
       IMGPROXY_MAX_SRC_FILE_SIZE: "5242880"
     ports: ["127.0.0.1:8086:8080"]
@@ -745,6 +759,7 @@ services:
       NOTIFICATION_URL: http://notification:8080
       ANALYTICS_URL: http://analytics:8080
       REVENUE_URL: http://revenue:8080
+      LIVE_URL: https://127.0.0.1:4433
       INGEST_TOKEN: dev-only-views-ingest-token # DEV ONLY
       IMAGES_URL: http://localhost:8086
       UPLOADS_URL: http://localhost:9000

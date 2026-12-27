@@ -85,13 +85,15 @@ test('a failed refresh leaves the page alone', async () => {
 
 test('a version page says what fits the viewer', () => {
 	const says = (status: string, more: Partial<Parameters<typeof versionSays>[0]> = {}) =>
-		versionSays({ status, visibility: 'public', role: 'owner', ...more });
+		versionSays({ status, visibility: 'public', approved: true, role: 'owner', ...more });
 	expect(says('draft')).toContain('submit');
 	expect(says('draft', { role: 'viewer' })).not.toContain('Add the file');
 	expect(says('published')).toContain('can be downloaded');
 	expect(says('published', { visibility: 'draft' })).toContain('once the project is public');
 	expect(says('published', { visibility: 'draft', role: 'uploader' })).toContain('maintainer');
 	expect(says('published', { visibility: 'hidden' })).toContain('hidden');
+	expect(says('in_review')).toContain('found something');
+	expect(says('in_review', { approved: false })).toContain('reviews the project');
 	expect(says('rejected', { role: 'viewer' })).not.toContain('below');
 	for (const status of ['scanning', 'in_review']) {
 		const text = says(status, { decision: 'rejected' });

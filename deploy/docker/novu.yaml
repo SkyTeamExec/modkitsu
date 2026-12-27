@@ -86,7 +86,7 @@ services:
       - -euc
       - |
         node dist/main.js &
-        for i in $$(seq 90); do wget -q --spider http://127.0.0.1:3000/v1/health-check && break; sleep 1; done
+        for i in $$(seq 300); do wget -q --spider http://127.0.0.1:3000/v1/health-check && break; sleep 1; done
         exec node -e '
           const { ACCOUNT: email, PASSWORD: password } = process.env;
           const body = { email, password, firstName: "Mod", lastName: "Kitsu", organizationName: "ModKitsu" };

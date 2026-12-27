@@ -15,31 +15,51 @@ import (
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
 )
 
-type api struct{ pool *pgxpool.Pool }
+type api struct {
+	pool *pgxpool.Pool
+	live *live
+}
 
 type route struct {
 	pattern string
+	open    bool // also for who is not signed in
 	handle  func(http.ResponseWriter, *http.Request) error
 }
 
 // routes is the single list of endpoints; the OpenAPI test walks it. All are
-// the caller's own, for sessions only.
+// the caller's own, for sessions only, except news about a public project.
 func (a *api) routes() []route {
 	return []route{
-		{"GET /v1/me/notifications", a.inbox},
-		{"POST /v1/me/notifications/read", a.read},
-		{"GET /v1/me/notification-preferences", a.preferences},
-		{"PUT /v1/me/notification-preferences", a.setPreferences},
+		{"GET /v1/me/notifications", false, a.inbox},
+		{"POST /v1/me/notifications/read", false, a.read},
+		{"GET /v1/me/notification-preferences", false, a.preferences},
+		{"PUT /v1/me/notification-preferences", false, a.setPreferences},
+		{"GET /v1/live", true, a.live.events},
+		{"GET /v1/live/ticket", true, a.live.ticket},
 	}
 }
 
 func (a *api) register(mux *http.ServeMux, m *auth.Middleware) {
 	for _, r := range a.routes() {
 		h := httpx.Handle(r.handle)
-		mux.Handle(r.pattern, m.Protect(auth.Rule{Role: auth.RoleUser}, func(w http.ResponseWriter, req *http.Request) {
+		serve := func(w http.ResponseWriter, req *http.Request) {
 			w.Header().Set("Cache-Control", "no-store")
 			h(w, req)
-		}))
+		}
+		mine := m.Protect(auth.Rule{Role: auth.RoleUser}, serve)
+		if !r.open {
+			mux.Handle(r.pattern, mine)
+			continue
+		}
+		anyone := m.Public(0, serve)
+		mux.HandleFunc(r.pattern, func(w http.ResponseWriter, req *http.Request) {
+			// A sign-in that has ended is an error, so that the page finds out.
+			if _, err := req.Cookie(auth.SessionCookie); err == nil {
+				mine.ServeHTTP(w, req)
+				return
+			}
+			anyone.ServeHTTP(w, req)
+		})
 	}
 }
 
@@ -107,6 +127,10 @@ func (a *api) read(w http.ResponseWriter, r *http.Request) error {
 	if _, err := a.pool.Exec(r.Context(), `UPDATE deliveries SET read_at = now()
 		WHERE user_id = $1 AND channel = 'inbox' AND read_at IS NULL AND ($2 OR id = ANY($3))`,
 		userID(r), len(in.IDs) == 0, in.IDs); err != nil {
+		return err
+	}
+	// The count in this person's other tabs.
+	if err := announce(r.Context(), a.pool, "user:"+userID(r).String()); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

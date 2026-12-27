@@ -7,13 +7,10 @@
 	let { data } = $props();
 </script>
 
-<Head title="Library" />
+<Head title="Projects you follow" />
 
 <div class="stack">
-	<div>
-		<h1>Library</h1>
-		<p>Projects you follow. New versions of them are announced in your inbox.</p>
-	</div>
+	<p>New versions of the projects you follow are announced in your inbox.</p>
 	{#if data.projects.length}<ProjectList items={data.projects} />{/if}
 	{#if data.missing}
 		<p class="muted">

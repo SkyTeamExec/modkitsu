@@ -99,6 +99,19 @@ func (s *store) presign(ctx context.Context, id uuid.UUID, size int64) (string, 
 	return u.String(), h, nil
 }
 
+// presignRead returns a URL that downloads a quarantine object for a minute.
+func (s *store) presignRead(ctx context.Context, key, filename string) (string, error) {
+	q := url.Values{}
+	for name, value := range download(filename) {
+		q.Set("response-"+strings.ToLower(name), value)
+	}
+	u, err := s.presigner.PresignedGetObject(ctx, s.quarantine, key, time.Minute, q)
+	if err != nil {
+		return "", fmt.Errorf("presign download: %w", err)
+	}
+	return u.String(), nil
+}
+
 func (s *store) size(ctx context.Context, key string) (int64, bool, error) {
 	info, err := s.client.StatObject(ctx, s.quarantine, key, minio.StatObjectOptions{})
 	if minio.ToErrorResponse(err).StatusCode == http.StatusNotFound {

@@ -30,64 +30,68 @@
 
 <Head title="Linked accounts" />
 
-<section class="stack panel">
-	<h2>Linked accounts</h2>
-	<p>
-		Sign in with any of these and you arrive at the same ModKitsu account. You can link one account of each
-		site.
-	</p>
-	<div role="status">
-		{#if go}
-			<!-- Seen only where no script runs. -->
-			<Notice>
-				<p><a href={go}>Go on to {providerName(form && 'provider' in form ? form.provider! : '')}</a></p>
-			</Notice>
-		{:else if problem}<Notice><p>{problem}</p></Notice>
-		{:else if data.done && ways.some((id) => id === data.done)}
-			<p class="done"><Icon name="check" />{providerName(data.done)} is linked.</p>
-		{/if}
+<section class="panel setting">
+	<div class="about">
+		<h2>Linked accounts</h2>
+		<p>
+			Sign in with any of these and you arrive at the same ModKitsu account. You can link one account of each
+			site.
+		</p>
+		<p class="small">
+			We keep the number of your account at each site and its confirmed email address, for
+			<a href="/settings/notifications">notifications</a>. Linking one does not change your name or picture
+			here.
+		</p>
 	</div>
-	<Problem problem={form && 'problem' in form ? form.problem : undefined} />
-	<ul>
-		{#each providers as id (id)}
-			{let linked = $derived(data.linked.includes(id))}
-			{let last = $derived(linked && ways.length === 1 && ways[0] === id)}
-			<li class={{ linked }}>
-				<ProviderMark of={id} />
-				<div>
-					<h3>{providerName(id)}</h3>
-					{#if last}<p class="muted">
-							Your only way to sign in. Link another one to be able to unlink it.
-						</p>{/if}
-				</div>
-				{#if linked}<Badge tone="ok">Linked</Badge>{/if}
-				{#if !linked}
-					<form method="POST" action="?/link" {@attach enhance(submit())}>
-						<button name="provider" value={id}>
-							<Icon name="link" />Link<span class="visually-hidden"> {providerName(id)}</span>
-						</button>
-					</form>
-				{:else if !last}
-					<form method="POST" action="?/unlink" {@attach enhance(submit(`${providerName(id)} unlinked`))}>
-						<button
-							class="quiet"
-							name="provider"
-							value={id}
-							data-confirm="Unlink {providerName(id)}? You can no longer sign in with it."
-							data-action="Unlink"
-						>
-							Unlink<span class="visually-hidden"> {providerName(id)}</span>
-						</button>
-					</form>
-				{/if}
-			</li>
-		{/each}
-	</ul>
-	<p class="muted">
-		We keep the number of your account at each site and its confirmed email address, for
-		<a href="/settings/notifications">notifications</a>. Linking one does not change your name or picture
-		here.
-	</p>
+	<div class="stack">
+		<div role="status">
+			{#if go}
+				<!-- Seen only where no script runs. -->
+				<Notice>
+					<p><a href={go}>Go on to {providerName(form && 'provider' in form ? form.provider! : '')}</a></p>
+				</Notice>
+			{:else if problem}<Notice><p>{problem}</p></Notice>
+			{:else if data.done && ways.some((id) => id === data.done)}
+				<p class="done"><Icon name="check" />{providerName(data.done)} is linked.</p>
+			{/if}
+		</div>
+		<Problem problem={form && 'problem' in form ? form.problem : undefined} />
+		<ul>
+			{#each providers as id (id)}
+				{let linked = $derived(data.linked.includes(id))}
+				{let last = $derived(linked && ways.length === 1 && ways[0] === id)}
+				<li class={{ linked }}>
+					<ProviderMark of={id} />
+					<div>
+						<h3>{providerName(id)}</h3>
+						{#if last}<p class="muted">
+								Your only way to sign in. Link another one to be able to unlink it.
+							</p>{/if}
+					</div>
+					{#if linked}<Badge tone="ok">Linked</Badge>{/if}
+					{#if !linked}
+						<form method="POST" action="?/link" {@attach enhance(submit())}>
+							<button name="provider" value={id}>
+								<Icon name="link" />Link<span class="visually-hidden"> {providerName(id)}</span>
+							</button>
+						</form>
+					{:else if !last}
+						<form method="POST" action="?/unlink" {@attach enhance(submit(`${providerName(id)} unlinked`))}>
+							<button
+								class="quiet"
+								name="provider"
+								value={id}
+								data-confirm="Unlink {providerName(id)}? You can no longer sign in with it."
+								data-action="Unlink"
+							>
+								Unlink<span class="visually-hidden"> {providerName(id)}</span>
+							</button>
+						</form>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	</div>
 </section>
 
 <style>
@@ -128,7 +132,8 @@
 		font-size: 1rem;
 		font-weight: 500;
 	}
-	div p {
+	div p.muted,
+	.small {
 		font-size: var(--small);
 	}
 </style>

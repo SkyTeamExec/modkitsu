@@ -127,7 +127,7 @@
 		</fieldset>
 
 		<div class="panel">
-			<Field label="What changed" hint="Markdown" error={at(problem, 'invalid_changelog')}>
+			<Field label="What changed" hint="Markdown, images too" error={at(problem, 'invalid_changelog')}>
 				{#snippet control(attrs)}
 					<textarea name="changelog_md" rows="8" value={values?.changelog_md ?? ''} {...attrs}></textarea>
 				{/snippet}

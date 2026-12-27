@@ -2,7 +2,6 @@
 	import Head from '#lib/components/Head.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { enhance } from '$app/forms';
-	import Badge from '#lib/components/Badge.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Pages from '#lib/components/Pages.svelte';
 	import Problem from '#lib/components/Problem.svelte';
@@ -11,39 +10,70 @@
 	import { NOTICES } from '#lib/notices.ts';
 
 	let { data, form } = $props();
+	type Item = (typeof data.items)[number];
+	const monthName = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+	/** What is unread first, then the rest by month. */
+	let groups = $derived.by(() => {
+		const all: { title: string; fresh: boolean; items: Item[] }[] = [];
+		const fresh = data.items.filter((n) => !n.read);
+		if (fresh.length) all.push({ title: 'Unread', fresh: true, items: fresh });
+		for (const n of data.items) {
+			if (!n.read) continue;
+			const title = monthName.format(new Date(n.created_at));
+			const last = all.at(-1);
+			if (last?.title === title) last.items.push(n);
+			else all.push({ title, fresh: false, items: [n] });
+		}
+		return all;
+	});
 </script>
 
 <Head title="Inbox" />
 
-<div class="page stack">
-	<div class="row head">
-		<h1>Inbox</h1>
-		<a class="button" href="/settings/notifications"><Icon name="settings" />Choose what you hear about</a>
-	</div>
+<div class="stack">
+	<header class="row">
+		<div>
+			<h1>Inbox</h1>
+			{#if data.items.length}
+				<p class="muted">
+					{data.waiting ? `${data.waiting} unread` : 'You have read everything'}
+				</p>
+			{/if}
+		</div>
+		<div class="row">
+			<a class="button" href="/settings/notifications"><Icon name="settings" />Choose what you hear about</a>
+			{#if data.waiting}
+				<form method="POST" action="?/read" {@attach enhance(submit())}>
+					<button class="primary"><Icon name="check" />Mark all as read</button>
+				</form>
+			{/if}
+		</div>
+	</header>
 	<Problem problem={form?.problem} />
 	{#if data.items.length}
-		<form method="POST" action="?/read" class="panel" {@attach enhance(submit())}>
-			<div class="row head">
-				<p>{data.waiting ? `${data.waiting} unread` : 'You have read everything'}</p>
-				{#if data.waiting}<button><Icon name="check" />Mark all as read</button>{/if}
-			</div>
-			<ul>
-				{#each data.items as n (n.id)}
-					<li class={{ unread: !n.read }}>
-						<span class="mark"><Icon name={NOTICES[n.kind].icon} /></span>
-						<div>
-							<a href={n.link}>{n.message}</a>
-							{#if !n.read}<Badge tone="warn">New</Badge>{/if}
-							<time class="muted" datetime={n.created_at}>{formatDate(n.created_at)}</time>
-						</div>
-						{#if !n.read}
-							<button class="quiet" name="id" value={n.id}>
-								Mark read<span class="visually-hidden">: {n.message}</span>
-							</button>
-						{/if}
-					</li>
-				{/each}
-			</ul>
+		<form method="POST" action="?/read" class="stack" {@attach enhance(submit())}>
+			{#each groups as { title, fresh, items } (title)}
+				<section class={['panel', { fresh }]}>
+					<h2>{title}</h2>
+					<ul>
+						{#each items as n (n.id)}
+							<li>
+								<span class="mark"><Icon name={NOTICES[n.kind].icon} /></span>
+								<div>
+									<p class="muted">{NOTICES[n.kind].short}</p>
+									<a href={n.link}>{n.message}</a>
+								</div>
+								<time class="muted" datetime={n.created_at}>{formatDate(n.created_at)}</time>
+								{#if fresh}
+									<button name="id" value={n.id}>
+										Mark read<span class="visually-hidden">: {n.message}</span>
+									</button>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/each}
 		</form>
 	{:else}
 		<EmptyState title="Nothing yet">
@@ -55,23 +85,24 @@
 </div>
 
 <style>
-	.page {
-		max-width: 56rem;
-	}
-	.head {
+	header {
 		justify-content: space-between;
+		gap: 1rem;
 	}
-	form {
-		padding: 1rem;
+	/* The name of the group on the left, what belongs to it on the right. */
+	section {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.5rem 1.5rem;
+		padding: 1.25rem 0.75rem 0.75rem;
 	}
-	form .head {
-		min-height: 2.75rem;
-		padding-inline-start: 0.6rem;
-		font-weight: 500;
+	h2 {
+		padding-inline: 0.6rem;
+		font-size: 1.125rem;
 	}
-	time {
-		flex-basis: 100%;
-		font-size: var(--small);
+	.fresh {
+		border-color: var(--accent);
+		box-shadow: inset 4px 0 0 var(--accent);
 	}
 	ul {
 		padding: 0;
@@ -82,52 +113,53 @@
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
 		align-items: center;
-		gap: 0.25rem 0.9rem;
-		padding: 0.6rem;
+		gap: 0.35rem 1rem;
+		padding: 0.75rem 0.6rem;
 		border-radius: 0.8rem;
 		overflow-wrap: anywhere;
 	}
 	li:hover {
 		background: var(--hover);
 	}
-	li div {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.25rem 0.75rem;
+	li p,
+	time {
+		font-size: var(--small);
+	}
+	time {
+		grid-column: 2;
+		white-space: nowrap;
 	}
 	.mark {
 		display: grid;
 		place-items: center;
-		width: 2.5rem;
-		height: 2.5rem;
+		width: 2.75rem;
+		height: 2.75rem;
 		border-radius: 0.7rem;
 		background: var(--ground);
 		color: var(--ink-2);
 	}
-	.unread .mark {
-		background: var(--chosen);
-		color: var(--on-chosen);
+	.fresh .mark {
+		background: var(--accent);
+		color: var(--on-accent);
 	}
-	a:not(.button) {
-		color: var(--ink-2);
+	li a {
+		color: var(--ink);
 		text-decoration: none;
 	}
-	.unread a {
-		color: var(--ink);
-		font-weight: 500;
+	.fresh a {
+		font-weight: 600;
 	}
 	/* The whole row leads there; its button stays above. */
 	li a::after {
 		content: '';
 		position: absolute;
 		inset: 0;
-		border-radius: inherit;
+		border-radius: 0.8rem;
 	}
 	li a:focus-visible {
 		outline: none;
 	}
-	li:has(a:focus-visible) {
+	li a:focus-visible::after {
 		outline: var(--focus);
 		outline-offset: -3px;
 	}
@@ -135,15 +167,23 @@
 		position: relative;
 		grid-column: 2;
 		justify-self: start;
-		margin-inline-start: -0.9rem;
 	}
-	@container (min-width: 40rem) {
+	@container (min-width: 44rem) {
 		li {
-			grid-template-columns: auto minmax(0, 1fr) auto;
+			grid-template-columns: auto minmax(0, 1fr) auto auto;
 		}
+		time,
 		li button {
 			grid-column: auto;
-			margin: 0;
+		}
+	}
+	@container (min-width: 60rem) {
+		section {
+			grid-template-columns: 10rem minmax(0, 1fr);
+			padding-top: 0.75rem;
+		}
+		h2 {
+			padding-block: 1.35rem 0;
 		}
 	}
 </style>

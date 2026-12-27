@@ -340,6 +340,10 @@ test('what authors write cannot run anything, and images come from our own serve
 		'rel',
 		/nofollow/
 	);
+	// A folded part opens with its name.
+	await expect(page.getByText('echoes = true')).toBeHidden();
+	await page.locator('.prose summary').click();
+	await expect(page.getByText('echoes = true')).toBeVisible();
 	const image = page.locator('.prose').getByRole('img', { name: 'Screenshot' });
 	await image.scrollIntoViewIfNeeded();
 	await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1500);

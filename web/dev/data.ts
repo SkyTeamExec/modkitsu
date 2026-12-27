@@ -145,11 +145,16 @@ export function sampleData() {
 | \`darkness\` | \`0.7\` | How quickly light fades |
 | \`echoes\` | \`true\` | Sounds from unexplored tunnels |
 
+<details>
+<summary>dread.toml</summary>
+
 \`\`\`toml
 [dread]
 darkness = 0.7
 echoes = true
 \`\`\`
+
+</details>
 
 > Works on servers. Players without the mod can still join.
 

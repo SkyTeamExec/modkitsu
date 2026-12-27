@@ -1003,6 +1003,58 @@ form[aria-busy='true'] button {
 .prose img:is([width], :not([height])) {
 	height: auto;
 }
+.prose > details {
+	margin-top: 1.25rem;
+}
+/* A box with an arrow, so that people see there is something inside. */
+.prose details {
+	padding-inline: 1rem;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--radius);
+}
+.prose details[open] {
+	padding-bottom: 1rem;
+}
+/* The padding is of the box and not of what is in it, which can be bare text. */
+.prose summary {
+	position: relative;
+	margin-inline: -1rem;
+	padding: 0.6rem 1rem 0.6rem 2.6rem;
+	border-radius: calc(var(--radius) - 1px);
+	font-weight: 600;
+	transition: background-color 0.15s;
+}
+.prose summary:hover {
+	background: var(--hover);
+}
+.prose summary::before {
+	content: '';
+	position: absolute;
+	top: 1.2em;
+	left: 1.15rem;
+	width: 0.5rem;
+	height: 0.5rem;
+	border: solid currentColor;
+	border-width: 0 2px 2px 0;
+	rotate: -45deg;
+	transition: rotate 0.2s ease-out;
+}
+.prose details[open] > summary {
+	margin-bottom: 1rem;
+	border-bottom: 1px solid var(--line);
+	border-end-start-radius: 0;
+	border-end-end-radius: 0;
+}
+.prose details[open] > summary::before {
+	rotate: 45deg;
+}
+.prose summary :is(h2, h3, h4, h5, h6, p) {
+	display: inline;
+	font-size: inherit;
+}
+.prose details > * + * + * {
+	margin-top: 0.9rem;
+}
 .prose hr {
 	border: 0;
 	border-top: 1px solid var(--line);

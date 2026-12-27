@@ -67,11 +67,16 @@ Caves are too friendly. **Deep Dread** makes the dark below Y=0 worth fearing ag
 | `darkness` | `0.7` | How quickly light fades |
 | `echoes` | `true` | Sounds from unexplored tunnels |
 
+<details>
+<summary>dread.toml</summary>
+
 ```toml
 [dread]
 darkness = 0.7
 echoes = true
 ```
+
+</details>
 
 > Works on servers. Players without the mod can still join.
 

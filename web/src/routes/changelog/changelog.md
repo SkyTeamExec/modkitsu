@@ -18,6 +18,7 @@
 - New pages for your projects, the inbox, the revenue and the settings.
 - Administrators change lists, roles and settlements in dialogs, and see more about each person.
 - The menu of a project follows the order in which you fill it in, and managing one starts with its details.
+- Folded parts of a description look like something you can open.
 - Your projects show the same cards as the rest of the site.
 - New pages for the news and for the withdrawals that administrators send.
 

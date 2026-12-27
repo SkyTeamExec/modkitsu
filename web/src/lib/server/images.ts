@@ -33,6 +33,13 @@ export function outside(url: string): string | null {
 	return url.length > 2000 ? null : sign(`/rs:fit:1600:0/${Buffer.from(url).toString('base64url')}`);
 }
 
+/** An image from elsewhere, cut to a size of ours, or null for no image. */
+export function remote(url: string, size: keyof typeof sizes): Picture | null {
+	if (!url || url.length > 2000) return null;
+	const path = `/${sizes[size]}/${Buffer.from(url).toString('base64url')}`;
+	return { avif: sign(`${path}.avif`), webp: sign(`${path}.webp`) };
+}
+
 /** What a shared link shows of a project: its first screenshot, or else its icon. As JPEG or PNG,
  * since not every place that shows links reads newer formats. */
 export function shared(title: string, icon: string, screenshot = ''): Card | null {

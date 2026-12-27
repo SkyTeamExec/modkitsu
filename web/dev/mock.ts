@@ -352,14 +352,18 @@ on('GET', '/v1/projects', ({ query, viewer }) => {
 	return { items: items.map((p) => ({ ...inList(p), downloads_week: p.week })), next_cursor: null };
 });
 function createProject(owner: Data['users'][number], body: Asked<'/v1/projects', 'POST'>, copied = false) {
-	const { type, slug, title, summary, license = '', body_md = '' } = body;
+	const { type, slug, title, summary, license = '', body_md = '', organization_id } = body;
+	const home = organization_id ? db.organizations.find((o) => o.id === organization_id) : null;
+	check(home !== undefined, 'not_found', 'no such resource', 404);
+	const role = home?.members.find((m) => m.user_id === owner.id && m.accepted)?.role;
+	check(!home || role === 'owner' || role === 'maintainer', 'forbidden', 'not allowed', 403);
 	check(/^[a-z0-9-]{3,64}$/.test(slug), 'invalid_slug', 'slug must be 3 to 64 of a-z, 0-9 and -');
 	checkProject({ title, summary: summary ?? '', license, body_md });
 	check(!db.projects.some((p) => p.slug === slug), 'slug_taken', undefined, 409);
 	check(copied || !atModrinth.some((p) => p.slug === slug), 'slug_at_modrinth', undefined, 409);
 	const made: Data['projects'][number] = {
 		...{ id: newId(), type, slug, title, summary: summary ?? '', license, body_md, visibility: 'draft' },
-		...{ categories: [], featured_categories: [], disclosures: [], organization: null },
+		...{ categories: [], featured_categories: [], disclosures: [], organization: home },
 		...{ icon: '', gallery: [], downloads: 0, week: 0, created_at: now(), updated_at: now() },
 		members: [{ user_id: owner.id, role: 'owner', share_bps: 10_000, accepted: true }]
 	};
@@ -399,7 +403,16 @@ on('GET', '/v1/me/projects', (call) => {
 const atModrinth = [
 	{ id: 'AABBCCDD', slug: 'lantern-paths', title: 'Lantern Paths', type: 'mod' as const },
 	{ id: 'EEFFGGHH', slug: 'quiet-rain', title: 'Quiet Rain', type: 'resourcepack' as const }
-].map((p) => ({ ...p, summary: 'A project that exists in this demo only.', copied_to: '' }));
+].map((p, i) => ({
+	...{ ...p, summary: 'A project that exists in this demo only.', copied_to: '' },
+	icon_url: `https://example.com/${p.slug}.png`,
+	picture_url: i ? '' : `https://example.com/${p.slug}-scene.png`,
+	...{
+		loaders: i ? ['vanilla'] : ['fabric', 'quilt'],
+		categories: i ? ['realistic'] : ['adventure', 'mobs']
+	},
+	...{ downloads: 48_213 - i * 41_002, followers: 312 - i * 268, updated_at: now() }
+}));
 on('GET', '/v1/me/modrinth/projects', (call) => {
 	call.user();
 	return { items: atModrinth };
@@ -1383,6 +1396,12 @@ async function other(
 			headers: { 'content-type': headers.get('content-type') ?? 'image/png' }
 		});
 	}
+	// One cut to a size, as for the projects at Modrinth, is drawn like those of the samples.
+	const cut = /^\/[^/]+\/(rs:fill:[\d:]+)\/([\w-]+)\.(?:avif|webp)$/.exec(pathname);
+	if (cut)
+		return new Response(drawing(hash(cut[2]!), !/:(\d+):\1$/.test(cut[1]!)), {
+			headers: { 'content-type': 'image/svg+xml' }
+		});
 	const download = /^\/v1\/versions\/([^/]+)\/(test-)?download$/.exec(pathname);
 	if (download) {
 		const { files, status } = version(download[1]);

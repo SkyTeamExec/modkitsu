@@ -1280,6 +1280,11 @@ export interface paths {
 						body_md?: string;
 						/** @description SPDX identifier */
 						license: string;
+						/**
+						 * Format: uuid
+						 * @description makes it in this organization, for its maintainers and owners; session only
+						 */
+						organization_id?: string;
 					};
 				};
 			};
@@ -2280,6 +2285,23 @@ export interface paths {
 								type: 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader';
 								/** @description slug of the copy, or empty */
 								copied_to: string;
+								/** @description at Modrinth, or empty */
+								icon_url: string;
+								/** @description at Modrinth: the featured picture, else the first, or empty */
+								picture_url: string;
+								/** @description those there are here */
+								loaders: string[];
+								/** @description those there are here */
+								categories: string[];
+								/** @description at Modrinth */
+								downloads: number;
+								/** @description at Modrinth */
+								followers: number;
+								/**
+								 * Format: date-time
+								 * @description at Modrinth
+								 */
+								updated_at: string;
 							}[];
 						};
 					};

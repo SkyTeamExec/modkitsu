@@ -156,7 +156,11 @@ test('a project has categories, disclosures and an organization', async ({ brows
 	await shot(page, 'organization-new');
 	await page.getByRole('button', { name: 'Create organization' }).click();
 	await expect(page).toHaveURL(`/organizations/${club}/settings`);
-	await choose(page, 'Bring in a project', `Tagged ${id}`);
+	const manage = page.getByRole('navigation', { name: 'Manage organization' });
+	await shot(page, 'organization-settings');
+	await manage.getByRole('link', { name: 'Projects' }).click();
+	await main(page).getByRole('link', { name: 'Bring in a project' }).click();
+	await choose(page, 'Project', `Tagged ${id}`);
 	await page.getByRole('button', { name: 'Bring in' }).click();
 	await expect(
 		main(page)
@@ -166,13 +170,37 @@ test('a project has categories, disclosures and an organization', async ({ brows
 
 	const friend = await person(browser, `friend${id}`);
 	expect((await friend.request.get(`/dashboard/${slug}`)).status()).toBe(404);
+	await shot(page, 'organization-projects');
+	// One made there belongs to it from the start.
+	await main(page).getByRole('link', { name: 'New project' }).click();
+	await expect(combo(page, 'Belongs to')).toContainText(`Club ${id}`);
+	await page.getByLabel('Address').fill(`made-${id}`);
+	await page.getByLabel('Title').fill(`Made ${id}`);
+	await page.getByLabel('Summary').fill('Made in an organization');
+	await combo(page, 'License').fill('MIT');
+	await shot(page, 'organization-new-project');
+	await page.getByRole('button', { name: 'Create project' }).click();
+	await expect(page).toHaveURL(`/dashboard/made-${id}`);
+	await open(page, `/organizations/${club}/settings/projects`);
+	await expect(main(page).getByRole('link', { name: `Made ${id}` })).toBeVisible();
+	await manage.getByRole('link', { name: 'Members' }).click();
+	await main(page).getByRole('link', { name: 'Invite somebody' }).click();
 	await page.getByLabel('User name').fill(`nobody${id}`);
 	await page.getByRole('button', { name: 'Send invitation' }).click();
 	await expect(page.getByLabel('User name')).toHaveAttribute('aria-invalid', 'true');
 	await page.getByLabel('User name').fill(`friend${id}`);
 	await page.getByRole('button', { name: 'Send invitation' }).click();
-	await expect(combo(page, `Role of friend${id}`)).toBeVisible();
-	await shot(page, 'organization-settings');
+	// Roles change in a dialog.
+	const friends = main(page)
+		.getByRole('listitem')
+		.filter({ hasText: `friend${id}` });
+	await expect(friends).toContainText('Uploader');
+	await friends.getByRole('link', { name: `Role of friend${id}` }).click();
+	await page.getByRole('radio', { name: 'Viewer' }).check();
+	await page.getByRole('button', { name: 'Save role' }).click();
+	await expect(friends).toContainText('Viewer');
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await shot(page, 'organization-members');
 	await open(friend, '/organizations');
 	await shot(friend, 'organizations-invited');
 	await friend.getByRole('button', { name: `Accept Club ${id}` }).click();
@@ -184,6 +212,7 @@ test('a project has categories, disclosures and an organization', async ({ brows
 	await expect(friend.getByRole('link', { name: new RegExp(`^friend${id}`) })).toBeVisible();
 	await shot(friend, 'organization');
 
+	await manage.getByRole('link', { name: 'Details' }).click();
 	await page.getByRole('button', { name: `Dissolve Club ${id}` }).click();
 	await agree(page, 'Dissolve');
 	await expect(page).toHaveURL('/organizations');

@@ -617,7 +617,7 @@ services:
       IMGPROXY_KEY: 6465762d6f6e6c792d696d6770726f78792d6b6579 # DEV ONLY
       IMGPROXY_SALT: 6465762d6f6e6c792d696d6770726f78792d73616c74 # DEV ONLY
       IMGPROXY_URL_REPLACEMENTS: own:=http://rustfs:9000/modkitsu-public/img/
-      IMGPROXY_ALLOWED_SOURCES: http://rustfs:9000/modkitsu-public/img/,https://
+      IMGPROXY_ALLOWED_SOURCES: http://rustfs:9000/modkitsu-public/img/,http://fakeoauth:9096/data/,https://
       IMGPROXY_MAX_REDIRECTS: "3"
       IMGPROXY_MAX_ANIMATION_FRAMES: "100"
       IMGPROXY_MAX_ANIMATION_FRAME_RESOLUTION: "1"

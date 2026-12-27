@@ -1,17 +1,27 @@
 <script lang="ts">
 	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
+	import Dialog from '#lib/components/Dialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import Problem from '#lib/components/Problem.svelte';
-	import { TYPES } from '#lib/content.ts';
-	import { at, submit } from '#lib/form.ts';
+	import ProjectList from '#lib/components/ProjectList.svelte';
+	import type { Card } from '#lib/server/cards.ts';
+	import { at, submit, takes } from '#lib/form.ts';
 
 	let { data, form } = $props();
 	let copied = $derived(form && 'copied' in form ? form.copied : undefined);
 	let failed = $derived(form && 'problem' in form ? form : undefined);
+	let copies = $derived(Object.fromEntries(data.projects?.map((p) => [p.id, p.copied_to]) ?? []));
 	const slugProblems = ['invalid_slug', 'slug_taken', 'slug_at_modrinth'];
+	// The address is the one at Modrinth. Only when that cannot be had here, its owner chooses another.
+	let taken = $derived(slugProblems.includes(failed?.problem?.code ?? '') ? failed : undefined);
+	let one = $derived(data.projects?.find((p) => p.id === taken?.id));
+	let choosing = $derived(!!one);
+	const lead = ({ id }: Card) => ({
+		href: copies[id] ? `/dashboard/${copies[id]}/versions` : `https://modrinth.com/project/${id}`
+	});
 	const count = (n: number) => `${n} ${n === 1 ? 'version' : 'versions'}`;
 </script>
 
@@ -41,59 +51,35 @@
 			</Notice>
 		{/if}
 	</div>
+	{#if !taken}<Problem problem={failed?.problem} />{/if}
 	<div class="split">
 		<div class="stack">
 			{#if data.projects?.length}
-				<ul>
-					{#each data.projects as p (p.id)}
-						{let mine = $derived(failed?.id === p.id ? failed : undefined)}
-						<li class="panel stack">
-							<div>
-								<h2>{p.title}</h2>
-								<p class="muted">{TYPES[p.type].one}</p>
-								<p>{p.summary}</p>
-							</div>
-							{#if p.copied_to}
-								<p>Copied. <a href="/dashboard/{p.copied_to}/versions">Open {p.title}</a></p>
-							{:else}
-								<form method="POST" class="stack" {@attach enhance(submit())}>
-									<input type="hidden" name="id" value={p.id} />
-									<Field
-										label="Address"
-										hint="The end of the page's link. Cannot be changed later."
-										error={at(mine?.problem, ...slugProblems)}
-									>
-										{#snippet control(attrs)}
-											<input
-												name="slug"
-												minlength="3"
-												maxlength="64"
-												pattern="[a-z0-9\-]+"
-												title="small letters, digits and hyphens"
-												required
-												autocomplete="off"
-												autocapitalize="none"
-												spellcheck="false"
-												value={mine?.slug ?? p.slug}
-												{...attrs}
-											/>
-										{/snippet}
-									</Field>
-									<Problem problem={mine?.problem} fields={slugProblems} />
-									<div>
-										<button class="primary">Copy<span class="visually-hidden"> {p.title}</span></button>
-									</div>
-								</form>
-							{/if}
-						</li>
-					{/each}
-				</ul>
+				<h2 class="visually-hidden">Projects at Modrinth</h2>
+				<ProjectList items={data.projects} cards {lead}>
+					{#snippet action(item)}
+						{#if copies[item.id]}
+							<a class="button" {...lead(item)}>
+								Open the copy<span class="visually-hidden"> of {item.title}</span>
+							</a>
+						{:else}
+							<form method="POST" {@attach enhance(submit())}>
+								<input type="hidden" name="id" value={item.id} />
+								<input type="hidden" name="slug" value={item.slug} />
+								<button
+									class="primary"
+									data-confirm="Copy {item.title} to ModKitsu? It gets the address /projects/{item.slug} and stays a draft until you submit its versions."
+									data-action="Copy project"
+								>
+									Copy<span class="visually-hidden"> {item.title}</span>
+								</button>
+							</form>
+						{/if}
+					{/snippet}
+				</ProjectList>
 			{:else if data.projects}
 				<EmptyState title="Nothing to copy">
-					<p>
-						The Modrinth account you linked owns no public project of a type we have. Shaders have no place
-						here yet.
-					</p>
+					<p>The Modrinth account you linked owns no public project of a type we have.</p>
 				</EmptyState>
 			{:else if data.problem?.code !== 'modrinth_not_linked'}
 				<Problem problem={data.problem} />
@@ -122,26 +108,57 @@
 			<p>Read the <a href="/legal/content-rules">content rules</a> first.</p>
 		</aside>
 	</div>
+
+	<Dialog bind:open={choosing} title="Choose another address">
+		{#if one && taken}
+			<form method="POST" class="stack" {@attach enhance(submit())}>
+				<input type="hidden" name="id" value={one.id} />
+				<p>{one.title} cannot have the address it has at Modrinth.</p>
+				<Field
+					label="Address"
+					hint="The end of the page's link. Cannot be changed later."
+					error={at(taken.problem, ...slugProblems)}
+				>
+					{#snippet control(attrs)}
+						<input
+							name="slug"
+							minlength="3"
+							maxlength="64"
+							pattern="[a-z0-9\-]+"
+							title="small letters, digits and hyphens"
+							required
+							autocomplete="off"
+							autocapitalize="none"
+							spellcheck="false"
+							value={taken.slug}
+							{...attrs}
+						/>
+					{/snippet}
+				</Field>
+				<div class="answers">
+					<a class="button" href="/dashboard/modrinth" onclick={(e) => takes(e) && (choosing = false)}>
+						Cancel
+					</a>
+					<button class="primary">Copy project</button>
+				</div>
+			</form>
+		{/if}
+	</Dialog>
 </div>
 
 <style>
+	.stack {
+		--dialog: 32rem;
+	}
 	[role='status']:not(:has(*)) {
 		position: absolute;
-	}
-	.split ul {
-		display: grid;
-		gap: 1rem;
-		padding: 0;
-		list-style: none;
-	}
-	li h2 {
-		font-size: 1.125rem;
 	}
 	aside {
 		display: grid;
 		gap: 0.9rem;
 	}
 	aside ul {
+		display: grid;
 		gap: 0.6rem;
 		padding-inline-start: 1.25rem;
 		list-style: disc;

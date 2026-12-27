@@ -16,9 +16,24 @@
 	import ProjectIcon from './ProjectIcon.svelte';
 	// `query` keeps the chosen version and loader on the way to a download. `cards` sets the projects
 	// side by side, each under a picture of it. `action` is a button for each one. `manage` is for the
-	// team: it leads to the pages behind each project and says who can see it.
-	type Props = { items: Card[]; query?: string; cards?: boolean; manage?: boolean; action?: Snippet<[Card]> };
-	let { items, query = '', cards = false, manage = false, action }: Props = $props();
+	// team: it leads to the pages behind each project and says who can see it. `lead` is where a card
+	// leads instead.
+	type Props = {
+		items: Card[];
+		query?: string;
+		cards?: boolean;
+		manage?: boolean;
+		action?: Snippet<[Card]>;
+		lead?: (item: Card) => { href: string };
+	};
+	let {
+		items,
+		query = '',
+		cards = false,
+		manage = false,
+		action,
+		lead = ({ slug }) => ({ href: `${manage ? '/dashboard' : '/projects'}/${slug}${query}` })
+	}: Props = $props();
 
 	// When a filter changes the list, projects that stay move to their new place and new ones fade in.
 	let list = $state<HTMLElement>();
@@ -63,7 +78,7 @@
 			<ProjectIcon icon={item.picture} type={item.type} />
 			<div class="what">
 				<div class="name">
-					<h3><a href="{manage ? '/dashboard' : '/projects'}/{item.slug}{query}">{item.title}</a></h3>
+					<h3><a {...lead(item)}>{item.title}</a></h3>
 					{#if item.by}<span>by <a href={item.by.href}>{item.by.name}</a></span>{/if}
 				</div>
 				<p>{item.summary}</p>
@@ -273,5 +288,8 @@
 	}
 	.cards dl {
 		align-self: end;
+	}
+	.cards .action :global(:is(button, .button)) {
+		width: 100%;
 	}
 </style>

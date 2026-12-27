@@ -191,3 +191,29 @@ func TestOrganizationPictureAndErasure(t *testing.T) {
 	}
 	a.want(t, nil, "GET", "/v1/organizations/pictured", "", 404, "")
 }
+
+func TestCreateProjectInOrganization(t *testing.T) {
+	a := start(t)
+	o := a.studio(t, "forge")
+	body := func(slug, organization string) string {
+		return `{"slug":"` + slug + `","type":"mod","title":"Made here","summary":"x","license":"MIT","organization_id":"` + organization + `"}`
+	}
+	for _, c := range []who{newUser(), o.viewer, o.uploader} {
+		a.want(t, c, "POST", "/v1/projects", body("made-here", o.id), 403, "")
+	}
+	token := *o.maintainer
+	token.Token, token.Scopes = true, []string{auth.ScopeProjectWrite}
+	a.want(t, &token, "POST", "/v1/projects", body("made-here", o.id), 403, "") // tokens do not manage organizations
+	a.want(t, o.maintainer, "POST", "/v1/projects", body("made-here", newUser().ID.String()), 404, "")
+
+	// Nothing was left behind by those: the address is still free.
+	r := a.want(t, o.maintainer, "POST", "/v1/projects", body("made-here", o.id), 201, "")
+	if !strings.Contains(r.Raw, `"slug":"forge"`) {
+		t.Errorf("created = %s", r.Raw)
+	}
+	for want, c := range map[string]who{"owner": o.owner, "uploader": o.uploader, "viewer": o.viewer} {
+		if got := a.want(t, c, "GET", "/v1/projects/"+r.S("id"), "", 200, "").S("member_role"); got != want {
+			t.Errorf("role = %q, want %q", got, want)
+		}
+	}
+}

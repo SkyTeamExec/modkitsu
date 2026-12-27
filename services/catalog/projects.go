@@ -106,12 +106,16 @@ func (f projectFields) check() error {
 
 func (a *api) createProject(w http.ResponseWriter, r *http.Request) error {
 	in, ok := httpx.DecodeJSON[struct {
-		Slug string `json:"slug"`
-		Type string `json:"type"`
+		Slug         string     `json:"slug"`
+		Type         string     `json:"type"`
+		Organization *uuid.UUID `json:"organization_id,omitempty"`
 		projectFields
 	}](w, r)
 	if !ok {
 		return nil
+	}
+	if in.Organization != nil && caller(r).Token {
+		return httpx.ErrForbidden // organizations are managed in a session only
 	}
 	key, err := httpx.IdempotencyKey(r)
 	if err != nil {
@@ -140,8 +144,16 @@ func (a *api) createProject(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		if !replay {
-			if _, err := tx.Exec(r.Context(), `INSERT INTO projects (id, slug, type, title, summary, body_md, license)
-				VALUES ($1, $2, $3, $4, $5, $6, $7)`, id, in.Slug, in.Type, in.Title, in.Summary, in.Body, in.License); err != nil {
+			if in.Organization != nil {
+				// Locked, so that a role taken away meanwhile counts. The same role brings a finished project in.
+				if _, role, err := loadOrganization(r.Context(), tx, "id = $1 FOR UPDATE", *in.Organization, caller(r).UserID); err != nil {
+					return err
+				} else if role < maintainer {
+					return httpx.ErrForbidden
+				}
+			}
+			if _, err := tx.Exec(r.Context(), `INSERT INTO projects (id, slug, type, title, summary, body_md, license, organization_id)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, id, in.Slug, in.Type, in.Title, in.Summary, in.Body, in.License, in.Organization); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(r.Context(), `INSERT INTO project_members (project_id, user_id, role, share_bps, accepted)

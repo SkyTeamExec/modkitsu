@@ -1,6 +1,9 @@
 import { fail } from '@sveltejs/kit';
 import { api, attempt, ok } from '#lib/server/api.ts';
+import type { Card } from '#lib/server/cards.ts';
 import { read } from '#lib/server/form.ts';
+import { remote } from '#lib/server/images.ts';
+import { listed } from '#lib/server/projects.ts';
 import { signedIn } from '#lib/server/session.ts';
 
 export async function load(event) {
@@ -9,7 +12,15 @@ export async function load(event) {
 		attempt(api(event).GET('/v1/me/modrinth/projects')),
 		ok(api(event).GET('/v1/auth/providers'))
 	]);
-	return { projects: data?.items, problem, offered: offered.includes('modrinth') };
+	// The same cards as everywhere, with the numbers and pictures of Modrinth.
+	const projects = data?.items.map(
+		({ icon_url, picture_url, copied_to, ...p }): Card & { copied_to: string } => ({
+			...listed({ ...p, icon: '' }),
+			...{ by: undefined, visibility: undefined, followers: p.followers, copied_to },
+			...{ picture: remote(icon_url, 'icon'), scene: remote(picture_url, 'cover') }
+		})
+	);
+	return { projects, problem, offered: offered.includes('modrinth') };
 }
 
 export const actions = {

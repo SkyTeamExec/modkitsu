@@ -31,6 +31,14 @@ func TestCopyFromModrinth(t *testing.T) {
 		got.Items[0].Type != "mod" || got.Items[0].Slug != "caves-"+me.ID.String() || got.Items[0].Copy != "" || got.Items[1].Type != "datapack" {
 		t.Fatalf("list = %+v %v", got, err)
 	}
+	// What a card shows. Tags that are unknown here are left out.
+	if i := got.Items[0]; i.Downloads != 1234 || i.Followers != 56 || i.Updated.Year() != 2026 || !strings.HasSuffix(i.Icon, "/data/icon_96.webp") ||
+		!strings.HasSuffix(i.Picture, "/data/shot.png") || !slices.Equal(i.Loaders, []string{"fabric"}) || !slices.Equal(i.Categories, []string{"world-generation"}) {
+		t.Errorf("card = %+v", i)
+	}
+	if !slices.Equal(got.Items[1].Loaders, []string{"vanilla"}) {
+		t.Errorf("loaders of a data pack = %q", got.Items[1].Loaders)
+	}
 
 	a.want(t, me, "POST", copyOf("Caves", me), `{"slug":"No"}`, 422, "invalid_slug")
 	a.want(t, me, "POST", copyOf("helped", me), `{"slug":"helped"}`, 404, "")
@@ -152,6 +160,20 @@ func TestConvertFromModrinth(t *testing.T) {
 	} {
 		if got := p.kind(); got != kind {
 			t.Errorf("%v = %q", p, got)
+		}
+	}
+}
+
+func TestCoverFromModrinth(t *testing.T) {
+	for in, want := range map[string]string{
+		`{}`: "",
+		`{"gallery":[{"url":"small","raw_url":"first"},{"raw_url":"second"}]}`:                   "first",
+		`{"gallery":[{"raw_url":"first"},{"url":"small","raw_url":"featured","featured":true}]}`: "featured",
+		`{"gallery":[{"url":"small"}]}`: "small",
+	} {
+		var p modrinthProject
+		if err := json.Unmarshal([]byte(in), &p); err != nil || p.cover() != want {
+			t.Errorf("cover of %s = %q %v, want %q", in, p.cover(), err, want)
 		}
 	}
 }

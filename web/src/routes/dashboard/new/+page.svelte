@@ -8,7 +8,7 @@
 	import { TYPES } from '#lib/content.ts';
 	import { at, submit } from '#lib/form.ts';
 
-	let { form } = $props();
+	let { data, form } = $props();
 	const slugProblems = ['invalid_slug', 'slug_taken', 'slug_at_modrinth'];
 	const fields = ['type', 'slug', 'title', 'summary', 'license', 'body'].map((name) => `invalid_${name}`);
 </script>
@@ -19,6 +19,22 @@
 	<h1>New project</h1>
 	<div class="split">
 		<form method="POST" class="stack panel" {@attach enhance(submit('Project created'))}>
+			{#if data.organizations.length}
+				<Field
+					label="Belongs to"
+					hint="In an organization its members get their role in the project, and its owners own it."
+				>
+					{#snippet control(attrs)}
+						<Select
+							name="organization"
+							label="Belongs to"
+							value={form?.values.organization ?? data.organization}
+							options={[{ value: '', label: 'Only you' }, ...data.organizations]}
+							{...attrs}
+						/>
+					{/snippet}
+				</Field>
+			{/if}
 			<Field label="Type" hint="Cannot be changed later" error={at(form?.problem, 'invalid_type')}>
 				{#snippet control(attrs)}
 					<Select

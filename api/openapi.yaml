@@ -438,7 +438,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: {type: object, required: [slug, type, title, summary, license], properties: {slug: {type: string, pattern: "^[a-z0-9-]{3,64}$"}, type: {enum: [mod, plugin, modpack, resourcepack, datapack, shader]}, title: {type: string, maxLength: 100}, summary: {type: string, maxLength: 300}, body_md: {type: string}, license: {type: string, description: SPDX identifier}}}
+            schema: {type: object, required: [slug, type, title, summary, license], properties: {slug: {type: string, pattern: "^[a-z0-9-]{3,64}$"}, type: {enum: [mod, plugin, modpack, resourcepack, datapack, shader]}, title: {type: string, maxLength: 100}, summary: {type: string, maxLength: 300}, body_md: {type: string}, license: {type: string, description: SPDX identifier}, organization_id: {type: string, format: uuid, description: "makes it in this organization, for its maintainers and owners; session only"}}}
       responses:
         "201":
           description: "created"
@@ -738,7 +738,7 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, slug, title, summary, type, copied_to]
+                      required: [id, slug, title, summary, type, copied_to, icon_url, picture_url, loaders, categories, downloads, followers, updated_at]
                       properties:
                         id: {type: string, description: "at Modrinth"}
                         slug: {type: string, description: "a proposal; the caller chooses"}
@@ -746,6 +746,13 @@ paths:
                         summary: {type: string}
                         type: {enum: [mod, plugin, modpack, resourcepack, datapack, shader]}
                         copied_to: {type: string, description: "slug of the copy, or empty"}
+                        icon_url: {type: string, description: "at Modrinth, or empty"}
+                        picture_url: {type: string, description: "at Modrinth: the featured picture, else the first, or empty"}
+                        loaders: {type: array, items: {type: string}, description: "those there are here"}
+                        categories: {type: array, items: {type: string}, description: "those there are here"}
+                        downloads: {type: integer, description: "at Modrinth"}
+                        followers: {type: integer, description: "at Modrinth"}
+                        updated_at: {type: string, format: date-time, description: "at Modrinth"}
         default: {$ref: "#/components/responses/problem"}
   /v1/me/modrinth/projects/{modrinth_id}/copy:
     post:

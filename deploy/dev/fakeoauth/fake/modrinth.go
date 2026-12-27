@@ -29,7 +29,8 @@ func modrinthRoutes(mux *http.ServeMux, picture http.HandlerFunc) {
 				"project_type": kind, "loaders": []string{"fabric"}, "client_side": "required", "server_side": "unsupported",
 				"license": object{"id": "MIT"}, "categories": []string{"worldgen"}, "additional_categories": []string{"unheard-of"},
 				"team": "own~" + id, "organization": nil, "icon_url": site + "/data/icon_96.webp", "raw_icon_url": site + "/data/icon.png",
-				"gallery": []object{{"url": site + "/data/shot_350.webp", "raw_url": site + "/data/shot.png"}}}
+				"gallery":   []object{{"url": site + "/data/shot_350.webp", "raw_url": site + "/data/shot.png"}},
+				"downloads": 1234, "followers": 56, "updated": "2026-03-01T00:00:00Z"}
 			for k, v := range more {
 				p[k] = v
 			}
@@ -104,7 +105,7 @@ func modrinthRoutes(mux *http.ServeMux, picture http.HandlerFunc) {
 	})
 	mux.HandleFunc("GET /data/{name}", func(w http.ResponseWriter, r *http.Request) {
 		switch name := r.PathValue("name"); {
-		case strings.HasSuffix(name, ".png"):
+		case strings.HasSuffix(name, ".png"), strings.HasSuffix(name, ".webp"):
 			picture(w, r)
 		case strings.HasSuffix(name, ".jar"):
 			_, _ = w.Write(jar(name))

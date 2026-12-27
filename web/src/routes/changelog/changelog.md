@@ -10,6 +10,7 @@
 - The page of a version shows what changed, what it runs on, and how to use it in a Gradle build.
 - Descriptions and changelogs show images. They come through our server, so that no other site learns who reads a page.
 - A banner for each post in the news.
+- Make a project in an organization right away, instead of moving it there afterwards.
 
 ### Changed
 
@@ -19,6 +20,8 @@
 - Administrators change lists, roles and settlements in dialogs, and see more about each person.
 - The menu of a project follows the order in which you fill it in, and managing one starts with its details.
 - Folded parts of a description look like something you can open.
+- Copying from Modrinth shows your projects there as cards, with their pictures, downloads and followers.
+- Managing an organization has pages for details, projects and members, and roles change in a dialog.
 - Your projects show the same cards as the rest of the site.
 - New pages for the news and for the withdrawals that administrators send.
 

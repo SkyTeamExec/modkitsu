@@ -98,9 +98,12 @@ type modrinthProject struct {
 	Icon       string   `json:"icon_url"`
 	RawIcon    string   `json:"raw_icon_url"` // as uploaded; the other one is scaled down
 	Gallery    []struct {
-		URL string
-		Raw string `json:"raw_url"`
+		URL      string
+		Raw      string `json:"raw_url"`
+		Featured bool
 	}
+	Downloads, Followers int64
+	Updated              time.Time
 }
 
 type modrinthFile struct {
@@ -312,6 +315,15 @@ type modrinthItem struct {
 	Summary string `json:"summary"`
 	Type    string `json:"type"`
 	Copy    string `json:"copied_to"` // slug of the project here, if it was copied
+
+	// What they are at Modrinth; the addresses of the pictures too.
+	Icon       string    `json:"icon_url"`
+	Picture    string    `json:"picture_url"`
+	Loaders    []string  `json:"loaders"`
+	Categories []string  `json:"categories"`
+	Downloads  int64     `json:"downloads"`
+	Followers  int64     `json:"followers"`
+	Updated    time.Time `json:"updated_at"`
 }
 
 func (a *api) listModrinth(w http.ResponseWriter, r *http.Request) error {
@@ -329,11 +341,20 @@ func (a *api) listModrinth(w http.ResponseWriter, r *http.Request) error {
 	if _, err := pgx.ForEachRow(rows, []any{&id, &slug}, func() error { copies[id] = slug; return nil }); err != nil {
 		return err
 	}
+	loaders, err := tagSet(r.Context(), a.pool, "loader")
+	if err != nil {
+		return err
+	}
+	categories, err := tagSet(r.Context(), a.pool, "category")
+	if err != nil {
+		return err
+	}
 	items := []modrinthItem{}
 	for _, p := range projects {
 		if kind := p.kind(); kind != "" {
 			slug := strings.Trim(notInSlug.ReplaceAllString(strings.ToLower(p.Slug), "-"), "-")
-			items = append(items, modrinthItem{p.ID, slug, p.Title, p.Description, kind, copies[p.ID]})
+			items = append(items, modrinthItem{p.ID, slug, p.Title, p.Description, kind, copies[p.ID], cmp.Or(p.Icon, p.RawIcon), p.cover(),
+				thoseIn(p.loaders(), loaders), thoseIn(p.categories(), categories), p.Downloads, p.Followers, p.Updated})
 		}
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": items})
@@ -489,6 +510,33 @@ func (p modrinthProject) categories() []string {
 		ids[i] = cmp.Or(categoryNames[id], id)
 	}
 	return ids
+}
+
+func (p modrinthProject) loaders() []string {
+	names := make([]string, len(p.Loaders))
+	for i, l := range p.Loaders {
+		names[i] = cmp.Or(loaderNames[l], l)
+	}
+	return names
+}
+
+func thoseIn(ids []string, tags map[string]bool) []string {
+	return slices.DeleteFunc(append([]string{}, distinct(ids)...), func(id string) bool { return !tags[id] })
+}
+
+// cover is the picture its owner put first, or else the first there is.
+func (p modrinthProject) cover() string {
+	if len(p.Gallery) == 0 {
+		return ""
+	}
+	g := p.Gallery[0]
+	for _, other := range p.Gallery {
+		if other.Featured {
+			g = other
+			break
+		}
+	}
+	return cmp.Or(g.Raw, g.URL)
 }
 
 func (p modrinthProject) pictures() (out []fetchData) {

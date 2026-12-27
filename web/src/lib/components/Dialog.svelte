@@ -45,6 +45,10 @@
 		background: var(--panel);
 		color: inherit;
 	}
+	/* Without scripts, and until they run, it lies in the page and not above all of it. */
+	dialog[open]:not(:modal) {
+		z-index: 2;
+	}
 	dialog::backdrop {
 		background: rgb(var(--veil) / 0.7);
 	}

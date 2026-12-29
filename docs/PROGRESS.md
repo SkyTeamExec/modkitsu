@@ -131,7 +131,7 @@ Lighthouse 12, simulated slow phone and desktop, compose stack in the sandbox:
 - [x] What a project needs and what depends on it
 - [x] Organizations with members, projects and a picture
 - [x] Long lists of choices open in a small box that scrolls
-- [x] Seasons: snow, lunar, spring, summer and autumn, turned on and off at `/admin/seasons`, by hand or by a schedule of dates
+- [x] Seasons: snow, lunar, spring, summer, autumn, halloween, newyear, ramadan, earth, minecraft and anniversary, each with things of its own in the landscape, turned on and off at `/admin/seasons`, by hand or by a schedule of dates
 - [x] A new animation for lists and menus
 
 ## Decisions
@@ -277,7 +277,6 @@ Read: every endpoint, the calls between services, the web server, logs, erasure 
 - `/v1/me/export` does not include follows, comments, notifications or preferences.
 - A sole owner who deletes their account leaves the project without members.
 - The dates of the season Lunar move every year; an administrator changes them at `/admin/seasons`. The default is that of 2027.
-- In summer the mascot wears her usual clothes: the summer model is not used (`wardrobe` in `web/src/lib/fox/pictures.ts`).
 - The mascot is a set of pictures made from 3D models that are not in the repository (`web/dev/mascot.ts`).
 - Only the cape of ModKitsu can be worn (`capePixels` in `services/identity/skins.go`). Capes uploaded before stay until their owner deletes them.
 - Skins cannot be reported through moderation; staff cannot remove one.
@@ -292,6 +291,8 @@ Read: every endpoint, the calls between services, the web server, logs, erasure 
 - Offline names are only kept apart within ModKitsu: one can be the name of a Microsoft account at Mojang. Nobody chooses theirs, and it stays when the user name changes; only raising `epoch` with a new name in the database changes it.
 - Somebody who sets the clock of their computer back to within a lease prolongs it, until they sync again.
 - A settlement that is reversed after its money was withdrawn leaves a balance below zero, which later months fill up.
+
+- Only snow, lunar, spring, summer and autumn have mascot models; the others and borrow clothes (`borrowed` in `web/src/lib/fox/pictures.ts`).
 
 ## Blockers (need the user)
 

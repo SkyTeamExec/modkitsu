@@ -6,11 +6,18 @@ const files = import.meta.glob<string>('./pictures/*/*.webp', {
 	query: '?url',
 	import: 'default'
 });
-/** shortcut: summer has no pictures of its own; delete this when dev/mascot.ts has a model for it. */
-const wardrobe = (season: Season) => (season === 'summer' ? 'none' : season);
+/** shortcut: no models for these yet, they borrow; delete an entry when dev/mascot.ts draws its own. */
+const borrowed: Partial<Record<Season, Season>> = {
+	halloween: 'autumn',
+	newyear: 'snow',
+	ramadan: 'none',
+	earth: 'spring',
+	minecraft: 'none',
+	anniversary: 'none'
+};
 
 export const picture = (name: Clip | Still, season: Season) =>
-	files[`./pictures/${wardrobe(season)}/${name}.webp`]!;
+	files[`./pictures/${borrowed[season] ?? season}/${name}.webp`]!;
 
 const kept = new Map<string, Promise<unknown>>();
 /** So that a movement begins with its picture and not with a gap. */

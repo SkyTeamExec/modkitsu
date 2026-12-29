@@ -11,7 +11,11 @@ import (
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
 )
 
-var seasons = []string{"none", "snow", "lunar", "spring", "summer", "autumn"}
+var seasons = []string{"none", "snow", "lunar", "spring", "summer", "autumn", "halloween", "newyear", "ramadan", "earth", "minecraft", "anniversary"}
+
+// rank says which period wins a day that several hold: a short festival, then Ramadan, then the season of the
+// year. Two of one rank cannot share a day.
+var rank = map[string]int{"ramadan": 1, "lunar": 2, "halloween": 2, "newyear": 2, "earth": 2, "minecraft": 2, "anniversary": 2}
 
 // period is when a season is on by itself: MM-DD, both days included.
 type period struct {
@@ -51,8 +55,7 @@ func seasonOn(periods []period, now time.Time) string {
 	day := now.UTC().Format("01-02")
 	on := "none"
 	for _, p := range periods {
-		// The Lunar New Year lies within another season, and goes before it.
-		if p.holds(day) && (on == "none" || p.Season == "lunar") {
+		if p.holds(day) && (on == "none" || rank[p.Season] > rank[on]) {
 			on = p.Season
 		}
 	}
@@ -62,7 +65,7 @@ func seasonOn(periods []period, now time.Time) string {
 func validPeriods(periods []period) error {
 	for i, p := range periods {
 		if p.Season == "none" || !slices.Contains(seasons, p.Season) {
-			return httpx.Invalid("invalid_season", "a period is for snow, lunar, spring, summer or autumn")
+			return httpx.Invalid("invalid_season", "a period is for snow, lunar, spring, summer, autumn, halloween, newyear, ramadan, earth, minecraft or anniversary")
 		}
 		for _, day := range []string{p.Starts, p.Ends} {
 			// A leap year, so that the 29th of February is a day.
@@ -74,7 +77,7 @@ func validPeriods(periods []period) error {
 			if q.Season == p.Season {
 				return httpx.Invalid("invalid_period", p.Season+" has two periods")
 			}
-			if p.Season != "lunar" && q.Season != "lunar" && (p.holds(q.Starts) || q.holds(p.Starts)) {
+			if rank[p.Season] == rank[q.Season] && (p.holds(q.Starts) || q.holds(p.Starts)) {
 				return httpx.Invalid("invalid_period", "the periods of "+q.Season+" and "+p.Season+" overlap")
 			}
 		}
@@ -102,7 +105,7 @@ func (a *api) patchSeason(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	if in.Chosen != nil && !slices.Contains(seasons, *in.Chosen) {
-		return httpx.Invalid("invalid_season", "chosen must be none, snow, lunar, spring, summer or autumn")
+		return httpx.Invalid("invalid_season", "chosen must be none, snow, lunar, spring, summer, autumn, halloween, newyear, ramadan, earth, minecraft or anniversary")
 	}
 	if in.Periods != nil {
 		if err := validPeriods(*in.Periods); err != nil {

@@ -21,12 +21,18 @@ test('an administrator turns the seasons on and off, and a visitor stops the sno
 	const seen = [await colour()];
 	const coats: (string | null)[] = [];
 	try {
-		for (const [id, name, drift] of [
-			['snow', 'Snow', 'Snow'],
-			['lunar', 'Lunar', 'Lanterns'],
-			['spring', 'Spring', 'Petals'],
-			['summer', 'Summer', 'Fireflies'],
-			['autumn', 'Autumn', 'Leaves']
+		for (const [id, name, drift, thing] of [
+			['snow', 'Snow', 'Snow', 'snowman'],
+			['lunar', 'Lunar', 'Lanterns', 'lantern-post'],
+			['spring', 'Spring', 'Petals', 'picnic'],
+			['summer', 'Summer', 'Fireflies', 'umbrella'],
+			['autumn', 'Autumn', 'Leaves', 'pumpkin'],
+			['newyear', 'New Year', 'Confetti', 'firework'],
+			['ramadan', 'Ramadan', 'Stars', 'crescent'],
+			['earth', 'Earth Day', 'Seedlings', 'globe'],
+			['minecraft', 'Minecraft birthday', 'Blocks', 'pickaxe'],
+			['anniversary', 'ModKitsu birthday', 'Sparks', 'fox-flag'],
+			['halloween', 'Halloween', 'Bats', 'jack-o-lantern']
 		] as const) {
 			await main(admin)
 				.getByRole('button', { name: `Turn on ${name}` })
@@ -41,6 +47,8 @@ test('an administrator turns the seasons on and off, and a visitor stops the sno
 				'true'
 			);
 			await expect(flakes).toHaveCount(36);
+			// Things that belong to the season stand in the landscape.
+			await expect(sky.locator(`[data-object="${thing}"]`).first()).toBeAttached();
 			// The buttons and the fox are dressed as well, each time in another way.
 			seen.push(await colour());
 			expect(new Set(seen).size).toBe(seen.length);
@@ -58,7 +66,9 @@ test('an administrator turns the seasons on and off, and a visitor stops the sno
 			await expect
 				.poll(() => dressed.evaluate((img: HTMLImageElement) => img.naturalWidth))
 				.toBeGreaterThan(0);
-			coats.push(await dressed.getAttribute('src'));
+			// Some borrow the clothes of another season until there is a model for them.
+			if (['snow', 'lunar', 'spring', 'summer', 'autumn'].includes(id!))
+				coats.push(await dressed.getAttribute('src'));
 			expect(new Set(coats).size).toBe(coats.length);
 			await out.click();
 			await expect(walker).toHaveCount(0);
@@ -66,26 +76,26 @@ test('an administrator turns the seasons on and off, and a visitor stops the sno
 		await inspectBoth(admin, info, 'admin-seasons');
 
 		// It is each visitor's choice whether anything moves, and it is remembered.
-		await page.getByRole('button', { name: 'Leaves', exact: true }).click();
+		await page.getByRole('button', { name: 'Bats', exact: true }).click();
 		await expect(flakes).toHaveCount(0);
 		await open(page, '/search');
-		await expect(sky).toHaveAttribute('data-season', 'autumn');
-		await expect(page.getByRole('button', { name: 'Leaves', exact: true })).toHaveAttribute(
+		await expect(sky).toHaveAttribute('data-season', 'halloween');
+		await expect(page.getByRole('button', { name: 'Bats', exact: true })).toHaveAttribute(
 			'aria-pressed',
 			'false'
 		);
 		await expect(flakes).toHaveCount(0);
-		await page.getByRole('button', { name: 'Leaves', exact: true }).click();
+		await page.getByRole('button', { name: 'Bats', exact: true }).click();
 		await expect(flakes).toHaveCount(36);
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await expect(flakes.first()).toBeHidden();
 
-		await main(admin).getByRole('button', { name: 'Turn off Autumn' }).click();
+		await main(admin).getByRole('button', { name: 'Turn off Halloween' }).click();
 		await expect(main(admin).getByRole('button', { name: /^Turn off/ })).toHaveCount(0);
 		await open(page, '/about');
 		await expect(sky).toHaveAttribute('data-season', 'none');
 		await expect(flakes).toHaveCount(0);
-		await expect(page.getByRole('button', { name: 'Leaves', exact: true })).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Bats', exact: true })).toHaveCount(0);
 
 		// By the date. Periods around today, whatever day this runs.
 		const day = (days: number) => new Date(Date.now() + days * 86_400_000).toJSON().slice(5, 10);
@@ -121,6 +131,12 @@ test('an administrator turns the seasons on and off, and a visitor stops the sno
 			periods: [
 				{ season: 'snow', starts: '12-01', ends: '02-29' },
 				{ season: 'lunar', starts: '02-06', ends: '02-20' },
+				{ season: 'halloween', starts: '10-18', ends: '10-31' },
+				{ season: 'newyear', starts: '12-27', ends: '01-02' },
+				{ season: 'ramadan', starts: '02-08', ends: '03-12' },
+				{ season: 'earth', starts: '04-20', ends: '04-22' },
+				{ season: 'minecraft', starts: '05-15', ends: '05-19' },
+				{ season: 'anniversary', starts: '12-25', ends: '12-26' },
 				{ season: 'spring', starts: '03-01', ends: '05-31' },
 				{ season: 'summer', starts: '06-01', ends: '08-31' },
 				{ season: 'autumn', starts: '09-01', ends: '11-30' }

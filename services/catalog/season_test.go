@@ -38,6 +38,42 @@ func TestSeasonOn(t *testing.T) {
 			}
 		}
 	}
+	// Halloween lies within the autumn and goes before it, but the two inner ones do not share days.
+	fall := []period{{"autumn", "09-01", "11-30"}, {"halloween", "10-18", "10-31"}}
+	if err := validPeriods(fall); err != nil {
+		t.Errorf("Halloween within the autumn: %v", err)
+	}
+	for date, want := range map[string]string{"2027-10-17": "autumn", "2027-10-18": "halloween", "2027-10-31": "halloween", "2027-11-01": "autumn"} {
+		now, _ := time.Parse(time.DateOnly, date)
+		if got := seasonOn(fall, now); got != want {
+			t.Errorf("%s: %s, want %s", date, got, want)
+		}
+	}
+	if validPeriods([]period{{"lunar", "10-01", "10-20"}, {"halloween", "10-18", "10-31"}}) == nil {
+		t.Error("Halloween and the Lunar New Year on the same days")
+	}
+	// Ramadan moves through the year: it goes before the season around it, and short festivals go before it.
+	moon := []period{{"newyear", "12-27", "01-02"}, {"lunar", "02-06", "02-20"}, {"ramadan", "02-08", "03-12"}, {"snow", "12-01", "02-29"}}
+	if err := validPeriods(moon); err != nil {
+		t.Errorf("Ramadan over the Lunar New Year: %v", err)
+	}
+	for date, want := range map[string]string{"2026-12-29": "newyear", "2027-01-03": "snow", "2027-02-07": "lunar", "2027-02-20": "lunar", "2027-02-21": "ramadan", "2027-03-12": "ramadan", "2027-03-13": "none"} {
+		now, _ := time.Parse(time.DateOnly, date)
+		if got := seasonOn(moon, now); got != want {
+			t.Errorf("%s: %s, want %s", date, got, want)
+		}
+	}
+	// Birthdays and Earth Day are a few days that go before the season around them.
+	days := []period{{"spring", "03-01", "05-31"}, {"earth", "04-20", "04-22"}, {"minecraft", "05-15", "05-19"}, {"anniversary", "12-25", "12-26"}, {"newyear", "12-27", "01-02"}}
+	if err := validPeriods(days); err != nil {
+		t.Errorf("birthdays within seasons: %v", err)
+	}
+	for date, want := range map[string]string{"2027-04-19": "spring", "2027-04-22": "earth", "2027-05-17": "minecraft", "2027-05-20": "spring", "2027-12-25": "anniversary", "2027-12-27": "newyear"} {
+		now, _ := time.Parse(time.DateOnly, date)
+		if got := seasonOn(days, now); got != want {
+			t.Errorf("%s: %s, want %s", date, got, want)
+		}
+	}
 	// The day is that of UTC, whatever clock the server has.
 	early := time.Date(2026, 12, 1, 3, 0, 0, 0, time.FixedZone("WIB", 7*3600))
 	if got := seasonOn(periods, early); got != "none" {
@@ -63,12 +99,12 @@ func TestSeasonIsSetByAdministrators(t *testing.T) {
 	a.want(t, &moderator, "PATCH", "/v1/season", `{"chosen":"snow"}`, 403, "")
 	patch(`{"chosen":"monsoon"}`, 422, "invalid_season")
 	now("none")
-	for _, s := range []string{"snow", "lunar", "spring", "summer", "autumn", "none"} {
+	for _, s := range []string{"snow", "lunar", "spring", "summer", "autumn", "halloween", "newyear", "ramadan", "earth", "minecraft", "anniversary", "none"} {
 		patch(`{"chosen":"`+s+`"}`, 200, "")
 		now(s)
 	}
-	if n := a.Str(t, "SELECT count(*)::text FROM audit_log WHERE action = 'season.update' AND actor_id = $1", admin.ID); n != "6" {
-		t.Errorf("%s audit entries, want 6", n)
+	if n := a.Str(t, "SELECT count(*)::text FROM audit_log WHERE action = 'season.update' AND actor_id = $1", admin.ID); n != "12" {
+		t.Errorf("%s audit entries, want 12", n)
 	}
 
 	// By the date: days around today, so that midnight does not matter.

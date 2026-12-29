@@ -86,9 +86,10 @@
 					</fieldset>
 				{/each}
 				<p class="muted">
-					Days begin at midnight UTC. Periods cannot overlap, except Lunar: it goes before the season around
-					it. The Lunar New Year moves every year, so set its days again each time. Between periods there is
-					no season. A season with the month "Never" is left out.
+					Days begin at midnight UTC. Festivals and birthdays go before Ramadan, and Ramadan goes before the
+					season around it; no other periods can overlap. The Lunar New Year and Ramadan move every year, so
+					set their days again each time. Between periods there is no season. A season with the month "Never"
+					is left out.
 				</p>
 				<div><button class="primary">Save dates</button></div>
 			</form>

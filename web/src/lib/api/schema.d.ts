@@ -3684,7 +3684,19 @@ export interface paths {
 				content: {
 					'application/json': {
 						/** @enum {unknown} */
-						chosen?: 'none' | 'snow' | 'lunar' | 'spring' | 'summer' | 'autumn';
+						chosen?:
+							| 'none'
+							| 'snow'
+							| 'lunar'
+							| 'spring'
+							| 'summer'
+							| 'autumn'
+							| 'halloween'
+							| 'newyear'
+							| 'ramadan'
+							| 'earth'
+							| 'minecraft'
+							| 'anniversary';
 						scheduled?: boolean;
 						periods?: components['schemas']['seasonPeriod'][];
 					};
@@ -7132,20 +7144,55 @@ export interface components {
 			 * @description what the pages wear now
 			 * @enum {unknown}
 			 */
-			season: 'none' | 'snow' | 'lunar' | 'spring' | 'summer' | 'autumn';
+			season:
+				| 'none'
+				| 'snow'
+				| 'lunar'
+				| 'spring'
+				| 'summer'
+				| 'autumn'
+				| 'halloween'
+				| 'newyear'
+				| 'ramadan'
+				| 'earth'
+				| 'minecraft'
+				| 'anniversary';
 			/**
 			 * @description what they wear while the schedule is off
 			 * @enum {unknown}
 			 */
-			chosen: 'none' | 'snow' | 'lunar' | 'spring' | 'summer' | 'autumn';
+			chosen:
+				| 'none'
+				| 'snow'
+				| 'lunar'
+				| 'spring'
+				| 'summer'
+				| 'autumn'
+				| 'halloween'
+				| 'newyear'
+				| 'ramadan'
+				| 'earth'
+				| 'minecraft'
+				| 'anniversary';
 			/** @description whether the date decides */
 			scheduled: boolean;
 			periods: components['schemas']['seasonPeriod'][];
 		};
-		/** @description when a season is on by itself, in UTC; both days are included. Periods do not overlap, except that lunar may lie inside another one and wins there */
+		/** @description when a season is on by itself, in UTC; both days are included. Periods do not overlap, except across ranks, where lunar, halloween, newyear, earth, minecraft and anniversary win over ramadan, and ramadan over the seasons of the year */
 		seasonPeriod: {
 			/** @enum {unknown} */
-			season: 'snow' | 'lunar' | 'spring' | 'summer' | 'autumn';
+			season:
+				| 'snow'
+				| 'lunar'
+				| 'spring'
+				| 'summer'
+				| 'autumn'
+				| 'halloween'
+				| 'newyear'
+				| 'ramadan'
+				| 'earth'
+				| 'minecraft'
+				| 'anniversary';
 			/**
 			 * @description MM-DD
 			 * @example 12-01

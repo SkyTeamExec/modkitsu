@@ -5,7 +5,13 @@
 - Mojang now allows the launcher to sign people in with their Microsoft account, to play.
 - A new mascot, who dresses for the season. She walks along the bottom of the site and the launcher, runs while something loads, and can be picked up with the cursor. Send her home with the button in the sidebar, or in the settings of the launcher.
 - Pages and lists of the launcher move in gently, unless your system asks for less motion.
+- Each season has things of its own in the landscape: a beach in summer, snowmen in snow, lanterns, a picnic, pumpkins.
+- The mascot has summer clothes.
 - A season for the Lunar New Year, with lanterns and plum trees.
+- A Halloween season, with carved pumpkins, bare trees and bats.
+- A New Year season, with fireworks and confetti, and one for Ramadan and Eid al-Fitr, with a crescent,
+  lanterns and dates.
+- Seasons for Earth Day, the birthday of Minecraft and the birthday of ModKitsu.
 - Steve and Alex among your skins, twice as many free skins, and a search for them.
 
 ### Fixed

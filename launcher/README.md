@@ -106,7 +106,7 @@ All are optional.
 - **Microsoft:** register an application in Microsoft Entra for personal accounts only, with the redirect address
   `http://localhost` of the platform "Mobile and desktop applications"; the one for signing in to the site will do. Then
   ask for the Minecraft API at <https://aka.ms/mce-reviewappid>; until that is granted, Mojang answers 403.
-- **Updates:** `bun run tauri signer generate` in `ui/` makes both keys. Keep the private one safe: launchers that are
+- **Updates:** `scripts/update-key.ps1` (run it yourself, once) makes both keys and stores all three names. Keep the private one safe: launchers that are
   out there accept no other. With them a launcher renews itself when it is opened, or by a button where that is
   switched off in its settings.
 - Windows and macOS warn before they open an installer without a certificate, which costs money at both.

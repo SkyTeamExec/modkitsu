@@ -498,6 +498,12 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 			periods: [
 				{ season: 'snow', starts: '12-01', ends: '02-29' },
 				{ season: 'lunar', starts: '02-06', ends: '02-20' },
+				{ season: 'halloween', starts: '10-18', ends: '10-31' },
+				{ season: 'newyear', starts: '12-27', ends: '01-02' },
+				{ season: 'ramadan', starts: '02-08', ends: '03-12' },
+				{ season: 'earth', starts: '04-20', ends: '04-22' },
+				{ season: 'minecraft', starts: '05-15', ends: '05-19' },
+				{ season: 'anniversary', starts: '12-25', ends: '12-26' },
 				{ season: 'spring', starts: '03-01', ends: '05-31' },
 				{ season: 'summer', starts: '06-01', ends: '08-31' },
 				{ season: 'autumn', starts: '09-01', ends: '11-30' }

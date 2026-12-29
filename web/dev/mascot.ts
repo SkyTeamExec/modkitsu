@@ -11,7 +11,8 @@ const SHAPES: Record<string, Shape> = {
 	snow: { back: -0.1, middle: 0.07 },
 	lunar: { back: -0.1, middle: 0.07 },
 	spring: { back: -0.1, middle: 0.07 },
-	autumn: { back: -0.1, middle: 0.07 }
+	autumn: { back: -0.1, middle: 0.07 },
+	summer: { back: -0.1, middle: 0.07 }
 };
 const args = process.argv.slice(2);
 const option = (name: string) => {

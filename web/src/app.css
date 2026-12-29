@@ -216,9 +216,9 @@
 	--ground: light-dark(#dff1f8, #0f1a2b);
 	--hill-1: light-dark(#e4efcf, #19252e);
 	--hill-2: light-dark(#d9e8b9, #1e2d2e);
-	--hill-3: light-dark(#cfe1a6, #243530);
+	--hill-3: light-dark(#efdcae, #39332a); /* sand: the summer is at the beach */
 	--cloud: light-dark(#fafdfd, #1a2438);
-	--top: light-dark(#b9d68a, #314b2b);
+	--top: light-dark(#f7ebc8, #4a4232);
 	--tree: light-dark(#bde0a6, #21422e);
 	--tree-2: light-dark(#b0d898, #264a33);
 	--trunk: light-dark(#c9a986, #4a3f33);
@@ -261,6 +261,231 @@
 	--trunk: light-dark(#b99a80, #4a3a32);
 	--drift: light-dark(#cf7a45, #a8623a);
 	--drift-2: light-dark(#d9a83f, #a5823a);
+}
+
+:root:has(.sky[data-season='halloween']),
+.scene[data-season='halloween'] {
+	--surface: light-dark(#fdfbff, #1f1830);
+	--hover: light-dark(#f1ebf8, #32274a);
+	--line: light-dark(#d9cde8, #4a3b66);
+	--line-strong: light-dark(#75658f, #9684b3);
+	--ink-2: light-dark(#4d415f, #c6b9da);
+	--accent: #f57c00;
+	--accent-hover: #ff9420;
+	--on-accent: #231000;
+	--marker: light-dark(#fde3c4, #4b2f22);
+	--link: light-dark(#7a3600, #ffb066);
+	--air: light-dark(#e0d6ee, #160f27);
+	--strap-lit: #8e5cc2;
+	--strap: #6f3fa6;
+	--strap-dim: #512c7c;
+	--blaze: #ff9d2e;
+	--blaze-2: #ffb155;
+	--glow: #fff3e0;
+	--glow-2: #ffd9a3;
+	--dot: #ffb869;
+	--edge: light-dark(#8e5cc2, #6f4a99);
+	--edge-2: light-dark(#f59332, #a8641f);
+	--cap-1: #ffd08a;
+	--veil: 22 10 36;
+	--ground: light-dark(#ece6f4, #120d20);
+	--hill-1: light-dark(#dfd5ec, #1c1530);
+	--hill-2: light-dark(#d3c6e4, #231a39);
+	--hill-3: light-dark(#d2c5e3, #2b2043);
+	--cloud: light-dark(#f7f3fc, #231b39);
+	--top: light-dark(#e4dbf1, #3f3060);
+	--tree: light-dark(#d8cde9, #3c2f55);
+	--tree-2: light-dark(#d8cde9, #3c2f55);
+	--trunk: light-dark(#8d7690, #4a3a55);
+	--drift: light-dark(#5b4773, #9a86bd);
+	--drift-2: light-dark(#5b4773, #9a86bd);
+}
+
+:root:has(.sky[data-season='newyear']),
+.scene[data-season='newyear'] {
+	--surface: light-dark(#fbfcff, #171a35);
+	--hover: light-dark(#ecedfa, #272b4e);
+	--line: light-dark(#d3d6ee, #3b4070);
+	--line-strong: light-dark(#676b92, #8b90bd);
+	--ink-2: light-dark(#43466a, #bcc0e0);
+	--accent: #4a46b8;
+	--accent-hover: #5450c4;
+	--on-accent: #ffffff;
+	--marker: light-dark(#fbeec2, #3f3720);
+	--link: light-dark(#3a3696, #ffd566);
+	--air: light-dark(#dfe2f6, #0d1027);
+	--strap-lit: #e3b23c;
+	--strap: #c4932a;
+	--strap-dim: #95701d;
+	--blaze: #ffcf55;
+	--blaze-2: #ffda75;
+	--glow: #fff6d8;
+	--glow-2: #ffe8a6;
+	--dot: #ffd97a;
+	--edge: light-dark(#6a66d0, #4f4ba6);
+	--edge-2: light-dark(#e8b93f, #a9842a);
+	--cap-1: #ffd566;
+	--veil: 14 14 40;
+	--ground: light-dark(#e9ebf8, #0b0e20);
+	--hill-1: light-dark(#dde0f3, #141834);
+	--hill-2: light-dark(#d0d4ee, #1a1f40);
+	--hill-3: light-dark(#d3d7ee, #21274c);
+	--cloud: light-dark(#f6f7fd, #1b2044);
+	--top: light-dark(#e6e8f8, #333a66);
+	--tree: light-dark(#d9dcf2, #2c3158);
+	--tree-2: light-dark(#d9dcf2, #2c3158);
+	--trunk: light-dark(#a79a90, #4a4050);
+	--drift: light-dark(#c98d12, #e0b64f);
+	--drift-2: light-dark(#b54f8c, #c675a8);
+}
+:root:has(.sky[data-season='ramadan']),
+.scene[data-season='ramadan'] {
+	--surface: light-dark(#fbfefc, #122a26);
+	--hover: light-dark(#e7f4ee, #1e403a);
+	--line: light-dark(#c9e2d8, #2f5a51);
+	--line-strong: light-dark(#557a6d, #7fa99d);
+	--ink-2: light-dark(#35564b, #b0d0c6);
+	--accent: #0f7360;
+	--accent-hover: #15806b;
+	--on-accent: #ffffff;
+	--marker: light-dark(#f9ecc4, #3d3a1f);
+	--link: light-dark(#0b5c4c, #f0cd6a);
+	--air: light-dark(#dcefe8, #0a1c20);
+	--strap-lit: #e0ad3c;
+	--strap: #c08f2b;
+	--strap-dim: #92691c;
+	--blaze: #f2c04c;
+	--blaze-2: #f6ce6e;
+	--glow: #fff5d6;
+	--glow-2: #fbe4a0;
+	--dot: #f8d680;
+	--edge: light-dark(#1f8f78, #2a7564);
+	--edge-2: light-dark(#e6b844, #a5822e);
+	--cap-1: #f8d680;
+	--veil: 6 30 26;
+	--ground: light-dark(#e6f2ec, #081719);
+	--hill-1: light-dark(#dbece4, #0f2627);
+	--hill-2: light-dark(#cee5da, #132e2d);
+	--hill-3: light-dark(#d2e7dc, #183634);
+	--cloud: light-dark(#f6fbf8, #14302e);
+	--top: light-dark(#e9f4ee, #27504a);
+	--tree: light-dark(#d6ebe0, #1f443c);
+	--tree-2: light-dark(#d6ebe0, #1f443c);
+	--trunk: light-dark(#b39a83, #4a3f36);
+	--drift: light-dark(#c9971f, #e0b64f);
+	--drift-2: light-dark(#2f9c84, #4fae98);
+}
+
+:root:has(.sky[data-season='earth']),
+.scene[data-season='earth'] {
+	--surface: light-dark(#fbfffd, #12282c);
+	--hover: light-dark(#e6f4f0, #1d3c42);
+	--line: light-dark(#c6e1da, #2e565c);
+	--line-strong: light-dark(#527673, #7ea8a8);
+	--ink-2: light-dark(#34534f, #b0d0cf);
+	--accent: #1d7a3c;
+	--accent-hover: #228746;
+	--on-accent: #ffffff;
+	--marker: light-dark(#d8efd0, #24402a);
+	--link: light-dark(#14602e, #8fe0a4);
+	--air: light-dark(#d5edf6, #0c1b28);
+	--strap-lit: #4aa8d8;
+	--strap: #2d8abb;
+	--strap-dim: #1f6a93;
+	--blaze: #7fd08a;
+	--blaze-2: #9adba3;
+	--glow: #f2fff4;
+	--glow-2: #d3f3d8;
+	--dot: #a9e4b2;
+	--edge: light-dark(#3f9c57, #2f7a43);
+	--edge-2: light-dark(#4aa8d8, #2f6d8f);
+	--cap-1: #d3f3d8;
+	--veil: 6 26 34;
+	--ground: light-dark(#e3f1f4, #08171e);
+	--hill-1: light-dark(#dcefdc, #0f2427);
+	--hill-2: light-dark(#cde8cd, #122b2a);
+	--hill-3: light-dark(#c0e1c0, #16332d);
+	--cloud: light-dark(#f8fdfd, #132b36);
+	--top: light-dark(#aedba8, #24503a);
+	--tree: light-dark(#bfe2b4, #1e4432);
+	--tree-2: light-dark(#b2dba6, #23492f);
+	--trunk: light-dark(#b59a80, #4a3f34);
+	--drift: light-dark(#3f9c57, #67b97c);
+	--drift-2: light-dark(#3d93c4, #5aa9d0);
+}
+:root:has(.sky[data-season='minecraft']),
+.scene[data-season='minecraft'] {
+	--surface: light-dark(#fdfef9, #1e241a);
+	--hover: light-dark(#eef4e2, #2f3928);
+	--line: light-dark(#d9e3c5, #4a573b);
+	--line-strong: light-dark(#677349, #93a472);
+	--ink-2: light-dark(#465030, #c2ceaa);
+	--accent: #4c7a1f;
+	--accent-hover: #4e7f20;
+	--on-accent: #ffffff;
+	--marker: light-dark(#e6f2c4, #38441f);
+	--link: light-dark(#3c6216, #b4e07a);
+	--air: light-dark(#d8ecfa, #111a28);
+	--strap-lit: #a87b4f;
+	--strap: #8a5f38;
+	--strap-dim: #6b4728;
+	--blaze: #a9d46a;
+	--blaze-2: #bade84;
+	--glow: #f7ffe9;
+	--glow-2: #e2f5bd;
+	--dot: #cbe999;
+	--edge: light-dark(#6a9c34, #537d29);
+	--edge-2: light-dark(#a87b4f, #7a5636);
+	--cap-1: #e2f5bd;
+	--veil: 16 26 10;
+	--ground: light-dark(#e9f2dc, #10160d);
+	--hill-1: light-dark(#dfeccb, #182012);
+	--hill-2: light-dark(#d3e4ba, #1e2816);
+	--hill-3: light-dark(#c8dba9, #25301a);
+	--cloud: light-dark(#fbfdf7, #1c2616);
+	--top: light-dark(#cbe5a8, #38541f);
+	--tree: light-dark(#cde4af, #2c4420);
+	--tree-2: light-dark(#c6e0a6, #33491f);
+	--trunk: light-dark(#b08f6e, #4d3c2c);
+	--drift: light-dark(#8a6238, #b08a5e);
+	--drift-2: light-dark(#6a9c34, #85b84d);
+}
+:root:has(.sky[data-season='anniversary']),
+.scene[data-season='anniversary'] {
+	--surface: light-dark(#fffcfa, #241a2e);
+	--hover: light-dark(#fbeee6, #382a47);
+	--line: light-dark(#efd6c8, #53406a);
+	--line-strong: light-dark(#83665c, #a08cb8);
+	--ink-2: light-dark(#5a443d, #cdbddf);
+	--accent: #b4480c;
+	--accent-hover: #c05010;
+	--on-accent: #ffffff;
+	--marker: light-dark(#fde3c8, #4a2f24);
+	--link: light-dark(#8f3807, #ffb27d);
+	--air: light-dark(#f1e2f2, #170f24);
+	--strap-lit: #9868c8;
+	--strap: #7a49ac;
+	--strap-dim: #5b3485;
+	--blaze: #ff9d55;
+	--blaze-2: #ffb074;
+	--glow: #fff4ea;
+	--glow-2: #ffdfc4;
+	--dot: #ffc79a;
+	--edge: light-dark(#e8722c, #a9561f);
+	--edge-2: light-dark(#8e5cc2, #6f4a99);
+	--cap-1: #ffd9b8;
+	--veil: 30 12 36;
+	--ground: light-dark(#f7ecf1, #130c1e);
+	--hill-1: light-dark(#f3e0e4, #1d132d);
+	--hill-2: light-dark(#ecd3da, #251836);
+	--hill-3: light-dark(#e5c6cf, #2d1d40);
+	--cloud: light-dark(#fefafb, #231838);
+	--top: light-dark(#f6c9a4, #4b2b3a);
+	--tree: light-dark(#f4cdb4, #44285a);
+	--tree-2: light-dark(#eec3a8, #4d2f50);
+	--trunk: light-dark(#b39084, #4c3a48);
+	--drift: light-dark(#d4661f, #ef9a5c);
+	--drift-2: light-dark(#8e5cc2, #a585d0);
 }
 
 /* A row of blocks along the top of every panel: snow that hangs over, lanterns, a garland, pennants, leaves. And
@@ -325,6 +550,36 @@
 		var(--edge) 0 44px,
 		#0000 0
 	);
+}
+:root:has(.sky[data-season='halloween']),
+.scene[data-season='halloween'] {
+	--row-1: linear-gradient(90deg, var(--edge) 24px, var(--edge-2) 0);
+	--row-2: linear-gradient(90deg, #0000 4px, var(--edge) 0 16px, #0000 0 28px, var(--edge-2) 0 40px, #0000 0);
+}
+:root:has(.sky[data-season='newyear']),
+.scene[data-season='newyear'] {
+	--row-1: linear-gradient(90deg, var(--edge) 20px, var(--edge-2) 0 28px, var(--edge) 0);
+	--row-2: linear-gradient(90deg, #0000 8px, var(--edge-2) 0 16px, #0000 0 32px, var(--edge) 0 40px, #0000 0);
+}
+:root:has(.sky[data-season='ramadan']),
+.scene[data-season='ramadan'] {
+	--row-1: linear-gradient(90deg, var(--edge) 32px, var(--edge-2) 0);
+	--row-2: linear-gradient(90deg, #0000 12px, var(--edge-2) 0 20px, #0000 0);
+}
+:root:has(.sky[data-season='earth']),
+.scene[data-season='earth'] {
+	--row-1: linear-gradient(90deg, var(--edge) 28px, var(--edge-2) 0);
+	--row-2: linear-gradient(90deg, #0000 8px, var(--edge) 0 16px, #0000 0 40px, var(--edge-2) 0 48px, #0000 0);
+}
+:root:has(.sky[data-season='minecraft']),
+.scene[data-season='minecraft'] {
+	--row-1: linear-gradient(var(--edge) 0 0);
+	--row-2: linear-gradient(90deg, var(--edge) 8px, var(--edge-2) 0 20px, var(--edge) 0 28px, var(--edge-2) 0);
+}
+:root:has(.sky[data-season='anniversary']),
+.scene[data-season='anniversary'] {
+	--row-1: linear-gradient(90deg, var(--edge) 24px, var(--edge-2) 0);
+	--row-2: linear-gradient(90deg, #0000 8px, var(--edge) 0 20px, #0000 0 32px, var(--edge-2) 0 44px, #0000 0);
 }
 :root:has(.sky:not([data-season='none'])),
 .scene {

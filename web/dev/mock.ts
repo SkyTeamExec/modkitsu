@@ -805,18 +805,40 @@ on('DELETE', '/v1/tags/{kind}/{tag_id}', (call) => {
 type Period = Schemas['seasonPeriod'];
 const holds = ({ starts, ends }: Period, day: string) =>
 	starts <= ends ? starts <= day && day <= ends : day >= starts || day <= ends;
+const rank = (season: string) =>
+	['lunar', 'halloween', 'newyear', 'earth', 'minecraft', 'anniversary'].includes(season)
+		? 2
+		: season === 'ramadan'
+			? 1
+			: 0;
 const season = () => {
 	const { chosen, scheduled, periods } = db.season;
 	const today = now().slice(5, 10);
 	const on = periods.filter((p) => holds(p, today));
-	const due = (on.find((p) => p.season === 'lunar') ?? on[0])?.season ?? 'none';
+	const due = [...on].sort((a, b) => rank(b.season) - rank(a.season))[0]?.season ?? 'none';
 	return { ...db.season, season: scheduled ? due : chosen };
 };
 on('GET', '/v1/season', season);
 on('PATCH', '/v1/season', (call) => {
 	staff(call, 'admin');
 	const { chosen = 'none', periods = [] } = call.body;
-	check(['none', 'snow', 'lunar', 'spring', 'summer', 'autumn'].includes(chosen), 'invalid_season');
+	check(
+		[
+			'none',
+			'snow',
+			'lunar',
+			'spring',
+			'summer',
+			'autumn',
+			'halloween',
+			'newyear',
+			'ramadan',
+			'earth',
+			'minecraft',
+			'anniversary'
+		].includes(chosen),
+		'invalid_season'
+	);
 	periods.forEach((p, n) => {
 		for (const day of [p.starts, p.ends])
 			check(
@@ -826,7 +848,7 @@ on('PATCH', '/v1/season', (call) => {
 			);
 		for (const q of periods.slice(0, n))
 			check(
-				[p.season, q.season].includes('lunar') || (!holds(p, q.starts) && !holds(q, p.starts)),
+				rank(p.season) !== rank(q.season) || (!holds(p, q.starts) && !holds(q, p.starts)),
 				'invalid_period',
 				`the periods of ${q.season} and ${p.season} overlap`
 			);

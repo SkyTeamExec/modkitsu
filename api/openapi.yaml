@@ -1211,7 +1211,7 @@ paths:
             schema:
               type: object
               properties:
-                chosen: {enum: [none, snow, lunar, spring, summer, autumn]}
+                chosen: {enum: [none, snow, lunar, spring, summer, autumn, halloween, newyear, ramadan, earth, minecraft, anniversary]}
                 scheduled: {type: boolean}
                 periods: {type: array, items: {$ref: "#/components/schemas/seasonPeriod"}}
       responses:
@@ -2251,16 +2251,16 @@ components:
       type: object
       required: [season, chosen, scheduled, periods]
       properties:
-        season: {enum: [none, snow, lunar, spring, summer, autumn], description: what the pages wear now}
-        chosen: {enum: [none, snow, lunar, spring, summer, autumn], description: what they wear while the schedule is off}
+        season: {enum: [none, snow, lunar, spring, summer, autumn, halloween, newyear, ramadan, earth, minecraft, anniversary], description: what the pages wear now}
+        chosen: {enum: [none, snow, lunar, spring, summer, autumn, halloween, newyear, ramadan, earth, minecraft, anniversary], description: what they wear while the schedule is off}
         scheduled: {type: boolean, description: whether the date decides}
         periods: {type: array, items: {$ref: "#/components/schemas/seasonPeriod"}}
     seasonPeriod:
       type: object
-      description: when a season is on by itself, in UTC; both days are included. Periods do not overlap, except that lunar may lie inside another one and wins there
+      description: when a season is on by itself, in UTC; both days are included. Periods do not overlap, except across ranks, where lunar, halloween, newyear, earth, minecraft and anniversary win over ramadan, and ramadan over the seasons of the year
       required: [season, starts, ends]
       properties:
-        season: {enum: [snow, lunar, spring, summer, autumn]}
+        season: {enum: [snow, lunar, spring, summer, autumn, halloween, newyear, ramadan, earth, minecraft, anniversary]}
         starts: {type: string, description: MM-DD, example: 12-01}
         ends: {type: string, description: "MM-DD; before `starts` if it passes the new year", example: 02-29}
     tag:

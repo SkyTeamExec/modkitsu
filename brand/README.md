@@ -21,7 +21,7 @@ its own. Below 24 pixels use the [small version](../web/static/favicon.svg).
 | <img src="mascot/hello.webp" width="150" alt="Waving"><br>[hello](mascot/hello.webp) | <img src="mascot/lost.webp" width="150" alt="Looking up"><br>[lost](mascot/lost.webp) | <img src="mascot/empty.webp" width="150" alt="Leaning forward"><br>[empty](mascot/empty.webp) | <img src="mascot/carry.webp" width="150" alt="Holding out her hands"><br>[carry](mascot/carry.webp) |
 | <img src="mascot/snow.webp" width="150" alt="In winter"><br>[snow](mascot/snow.webp) | <img src="mascot/lunar.webp" width="150" alt="For the Lunar New Year"><br>[lunar](mascot/lunar.webp) | <img src="mascot/spring.webp" width="150" alt="In spring"><br>[spring](mascot/spring.webp) | <img src="mascot/autumn.webp" width="150" alt="In autumn"><br>[autumn](mascot/autumn.webp) |
 
-A fox girl who dresses for the season. In summer she wears her usual clothes. She never stands next to a
+A fox girl who dresses for the season. She never stands next to a
 security warning.
 
 ## Colours and type

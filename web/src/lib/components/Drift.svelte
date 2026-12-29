@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Season } from '#lib/season.ts';
-	// Snowflakes, lanterns, petals, fireflies or leaves. Only transforms and opacity move, so that the page does
+	// Snowflakes, lanterns, petals, fireflies, leaves, bats,
+	// confetti, stars, seedlings, blocks or sparks. Only transforms and opacity move, so that the page does
 	// not have to be painted again. Whoever wants less motion gets none (app.css), and sees none.
 	let { season }: { season: Season } = $props();
 	// Spread by the golden ratio: even, and without a pattern.
@@ -69,6 +70,65 @@
 	.lunar i:nth-child(n + 19) {
 		width: 8px;
 		opacity: 0.6;
+	}
+	/* Bats cross from side to side, flapping by their outline. */
+	.halloween i {
+		top: auto;
+		bottom: 30vh;
+		width: 22px;
+		aspect-ratio: 2;
+		clip-path: polygon(
+			0 0,
+			30% 25%,
+			42% 0,
+			50% 30%,
+			58% 0,
+			70% 25%,
+			100% 0,
+			85% 100%,
+			68% 70%,
+			50% 100%,
+			32% 70%,
+			15% 100%
+		);
+		animation-name: rise;
+	}
+	.halloween i:nth-child(n + 13) {
+		display: none;
+	}
+	.newyear i {
+		width: 7px;
+		aspect-ratio: 1 / 2;
+	}
+	.newyear i:nth-child(3n) {
+		background: var(--drift-2);
+	}
+	.newyear i:nth-child(3n + 1) {
+		background: var(--edge-2);
+	}
+	/* Four points, drifting down slowly. */
+	.ramadan i {
+		width: 12px;
+		clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+		animation-duration: calc(var(--time) * 2.5);
+	}
+	.ramadan i:nth-child(n + 19) {
+		display: none;
+	}
+	.earth i {
+		border-radius: 0 70%;
+	}
+	.earth i:nth-child(3n),
+	.minecraft i:nth-child(3n),
+	.anniversary i:nth-child(3n) {
+		background: var(--drift-2);
+	}
+	.minecraft i {
+		width: 9px;
+	}
+	.anniversary i {
+		width: 8px;
+		rotate: 45deg;
 	}
 	/* Half as many on a phone. */
 	@media (max-width: 48rem) {

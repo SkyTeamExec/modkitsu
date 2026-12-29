@@ -10,11 +10,38 @@ use modkitsu_core::{
     loader::Loader,
     pack,
 };
+use serde_json::json;
 use sha1::Sha1;
 use sha2::{Digest, Sha512};
 
 fn hex(bytes: &[u8]) -> String {
     Sha512::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A picture of one's own stays with the instance, and only a PNG may be one: it ends up in a page.
+#[test]
+fn an_instance_takes_a_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    let all = Instances::new(dir.path());
+    let id = all.create(fabric("Mine")).unwrap().id;
+    let draw = |picture: &str| {
+        let options = json!({"name": "Mine", "java_args": "", "picture": picture});
+        all.change(&id, serde_json::from_value(options).unwrap())
+    };
+    let png = "data:image/png;base64,iVBORw0KGgo=";
+    assert_eq!(draw(png).unwrap().picture, png);
+    assert_eq!(all.get(&id).unwrap().picture, png);
+    let large = format!("{png}{}", "A".repeat(256 << 10));
+    for bad in [
+        "https://example.com/a.png",
+        "data:image/svg+xml;base64,PHN2Zz4=",
+        "data:image/png;base64,PHN2Zz4=",
+        &large,
+    ] {
+        assert!(draw(bad).is_err(), "{:.40}", bad);
+    }
+    assert_eq!(all.get(&id).unwrap().picture, png);
+    assert_eq!(draw("").unwrap().picture, "");
 }
 
 fn fabric(name: &str) -> Instance {

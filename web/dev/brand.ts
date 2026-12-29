@@ -1,5 +1,5 @@
-// Draws everything in brand/ and the icons in static/, from the mascot and the hills the site itself
-// uses. Run `bun run brand` after changing one of them; it needs Google Chrome.
+// Draws everything in brand/ and the icons in static/, from the hills the site itself uses and the
+// pictures of the mascot that `bun run mascot` made. Run `bun run brand` after changing one of them; it needs Google Chrome.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
@@ -8,7 +8,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 import type { Component } from 'svelte';
 import { createServer } from 'vite';
 import type { Season } from '../src/lib/season.ts';
-import type { Pose } from '../src/lib/fox/poses.ts';
+import { SHAPE } from '../src/lib/fox/clips.ts';
 
 const out = (path: string) => resolve(import.meta.dirname, '../../brand', path);
 const site = (path: string) => resolve(import.meta.dirname, '../static', path);
@@ -98,12 +98,7 @@ const load = async (path: string) => {
 	const { default: part } = (await server.ssrLoadModule(`/src/lib/${path}`)) as { default: Component };
 	return (props: object) => String(render(part, { props }).body).replace(/<!--.*?-->/g, '');
 };
-const [body, posed, land] = [
-	await load('fox/FoxBody.svelte'),
-	await load('components/Fox.svelte'),
-	await load('components/Land.svelte')
-];
-const fox = (pose: Pose, season: Season = 'none') => plain(body({ pose, season, shut: pose === 'sleep' }));
+const [posed, land] = [await load('components/Fox.svelte'), await load('components/Land.svelte')];
 /** A file outside the site has no custom properties and no dark half. */
 const plain = (html: string) =>
 	html
@@ -112,8 +107,12 @@ const plain = (html: string) =>
 		.replace(/<path class="ground[^>]*>(<\/path>)?/, '')
 		.replace(/class="missing[^"]*"/, 'stroke="#8a97a0"')
 		.replace(/ (class|aria-hidden)="[^"]*"/g, '');
-const carrying = (pose: string, season: Season = 'none') =>
-	plain(posed({ pose, season })).replace(/^\s*<svg[^>]*>|<\/svg>\s*$/g, '');
+/** The mascot as `bun run mascot` drew it for printing: by what it does, or for a season. */
+const drawn = async (name: string) =>
+	`data:image/webp;base64,${await readFile(out(`mascot/${name}.webp`), 'base64')}`;
+/** Without the air around it, which is there for the tail and the arms. */
+const girl = async (name: string) =>
+	svg('9 0 74 104', `<image href="${await drawn(name)}" width="${(110 * SHAPE).toFixed(2)}" height="110"/>`);
 
 const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage();
@@ -121,16 +120,6 @@ const save = async (path: string, data: string | Buffer) => {
 	await mkdir(dirname(path), { recursive: true });
 	await writeFile(path, data);
 };
-/** Cut to what is drawn, with some air around it. */
-async function trim(drawing: string, air = 4) {
-	await page.setContent(svg('0 0 100 100', `<g id="all">${drawing}</g>`));
-	const { x, y, width, height } = await page.evaluate(() => {
-		const box = (document.getElementById('all') as unknown as SVGGElement).getBBox();
-		return { x: box.x, y: box.y, width: box.width, height: box.height };
-	});
-	const round = [x - air, y - air, width + 2 * air, height + 2 * air].map((n) => Math.round(n * 10) / 10);
-	return svg(round.join(' '), drawing);
-}
 const shape = (drawing: string) => /viewBox="(\S+) (\S+) (\S+) (\S+)"/.exec(drawing)!.slice(1).map(Number);
 /** A picture of the drawing, `width` pixels wide, see-through where nothing is drawn. */
 async function png(drawing: string, width: number) {
@@ -180,14 +169,16 @@ for (const [n, icon] of icons.entries()) {
 await save(site('favicon.ico'), Buffer.concat([head, ...icons]));
 
 // ---- The mascot
-const poses: Pose[] = ['stand', 'sit', 'up', 'tilt', 'stretch', 'sleep', 'leap'];
 const cut: Record<string, string> = {};
-for (const pose of poses) await both(`mascot/${pose}`, (cut[pose] = await trim(fox(pose))), 1200);
-const crate = await trim(carrying('carry'));
-await both('mascot/carry', crate, 1200);
-const seasons: Season[] = ['snow', 'spring', 'summer', 'autumn'];
-for (const season of seasons)
-	await both(`mascot/${season}`, (cut[season] = await trim(fox('sit', season))), 1200);
+for (const name of ['hello', 'lost', 'empty', 'snow', 'lunar', 'spring', 'autumn'])
+	cut[name] = await girl(name);
+const print = await drawn('carry');
+const crate = svg(
+	'16 -26 82 124',
+	plain(posed({ pose: 'carry', season: 'none' }))
+		.replace(/^\s*<svg[^>]*>|<\/svg>\s*$/g, '')
+		.replace(/href="[^"]*"/, () => `href="${print}"`)
+);
 
 // ---- Pictures with the hills
 const css = await readFile(resolve(import.meta.dirname, '../src/app.css'), 'utf8');
@@ -254,7 +245,7 @@ const card = (width: number, height: number, dark?: boolean) => {
 				<p style="font:500 ${25 * u}px/1.4 Brand;margin-top:${22 * u}px;max-width:${500 * u}px;letter-spacing:0">${POINTS}</p>`
 			) +
 			put(`right:${70 * u}px;top:${56 * u}px;width:${104 * u}px`, sun(dark)) +
-			put(`right:${60 * u}px;bottom:${66 * u}px;width:${440 * u}px`, crate)
+			put(`right:${90 * u}px;bottom:${50 * u}px;width:${320 * u}px`, crate)
 	};
 };
 await scene(site('og.png'), card(1200, 630));
@@ -268,7 +259,7 @@ const banner = (dark?: boolean): Scene => ({
 			`<p style="font:650 34px/1.25 Brand;text-wrap:balance">${TAGLINE}</p>`
 		) +
 		put('right:90px;top:44px;width:100px', sun(dark)) +
-		put('right:150px;bottom:44px;width:440px', crate)
+		put('right:230px;bottom:30px;width:265px', crate)
 });
 await scene(out('social/readme-light.png'), banner());
 await scene(out('social/readme-dark.png'), banner(true));
@@ -276,7 +267,7 @@ const wide = (width: number, height: number): Scene => ({
 	...{ width, height, ground: 0.55 },
 	content:
 		put(`left:50%;top:${height * 0.16}px;width:${width * 0.4}px;translate:-50%`, lockup(NIGHT)) +
-		put(`right:${width * 0.06}px;bottom:${height * 0.09}px;width:${width * 0.2}px`, cut.leap!) +
+		put(`right:${width * 0.06}px;bottom:${height * 0.09}px;width:${height * 0.5}px`, cut.hello!) +
 		put(`left:${width * 0.07}px;top:${height * 0.1}px;width:${width * 0.06}px`, sun())
 });
 await scene(out('social/header-x.png'), wide(1500, 500));
@@ -313,7 +304,7 @@ await scene(post('host-it-yourself'), {
 	content:
 		put('right:110px;top:56px;width:96px', sun(true)) +
 		put('left:110px;bottom:70px;width:300px', machines) +
-		put('right:150px;bottom:60px;width:500px', crate)
+		put('right:230px;bottom:50px;width:330px', crate)
 });
 // The same place by day and by night, cut along one line.
 const twice = (dark: boolean) =>
@@ -321,7 +312,7 @@ const twice = (dark: boolean) =>
 		...{ ...size, dark },
 		content:
 			put(`${dark ? 'right:120px' : 'left:120px'};top:56px;width:104px`, sun(dark)) +
-			put('left:425px;bottom:50px;width:350px', cut.sit!)
+			put('left:440px;bottom:40px;width:320px', cut.hello!)
 	});
 const [day, night] = [await twice(false), await twice(true)];
 const layer = (picture: Buffer, clip: string) =>
@@ -357,7 +348,7 @@ await scene(post('one-account'), {
 			.map((each, n) => put(`left:${90 + n * 108}px;top:${[96, 60, 84, 60, 96, 72][n]}px;width:58px`, each))
 			.join('') +
 		put('right:120px;bottom:60px;width:230px', door) +
-		put('left:250px;bottom:48px;width:290px', cut.up!)
+		put('left:250px;bottom:40px;width:270px', cut.lost!)
 });
 /** A sign with what projects can say of themselves. */
 const sign = svg(
@@ -376,12 +367,13 @@ await scene(post('organizations-and-tags'), {
 	content:
 		put('left:90px;top:56px;width:96px', sun()) +
 		put('left:70px;bottom:56px;width:300px', sign) +
-		put('left:420px;bottom:120px;width:210px', cut.snow!) +
-		put('right:90px;bottom:120px;width:200px', cut.spring!) +
-		put('left:610px;bottom:40px;width:290px', cut.autumn!)
+		put('left:415px;bottom:130px;width:180px', cut.snow!) +
+		put('right:80px;bottom:130px;width:180px', cut.spring!) +
+		put('left:625px;bottom:30px;width:270px', cut.autumn!)
 });
 
 // ---- For printing
+let edges = 0;
 /** Placed on a sheet: the drawing `w` wide with its corner at x, y. */
 function place(drawing: string, x: number, y: number, w: number, edge = 0) {
 	const [bx, by, bw] = shape(drawing) as [number, number, number, number];
@@ -389,12 +381,10 @@ function place(drawing: string, x: number, y: number, w: number, edge = 0) {
 	const k = w / bw;
 	const g = `translate(${x - bx * k} ${y - by * k}) scale(${k})`;
 	// The white edge a sticker is cut along.
-	const white = inside.replace(/fill="[^"]*"/g, 'fill="#fff"').replace(/stroke="[^"]*"/g, '');
-	return (
-		(edge
-			? `<g transform="${g}" stroke="#fff" stroke-width="${(2 * edge) / k}" stroke-linejoin="round">${white}</g>`
-			: '') + `<g transform="${g}">${inside}</g>`
-	);
+	const filter = `<filter id="edge${edges}" x="-20%" y="-20%" width="140%" height="140%"><feMorphology operator="dilate" radius="${edge / k}"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 9 0" result="w"/><feMerge><feMergeNode in="w"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+	return edge
+		? `${filter}<g transform="${g}" filter="url(#edge${edges++})">${inside}</g>`
+		: `<g transform="${g}">${inside}</g>`;
 }
 const logoTile = svg(
 	'0 0 860 220',
@@ -402,19 +392,19 @@ const logoTile = svg(
 );
 const stickers = [
 	place(svg('0 0 64 64', mark), 110, 90, 430, 18),
-	place(crate, 700, 130, 560, 18),
-	place(cut.leap!, 1420, 130, 640, 18),
-	place(cut.sleep!, 110, 760, 560, 18),
-	place(cut.snow!, 830, 640, 370, 18),
-	place(cut.summer!, 1320, 660, 370, 18),
-	place(cut.autumn!, 1790, 640, 340, 18),
-	place(logoTile, 700, 1190, 860, 18),
-	place(cut.spring!, 1790, 1090, 340, 18),
-	place(cut.up!, 170, 1130, 340, 18)
+	place(crate, 760, 80, 430, 18),
+	place(cut.hello!, 1330, 90, 400, 18),
+	place(cut.lost!, 1790, 90, 360, 18),
+	place(cut.snow!, 110, 680, 340, 18),
+	place(cut.lunar!, 560, 780, 340, 18),
+	place(cut.spring!, 1010, 780, 340, 18),
+	place(cut.autumn!, 1460, 780, 340, 18),
+	place(cut.empty!, 1850, 720, 320, 18),
+	place(logoTile, 700, 1450, 860, 18)
 ];
-await both('merch/stickers', svg('0 0 2240 1560', stickers.join('')), 2240);
+await both('merch/stickers', svg('0 0 2240 1720', stickers.join('')), 2240);
 const shirt = (back: string) =>
-	svg('0 0 1000 1100', place(crate, 130, 40, 740) + place(lockup(back), 90, 830, 820));
+	svg('0 0 1000 1100', place(crate, 240, 10, 520) + place(lockup(back), 90, 830, 820));
 await both('merch/shirt-print-for-light', shirt(NIGHT), 3000);
 await both('merch/shirt-print-for-dark', shirt(DAY), 3000);
 
@@ -437,9 +427,9 @@ await scene(out('merch/preview.png'), {
 	content: `<svg class="abs" style="inset:0;width:100%;height:100%" viewBox="0 0 1600 900">
 		<g transform="translate(70 80) scale(.8)">${tee('#1f2b36', '#17212a')}${place(shirt(DAY), 205, 170, 290)}</g>
 		<g transform="translate(600 130) scale(.8)">${tee('#fffaf5', '#e9e1d6')}${place(svg('0 0 64 64', mark), 235, 190, 230)}</g>
-		<g transform="translate(1180 300) scale(.72)">${bag}${place(cut.sit!, 90, 170, 280)}</g>
+		<g transform="translate(1180 300) scale(.72)">${bag}${place(cut.hello!, 90, 130, 280)}</g>
 		<g transform="translate(450 610) scale(.52)">${mug}${place(stacked(NIGHT), 40, 60, 310)}</g>
-		${place(crate, 1010, 690, 190, 9)}${place(svg('0 0 64 64', mark), 780, 720, 120, 8)}</svg>`
+		${place(crate, 1010, 640, 150, 9)}${place(svg('0 0 64 64', mark), 780, 720, 120, 8)}</svg>`
 });
 
 await browser.close();

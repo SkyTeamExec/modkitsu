@@ -6,6 +6,7 @@
 	import { formatAgo, formatCount, formatDate, newestFirst, shorten } from '#web/lib/content.ts';
 	import { untrack } from 'svelte';
 	import { api, type At, type Instance, type Project, type Release, type Source } from './api.ts';
+	import Loading from '#web/lib/components/Loading.svelte';
 	import Face from './Face.svelte';
 	import Keep from './Keep.svelte';
 	import { instead } from './kit/pages.svelte.ts';
@@ -395,7 +396,7 @@
 				</p>
 			</EmptyState>
 		{/if}
-	{:else if !problem}<p class="panel" role="status">Loading…</p>{/if}
+	{:else if !problem}<Loading />{/if}
 </div>
 
 {#if project && picture}
@@ -437,7 +438,7 @@
 									add(instance, project!, chosen);
 								}}
 							>
-								<Face src={instance.icon} size="small" />
+								<Face src={instance.picture || instance.icon} size="small" />
 								<span>
 									<strong>{instance.name}</strong>
 									<span class="muted">

@@ -51,6 +51,8 @@ export type Instance = {
 	id: string;
 	name: string;
 	icon: string;
+	/** One of the person's own, as a data: address, that goes before `icon`. */
+	picture: string;
 	game: string;
 	loader: Loader;
 	build: string | null;
@@ -182,7 +184,7 @@ type One = { id: string };
 type OfFile = One & { kind: Kind; file: string };
 type OfProject = { source: Source; project: string; release?: string };
 type OfVersion = { game: string; loader: Loader; build: string | null };
-export type Options = Pick<Instance, 'name' | 'memory' | 'java_args' | 'java' | 'size'>;
+export type Options = Pick<Instance, 'name' | 'memory' | 'java_args' | 'java' | 'size' | 'picture'>;
 
 export const api = {
 	about: ask<About>('about'),

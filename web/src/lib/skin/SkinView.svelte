@@ -46,14 +46,16 @@
 		for (const [type, code] of [
 			[
 				made.VERTEX_SHADER,
-				`attribute vec3 place; attribute vec3 look; uniform mat3 turn; uniform vec2 scale; varying vec3 at;
-				void main() { vec3 p = place * turn; gl_Position = vec4(p.xy * scale, -p.z / 60.0, 1.0); at = look; }`
+				`attribute vec3 place; attribute vec3 look; attribute vec4 edge;
+				uniform mat3 turn; uniform vec2 scale; varying vec3 at; varying vec4 within;
+				void main() { vec3 p = place * turn; gl_Position = vec4(p.xy * scale, -p.z / 60.0, 1.0); at = look; within = edge; }`
 			],
 			[
 				made.FRAGMENT_SHADER,
-				`precision mediump float; uniform sampler2D skin; uniform float grid; varying vec3 at;
-				void main() { vec4 c = texture2D(skin, at.xy / vec2(64.0, 96.0)); if (c.a < 0.02) discard;
-				float odd = mod(floor(at.x) + floor(at.y), 2.0);
+				`precision mediump float; uniform sampler2D skin; uniform float grid; varying vec3 at; varying vec4 within;
+				void main() { vec2 spot = clamp(at.xy, within.xy, within.zw);
+				vec4 c = texture2D(skin, spot / vec2(64.0, 96.0)); if (c.a < 0.02) discard;
+				float odd = mod(floor(spot.x) + floor(spot.y), 2.0);
 				gl_FragColor = vec4(mix(c.rgb, vec3(0.5), odd * grid) * at.z, c.a); }`
 			]
 		] as const) {
@@ -66,10 +68,14 @@
 		if (!made.getProgramParameter(program, made.LINK_STATUS)) return void (failed = !made.isContextLost());
 		made.useProgram(program);
 		made.bindBuffer(made.ARRAY_BUFFER, made.createBuffer());
-		for (const [n, name] of ['place', 'look'].entries()) {
+		for (const [name, many, start] of [
+			['place', 3, 0],
+			['look', 3, 12],
+			['edge', 4, 24]
+		] as const) {
 			const where = made.getAttribLocation(program, name);
 			made.enableVertexAttribArray(where);
-			made.vertexAttribPointer(where, 3, made.FLOAT, false, 24, n * 12);
+			made.vertexAttribPointer(where, many, made.FLOAT, false, 40, start);
 		}
 		made.bindTexture(made.TEXTURE_2D, made.createTexture());
 		for (const [name, value] of [
@@ -125,7 +131,9 @@
 					] as const
 				).flatMap(([a, b]) => [
 					...from.map((n, i) => n + a * across[i]! + b * down[i]!),
-					...[u + a * w, v + b * h, light[side]]
+					...[u + a * w, v + b * h, light[side]],
+					// Smoothed edges ask a little beyond the face, where the picture shows something else.
+					...[u + 0.1, v + 0.1, u + w - 0.1, v + h - 0.1]
 				])
 			)
 	);
@@ -146,7 +154,7 @@
 		gl.uniform1f(grid, onpaint ? 0.07 : 0);
 		gl.clearColor(0, 0, 0, 0);
 		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-		gl.drawArrays(gl.TRIANGLES, 0, corners.length / 6);
+		gl.drawArrays(gl.TRIANGLES, 0, corners.length / 10);
 	});
 
 	let action: 'paint' | 'turn' | null = null;

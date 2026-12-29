@@ -13,6 +13,7 @@
 	import terms from '#web/routes/legal/terms.md?raw';
 	import licence from '../../../LICENSE?raw';
 	import { setup, type Setup } from './api.ts';
+	import Bar from './Bar.svelte';
 	// The installer for Windows. Nothing is written before the rules are accepted.
 
 	const texts = [
@@ -59,6 +60,7 @@
 </script>
 
 <Sky season="none" />
+<Bar fixed />
 <main>
 	<div class="brand">
 		<div class="name"><Logo /><span>ModKitsu</span></div>
@@ -146,12 +148,15 @@
 </div>
 
 <style>
+	:global(:root) {
+		--bar: 2.25rem;
+	}
 	main {
 		display: grid;
 		grid-template-columns: 15rem minmax(0, 1fr);
 		gap: 1.5rem;
-		height: 100dvh;
-		padding: 1.5rem;
+		height: calc(100dvh - var(--bar));
+		padding: 0 1.5rem 1.5rem;
 	}
 	.brand {
 		display: grid;

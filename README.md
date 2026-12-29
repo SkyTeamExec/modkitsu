@@ -96,7 +96,7 @@ events. More in [docs/architecture.md](docs/architecture.md).
 Bug reports, ideas and pull requests are welcome: start with [CONTRIBUTING.md](CONTRIBUTING.md). Found
 a security problem? Please [report it privately](SECURITY.md), not in an issue.
 
-<img align="right" src="brand/mascot/sit.svg" alt="" width="170">
+<img align="right" src="brand/mascot/hello.webp" alt="" width="170">
 
 ## License
 

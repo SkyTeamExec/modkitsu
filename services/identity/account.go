@@ -216,7 +216,7 @@ func (a *api) listUsers(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": items, "next_cursor": next})
 }
 
-var usernamePattern = regexp.MustCompile(`^[a-z0-9_-]{3,32}$`)
+var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{3,32}$`)
 
 // reservedNames would let a person pass for the site or for the makers of the game.
 var reservedNames = []string{"admin", "administrator", "mod", "moderator", "modkitsu", "minecraft", "mojang", "official", "root", "staff", "support", "system"}
@@ -236,7 +236,7 @@ type renamedError struct{ until time.Time }
 
 func (e renamedError) Error() string { return "renamed until " + e.until.String() }
 
-// holdName keeps the old name of somebody for them. It runs after the change, so that
+// holdName keeps the old name of somebody for them. Both names are in lower case. It runs after the change, so that
 // two people who want one name have waited for each other at the unique index.
 func holdName(ctx context.Context, tx pgx.Tx, user uuid.UUID, old, name string, created time.Time) error {
 	var held bool
@@ -281,10 +281,9 @@ func (a *api) patchMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Username != nil {
-		*in.Username = strings.ToLower(*in.Username)
 		// Whoever is called like an id would be found in place of its owner.
-		if _, err := uuid.Parse(*in.Username); err == nil || !usernamePattern.MatchString(*in.Username) || strings.HasPrefix(*in.Username, "deleted-") {
-			invalid(w, "invalid_username", "username must be 3 to 32 of a-z, 0-9, _ and -")
+		if _, err := uuid.Parse(*in.Username); err == nil || !usernamePattern.MatchString(*in.Username) || strings.HasPrefix(strings.ToLower(*in.Username), "deleted-") {
+			invalid(w, "invalid_username", "username must be 3 to 32 of A-Z, a-z, 0-9, _ and -")
 			return
 		}
 	}
@@ -305,13 +304,14 @@ func (a *api) patchMe(w http.ResponseWriter, r *http.Request) {
 		rows, _ := tx.Query(ctx, `UPDATE users SET username = coalesce($2, username), display_name = coalesce($3, display_name)
 			WHERE id = $1 RETURNING id, username, display_name, avatar_url, created_at`, user, in.Username, in.DisplayName)
 		var err error
-		if changed, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[person]); err != nil || changed.Username == old {
-			return err
+		if changed, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[person]); err != nil || strings.EqualFold(changed.Username, old) {
+			return err // the same name, perhaps with other capitals
 		}
-		if slices.Contains(reservedNames, changed.Username) {
+		name := strings.ToLower(changed.Username)
+		if slices.Contains(reservedNames, name) {
 			return errNameReserved
 		}
-		return holdName(ctx, tx, user, old, changed.Username, changed.CreatedAt)
+		return holdName(ctx, tx, user, strings.ToLower(old), name, changed.CreatedAt)
 	})
 	if errors.Is(err, errNameReserved) {
 		invalid(w, "invalid_username", err.Error())

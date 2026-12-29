@@ -7,8 +7,8 @@
 		add: (name: string, slim: boolean, png: Blob) => Promise<unknown>;
 		wear: (skin: Kept, png: Blob) => Promise<unknown>;
 		remove: (id: string) => Promise<unknown>;
-		/** Skins everybody has, to wear or to begin from. */
-		classics?: () => Promise<{ name: string; slim: boolean; png: Blob }[]>;
+		/** A picture of Mojang's, for the skins everybody has. */
+		classic: (url: string) => Promise<Blob>;
 		/** An address to download a skin from, where there is one. */
 		link?: (skin: Kept) => string;
 		capes: {
@@ -23,6 +23,8 @@
 	type Draft = { from: string; name: string; slim: boolean; pixels: Pixels };
 	/** Whoever goes to another page while drawing finds it again. */
 	let left: Draft | undefined;
+	/** And looks at the same skin. */
+	let last = '';
 </script>
 
 <script lang="ts">
@@ -33,8 +35,10 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { toast } from '#lib/toast.svelte.ts';
 	import Capes, { GIVEN, type Cape } from './Capes.svelte';
+	import { CLASSICS } from './classics.ts';
 	import { png, read, readCape } from './picture.ts';
-	import { fox, foxCape, isSlim, type Pixels } from './skin.ts';
+	import { alike, fox, foxCape, isSlim, type Pixels } from './skin.ts';
+	import Loading from '#lib/components/Loading.svelte';
 	import SkinEditor from './SkinEditor.svelte';
 	import SkinFront from './SkinFront.svelte';
 	import SkinView from './SkinView.svelte';
@@ -44,14 +48,28 @@
 	type Props = { store: Store; worn: string; seen: string; level?: 1 | 2; locked?: Snippet };
 	let { store, worn, seen, level = 1, locked }: Props = $props();
 
-	type Shown = Kept & { pixels: Pixels };
+	/** `by` made one that everybody may have. */
+	type Shown = Kept & { pixels: Pixels; by?: string };
 	let skins = $state.raw<Shown[]>();
 	let classics: Promise<Shown[]> | undefined;
-	const isClassic = (s: Kept) => s.id.startsWith('classic ');
-	let chosen = $state('');
+	let free: Promise<Shown[]> | undefined;
+	const isClassic = ({ id }: { id: string }) => id.startsWith('classic ');
+	/** How many free ones are shown before somebody asks for all. */
+	const FEW = 12;
+	let every = $state(false);
+	let wanted = $state('');
+	let gifts = $derived(skins?.filter((s) => s.by !== undefined) ?? []);
+	let found = $derived.by(() => {
+		const words = wanted.trim().toLowerCase();
+		if (words) return gifts.filter((s) => `${s.name} ${s.by}`.toLowerCase().includes(words));
+		return every ? gifts : gifts.filter((s, n) => n < FEW || s.id === chosen);
+	});
+	let chosen = $state(last);
 	let shown = $derived(skins?.find((s) => s.id === chosen) ?? skins?.find((s) => s.active) ?? skins?.[0]);
 	let capes = $state.raw<Cape[]>([]);
 	let cape = $derived(capes.find((c) => c.active));
+	/** The one everybody can have, once it is kept with one's own. */
+	let ours: string | undefined;
 	let problem = $state('');
 	let busy = $state(false);
 	let deleting = $state(false);
@@ -62,30 +80,39 @@
 	}
 	let editing = $state.raw(left);
 	let draft: Draft | undefined;
-	$effect(() => () => (left = editing && draft));
+	$effect(() => () => {
+		left = editing && draft;
+		last = chosen;
+	});
 	let input = $state<HTMLInputElement>()!;
 	let player = $state<SkinView>();
-	let capeInput = $state<HTMLInputElement>()!;
 
 	async function load() {
 		// They never change under one id, so each is only fetched once.
 		const known = new Map(skins?.map((s) => [s.id, s.pixels]));
 		// Without these the others are still worth showing.
-		classics ??= Promise.resolve(store.classics?.() ?? [])
-			.then((all) =>
+		classics ??= Promise.all(
+			CLASSICS.map(async ({ name, slim, url }) => {
+				const pixels = await read(await store.classic(url));
+				return { id: `classic ${name}`, name, slim, active: false, url: '', pixels };
+			})
+		).catch(() => ((classics = undefined), []));
+		// In the public domain (CC0), by people of the Luanti skin database.
+		free ??= import('./free.json')
+			.then(({ default: all }) =>
 				Promise.all(
-					all.map(async ({ name, slim, png }) => {
-						const pixels = await read(png);
-						return { id: `classic ${name}`, name, slim, active: false, url: '', pixels };
+					all.map(async ({ id, name, by, png }) => {
+						const pixels = await read(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))]));
+						return { id: `classic ${id}`, name, by, slim: isSlim(pixels), active: false, url: '', pixels };
 					})
 				)
 			)
-			.catch(() => ((classics = undefined), []));
-		const [all, given] = await Promise.all([store.list(), classics]);
+			.catch(() => ((free = undefined), []));
+		const [all, ...given] = await Promise.all([store.list(), classics, free]);
 		const mine = await Promise.all(
 			all.map(async (s) => ({ ...s, pixels: known.get(s.id) ?? (await read(await store.picture(s))) }))
 		);
-		skins = [...mine, ...given];
+		skins = [...mine, ...given.flat()];
 	}
 	async function loadCapes() {
 		const known = new Map(capes.map((c) => [c.id, c.pixels]));
@@ -95,38 +122,31 @@
 				pixels: known.get(c.id) ?? (await readCape(await store.capes.picture(c)))
 			}))
 		);
-		const ours = foxCape();
-		const has = mine.some((c) => c.pixels.every((v, n) => v === ours[n]));
-		capes = has ? mine : [...mine, { id: GIVEN, name: 'ModKitsu', active: false, pixels: ours }];
-	}
-	/** Adds one and wears it: there is nothing else to do with it. */
-	async function addCape(name: string, pixels: Pixels) {
-		const old = new Set(capes.map((c) => c.id));
-		await store.capes.add(name, await png(pixels));
-		await loadCapes();
-		const added = capes.find((c) => !old.has(c.id) && c.id !== GIVEN);
-		if (added) await store.capes.wear(added.id);
+		const pixels = foxCape();
+		// However often it is kept, there is one of it to choose.
+		const same = mine.filter((c) => alike(c.pixels, pixels));
+		const worn = same.find((c) => c.active);
+		ours = (worn ?? same[0])?.id;
+		capes = [
+			{ id: GIVEN, name: 'ModKitsu', active: !!worn, pixels },
+			...mine.filter((c) => !same.includes(c))
+		];
 	}
 	const wearCape = (next: Cape | null) =>
 		act(async () => {
-			if (next?.id === GIVEN) await addCape(next.name, next.pixels);
-			else await store.capes.wear(next?.id ?? null);
+			let id = next?.id ?? null;
+			if (next?.id === GIVEN) {
+				if (!ours) {
+					await store.capes.add(next.name, await png(next.pixels));
+					await loadCapes();
+				}
+				if (!ours) throw new Error('That did not work. Try again.');
+				id = ours;
+			}
+			await store.capes.wear(id);
 			await loadCapes();
 			if (next) player?.behind();
 			toast(next ? 'You wear the cape now' : 'You wear no cape now');
-		});
-	const uploadCape = () =>
-		act(async () => {
-			const [file] = capeInput.files ?? [];
-			if (!file) return;
-			try {
-				await addCape(file.name.replace(/\.png$/i, '').slice(0, 64) || 'My cape', await readCape(file));
-				await loadCapes();
-				player?.behind();
-				toast('Cape added');
-			} finally {
-				capeInput.value = '';
-			}
 		});
 	const removeCape = (id: string) =>
 		act(async () => {
@@ -170,8 +190,7 @@
 	}
 	const wear = (skin: NonNullable<typeof shown>) =>
 		act(async () => {
-			const same = (s: Shown) =>
-				!isClassic(s) && s.slim === skin.slim && s.pixels.every((v, n) => v === skin.pixels[n]);
+			const same = (s: Shown) => !isClassic(s) && s.slim === skin.slim && alike(s.pixels, skin.pixels);
 			// One that everybody has becomes one's own first, but only once.
 			const own = isClassic(skin)
 				? (skins!.find(same) ?? (await add(skin.name, skin.slim, skin.pixels)))
@@ -195,7 +214,7 @@
 			}
 		});
 	async function save(made: { name: string; slim: boolean; pixels: Pixels }, copy: boolean) {
-		const old = copy ? undefined : skins?.find((s) => s.id === editing?.from);
+		const old = copy ? undefined : skins?.find((s) => s.id === editing?.from && !isClassic(s));
 		const done = await act(async () => {
 			const added = await add(made.name, made.slim, made.pixels);
 			// The new one first, so that nothing is lost if this stops halfway.
@@ -217,10 +236,25 @@
 		});
 </script>
 
+{#snippet group(items: Shown[], picked: string)}
+	<ul>
+		{#each items as s (s.id)}
+			<li>
+				<button type="button" aria-pressed={s.id === picked} onclick={() => (chosen = s.id)}>
+					<SkinFront pixels={s.pixels} slim={s.slim} />
+					<span>{s.name}</span>
+					{#if s.active}<small>Worn</small>
+					{:else if isClassic(s) && s.by === undefined}<small class="muted">Default</small>{/if}
+				</button>
+			</li>
+		{/each}
+	</ul>
+{/snippet}
+
 {#if editing}
 	<SkinEditor
 		start={editing}
-		existing={!!editing.from}
+		existing={!!editing.from && !isClassic({ id: editing.from })}
 		{level}
 		{busy}
 		{problem}
@@ -253,15 +287,6 @@
 			bind:this={input}
 			onchange={upload}
 		/>
-		<input
-			class="visually-hidden"
-			type="file"
-			accept="image/png"
-			tabindex="-1"
-			aria-label="Upload a cape"
-			bind:this={capeInput}
-			onchange={uploadCape}
-		/>
 		<header class="row">
 			<svelte:element this={`h${level}`} class="title">Skins</svelte:element>
 			{#if locked}{@render locked()}{:else if skins?.length}{@render ways()}{/if}
@@ -285,7 +310,7 @@
 					/>
 					<div>
 						<svelte:element this={`h${level + 1}`} class="name">{skin.name}</svelte:element>
-						<p class="muted">{skin.slim ? 'Slim' : 'Wide'} arms</p>
+						<p class="muted">{skin.slim ? 'Slim' : 'Wide'} arms{skin.by ? `, made by ${skin.by}` : ''}</p>
 					</div>
 					{#if !locked}<div class="row">
 							{#if skin.active}<Badge tone="ok">You wear this</Badge>
@@ -294,10 +319,7 @@
 									Wear it
 								</button>
 							{/if}
-							<button
-								type="button"
-								onclick={() => (editing = { ...skin, from: isClassic(skin) ? '' : skin.id })}
-							>
+							<button type="button" onclick={() => (editing = { ...skin, from: skin.id })}>
 								<Icon name="edit" />Edit
 							</button>
 							{#if store.link && !isClassic(skin)}
@@ -323,27 +345,13 @@
 						</div>{/if}
 				</section>
 				<div class="stack">
-					<ul>
-						{#each skins as s (s.id)}
-							<li>
-								<button type="button" aria-pressed={s.id === skin.id} onclick={() => (chosen = s.id)}>
-									<SkinFront pixels={s.pixels} slim={s.slim} />
-									<span>{s.name}</span>
-									{#if s.active}<small>Worn</small>{:else if isClassic(s)}<small class="muted">
-											Default
-										</small>{/if}
-								</button>
-							</li>
-						{/each}
-					</ul>
+					{@render group(
+						skins.filter((s) => s.by === undefined),
+						skin.id
+					)}
 					{#if !locked && capes.length}
-						<div class="row head">
-							<svelte:element this={`h${level + 1}`} class="name">Capes</svelte:element>
-							<button type="button" disabled={busy} onclick={() => capeInput.click()}>
-								<Icon name="upload" />Upload a cape
-							</button>
-						</div>
-						<p class="muted">{seen} A cape is a PNG of 64 by 32 pixels.</p>
+						<svelte:element this={`h${level + 1}`} class="name">Capes</svelte:element>
+						<p class="muted">{seen}</p>
 						<Capes
 							{capes}
 							label="Cape"
@@ -351,6 +359,23 @@
 							onwear={wearCape}
 							onremove={(c) => ask(c.name, () => removeCape(c.id))}
 						/>
+					{/if}
+					{#if gifts.length}
+						<div class="row head">
+							<svelte:element this={`h${level + 1}`} class="name">Free skins</svelte:element>
+							<input type="search" aria-label="Search free skins" placeholder="Search" bind:value={wanted} />
+						</div>
+						<p class="muted">
+							Given away by the people who made them, for anybody to use (CC0, from the Luanti skin database).
+							Wear one as it is, or edit it first.
+						</p>
+						{@render group(found, skin.id)}
+						{#if !found.length}<p class="muted" role="status">No free skin has that name.</p>
+						{:else if !every && !wanted.trim()}
+							<div class="row">
+								<button type="button" onclick={() => (every = true)}>Show all {gifts.length}</button>
+							</div>
+						{/if}
 					{/if}
 				</div>
 			</div>
@@ -379,7 +404,7 @@
 				<p>Draw one on a player in 3D, or upload one you have. Then you can put a cape on.</p>
 				{#if !locked}{@render ways()}{/if}
 			</EmptyState>
-		{:else if busy}<p class="panel" role="status">Loading…</p>{/if}
+		{:else if busy}<Loading />{/if}
 	</div>
 {/if}
 
@@ -391,6 +416,9 @@
 	header,
 	.head {
 		justify-content: space-between;
+	}
+	.head input {
+		width: 14rem;
 	}
 	.desk {
 		display: grid;

@@ -11,6 +11,7 @@ import (
 	"image/color"
 	"image/png"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -173,7 +174,15 @@ func TestSkins(t *testing.T) {
 
 	// Capes are apart from skins, and go away without one taking their place.
 	c.want(t, "POST", "/v1/me/capes?name=Square", skinFile(t, 64, 64), 422, "invalid_cape")
-	cape := c.want(t, "POST", "/v1/me/capes?name=Red", skinFile(t, 64, 32), 201, "")
+	c.want(t, "POST", "/v1/me/capes?name=Red", skinFile(t, 64, 32), 422, "invalid_cape")
+	ours, err := os.ReadFile("testdata/cape.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cape := c.want(t, "POST", "/v1/me/capes?name=ModKitsu", string(ours), 201, "")
+	if again := c.want(t, "POST", "/v1/me/capes?name=ModKitsu", string(ours), 201, ""); again.s("id") != cape.s("id") {
+		t.Errorf("the same cape is kept twice: %s", again.raw)
+	}
 	c.want(t, "PUT", "/v1/me/skins/active", `{"id":"`+cape.s("id")+`"}`, 404, "not_found")
 	c.want(t, "PUT", "/v1/me/capes/active", `{"id":"`+old.s("id")+`"}`, 404, "not_found")
 	c.want(t, "DELETE", "/v1/me/skins/"+cape.s("id"), "", 404, "not_found")
@@ -231,6 +240,15 @@ func TestNamesAreHeld(t *testing.T) {
 	a.exec(t, "UPDATE users SET created_at = now() - interval '2 days'")
 	rename(c, "alice", 200, "")
 	rename(c, "alicia", 200, "")
+	// Capitals are how somebody writes a name, no other name: that would let people pass for each other.
+	rename(c, "Alicia", 200, "")
+	rename(c, "ALICIA", 200, "")
+	rename(bob, "aLICIA", 409, "username_taken")
+	rename(bob, "Alice", 409, "username_taken")
+	if name := a.login(t, "discord", "Alicia").want(t, "GET", "/v1/me", "", 200, "").s("username"); !strings.HasPrefix(name, "Alicia-") {
+		t.Errorf("a new account got the name %q", name)
+	}
+	rename(c, "alicia", 200, "")
 	rename(bob, "alice", 409, "username_taken")
 	rename(c, "alison", 409, "renamed_recently")
 	if name := a.login(t, "discord", "alice").want(t, "GET", "/v1/me", "", 200, "").s("username"); !strings.HasPrefix(name, "alice-") {
@@ -264,5 +282,6 @@ func TestNamesAreHeld(t *testing.T) {
 	// Whoever had such a name before it was reserved keeps it: the form of the site always sends it.
 	a.exec(t, "UPDATE users SET username = 'root' WHERE username = 'bob'")
 	c.want(t, "PATCH", "/v1/me", `{"username":"root","display_name":"Root"}`, 200, "")
-	rename(c, "staff", 422, "invalid_username")
+	rename(c, "Staff", 422, "invalid_username")
+	rename(c, "Deleted-x", 422, "invalid_username")
 }

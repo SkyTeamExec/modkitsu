@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"image"
 	"image/draw"
 	"image/png"
@@ -58,6 +60,19 @@ func makeSkin(raw []byte, heights ...int) ([]byte, error) {
 	return out.Bytes(), err
 }
 
+// capePixels is the SHA-256 of the pixels of foxCape in web/src/lib/skin/skin.ts, whose test names it too.
+// shortcut: the only cape there is; without this check people can upload their own again.
+const capePixels = "097dd8d1ff7ddf18e1be9a44d2b0db63112525c4cc83ea727bfd9de70264ba34"
+
+func ourCape(picture []byte) bool {
+	img, err := png.Decode(bytes.NewReader(picture))
+	if err != nil {
+		return false
+	}
+	pixels, ok := img.(*image.NRGBA)
+	return ok && fmt.Sprintf("%x", sha256.Sum256(pixels.Pix)) == capePixels
+}
+
 func (a *api) listSkins(cape bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		rows, _ := a.pool.Query(r.Context(), "SELECT "+skinColumns+" FROM user_skins WHERE user_id = $1 AND cape = $2 ORDER BY id DESC", caller(r).UserID, cape)
@@ -101,6 +116,9 @@ func (a *api) keepSkin(w http.ResponseWriter, r *http.Request, slim, cape bool) 
 		heights, code, says = []int{32}, "invalid_cape", "a cape is a PNG of 64 by 32 pixels"
 	}
 	picture, err := makeSkin(raw, heights...)
+	if err == nil && cape && !ourCape(picture) {
+		err, says = errors.New("not our cape"), "only the cape of ModKitsu can be worn for now"
+	}
 	if err != nil {
 		invalid(w, code, says)
 		return
@@ -115,6 +133,14 @@ func (a *api) keepSkin(w http.ResponseWriter, r *http.Request, slim, cape bool) 
 	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		if err := lockUser(ctx, tx, user); err != nil {
 			return err
+		}
+		if cape {
+			// Whoever asks again gets the one they have.
+			rows, _ := tx.Query(ctx, "SELECT "+skinColumns+" FROM user_skins WHERE user_id = $1 AND cape AND png = $2 LIMIT 1", user, picture)
+			var err error
+			if made, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[skin]); !isNoRows(err) {
+				return err
+			}
 		}
 		rows, _ := tx.Query(ctx, `INSERT INTO user_skins (id, user_id, name, slim, png, cape) SELECT $1, $2, $3, $4, $5, $7
 			WHERE (SELECT count(*) FROM user_skins WHERE user_id = $2 AND cape = $7) < $6 RETURNING `+skinColumns, id, user, name, slim, picture, maxSkins, cape)

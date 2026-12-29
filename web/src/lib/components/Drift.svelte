@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Season } from '#lib/season.ts';
-	// Snowflakes, petals, fireflies or leaves. Only transforms and opacity move, so that the page does
+	// Snowflakes, lanterns, petals, fireflies or leaves. Only transforms and opacity move, so that the page does
 	// not have to be painted again. Whoever wants less motion gets none (app.css), and sees none.
 	let { season }: { season: Season } = $props();
 	// Spread by the golden ratio: even, and without a pattern.
@@ -54,6 +54,22 @@
 		opacity: 0;
 		animation-name: glow;
 	}
+	/* These rise, too: red paper with gold above and below. */
+	.lunar i {
+		top: auto;
+		bottom: -2rem;
+		width: 13px;
+		aspect-ratio: 4 / 5;
+		border-radius: 35%;
+		background: linear-gradient(var(--drift-2) 18%, var(--drift) 0 82%, var(--drift-2) 0);
+		box-shadow: 0 0 12px 2px var(--drift-2);
+		animation-name: rise;
+	}
+	/* They are larger than snow. */
+	.lunar i:nth-child(n + 19) {
+		width: 8px;
+		opacity: 0.6;
+	}
 	/* Half as many on a phone. */
 	@media (max-width: 48rem) {
 		i:nth-child(even) {
@@ -71,6 +87,14 @@
 		}
 		to {
 			transform: translate(0, 106vh) rotate(360deg);
+		}
+	}
+	@keyframes rise {
+		50% {
+			transform: translate(var(--sway), -54vh) rotate(5deg);
+		}
+		to {
+			transform: translate(0, -110vh) rotate(-5deg);
 		}
 	}
 	@keyframes glow {

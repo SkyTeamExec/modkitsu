@@ -6,7 +6,7 @@ mod setup;
 mod state;
 
 use modkitsu_core::settings::{Settings, Theme};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, webview::PageLoadEvent};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, Wry, webview::PageLoadEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 
 use state::{Launcher, lock};
@@ -21,6 +21,26 @@ fn show(app: &AppHandle) {
 /// Whether it is a page of this program.
 fn ours(url: &tauri::Url) -> bool {
     url.scheme() == "tauri" || matches!(url.host_str(), Some("tauri.localhost" | "localhost"))
+}
+
+type Window<'a> = WebviewWindowBuilder<'a, Wry, AppHandle>;
+
+/// The page draws the title bar (ui/src/Bar.svelte), so that it has the colours of the rest.
+#[cfg(not(target_os = "macos"))]
+fn frame(window: Window) -> Window {
+    window.decorations(false)
+}
+/// People find the three buttons of a Mac where they always are: over the page.
+#[cfg(target_os = "macos")]
+fn frame(window: Window) -> Window {
+    window
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+}
+
+/// The one place that makes it: on a Mac each `generate_context!` puts the same symbol into the program.
+fn context() -> tauri::Context {
+    tauri::generate_context!()
 }
 
 fn main() {
@@ -59,24 +79,29 @@ fn main() {
                 keep(urls);
             }
             app.deep_link().on_open_url(move |event| keep(event.urls()));
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::App(page.into()))
-                .title("ModKitsu Launcher")
-                .inner_size(1280.0, 800.0)
-                .prevent_overflow()
-                .min_inner_size(640.0, 480.0)
-                .center()
-                // Shown once there is something to see.
-                .visible(false)
-                // Pages of others belong in the browser.
-                .on_navigation(ours)
-                .on_page_load(|window, page| {
-                    if page.event() == PageLoadEvent::Finished {
-                        let _ = window.show();
-                    }
-                })
-                .build()?;
+            let handle = app.handle();
+            frame(WebviewWindowBuilder::new(
+                handle,
+                "main",
+                WebviewUrl::App(page.into()),
+            ))
+            .title("ModKitsu Launcher")
+            .inner_size(1280.0, 800.0)
+            .prevent_overflow()
+            .min_inner_size(640.0, 480.0)
+            .center()
+            // Shown once there is something to see.
+            .visible(false)
+            // Pages of others belong in the browser.
+            .on_navigation(ours)
+            .on_page_load(|window, page| {
+                if page.event() == PageLoadEvent::Finished {
+                    let _ = window.show();
+                }
+            })
+            .build()?;
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .run(context())
         .expect("the launcher could not start");
 }

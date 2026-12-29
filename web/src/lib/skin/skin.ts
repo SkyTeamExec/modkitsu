@@ -158,7 +158,20 @@ export function modern(pixels: Pixels): Pixels {
 /** Slim arms leave the last two columns of the wide ones empty. */
 export function isSlim(pixels: Pixels): boolean {
 	for (let y = 20; y < 32; y++)
-		for (let x = 54; x < 56; x++) if (pixels[(y * SIZE + x) * 4 + 3]) return false;
+		for (let x = 54; x < 56; x++) if (pixels[(y * SIZE + x) * 4 + 3]! > NOISE) return false;
+	return true;
+}
+
+/** Browsers that guard against being recognised change what is read from a canvas by a little. */
+const NOISE = 4;
+/** Two pictures nobody can tell apart. */
+export function alike(a: Pixels, b: Pixels): boolean {
+	if (a.length !== b.length) return false;
+	for (let n = 0; n < a.length; n += 4) {
+		// What cannot be seen may have any colour.
+		if (a[n + 3]! <= NOISE && b[n + 3]! <= NOISE) continue;
+		for (let i = n; i < n + 4; i++) if (Math.abs(a[i]! - b[i]!) > NOISE) return false;
+	}
 	return true;
 }
 

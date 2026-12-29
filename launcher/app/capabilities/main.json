@@ -1,6 +1,6 @@
 {
 	"identifier": "main",
-	"description": "What the page may ask of the launcher. Nothing of Tauri itself.",
+	"description": "What the page may ask of the launcher. Of Tauri itself only what a title bar does.",
 	"windows": [
 		"main"
 	],
@@ -61,6 +61,12 @@
 		"allow-skins",
 		"allow-add-skin",
 		"allow-wear",
-		"allow-delete-skin"
+		"allow-delete-skin",
+		"core:window:allow-start-dragging",
+		"core:window:allow-internal-toggle-maximize",
+		"core:window:allow-is-maximized",
+		"core:window:allow-toggle-maximize",
+		"core:window:allow-minimize",
+		"core:window:allow-close"
 	]
 }

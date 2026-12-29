@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { at } from '#lib/iso.ts';
-	import FoxBody from '#lib/fox/FoxBody.svelte';
-	// Animals for players: the fox, and friends with cube heads on cube bodies. They stand with their feet around (x, y, z).
+	import { page } from '$app/state';
+	import { picture } from '#lib/fox/pictures.ts';
+	// Animals for players: the mascot, and friends with cube heads on cube bodies. They stand with their feet around (x, y, z).
 	type Props = { kind?: 'fox' | 'rabbit' | 'badger'; x?: number; y?: number; z?: number };
 	let { kind = 'fox', x = 0, y = 0, z = 0 }: Props = $props();
 	const coats = {
@@ -12,7 +13,7 @@
 
 <g transform={at(x, y, z)}>
 	{#if kind === 'fox'}
-		<g transform="translate(-30 -45) scale(0.48)"><FoxBody pose="sit" /></g>
+		<image href={picture('hello', page.data.season ?? 'none')} x="-44" y="-94.5" width="88" height="99" />
 	{:else}
 		<g transform="translate(-16 -40)">
 			<path fill={coats[kind][0]} d="M5 25 16 30.5V45.5L5 40Z" />

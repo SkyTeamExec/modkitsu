@@ -25,6 +25,7 @@ const instance = (id: string, more: Partial<Instance> = {}): Instance => ({
 	id,
 	name: id,
 	icon: '',
+	picture: '',
 	game: '1.21.4',
 	loader: 'fabric',
 	build: '0.20.1',
@@ -138,13 +139,19 @@ const project = (p: any): Project => ({
 async function ask({ method, path, query, kind, body }: Asked) {
 	const answer = await fetch(`/sample/v1/${path}${query && `?${query}`}`, {
 		method,
-		...(body.length && { body: new Uint8Array(body), headers: { 'content-type': kind } })
+		...(body.length && {
+			body: new Uint8Array(body),
+			headers: { 'content-type': kind }
+		})
 	});
 	return { status: answer.status, body: await answer.text() };
 }
 let signedIn = !empty;
 /** Whose it is, also before the code was given: Rust knows that by another key. */
-const me = async () => ({ ...(await (await fetch('/sample/v1/users/kitsune')).json()), rename_after: null });
+const me = async () => ({
+	...(await (await fetch('/sample/v1/users/kitsune')).json()),
+	rename_after: null
+});
 const signIn = (as: string) => fetch(`/sample/session?as=${as}`);
 
 async function work(title: string, id: string | null) {
@@ -170,7 +177,11 @@ mockIPC(async (command, args: any) => {
 				version: '0.0.0',
 				os: 'windows',
 				site: location.origin,
-				settings: { theme: 'system', minimise: false, renew: !address.has('by-hand') }
+				settings: {
+					theme: 'system',
+					minimise: false,
+					renew: !address.has('by-hand')
+				}
 			};
 		case 'newer':
 			return address.has('newer') ? { version: '9.9.9', installs: true } : null;
@@ -188,14 +199,23 @@ mockIPC(async (command, args: any) => {
 				active: players.all.length ? 'b' : 'a',
 				all: [
 					...players.all,
-					{ uuid: players.all.length ? 'b' : 'a', name: 'KitsuneFox', skin: '', capes: [] }
+					{
+						uuid: players.all.length ? 'b' : 'a',
+						name: 'KitsuneFox',
+						skin: '',
+						capes: []
+					}
 				]
 			});
 		case 'get_offline_lease_status':
 			return lease;
 		case 'sync_offline_identity':
 			await wait(500);
-			return (lease = { state: 'valid', handle: 'KitsuneFox', expires_at: until(24 * 7) });
+			return (lease = {
+				state: 'valid',
+				handle: 'KitsuneFox',
+				expires_at: until(24 * 7)
+			});
 		case 'choose_account':
 			return (players = { ...players, active: args.uuid });
 		case 'me':
@@ -232,6 +252,8 @@ mockIPC(async (command, args: any) => {
 			return instances;
 		case 'instance':
 			return one();
+		case 'change':
+			return Object.assign(one(), args.options);
 		case 'create':
 			instances = [instance(args.name, { ...args, installed: false }), ...instances];
 			return instances[0];
@@ -359,7 +381,10 @@ const inside = (window as any).__TAURI_INTERNALS__;
 const mocked = inside.invoke;
 inside.invoke = (command: string, args: BodyInit, options: { headers: { to: string } }) =>
 	command === 'send_file'
-		? fetch(`/sample${new URL(options.headers.to).pathname}`, { method: 'PUT', body: args })
+		? fetch(`/sample${new URL(options.headers.to).pathname}`, {
+				method: 'PUT',
+				body: args
+			})
 		: mocked(command, args, options);
 await signIn(address.get('as') ?? (empty ? '' : 'kitsune'));
 await import('./main.ts');

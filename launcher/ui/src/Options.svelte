@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import Field from '#web/lib/components/Field.svelte';
+	import Icon from '#web/lib/components/Icon.svelte';
 	import { toast } from '#web/lib/toast.svelte.ts';
 	import { api, type Instance } from './api.ts';
 	import Confirm from './Confirm.svelte';
+	import Face from './Face.svelte';
 	import { act, app, keep } from './state.svelte.ts';
 	import VersionFields from './VersionFields.svelte';
 	import { what } from './words.ts';
@@ -20,6 +22,28 @@
 	let height = $state<number | null>(first.size?.[1] ?? null);
 	let usual = $derived(instance.loader === 'vanilla' ? 2048 : 4096);
 
+	let picture = $state(first.picture);
+	let input = $state<HTMLInputElement>()!;
+	const SIDE = 160;
+	const choose = () =>
+		act('picture', async () => {
+			const [file] = input.files ?? [];
+			input.value = '';
+			if (!file) return;
+			const whole = await createImageBitmap(file).catch(() => {
+				throw 'This file is no picture that can be shown. Take a PNG, JPEG or WebP.';
+			});
+			// Its middle, small: it is kept with the options and read each time.
+			const side = Math.min(whole.width, whole.height);
+			const canvas = Object.assign(document.createElement('canvas'), { width: SIDE, height: SIDE });
+			const brush = canvas.getContext('2d')!;
+			brush.imageSmoothingEnabled = side > SIDE;
+			brush.imageSmoothingQuality = 'high';
+			const [x, y] = [(whole.width - side) / 2, (whole.height - side) / 2];
+			brush.drawImage(whole, x, y, side, side, 0, 0, SIDE, SIDE);
+			picture = canvas.toDataURL('image/png');
+		});
+
 	const save = (e: SubmitEvent) => {
 		e.preventDefault();
 		act('options', async () => {
@@ -27,7 +51,7 @@
 			keep(
 				await api.change({
 					id,
-					options: { name, memory, java_args: javaArgs, java: java.trim() || null, size }
+					options: { name, memory, java_args: javaArgs, java: java.trim() || null, size, picture }
 				})
 			);
 			toast('Options saved');
@@ -50,6 +74,25 @@
 </script>
 
 <form class="panel stack" onsubmit={save}>
+	<div class="look" role="group" aria-label="Picture">
+		<Face src={picture || first.icon} size="big" />
+		<div>
+			<div class="row">
+				<button type="button" onclick={() => input.click()}><Icon name="upload" />Choose a picture</button>
+				{#if picture}<button type="button" class="quiet" onclick={() => (picture = '')}>Remove</button>{/if}
+			</div>
+			<p class="muted">Only you see it. It stays on this computer, also when you export the instance.</p>
+		</div>
+		<input
+			class="visually-hidden"
+			type="file"
+			accept="image/png,image/jpeg,image/webp,image/gif"
+			tabindex="-1"
+			aria-label="Picture"
+			bind:this={input}
+			onchange={choose}
+		/>
+	</div>
 	<Field label="Name">
 		{#snippet control(own)}<input bind:value={name} maxlength="80" required {...own} />{/snippet}
 	</Field>
@@ -118,6 +161,16 @@
 </Confirm>
 
 <style>
+	.look {
+		display: flex;
+		align-items: center;
+		gap: 1.25rem;
+	}
+	.look > div {
+		display: grid;
+		gap: 0.4rem;
+		min-width: 0;
+	}
 	.pair {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));

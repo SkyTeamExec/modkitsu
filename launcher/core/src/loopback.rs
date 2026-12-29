@@ -2,7 +2,10 @@
 
 use std::time::Duration;
 
-use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
+use base64::{
+    Engine,
+    prelude::{BASE64_STANDARD, BASE64_URL_SAFE_NO_PAD},
+};
 use sha2::{Digest, Sha256};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -89,18 +92,34 @@ impl Loopback {
             (true, None) => Some(said("Signing in was cancelled.")),
             _ => None,
         };
-        let (status, words) = match &answer {
-            Some(Ok(_)) => ("200 OK", "You can close this page and go back to the launcher."),
-            Some(Err(_)) => ("200 OK", "Signing in was cancelled. You can close this page."),
-            None => ("404 Not Found", "There is nothing here."),
+        // What comes next happens in the launcher and can still fail, so this does not say it is done.
+        let (status, fox, title, words) = match &answer {
+            Some(Ok(_)) => (
+                "200 OK",
+                &include_bytes!("../../../web/src/lib/fox/pictures/none/hello.webp")[..],
+                "Go back to the launcher",
+                "It finishes signing you in. You can close this page.",
+            ),
+            Some(Err(_)) => (
+                "200 OK",
+                &include_bytes!("../../../web/src/lib/fox/pictures/none/empty.webp")[..],
+                "Signing in was cancelled",
+                "Nothing has changed. Close this page and try again in the launcher whenever you like.",
+            ),
+            None => (
+                "404 Not Found",
+                &include_bytes!("../../../web/src/lib/fox/pictures/none/empty.webp")[..],
+                "There is nothing here",
+                "The launcher only listens here while you sign in.",
+            ),
         };
-        let page = format!(
-            "<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width'>\
-             <title>ModKitsu Launcher</title><style>:root{{color-scheme:light dark}}body{{font:1.1rem system-ui;\
-             display:grid;place-content:center;min-height:90vh;padding:1rem}}</style><h1>ModKitsu Launcher</h1><p>{words}"
-        );
+        let page = include_str!("signed-in.html")
+            .replace("{title}", title)
+            .replace("{words}", words)
+            .replace("{fox}", &BASE64_STANDARD.encode(fox));
         let head = format!(
-            "HTTP/1.1 {status}\r\nContent-Type: text/html\r\nContent-Length: {}\r\nCache-Control: no-store\r\n\
+            "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\n\
+             Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:\r\nContent-Length: {}\r\nCache-Control: no-store\r\n\
              Referrer-Policy: no-referrer\r\nConnection: close\r\n\r\n",
             page.len()
         );

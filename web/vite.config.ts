@@ -69,7 +69,8 @@ export default defineConfig(async ({ command, mode, isPreview }) => ({
 					// blob: is a picture a person chose, shown to them before it is sent.
 					'img-src': ['self', 'blob:'],
 					'font-src': ['self'],
-					'connect-src': ['self'],
+					// The skins everybody has at first are Mojang's and come from there.
+					'connect-src': ['self', 'https://textures.minecraft.net'],
 					'manifest-src': ['self'],
 					'form-action': ['self'],
 					'base-uri': ['none'],

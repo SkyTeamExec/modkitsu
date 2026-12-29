@@ -266,10 +266,17 @@ Halaman akun:
 
 Cape dan pembaruan, sesudahnya:
 
-- Cape akun ModKitsu (PNG 64x32) diunggah di web atau launcher, terlihat di model 3D dan di profil di atas skin yang dipakai. Disimpan di tabel skin dengan penanda `cape`. Launcher lama tetap melihat daftar skinnya saja.
+- Untuk saat ini hanya cape bawaan ModKitsu yang bisa dipakai; unggah cape dimatikan di halaman dan di server. Cape terlihat di model 3D dan di profil di atas skin yang dipakai. Disimpan di tabel skin dengan penanda `cape`. Launcher lama tetap melihat daftar skinnya saja.
 - Di dalam game hanya cape pemberian Mojang yang terlihat. Launcher menampilkannya untuk akun Microsoft yang aktif dan menggantinya lewat API profil Mojang. Bentuk API ini diambil dari dokumentasi pihak ketiga dan baru diuji dengan server tiruan.
 - Agar cape dan skin ModKitsu terlihat di dalam game oleh pemain lain, dibutuhkan mod klien (bagian 14). TLauncher juga begitu: modnya mengambil skin dari server TLauncher menurut nama pemain, sehingga hanya terlihat oleh pemain yang memakai mod itu.
 - Launcher memasang versi baru saat dibuka, kecuali "Update by itself" dimatikan di Settings; tombol di sidebar lalu memasangnya tanpa membuka browser. Keduanya butuh kunci tanda tangan di GitHub (launcher/README.md). Tanpa kunci, tombol itu tetap membuka halaman unduh.
+
+Tampilan, sesudahnya:
+
+- Title bar digambar oleh halaman (`ui/src/Bar.svelte`) di Windows dan Linux. Di macOS tiga tombol sistem tetap ada, di atas halaman. Snap layout Windows 11 tidak muncul di atas tombol maximise; Win+Z dan menyeret ke tepi layar tetap bisa. Saat dialog terbuka, title bar baru bisa dipakai setelah dialognya ditutup.
+- Gambar instance pilihan orang disimpan di `instance.json` sebagai PNG 160x160 dan tidak ikut diekspor.
+- Maskot berjalan di tepi bawah jendela dan bisa dimatikan di Settings. Gambarnya sama dengan di web dan ikut di dalam launcher.
+- 64 skin gratis di `web/src/lib/skin/free.json` berlisensi CC0, diambil dari basis data skin Luanti (skinsdb.terraqueststudios.net). Lisensinya menurut pernyataan pengunggah di sana. Skin yang meniru tokoh, merek, atau orang nyata tidak diambil. Steve dan Alex diambil langsung dari server Mojang saat halaman skin dibuka dan tidak disimpan di repo.
 
 Pemasang Windows:
 
@@ -306,9 +313,7 @@ Yang tidak bisa saya uji sendiri: login dengan akun Minecraft berlisensi, Mac fi
 
 | Hal | Kenapa | Kapan |
 | --- | --- | --- |
-| Pendaftaran aplikasi di Microsoft Entra, lalu formulir izin API Minecraft (`https://aka.ms/mce-reviewappid`) | Aplikasi baru ditolak (403) sebelum disetujui. Lama peninjauannya tidak diketahui | **Sekarang**, karena tahap C bergantung padanya |
 | Akun Minecraft Java berlisensi untuk uji coba | Menguji login dan bermain | Tahap C |
-| `MODKITSU_LEASE_PUBKEY` di variabel GitHub: kunci publik yang dicatat `identity` di log saat mulai (kunci privatnya `OFFLINE_LEASE_KEY` di server) | Tanpa ini tidak ada yang bisa bermain offline | Sebelum launcher dirilis |
 | Apple Developer Program (berbayar) | Tanpa ini macOS memperingatkan atau memblokir launcher | Tahap I |
 | Sertifikat tanda tangan Windows (berbayar) | Tanpa ini SmartScreen memberi peringatan | Tahap I |
 

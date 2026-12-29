@@ -7,9 +7,14 @@
 	import Agree from '#web/lib/components/overlays/Confirm.svelte';
 	import Tooltip from '#web/lib/components/overlays/Tooltip.svelte';
 	import Validity from '#web/lib/components/overlays/Validity.svelte';
-	import { pressable } from '#web/lib/motion.ts';
+	import { glide, pressable } from '#web/lib/motion.ts';
 	import { veil } from '#web/lib/popup.ts';
+	import Waits from '#web/lib/components/Waits.svelte';
+	import Walker from '#web/lib/fox/Walker.svelte';
+	import { loads } from '#web/lib/loads.svelte.ts';
 	import Account from './Account.svelte';
+	import { arrive } from './arrive.ts';
+	import Bar from './Bar.svelte';
 	import Confirm from './Confirm.svelte';
 	import Discover from './Discover.svelte';
 	import Home from './Home.svelte';
@@ -20,7 +25,7 @@
 	import Site from './Site.svelte';
 	import Skins from './Skins.svelte';
 	import './kit/bridge.ts';
-	import { open, page, reloadRoot } from './kit/pages.svelte.ts';
+	import { open, page, reloadRoot, shown, waiting } from './kit/pages.svelte.ts';
 	import { app, go, renew, start, view, type View } from './state.svelte.ts';
 	import { linked } from './words.ts';
 
@@ -38,6 +43,7 @@
 	// Only the icons are seen then, as in the styles below.
 	const narrow = new MediaQuery('(max-width: 52rem)');
 	let main: HTMLElement;
+	const marker = glide();
 	let now = $derived(view());
 	let first = $derived.by(() => {
 		const view = app.views[0]!;
@@ -79,6 +85,11 @@
 	/** How far each was read, for whoever comes back to it. */
 	const tops = new WeakMap<View, number>();
 	$effect(() => main.scrollTo(0, tops.get(now) ?? 0));
+	// Also from one page of the site to another, which is the same view here.
+	let where = $derived(now.page === 'site' ? (shown()?.url ?? '') : now);
+	$effect(() => {
+		if (where) return arrive(main);
+	});
 	$effect(() => {
 		start().catch((cause) => (app.problem = String(cause)));
 		document.addEventListener('beforetoggle', veil, true);
@@ -91,8 +102,11 @@
 <Tooltip />
 <Validity />
 <Agree />
+{#if waiting() || loads.now}<Waits />{/if}
+<Walker />
+<Bar />
 <div class="window">
-	<nav aria-label="Main">
+	<nav id="nav" aria-label="Main">
 		<div class="brand"><Logo /><span>ModKitsu</span></div>
 		<ul>
 			{#each pages as [to, name, icon] (to)}
@@ -103,6 +117,7 @@
 						aria-current={first === to ? 'page' : undefined}
 						onclick={() => (to.startsWith('/') ? open(to, { fresh: true }) : go({ page: to } as View))}
 					>
+						{#if first === to}<i {@attach marker}></i>{/if}
 						<Icon name={icon} /><span>{name}</span>
 						{#if to === '/notifications' && app.unread}
 							<b>{app.unread > 99 ? '99+' : app.unread}<span class="visually-hidden"> unread</span></b>
@@ -164,17 +179,20 @@
 </Confirm>
 
 <style>
+	:global(:root) {
+		--bar: 2.25rem;
+	}
 	.window {
 		display: grid;
 		grid-template-columns: 14rem minmax(0, 1fr);
-		height: 100dvh;
+		height: calc(100dvh - var(--bar));
 	}
 	nav {
 		display: grid;
 		grid-template: auto 1fr / minmax(0, 1fr);
 		gap: 0.75rem;
 		min-height: 0;
-		margin: 0.75rem 0 0.75rem 0.75rem;
+		margin: 0 0 0.75rem 0.75rem;
 		padding: 0.75rem;
 		overflow: hidden auto;
 		border: 1px solid var(--line);
@@ -215,8 +233,20 @@
 		background: var(--hover);
 		color: var(--ink);
 	}
-	button[aria-current] {
+	li button {
+		position: relative;
+		isolation: isolate;
+	}
+	/* It comes over from the entry that had it. */
+	li i {
+		position: absolute;
+		z-index: -1;
+		inset: 0;
+		border-radius: inherit;
 		background: var(--marker);
+		transform-origin: 0 0;
+	}
+	button[aria-current] {
 		color: var(--ink);
 		font-weight: 500;
 	}
@@ -244,9 +274,26 @@
 		grid-template-rows: minmax(0, 1fr) auto;
 		min-height: 0;
 	}
+	/* What arrives later, such as what a search found, fades in; cards answer the cursor. */
+	@media (prefers-reduced-motion: no-preference) {
+		main :global(:is(ul, ol) > li) {
+			transition:
+				opacity 0.35s ease-out,
+				translate 0.35s var(--spring);
+		}
+		@starting-style {
+			main :global(:is(ul, ol) > li) {
+				opacity: 0;
+				translate: 0 0.6rem;
+			}
+		}
+		main :global(:is(ul, ol) > li:hover) {
+			translate: 0 -2px;
+		}
+	}
 	main {
 		overflow-y: auto;
-		padding: 1.75rem 1.5rem;
+		padding: 0.5rem 1.5rem 1.75rem;
 		outline: 0;
 		container-type: inline-size;
 	}
@@ -263,7 +310,6 @@
 		}
 		li button,
 		.newer {
-			position: relative;
 			justify-content: center;
 		}
 		li b {

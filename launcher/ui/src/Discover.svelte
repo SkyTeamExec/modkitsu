@@ -17,6 +17,7 @@
 	import EmptyState from '#web/lib/components/EmptyState.svelte';
 	import Facet from '#web/lib/components/Facet.svelte';
 	import Field from '#web/lib/components/Field.svelte';
+	import Loading from '#web/lib/components/Loading.svelte';
 	import Icon from '#web/lib/components/Icon.svelte';
 	import ProjectList from '#web/lib/components/ProjectList.svelte';
 	import Select from '#web/lib/components/Select.svelte';
@@ -377,7 +378,7 @@
 					{waiting ? 'Loading more' : 'Load more'}
 				</button>
 			{/if}
-		{:else if waiting}<p class="panel" role="status">Searching…</p>
+		{:else if waiting}<Loading text="Searching" />
 		{:else if !failed}
 			<EmptyState title="No project matches">
 				<p>

@@ -24,6 +24,20 @@ func TestSeasonOn(t *testing.T) {
 			t.Errorf("%s: %s, want %s", date, got, want)
 		}
 	}
+	for _, both := range [][]period{
+		{{"snow", "12-01", "02-29"}, {"lunar", "02-06", "02-20"}},
+		{{"lunar", "02-06", "02-20"}, {"snow", "12-01", "02-29"}},
+	} {
+		if err := validPeriods(both); err != nil {
+			t.Errorf("the Lunar New Year within the winter: %v", err)
+		}
+		for date, want := range map[string]string{"2027-02-05": "snow", "2027-02-06": "lunar", "2027-02-20": "lunar", "2027-02-21": "snow", "2027-03-01": "none"} {
+			now, _ := time.Parse(time.DateOnly, date)
+			if got := seasonOn(both, now); got != want {
+				t.Errorf("%s: %s, want %s", date, got, want)
+			}
+		}
+	}
 	// The day is that of UTC, whatever clock the server has.
 	early := time.Date(2026, 12, 1, 3, 0, 0, 0, time.FixedZone("WIB", 7*3600))
 	if got := seasonOn(periods, early); got != "none" {
@@ -49,12 +63,12 @@ func TestSeasonIsSetByAdministrators(t *testing.T) {
 	a.want(t, &moderator, "PATCH", "/v1/season", `{"chosen":"snow"}`, 403, "")
 	patch(`{"chosen":"monsoon"}`, 422, "invalid_season")
 	now("none")
-	for _, s := range []string{"snow", "spring", "summer", "autumn", "none"} {
+	for _, s := range []string{"snow", "lunar", "spring", "summer", "autumn", "none"} {
 		patch(`{"chosen":"`+s+`"}`, 200, "")
 		now(s)
 	}
-	if n := a.Str(t, "SELECT count(*)::text FROM audit_log WHERE action = 'season.update' AND actor_id = $1", admin.ID); n != "5" {
-		t.Errorf("%s audit entries, want 5", n)
+	if n := a.Str(t, "SELECT count(*)::text FROM audit_log WHERE action = 'season.update' AND actor_id = $1", admin.ID); n != "6" {
+		t.Errorf("%s audit entries, want 6", n)
 	}
 
 	// By the date: days around today, so that midnight does not matter.

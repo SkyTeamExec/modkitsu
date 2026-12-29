@@ -73,7 +73,7 @@ const isStaff = (user?: { role: string }) => user?.role === 'moderator' || user?
 const ranks: Role[] = ['viewer', 'uploader', 'maintainer', 'owner'];
 
 function person(name: string) {
-	const user = db.users.find((u) => u.id === name || u.username === name);
+	const user = db.users.find((u) => u.id === name || u.username.toLowerCase() === name?.toLowerCase());
 	if (!user) throw missing();
 	return user;
 }
@@ -147,9 +147,9 @@ on('GET', '/v1/auth/providers', () => ({
 on('PATCH', '/v1/me', (call) => {
 	const me = call.user();
 	const { username = me.username, display_name = me.display_name } = call.body;
-	check(/^[a-z0-9_-]{3,32}$/.test(username), 'invalid_username');
+	check(/^[A-Za-z0-9_-]{3,32}$/.test(username), 'invalid_username');
 	check(display_name.trim() && display_name.length <= 64, 'invalid_display_name');
-	const taken = db.users.some((u) => u !== me && u.username === username);
+	const taken = db.users.some((u) => u !== me && u.username.toLowerCase() === username.toLowerCase());
 	check(!taken, 'username_taken', undefined, 409);
 	// The sample session is the user name.
 	if (username !== me.username) call.setSession(username);
@@ -257,6 +257,9 @@ for (const [kind, cape] of [
 	on('POST', `/v1/me/${kind}`, (call) => {
 		const data = call.body as unknown as Uint8Array;
 		const user_id = call.user().id;
+		// There is one cape, and it is kept once.
+		const kept = cape && skinsOf(user_id, true)[0];
+		if (kept) return skin(kept);
 		check(skinsOf(user_id, cape).length < 30, 'too_many_skins', `you can keep 30 ${kind}`, 409);
 		// The size of a PNG is at a fixed place in it.
 		const [width, height] = [data[19], data[23]];
@@ -805,14 +808,15 @@ const holds = ({ starts, ends }: Period, day: string) =>
 const season = () => {
 	const { chosen, scheduled, periods } = db.season;
 	const today = now().slice(5, 10);
-	const due = periods.find((p) => holds(p, today))?.season ?? 'none';
+	const on = periods.filter((p) => holds(p, today));
+	const due = (on.find((p) => p.season === 'lunar') ?? on[0])?.season ?? 'none';
 	return { ...db.season, season: scheduled ? due : chosen };
 };
 on('GET', '/v1/season', season);
 on('PATCH', '/v1/season', (call) => {
 	staff(call, 'admin');
 	const { chosen = 'none', periods = [] } = call.body;
-	check(['none', 'snow', 'spring', 'summer', 'autumn'].includes(chosen), 'invalid_season');
+	check(['none', 'snow', 'lunar', 'spring', 'summer', 'autumn'].includes(chosen), 'invalid_season');
 	periods.forEach((p, n) => {
 		for (const day of [p.starts, p.ends])
 			check(
@@ -822,7 +826,7 @@ on('PATCH', '/v1/season', (call) => {
 			);
 		for (const q of periods.slice(0, n))
 			check(
-				!holds(p, q.starts) && !holds(q, p.starts),
+				[p.season, q.season].includes('lunar') || (!holds(p, q.starts) && !holds(q, p.starts)),
 				'invalid_period',
 				`the periods of ${q.season} and ${p.season} overlap`
 			);

@@ -286,7 +286,7 @@ func TestLogin(t *testing.T) {
 			t.Fatalf("session cookie = %+v", session)
 		}
 		me := c.want(t, "GET", "/v1/me", "", 200, "")
-		if me.s("role") != "user" || !strings.HasPrefix(me.s("username"), "alice") || me.s("csrf_token") == "" || me.header.Get("Cache-Control") != "no-store" {
+		if me.s("role") != "user" || !strings.HasPrefix(me.s("username"), "Alice") || me.s("csrf_token") == "" || me.header.Get("Cache-Control") != "no-store" {
 			t.Errorf("me = %s", me.raw)
 		}
 		if n := a.str(t, "SELECT count(*)::text FROM sessions WHERE token_hash = $1", []byte(session.Value)); n != "0" {
@@ -693,7 +693,7 @@ func TestFindUser(t *testing.T) {
 	id := c.want(t, "GET", "/v1/me", "", 200, "").s("id")
 	for _, who := range []string{"alice", "ALICE", id} {
 		r := a.client().want(t, "GET", "/v1/users/"+who, "", 200, "")
-		if r.s("id") != id || r.s("username") != "alice" || len(r.body) != 5 { // and display_name, avatar_url, created_at
+		if r.s("id") != id || r.s("username") != "Alice" || len(r.body) != 5 { // and display_name, avatar_url, created_at
 			t.Errorf("%s = %s", who, r.raw)
 		}
 	}

@@ -31,29 +31,58 @@ test('the theme changes at a click and stays', async ({ page }) => {
 	expect(await (await page.request.get('/help')).text()).toMatch(/<html[^>]*data-theme="dark"/);
 });
 
-test.describe('the fox', () => {
+test.describe('the mascot', () => {
 	test.use({ storageState: { cookies: [], origins: [] } });
 	test('lives on the page, keeps out of the way and can be sent home', async ({ page }) => {
 		await open(page, '/search');
 		const fox = page.locator('.fox');
-		const tail = fox.locator('[data-joint="tail"]').first();
-		// It is alive: its tail moves while nobody does anything.
-		await expect(tail).toHaveAttribute('transform', /./);
-		const before = await tail.getAttribute('transform');
-		await expect.poll(() => tail.getAttribute('transform')).not.toBe(before);
+		const strip = fox.locator('img');
+		await expect.poll(() => strip.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+		// It is alive: another picture of it is shown while nobody does anything.
+		const shown = () => strip.evaluate((img) => getComputedStyle(img).transform);
+		const before = await shown();
+		await expect.poll(shown).not.toBe(before);
 		// Only a picture for those who cannot see it.
 		await expect(fox.getByRole('button')).toHaveCount(0);
 		await page.goto('/signin');
 		await expect(fox).toHaveCount(0);
 		await open(page, '/search');
 		await expect(fox).toBeVisible();
-		const button = (await menu(page)).getByRole('button', { name: 'Fox' });
+		const button = (await menu(page)).getByRole('button', { name: 'Mascot' });
 		await button.click();
 		await expect(button).toHaveAttribute('aria-pressed', 'false');
 		await expect(fox).toHaveCount(0);
 		await page.reload();
 		await page.waitForLoadState('networkidle');
 		await expect(fox).toHaveCount(0);
+	});
+	test('turns round in depth and can be picked up', async ({ page }) => {
+		await open(page, '/search');
+		const fox = page.locator('.fox');
+		const strip = fox.locator('img');
+		const hand = fox.locator('.hand');
+		await expect.poll(() => strip.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+		// It comes up from below the edge first.
+		const height = page.viewportSize()!.height;
+		await expect.poll(async () => (await hand.boundingBox())!.y).toBeLessThan(height - 30);
+		// Under the cursor it stands still.
+		await hand.hover({ force: true });
+		await expect(strip).toHaveAttribute('data-clip', /idle|turn/);
+		await expect(strip).toHaveAttribute('data-clip', 'idle');
+		const at = (await hand.boundingBox())!;
+		const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+		await page.mouse.move(x, y);
+		await page.mouse.down();
+		await page.mouse.move(x - 120, y - 300, { steps: 8 });
+		await expect(strip).toHaveAttribute('data-clip', 'held');
+		await expect.poll(async () => (await hand.boundingBox())!.y).toBeLessThan(at.y - 200);
+		await page.mouse.up();
+		// It falls back to the edge and goes on with its life.
+		await expect.poll(async () => (await hand.boundingBox())!.y).toBeGreaterThan(at.y - 40);
+		await expect(strip).not.toHaveAttribute('data-clip', 'held');
+		// The picture for turning round is there before it is wanted.
+		const fetched = () => performance.getEntriesByType('resource').map((entry) => entry.name);
+		await expect.poll(async () => (await page.evaluate(fetched)).join()).toMatch(/\/turn\b[^/]*\.webp/);
 	});
 	test('sits still for those who asked for less motion', async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });

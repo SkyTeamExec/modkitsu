@@ -2,6 +2,7 @@
 	import Avatar from '#web/lib/components/Avatar.svelte';
 	import Dialog from '#web/lib/components/Dialog.svelte';
 	import Badge from '#web/lib/components/Badge.svelte';
+	import { fox } from '#web/lib/fox/home.svelte.ts';
 	import Offline from './Offline.svelte';
 	import { api, type Settings, type Theme } from './api.ts';
 	import { enter, leaveSite, open as show } from './kit/pages.svelte.ts';
@@ -133,6 +134,13 @@
 				{/each}
 			</div>
 		</fieldset>
+		<label class="line">
+			<span>
+				<strong>Mascot</strong>
+				<span class="muted">She walks along the bottom of the window. Click her to say hello.</span>
+			</span>
+			<input type="checkbox" role="switch" checked={fox.out} onchange={() => fox.toggle()} />
+		</label>
 		<label class="line">
 			<span>
 				<strong>Get out of the way</strong>

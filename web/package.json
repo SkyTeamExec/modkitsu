@@ -14,6 +14,7 @@
 		"format": "prettier --write .",
 		"test": "bun test src dev",
 		"brand": "node dev/brand.ts",
+		"mascot": "bun dev/mascot.ts",
 		"api": "openapi-typescript ../api/openapi.yaml -o src/lib/api/schema.d.ts && prettier --write src/lib/api/schema.d.ts"
 	},
 	"devDependencies": {
@@ -25,6 +26,7 @@
 		"@sveltejs/vite-plugin-svelte": "^7.4.0",
 		"@types/bun": "^1.5.0",
 		"@types/sanitize-html": "^2.16.2",
+		"@types/three": "^0.188.0",
 		"eslint": "^10.17.0",
 		"eslint-plugin-svelte": "^3.24.1",
 		"globals": "^17.15.1",
@@ -38,6 +40,7 @@
 		"sanitize-html": "^2.19.0",
 		"svelte": "^5.63.0",
 		"svelte-check": "^4.8.2",
+		"three": "0.188.0",
 		"typescript": "^6.0.3",
 		"typescript-eslint": "^8.77.0",
 		"uqr": "0.1.3",

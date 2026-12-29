@@ -21,6 +21,18 @@ use crate::{Result, said};
 const AT_ONCE: usize = 32;
 const TRIES: u32 = 4;
 
+/// The body of an answer, if it has at most so many bytes. Proxies do not always say how many there are.
+pub async fn small(mut answer: reqwest::Response, most: usize) -> Result<Vec<u8>> {
+    let mut body = Vec::new();
+    while let Some(chunk) = answer.chunk().await? {
+        if body.len() + chunk.len() > most {
+            return said("This file is too large.");
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
 /// What a file has to be, in hexadecimal as its maker says it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sum {

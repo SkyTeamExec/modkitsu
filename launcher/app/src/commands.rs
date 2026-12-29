@@ -13,7 +13,7 @@ use modkitsu_core::{
     self as core,
     auth::{Account, Accounts},
     content::{Found, Kind, Project, Query, Release, Source, Tag, Update},
-    download::{self, File, Progress},
+    download::{self, File, Progress, small},
     instance::{Instance, Options, Pack, World, split},
     launch::{AuthMode, Launch, LaunchAuth, Play, explain},
     loader::{self, Build, Loader},
@@ -866,10 +866,7 @@ async fn skin_picture(launcher: Of<'_>, url: String) -> Answer<Response> {
         return no("This is no address of a skin.");
     }
     let answer = launcher.client.get(url).send().await?.error_for_status()?;
-    if answer.content_length().is_none_or(|n| n > 1 << 20) {
-        return no("This is no picture of a skin.");
-    }
-    Ok(Response::new(answer.bytes().await?.to_vec()))
+    Ok(Response::new(small(answer, 1 << 20).await?))
 }
 
 // The account of ModKitsu

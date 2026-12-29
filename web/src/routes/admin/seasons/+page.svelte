@@ -25,8 +25,8 @@
 	<header>
 		<h1>Seasons</h1>
 		<p>
-			Dress the whole site for a season: the scenery, every panel and button, and the fox. One can be on at a
-			time. Turn it on and off yourself, or let the date do it. Visitors can stop what falls in the sidebar.
+			Dress the whole site for a season: the scenery, every panel and button, and the mascot. One can be on at
+			a time. Turn it on and off yourself, or let the date do it. Visitors can stop what falls in the sidebar.
 		</p>
 	</header>
 	<Problem problem={form?.problem} />
@@ -86,8 +86,9 @@
 					</fieldset>
 				{/each}
 				<p class="muted">
-					Days begin at midnight UTC. Periods cannot overlap; between them there is no season. A season with
-					the month "Never" is left out.
+					Days begin at midnight UTC. Periods cannot overlap, except Lunar: it goes before the season around
+					it. The Lunar New Year moves every year, so set its days again each time. Between periods there is
+					no season. A season with the month "Never" is left out.
 				</p>
 				<div><button class="primary">Save dates</button></div>
 			</form>

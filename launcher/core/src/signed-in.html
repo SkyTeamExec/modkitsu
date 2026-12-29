@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>{title} - ModKitsu Launcher</title>
+<style>
+	:root {
+		color-scheme: light dark;
+		--ink: light-dark(#13232b, #e9edf7);
+	}
+	body {
+		display: grid;
+		place-items: center;
+		box-sizing: border-box;
+		min-height: 100vh;
+		margin: 0;
+		padding: 1.5rem;
+		overflow: hidden;
+		background: light-dark(#e8f2f5, #111726);
+		color: var(--ink);
+		font: 1.05rem/1.5 "Host Grotesk", system-ui, sans-serif;
+	}
+	/* The hills of the site. */
+	body::before,
+	body::after {
+		content: "";
+		position: fixed;
+		z-index: -1;
+		inset: 62vh -20vw -30vh;
+		border-radius: 50% 50% 0 0;
+		background: light-dark(#cfe5d6, #172333);
+		transform: rotate(-3deg);
+	}
+	body::after {
+		inset: 76vh -20vw -30vh;
+		background: light-dark(#c6dfc8, #192a36);
+		transform: rotate(2deg);
+	}
+	main {
+		box-sizing: border-box;
+		width: 100%;
+		max-width: 27rem;
+		padding: 2rem;
+		border: 1px solid light-dark(#cbdbe0, #323c57);
+		border-radius: 1.25rem;
+		background: light-dark(#fff, #1a2134);
+		text-align: center;
+	}
+	img {
+		display: block;
+		height: 11rem;
+		margin: -0.5rem auto 0;
+		transform-origin: 50% 97%;
+	}
+	h1 {
+		margin: 1rem 0 0.5rem;
+		font-size: 1.75rem;
+		line-height: 1.2;
+		letter-spacing: -0.03em;
+	}
+	p {
+		margin: 0;
+		color: light-dark(#43555d, #abb6cf);
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		main {
+			animation: come 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+		}
+		img {
+			animation: sway 4s ease-in-out infinite;
+		}
+		@keyframes come {
+			from {
+				opacity: 0;
+				transform: translateY(1rem);
+			}
+		}
+		@keyframes sway {
+			50% {
+				transform: rotate(1.5deg);
+			}
+		}
+	}
+</style>
+<main>
+	<img src="data:image/webp;base64,{fox}" alt="">
+	<h1>{title}</h1>
+	<p>{words}</p>
+</main>
+</html>

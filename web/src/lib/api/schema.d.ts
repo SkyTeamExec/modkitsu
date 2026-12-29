@@ -399,6 +399,7 @@ export interface paths {
 			requestBody: {
 				content: {
 					'application/json': {
+						/** @description nobody else can have it, also not with other capitals */
 						username?: string;
 						display_name?: string;
 					};
@@ -1581,7 +1582,7 @@ export interface paths {
 			};
 		};
 		put?: never;
-		/** Add a cape; at most 30 are kept (scope skin:write) */
+		/** Add the cape of ModKitsu, the only one for now; at most 30 are kept (scope skin:write) */
 		post: {
 			parameters: {
 				query: {
@@ -1622,7 +1623,7 @@ export interface paths {
 					};
 					content?: never;
 				};
-				/** @description not a cape */
+				/** @description not the cape of ModKitsu */
 				422: {
 					headers: {
 						[name: string]: unknown;
@@ -3683,7 +3684,7 @@ export interface paths {
 				content: {
 					'application/json': {
 						/** @enum {unknown} */
-						chosen?: 'none' | 'snow' | 'spring' | 'summer' | 'autumn';
+						chosen?: 'none' | 'snow' | 'lunar' | 'spring' | 'summer' | 'autumn';
 						scheduled?: boolean;
 						periods?: components['schemas']['seasonPeriod'][];
 					};
@@ -7131,20 +7132,20 @@ export interface components {
 			 * @description what the pages wear now
 			 * @enum {unknown}
 			 */
-			season: 'none' | 'snow' | 'spring' | 'summer' | 'autumn';
+			season: 'none' | 'snow' | 'lunar' | 'spring' | 'summer' | 'autumn';
 			/**
 			 * @description what they wear while the schedule is off
 			 * @enum {unknown}
 			 */
-			chosen: 'none' | 'snow' | 'spring' | 'summer' | 'autumn';
+			chosen: 'none' | 'snow' | 'lunar' | 'spring' | 'summer' | 'autumn';
 			/** @description whether the date decides */
 			scheduled: boolean;
 			periods: components['schemas']['seasonPeriod'][];
 		};
-		/** @description when a season is on by itself, in UTC; both days are included and periods do not overlap */
+		/** @description when a season is on by itself, in UTC; both days are included. Periods do not overlap, except that lunar may lie inside another one and wins there */
 		seasonPeriod: {
 			/** @enum {unknown} */
-			season: 'snow' | 'spring' | 'summer' | 'autumn';
+			season: 'snow' | 'lunar' | 'spring' | 'summer' | 'autumn';
 			/**
 			 * @description MM-DD
 			 * @example 12-01

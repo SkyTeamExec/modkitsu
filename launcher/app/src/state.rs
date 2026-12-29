@@ -12,7 +12,7 @@ use modkitsu_core::{
     download::Progress,
     instance::{Installer, Instances},
     modkitsu::ModKitsu,
-    offline::Offline,
+    offline::{KEY, Offline},
     secrets::Secrets,
     settings::Settings,
 };
@@ -21,8 +21,6 @@ use tokio::sync::Notify;
 
 /// What Microsoft calls this launcher. No secret, but it has to be registered: see launcher/README.md.
 const CLIENT_ID: Option<&str> = option_env!("MODKITSU_MS_CLIENT_ID");
-/// What ModKitsu signs offline names with, its public half. Without it nobody plays offline.
-const LEASE_KEY: Option<&str> = option_env!("MODKITSU_LEASE_PUBKEY");
 
 /// What went wrong, in words for the person.
 #[derive(Debug, Serialize)]
@@ -114,7 +112,7 @@ impl Launcher {
                 site: sites.modkitsu.clone(),
                 secrets: Secrets::default(),
             },
-            offline: Offline::new(&dir, LEASE_KEY.unwrap_or_default()),
+            offline: Offline::new(&dir, KEY),
             instances: Instances::new(&dir),
             settings: Mutex::new(settings),
             sites,

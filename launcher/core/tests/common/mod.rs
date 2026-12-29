@@ -32,6 +32,8 @@ pub struct Answer {
     /// Breaks the connection after so many bytes.
     pub cut: Option<usize>,
     pub cookie: Option<String>,
+    /// Does not say how long the body is.
+    pub unmeasured: bool,
 }
 
 pub fn ok(body: impl Into<Vec<u8>>) -> Answer {
@@ -40,6 +42,7 @@ pub fn ok(body: impl Into<Vec<u8>>) -> Answer {
         body: body.into(),
         cut: None,
         cookie: None,
+        unmeasured: false,
     }
 }
 pub fn status(status: u16) -> Answer {
@@ -48,6 +51,7 @@ pub fn status(status: u16) -> Answer {
         body: Vec::new(),
         cut: None,
         cookie: None,
+        unmeasured: false,
     }
 }
 
@@ -93,13 +97,16 @@ pub async fn serve(
                     body,
                     cut,
                     cookie,
+                    unmeasured,
                 } = answer(&request);
                 let cookie = cookie.map_or(String::new(), |c| format!("Set-Cookie: {c}\r\n"));
                 heard.lock().unwrap().push(request);
-                let head = format!(
-                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\n{cookie}Connection: close\r\n\r\n",
-                    body.len()
-                );
+                let length = if unmeasured {
+                    String::new()
+                } else {
+                    format!("Content-Length: {}\r\n", body.len())
+                };
+                let head = format!("HTTP/1.1 {status} X\r\n{length}{cookie}Connection: close\r\n\r\n");
                 let _ = stream.write_all(head.as_bytes()).await;
                 let _ = stream.write_all(&body[..cut.unwrap_or(body.len())]).await;
                 let _ = stream.shutdown().await;

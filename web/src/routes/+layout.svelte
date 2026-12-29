@@ -3,7 +3,7 @@
 	import '../app.css';
 	import { onMount } from 'svelte';
 	import { onNavigate } from '$app/navigation';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
@@ -11,8 +11,10 @@
 	import Quick, { type Entry } from '#lib/components/Quick.svelte';
 	import Sky from '#lib/components/Sky.svelte';
 	import Toaster from '#lib/components/Toaster.svelte';
+	import Waits from '#lib/components/Waits.svelte';
 	import Walker from '#lib/fox/Walker.svelte';
 	import { fox } from '#lib/fox/home.svelte.ts';
+	import { fetched, picture } from '#lib/fox/pictures.ts';
 	import { glide, play, pressable } from '#lib/motion.ts';
 	import { menu } from '#lib/popup.ts';
 	import { switchTheme } from '#lib/theme.ts';
@@ -20,6 +22,7 @@
 	import { TYPES } from '#lib/content.ts';
 	import { drift } from '#lib/drift.svelte.ts';
 	import { follow } from '#lib/live.ts';
+	import { loads } from '#lib/loads.svelte.ts';
 	import { SEASONS } from '#lib/season.ts';
 
 	let { data, children } = $props();
@@ -146,6 +149,12 @@
 	});
 	travel(() => main);
 	$effect(() => pressable(document.body));
+	// The picture for waiting has to be there before somebody waits.
+	$effect(() => {
+		const src = picture('run', data.season);
+		const timer = setTimeout(() => fetched(src), 5000);
+		return () => clearTimeout(timer);
+	});
 </script>
 
 {#snippet links(entries: Entry[])}
@@ -248,10 +257,10 @@
 			type="button"
 			class="needs-js quiet foxes"
 			aria-pressed={fox.out}
-			data-tip="Fox"
+			data-tip="Mascot"
 			onclick={() => fox.toggle()}
 		>
-			<Icon name="fox" /><span class="label">Fox</span>
+			<Icon name="fox" /><span class="label">Mascot</span>
 		</button>
 		<button
 			type="button"
@@ -302,6 +311,7 @@
 </div>
 
 <Walker />
+{#if navigating.to || loads.now}<Waits />{/if}
 <Toaster />
 <Overlays />
 

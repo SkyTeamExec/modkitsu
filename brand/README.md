@@ -1,6 +1,6 @@
 # ModKitsu brand
 
-<img src="merch/preview.png" alt="Shirts, a mug, a bag and stickers with the ModKitsu fox">
+<img src="merch/preview.png" alt="Shirts, a mug, a bag and stickers with the mascot of ModKitsu">
 
 ## Logo
 
@@ -18,11 +18,11 @@ its own. Below 24 pixels use the [small version](../web/static/favicon.svg).
 
 | | | | |
 | :---: | :---: | :---: | :---: |
-| <img src="mascot/stand.svg" width="150" alt="Standing"><br>[stand](mascot/stand.svg) | <img src="mascot/sit.svg" width="150" alt="Sitting"><br>[sit](mascot/sit.svg) | <img src="mascot/up.svg" width="150" alt="Looking up"><br>[up](mascot/up.svg) | <img src="mascot/tilt.svg" width="150" alt="Head to one side"><br>[tilt](mascot/tilt.svg) |
-| <img src="mascot/carry.svg" width="150" alt="Carrying a crate"><br>[carry](mascot/carry.svg) | <img src="mascot/leap.svg" width="150" alt="Leaping"><br>[leap](mascot/leap.svg) | <img src="mascot/stretch.svg" width="150" alt="Stretching"><br>[stretch](mascot/stretch.svg) | <img src="mascot/sleep.svg" width="150" alt="Asleep"><br>[sleep](mascot/sleep.svg) |
-| <img src="mascot/snow.svg" width="150" alt="In winter"><br>[snow](mascot/snow.svg) | <img src="mascot/spring.svg" width="150" alt="In spring"><br>[spring](mascot/spring.svg) | <img src="mascot/summer.svg" width="150" alt="In summer"><br>[summer](mascot/summer.svg) | <img src="mascot/autumn.svg" width="150" alt="In autumn"><br>[autumn](mascot/autumn.svg) |
+| <img src="mascot/hello.webp" width="150" alt="Waving"><br>[hello](mascot/hello.webp) | <img src="mascot/lost.webp" width="150" alt="Looking up"><br>[lost](mascot/lost.webp) | <img src="mascot/empty.webp" width="150" alt="Leaning forward"><br>[empty](mascot/empty.webp) | <img src="mascot/carry.webp" width="150" alt="Holding out her hands"><br>[carry](mascot/carry.webp) |
+| <img src="mascot/snow.webp" width="150" alt="In winter"><br>[snow](mascot/snow.webp) | <img src="mascot/lunar.webp" width="150" alt="For the Lunar New Year"><br>[lunar](mascot/lunar.webp) | <img src="mascot/spring.webp" width="150" alt="In spring"><br>[spring](mascot/spring.webp) | <img src="mascot/autumn.webp" width="150" alt="In autumn"><br>[autumn](mascot/autumn.webp) |
 
-Each one is there as PNG too. The fox never stands next to a security warning.
+A fox girl who dresses for the season. In summer she wears her usual clothes. She never stands next to a
+security warning.
 
 ## Colours and type
 
@@ -50,11 +50,14 @@ letters are outlines, so no font has to be installed.
 
 ## Changing them
 
-Everything here and the icons in `web/static` are drawn by one script from the fox and the hills of the
-website. Change those, then:
+Everything here and the icons in `web/static` are drawn by one script from the hills of the website and the
+pictures in `mascot/`. Those come from 3D models of 40 MB each, which are not in the repository. After a
+change:
 
 ```sh
-cd web && bun run brand        # needs Google Chrome
+cd web
+bun run mascot <folder>   # none.glb, snow.glb, lunar.glb, spring.glb, autumn.glb; needs Edge
+bun run brand             # needs Google Chrome
 ```
 
 ## What you may do

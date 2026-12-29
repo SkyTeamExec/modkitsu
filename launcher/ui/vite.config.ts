@@ -57,7 +57,7 @@ export default defineConfig({
 			'@sveltejs/kit': at('src/kit/kit.ts')
 		},
 		// Installed here only, also for the files of web/.
-		dedupe: ['svelte', 'motion', 'marked', 'sanitize-html', 'openapi-fetch', 'uqr']
+		dedupe: ['svelte', 'gsap', 'motion', 'marked', 'sanitize-html', 'openapi-fetch', 'uqr']
 	},
 	server: {
 		port: 5174,
@@ -71,6 +71,6 @@ export default defineConfig({
 			}
 		}
 	},
-	// The policy of the window refuses data: addresses.
+	// The policy of the window refuses data: addresses, but for pictures.
 	build: { assetsInlineLimit: 0, target: 'es2022' }
 });

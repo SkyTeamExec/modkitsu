@@ -116,7 +116,8 @@ pub fn run(installer: PathBuf, folder: PathBuf) {
             setup_open
         ])
         .setup(|app| {
-            WebviewWindowBuilder::new(app, "setup", WebviewUrl::App("index.html?setup".into()))
+            let page = WebviewUrl::App("index.html?setup".into());
+            crate::frame(WebviewWindowBuilder::new(app.handle(), "setup", page))
                 .title("Install ModKitsu Launcher")
                 .inner_size(860.0, 540.0)
                 .resizable(false)
@@ -133,7 +134,7 @@ pub fn run(installer: PathBuf, folder: PathBuf) {
                 .build()?;
             Ok(())
         })
-        .run(tauri::generate_context!());
+        .run(crate::context());
     if built.is_err() {
         // The installer then shows its own pages, which ask for the same.
         std::process::exit(1);

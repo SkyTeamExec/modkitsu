@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
 	import EmptyState from '#web/lib/components/EmptyState.svelte';
+	import Loading from '#web/lib/components/Loading.svelte';
 	import Icon from '#web/lib/components/Icon.svelte';
 	import { send } from './kit/forms.ts';
 	import { fill, forget, shown, waiting, type SiteView } from './kit/pages.svelte.ts';
@@ -46,9 +47,8 @@
 			</p>
 			<button type="button" class="primary" disabled={waiting()} onclick={() => fill(view)}>Try again</button>
 		</EmptyState>
-	{:else}<p class="panel" role="status">Loading…</p>{/if}
+	{:else}<Loading />{/if}
 </div>
-{#if waiting()}<div class="waits" aria-hidden="true"></div>{/if}
 
 <style>
 	.site {
@@ -60,25 +60,5 @@
 	/* The launcher has a way back on every page. */
 	.site :global(.button.back) {
 		display: none;
-	}
-	.waits {
-		position: fixed;
-		z-index: 5;
-		top: 0;
-		left: 0;
-		width: 100%;
-		height: 3px;
-		background: var(--accent);
-		transform-origin: left;
-		/* Most pages are there before it is seen. */
-		animation: waits 8s 0.25s cubic-bezier(0.1, 0.7, 0.2, 1) both;
-	}
-	@keyframes waits {
-		from {
-			transform: scaleX(0);
-		}
-		to {
-			transform: scaleX(0.9);
-		}
 	}
 </style>

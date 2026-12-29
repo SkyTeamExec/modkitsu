@@ -96,7 +96,7 @@
 					label="User name"
 					hint={data.account.rename_after
 						? `Nobody else can have it. You can take another one from ${formatDate(data.account.rename_after)} on, or go back to your old one now.`
-						: 'Your nickname and the address of your profile, and nobody else can have it. You can change it once a week.'}
+						: 'Your nickname and the address of your profile. Nobody else can have it, also not with other capitals. You can change it once a week, and its capitals at any time.'}
 					error={at(profile?.problem, 'invalid_username', 'username_taken', 'renamed_recently')}
 				>
 					{#snippet control(attrs)}

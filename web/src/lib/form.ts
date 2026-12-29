@@ -1,6 +1,7 @@
 import type { SubmitFunction } from '$app/forms';
 import { refreshAll } from '$app/navigation';
 import { tick } from 'svelte';
+import { loads } from '#lib/loads.svelte.ts';
 import { toast } from '#lib/toast.svelte.ts';
 
 /** What to say at a field: the detail of a problem that has one of its codes. */
@@ -15,8 +16,10 @@ export function submit(done = '', { reset = false } = {}): SubmitFunction {
 	return ({ formElement, cancel }) => {
 		if (formElement.ariaBusy) return cancel();
 		formElement.ariaBusy = 'true';
+		loads.now++;
 		return async ({ result, update }) => {
 			formElement.ariaBusy = null;
+			loads.now--;
 			if (result.type === 'error') {
 				// The error page would throw away what was typed.
 				toast('This is not working right now. Nothing was saved; try again soon.');
@@ -43,8 +46,10 @@ export function stay(done = ''): SubmitFunction {
 	return ({ formElement, cancel }) => {
 		if (formElement.ariaBusy) return cancel();
 		formElement.ariaBusy = 'true';
+		loads.now++;
 		return async ({ result }) => {
 			formElement.ariaBusy = null;
+			loads.now--;
 			if (result.type === 'failure') return toast(result.data?.problem?.detail ?? 'This did not work.');
 			if (result.type === 'error') return toast('This is not working right now. Try again soon.');
 			if (result.type === 'redirect' && result.location.startsWith('/signin'))

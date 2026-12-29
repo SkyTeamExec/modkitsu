@@ -8,8 +8,8 @@ export async function load(event) {
 	const { name } = event.params;
 	if (!/^[\w-]{1,64}$/.test(name)) error(404, 'Not found');
 	const person = await ok(api(event).GET('/v1/users/{user}', { params: { path: { user: name } } }));
-	// The API also finds an account by its id; the page has one address.
-	if (person.username !== name) redirect(301, `/users/${person.username}`);
+	// The API also finds an account by its id or other capitals; the page has one address. The name can change.
+	if (person.username !== name) redirect(302, `/users/${person.username}`);
 	const cursor = event.url.searchParams.get('cursor') ?? undefined;
 	const [projects, kept, viewer, skin] = await Promise.all([
 		ok(api(event).GET('/v1/projects', { params: { query: { member: person.id, cursor } } })),

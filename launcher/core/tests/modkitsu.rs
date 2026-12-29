@@ -4,6 +4,7 @@
 use std::{env, fs};
 
 use modkitsu_core::{
+    download::small,
     modkitsu::{Asked, ModKitsu},
     secrets::Secrets,
 };
@@ -168,6 +169,19 @@ async fn without_a_session_nobody_is_signed_in() {
     assert!(site.me().await.unwrap().is_none());
     assert!(site.secrets.get("modkitsu").is_none());
     assert_eq!(asked.lock().unwrap()[0].method, "DELETE");
+}
+
+/// A proxy may send it in pieces and not say how long it is, as the one before ModKitsu does.
+#[tokio::test]
+async fn a_picture_may_come_without_its_length() {
+    let (url, _) = serve(|r| Answer {
+        unmeasured: true,
+        ..ok(vec![7; if r.path == "/small" { 1000 } else { 1001 }])
+    })
+    .await;
+    let get = async |path: &str| small(reqwest::get(format!("{url}{path}")).await.unwrap(), 1000).await;
+    assert_eq!(get("/small").await.unwrap(), [7; 1000]);
+    assert!(get("/large").await.is_err());
 }
 
 #[tokio::test]

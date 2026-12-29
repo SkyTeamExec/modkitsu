@@ -9,7 +9,7 @@ use modkitsu_core::{
     launch::{AuthMode, Launch, LaunchAuth, Play},
     meta::{Meta, Platform, Shared},
     modkitsu::{Asked, ModKitsu},
-    offline::{Lease, LeaseState, Offline, offline_uuid},
+    offline::{KEY, Lease, LeaseState, Offline, offline_uuid},
     secrets::Secrets,
 };
 use serde_json::{Value, json};
@@ -50,6 +50,18 @@ fn lease() -> Lease {
         signature: String::new(),
     };
     signed(lease, &signer())
+}
+
+#[tokio::test]
+async fn the_key_of_modkitsu_is_one_that_can_be_used() {
+    let dir = tempfile::tempdir().unwrap();
+    let site = ModKitsu {
+        client: reqwest::Client::new(),
+        site: "http://127.0.0.1:1".into(),
+        secrets: Secrets::in_memory(),
+    };
+    let sync = Offline::new(dir.path(), KEY).sync(&site).await;
+    assert_eq!(sync.unwrap_err().to_string(), "Sign in to ModKitsu first.");
 }
 
 /// A launcher on which `ME` is signed in to ModKitsu, next to an account that owns the game.

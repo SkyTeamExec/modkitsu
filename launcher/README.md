@@ -53,7 +53,7 @@ before the arguments of Java are made. The game does not start when
 - no Microsoft account here was seen to own the game. A lease says who somebody is at ModKitsu, it is no licence;
 - there is no lease, it ended (`now >= expires_at`), or the clock is more than five minutes before `issued_at`;
 - it is of another account than the one signed in to ModKitsu, or nobody is signed in;
-- the signature is not of `MODKITSU_LEASE_PUBKEY`. A build without that key plays offline with no lease at all.
+- the signature is not of `KEY` in `core/src/offline.rs`.
 
 **Re-sync with ModKitsu** is the only way out, and the browser opens only when somebody has to sign in or owes a code.
 The game gets the name, the UUID that Java Edition makes of it (version 3, MD5 of `OfflinePlayer:<name>`) and the word
@@ -87,8 +87,8 @@ The signature is Ed25519 over these lines, in UTF-8, joined by `\n` and without 
     <nonce>
 
 The key is `OFFLINE_LEASE_KEY` in the environment of `identity` (`openssl rand -base64 32`); without it the server answers
-503. `identity` logs its public half when it starts, and that is `MODKITSU_LEASE_PUBKEY` below. A new key needs a new
-launcher: the leases of the old one end with it.
+503. `identity` logs its public half when it starts, and that is `KEY`. A new key needs a new launcher: the leases of the
+old one end with it.
 
 ## Releasing it
 
@@ -102,7 +102,6 @@ All are optional.
 | `MODKITSU_MS_CLIENT_ID` (V) | Signing in with Microsoft | Nobody can play, so a release gets no installers |
 | `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (S) | Signs updates | The launcher says that there is a new version and opens the download page |
 | `MODKITSU_UPDATE_PUBKEY` (V) | The launcher installs only updates of this key | The same |
-| `MODKITSU_LEASE_PUBKEY` (V) | Checks the [offline names](#playing-offline) that ModKitsu signed | Nobody can play offline |
 
 - **Microsoft:** register an application in Microsoft Entra for personal accounts only, with the redirect address
   `http://localhost` of the platform "Mobile and desktop applications"; the one for signing in to the site will do. Then

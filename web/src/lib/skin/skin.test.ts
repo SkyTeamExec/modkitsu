@@ -1,5 +1,10 @@
+import { createHash } from 'node:crypto';
 import { expect, test } from 'bun:test';
+import { inflateSync } from 'node:zlib';
+import free from './free.json';
+import { png } from './picture.ts';
 import {
+	alike,
 	boxes,
 	CAPE,
 	cape,
@@ -81,6 +86,10 @@ test('an old skin gets its left arm and leg from the right ones', () => {
 test('a cape hangs behind the body, its front to the outside, and ours fills it', () => {
 	const pixels = foxCape();
 	expect(pixels.length).toBe(SIZE * CAPE * 4);
+	// `capePixels` in services/identity/skins.go takes no other: change both, and its testdata/cape.png.
+	expect(createHash('sha256').update(pixels).digest('hex')).toBe(
+		'097dd8d1ff7ddf18e1be9a44d2b0db63112525c4cc83ea727bfd9de70264ba34'
+	);
 	for (const { side, from, across, down, u, v, w, h } of cape) {
 		for (const [a, b] of [
 			[0, 0],
@@ -132,4 +141,29 @@ test('our own skin is whole, and tells its model', () => {
 	expect(isSlim(slim)).toBe(true);
 	expect(colours(skin, 3).length).toBe(3);
 	expect(colours(skin, 3)[0]).toMatch(/^#[0-9a-f]{6}$/);
+});
+
+test('a picture is written as it is, and a browser that adds noise does not make it another', async () => {
+	const pixels = foxCape();
+	const file = Buffer.from(await (await png(pixels)).arrayBuffer());
+	expect(file.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+	expect([file.readUInt32BE(16), file.readUInt32BE(20)]).toEqual([SIZE, CAPE]);
+	const at = file.indexOf('IDAT');
+	const rows = inflateSync(file.subarray(at + 4, at + 4 + file.readUInt32BE(at - 4)));
+	const back = Array.from({ length: CAPE }, (_, y) => rows.subarray(y * 257 + 1, (y + 1) * 257));
+	expect(Buffer.concat(back).equals(Buffer.from(pixels))).toBe(true);
+
+	const noisy = pixels.map((v, n) => (n % 97 ? v : v ^ 1));
+	expect(alike(noisy, pixels)).toBe(true);
+	expect(alike(paint(pixels, [{ x: 3, y: 3 }], [255, 0, 0, 255]), pixels)).toBe(false);
+	expect(alike(fox(), pixels)).toBe(false);
+});
+
+test('every free skin has its own number and name, and is a small PNG of the right size', () => {
+	for (const key of ['id', 'name'] as const) expect(new Set(free.map((s) => s[key])).size).toBe(free.length);
+	for (const { png } of free) {
+		const file = Buffer.from(png, 'base64');
+		expect(file.readUInt32BE(16)).toBe(SIZE);
+		expect([CAPE, SIZE]).toContain(file.readUInt32BE(20));
+	}
 });

@@ -11,7 +11,7 @@ import (
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
 )
 
-var seasons = []string{"none", "snow", "spring", "summer", "autumn"}
+var seasons = []string{"none", "snow", "lunar", "spring", "summer", "autumn"}
 
 // period is when a season is on by itself: MM-DD, both days included.
 type period struct {
@@ -49,18 +49,20 @@ func scanSeason(row pgx.Row, now time.Time) (s season, err error) {
 
 func seasonOn(periods []period, now time.Time) string {
 	day := now.UTC().Format("01-02")
+	on := "none"
 	for _, p := range periods {
-		if p.holds(day) {
-			return p.Season
+		// The Lunar New Year lies within another season, and goes before it.
+		if p.holds(day) && (on == "none" || p.Season == "lunar") {
+			on = p.Season
 		}
 	}
-	return "none"
+	return on
 }
 
 func validPeriods(periods []period) error {
 	for i, p := range periods {
 		if p.Season == "none" || !slices.Contains(seasons, p.Season) {
-			return httpx.Invalid("invalid_season", "a period is for snow, spring, summer or autumn")
+			return httpx.Invalid("invalid_season", "a period is for snow, lunar, spring, summer or autumn")
 		}
 		for _, day := range []string{p.Starts, p.Ends} {
 			// A leap year, so that the 29th of February is a day.
@@ -72,7 +74,7 @@ func validPeriods(periods []period) error {
 			if q.Season == p.Season {
 				return httpx.Invalid("invalid_period", p.Season+" has two periods")
 			}
-			if p.holds(q.Starts) || q.holds(p.Starts) {
+			if p.Season != "lunar" && q.Season != "lunar" && (p.holds(q.Starts) || q.holds(p.Starts)) {
 				return httpx.Invalid("invalid_period", "the periods of "+q.Season+" and "+p.Season+" overlap")
 			}
 		}
@@ -100,7 +102,7 @@ func (a *api) patchSeason(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	if in.Chosen != nil && !slices.Contains(seasons, *in.Chosen) {
-		return httpx.Invalid("invalid_season", "chosen must be none, snow, spring, summer or autumn")
+		return httpx.Invalid("invalid_season", "chosen must be none, snow, lunar, spring, summer or autumn")
 	}
 	if in.Periods != nil {
 		if err := validPeriods(*in.Periods); err != nil {

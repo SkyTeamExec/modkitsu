@@ -50,7 +50,15 @@
 			</div>
 		{/if}
 		<header>
-			<Face src={instance.icon} size="big" />
+			<button
+				type="button"
+				class="quiet picture"
+				aria-label="Change the picture"
+				onclick={() => (tab = 'options')}
+			>
+				<Face src={instance.picture || instance.icon} size="big" />
+				<span><Icon name="edit" /></span>
+			</button>
 			<div class="about">
 				<h1>{instance.name}</h1>
 				<p class="muted">
@@ -119,6 +127,25 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 1rem 1.25rem;
+	}
+	.picture {
+		position: relative;
+		padding: 0;
+		border: 0;
+		border-radius: 1rem;
+	}
+	.picture > span {
+		position: absolute;
+		right: -0.35rem;
+		bottom: -0.35rem;
+		display: grid;
+		place-items: center;
+		width: 1.75rem;
+		aspect-ratio: 1;
+		border: 1px solid var(--line-strong);
+		border-radius: 50%;
+		background: var(--surface);
+		font-size: 0.9rem;
 	}
 	.about {
 		display: grid;

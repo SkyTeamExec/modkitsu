@@ -1,10 +1,28 @@
+## 2026-12-29
+
+### Added
+
+- Mojang now allows the launcher to sign people in with their Microsoft account, to play.
+- A new mascot, who dresses for the season. She walks along the bottom of the site and the launcher, runs while something loads, and can be picked up with the cursor. Send her home with the button in the sidebar, or in the settings of the launcher.
+- Pages and lists of the launcher move in gently, unless your system asks for less motion.
+- A season for the Lunar New Year, with lanterns and plum trees.
+- Steve and Alex among your skins, twice as many free skins, and a search for them.
+
+### Fixed
+
+- Choosing the cape of ModKitsu wears it. It added another copy each time.
+- Cancel in the skin editor goes back to the skin you were changing.
+- Lines and dots no longer float around a skin in 3D.
+
 ## 2026-12-27
 
 ### Added
 
-- ModKitsu Launcher, for Windows, macOS and Linux: set up Minecraft: Java Edition with what you find here, at Modrinth and at CurseForge. Playing has to wait until Mojang allows it to sign people in.
+- ModKitsu Launcher, for Windows, macOS and Linux: set up Minecraft: Java Edition with what you find here, at Modrinth and at CurseForge.
 - Skins: draw one on a player in 3D, or upload it, and show it on your profile.
-- Capes: upload one, or take ours, and wear it over your skin on your profile.
+- Skins of others that are free to use, to wear as they are or to begin from.
+- Your user name keeps the capitals you write it with. Nobody else can have it, also not with other capitals.
+- A cape of ModKitsu, to wear over your skin on your profile.
 - Your user name stays yours for 30 days after you change it, and you can change it once a week.
 - The launcher filters by site, version, loader and category, and shows the description, pictures, links and changelogs of a project.
 - The launcher opens your library, projects, inbox and settings in a window of its own, signed in with your ModKitsu account.

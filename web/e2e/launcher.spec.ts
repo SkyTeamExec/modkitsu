@@ -2,12 +2,13 @@ import { expect } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import free from '../src/lib/skin/free.json' with { type: 'json' };
 import { agree, inspectBoth, main, open, signIn, test, unique } from './helpers.ts';
 
 test('a skin is drawn, worn, seen by others and deleted', async ({ page, browser }, info) => {
 	const name = `skin-${unique()}`;
 	await signIn(page, name, '/settings/skins');
-	await expect(page.getByRole('heading', { name: 'No skins yet' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Free skins' })).toBeVisible();
 	await page.getByRole('button', { name: 'Draw a skin' }).click();
 	const model = page.getByLabel('Your skin on a player, to paint on');
 	await expect(model).toBeVisible();
@@ -35,10 +36,7 @@ test('a skin is drawn, worn, seen by others and deleted', async ({ page, browser
 	await ours.focus();
 	await page.keyboard.press('Space');
 	await expect(ours).toBeChecked();
-	await page.getByLabel('Upload a cape').setInputFiles({
-		...{ name: 'not.png', mimeType: 'image/png', buffer: Buffer.from('no picture') }
-	});
-	await expect(main(page).getByRole('alert')).toContainText('64 by 32');
+	await expect(capes.getByRole('radio')).toHaveCount(2);
 	await inspectBoth(page, info, `capes-${info.project.name}`);
 
 	const visitor = await (await browser.newContext()).newPage();
@@ -51,17 +49,72 @@ test('a skin is drawn, worn, seen by others and deleted', async ({ page, browser
 	await capes.getByText('No cape').click();
 	await expect(capes.getByRole('radio', { name: 'No cape' })).toBeChecked();
 	expect(await worn()).toBeUndefined();
-	await page.getByRole('button', { name: 'Delete ModKitsu' }).click();
-	await agree(page, 'Delete');
-	await expect(page.getByRole('button', { name: 'Delete ModKitsu' })).toBeHidden();
+	// To choose it again chooses the same one.
+	await capes.getByText('ModKitsu').click();
+	await expect(ours).toBeChecked();
+	await expect(capes.getByRole('radio')).toHaveCount(2);
+	expect((await (await page.request.get('/v1/me/capes')).json()).items).toHaveLength(1);
 
 	await page.getByRole('button', { name: 'Delete Forest fox' }).click();
 	await agree(page, 'Delete');
-	await expect(page.getByRole('heading', { name: 'No skins yet' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Forest fox' })).toBeHidden();
+	// One of the free ones becomes one's own when it is worn.
+	await page.getByRole('button', { name: 'Knight', exact: true }).click();
+	await page.getByRole('button', { name: 'Wear it' }).click();
+	await expect(page.getByText('You wear this')).toBeVisible();
 	await page.getByLabel('Upload a skin').setInputFiles({
 		...{ name: 'not.png', mimeType: 'image/png', buffer: Buffer.from('no picture') }
 	});
 	await expect(main(page).getByRole('alert')).toContainText('64 by 64');
+});
+
+test('drawing is left as it was found, and the default skins are there', async ({ page }) => {
+	// What browsers do that guard against being recognised.
+	await page.addInitScript(() => {
+		const { prototype } = CanvasRenderingContext2D;
+		const read = prototype.getImageData;
+		prototype.getImageData = function (...asked) {
+			const made = read.apply(this, asked);
+			for (let n = 0; n < made.data.length; n += 97) made.data[n]! ^= 1;
+			return made;
+		};
+	});
+	// Mojang's own server is not asked here.
+	const { png } = free.find((s) => s.name === 'Knight')!;
+	await page.route('https://textures.minecraft.net/**', (route) =>
+		route.fulfill({
+			...{ contentType: 'image/png', body: Buffer.from(png, 'base64') },
+			headers: { 'access-control-allow-origin': '*' }
+		})
+	);
+	await signIn(page, `alex-${unique()}`, '/settings/skins');
+	const picked = (name: string) => page.getByRole('button', { name, exact: true, pressed: true });
+	await page.getByRole('button', { name: 'Draw a skin' }).click();
+	await page.getByLabel('Name', { exact: true }).fill('Worn fox');
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await page.getByRole('button', { name: 'Wear it' }).click();
+	await expect(page.getByText('You wear this')).toBeVisible();
+
+	const capes = page.getByRole('radiogroup', { name: 'Cape' });
+	for (const name of ['ModKitsu', 'No cape', 'ModKitsu']) {
+		await capes.getByText(name).click();
+		await expect(capes.getByRole('radio', { name })).toBeChecked();
+	}
+	await expect(capes.getByRole('radio')).toHaveCount(2);
+
+	await page.getByRole('button', { name: 'Steve Default' }).click();
+	await page.getByRole('button', { name: 'Alex Default' }).click();
+	await expect(page.getByText('Slim arms')).toBeVisible();
+	await page.getByRole('searchbox', { name: 'Search free skins' }).fill('viking');
+	await page.getByRole('button', { name: 'Viking', exact: true }).click();
+	await page.getByRole('button', { name: 'Edit', exact: true }).click();
+	await main(page).getByRole('link', { name: 'Security' }).click();
+	await expect(page).toHaveURL(/security/);
+	await page.goBack();
+	await expect(page.getByRole('heading', { name: 'Draw a skin' })).toBeVisible();
+	await page.getByRole('button', { name: 'Cancel' }).first().click();
+	await expect(page.getByRole('heading', { name: 'Viking' })).toBeVisible();
+	await expect(picked('Viking')).toBeVisible();
 });
 
 test('the launcher is signed in only by who is asked, and gets a token that works', async ({

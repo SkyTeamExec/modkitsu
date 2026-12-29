@@ -15,6 +15,7 @@
 		add: (name, slim, png) => action('add', { name, slim: String(slim), png }),
 		wear: ({ id }) => action('wear', { id }),
 		remove: (id) => action('remove', { id }),
+		classic: async (url) => (await get(url)).blob(),
 		link: ({ url }) => url,
 		capes: {
 			list: async () => ((await (await get('/v1/me/capes')).json()) as { items: Kept[] }).items,

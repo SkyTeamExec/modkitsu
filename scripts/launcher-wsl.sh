@@ -36,14 +36,9 @@ if [ "${1:-}" = check ]; then
 	exit
 fi
 
-# Public, not secrets: the id Microsoft knows the launcher by, and what ModKitsu signs offline names with.
-public() {
-	[ -n "${!1:-}" ] || declare -g "$1=$(cd "$repo" && gh.exe variable get "$1" 2>/dev/null | tr -d '\r')"
-	[ -n "${!1}" ] || echo "$1 is not set: this build cannot $2." >&2
-	export "${1?}"
-}
-public MODKITSU_MS_CLIENT_ID "sign in with Microsoft"
-public MODKITSU_LEASE_PUBKEY "play offline"
+# Public, no secret: the id Microsoft knows the launcher by.
+export MODKITSU_MS_CLIENT_ID=${MODKITSU_MS_CLIENT_ID:-$(cd "$repo" && gh.exe variable get MODKITSU_MS_CLIENT_ID 2>/dev/null | tr -d '\r')}
+[ -n "$MODKITSU_MS_CLIENT_ID" ] || echo "MODKITSU_MS_CLIENT_ID is not set: this build cannot sign in with Microsoft." >&2
 
 rm -rf "$CARGO_TARGET_DIR/$target/release/bundle"
 (cd app && bun --bun ../ui/node_modules/.bin/tauri build --target "$target" --bundles nsis "$@" -- --locked)

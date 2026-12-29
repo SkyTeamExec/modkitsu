@@ -6,7 +6,7 @@ From every provider except Steam we also store your email address if it is confi
 
 When you open the page for copying projects from Modrinth, we ask Modrinth which projects belong to the account you linked. What you copy is stored here like anything you upload.
 
-When you look for mods in ModKitsu Launcher, our server passes your words on to Modrinth and CurseForge, without your account or your address on the internet. We keep neither the question nor the answer. The pictures and files of their projects come to your computer straight from them. If you play offline with it, we keep the name that we gave you for that.
+When you look for mods in ModKitsu Launcher, our server passes your words on to Modrinth and CurseForge, without your account or your address on the internet. We keep neither the question nor the answer. The pictures and files of their projects come to your computer straight from them. The page for skins shows Steve and Alex, whose pictures your browser or the launcher gets straight from Mojang, so Mojang sees your address on the internet then. If you play offline with it, we keep the name that we gave you for that.
 
 We also store:
 

@@ -19,10 +19,11 @@ test('an administrator turns the seasons on and off, and a visitor stops the sno
 	await open(admin, '/admin/seasons');
 	await open(page, '/about');
 	const seen = [await colour()];
-	const coats: (string | null)[] = ['#f2701d'];
+	const coats: (string | null)[] = [];
 	try {
 		for (const [id, name, drift] of [
 			['snow', 'Snow', 'Snow'],
+			['lunar', 'Lunar', 'Lanterns'],
 			['spring', 'Spring', 'Petals'],
 			['summer', 'Summer', 'Fireflies'],
 			['autumn', 'Autumn', 'Leaves']
@@ -47,13 +48,17 @@ test('an administrator turns the seasons on and off, and a visitor stops the sno
 			await open(page, '/signin');
 			await expect(main(page).locator('[data-wears]')).toHaveAttribute('data-wears', id);
 			await inspectBoth(page, info, `season-${id}-panel`);
-			// The one that walks along the bottom of the page, too: its coat, not only its hat.
+			// The one that walks along the bottom of the page, too, in clothes of its own.
 			await open(page, '/charts');
-			const out = page.getByRole('button', { name: 'Fox', exact: true });
+			const out = page.getByRole('button', { name: 'Mascot', exact: true });
 			await out.click(); // tests begin with the fox at home
 			const walker = page.locator('.fox > button');
-			await expect(walker.locator('[data-wears]')).toHaveAttribute('data-wears', id);
-			coats.push(await walker.locator('[data-joint="tail"] path').first().getAttribute('fill'));
+			const dressed = walker.locator('img');
+			await expect(dressed).toHaveAttribute('data-wears', id);
+			await expect
+				.poll(() => dressed.evaluate((img: HTMLImageElement) => img.naturalWidth))
+				.toBeGreaterThan(0);
+			coats.push(await dressed.getAttribute('src'));
 			expect(new Set(coats).size).toBe(coats.length);
 			await out.click();
 			await expect(walker).toHaveCount(0);
@@ -115,6 +120,7 @@ test('an administrator turns the seasons on and off, and a visitor stops the sno
 			...{ chosen: 'none', scheduled: false },
 			periods: [
 				{ season: 'snow', starts: '12-01', ends: '02-29' },
+				{ season: 'lunar', starts: '02-06', ends: '02-20' },
 				{ season: 'spring', starts: '03-01', ends: '05-31' },
 				{ season: 'summer', starts: '06-01', ends: '08-31' },
 				{ season: 'autumn', starts: '09-01', ends: '11-30' }

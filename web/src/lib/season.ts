@@ -14,6 +14,12 @@ export const SEASONS: Record<Exclude<Season, 'none'>, Look> = {
 		drift: 'Snow',
 		icon: 'snow'
 	},
+	lunar: {
+		name: 'Lunar',
+		about: 'The Lunar New Year: red and gold, plum trees and lanterns that rise.',
+		drift: 'Lanterns',
+		icon: 'lantern'
+	},
 	spring: {
 		name: 'Spring',
 		about: 'Fresh green, trees in blossom and petals in the wind.',

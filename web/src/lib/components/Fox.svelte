@@ -1,11 +1,11 @@
 <script lang="ts">
-	import FoxBody from '#lib/fox/FoxBody.svelte';
+	import { page } from '$app/state';
+	import { picture } from '#lib/fox/pictures.ts';
 	import type { Season } from '#lib/season.ts';
 	// The mascot, standing still. Decorative: the text next to it says what happened. Never used on
 	// security warnings.
 	type Props = { pose: 'lost' | 'empty' | 'carry' | 'hello'; season?: Season };
-	let { pose, season }: Props = $props();
-	const poses = { lost: 'up', empty: 'tilt', carry: 'stand', hello: 'sit' } as const;
+	let { pose, season = page.data.season ?? 'none' }: Props = $props();
 </script>
 
 {#snippet crate()}
@@ -33,13 +33,22 @@
 			{@render crate()}
 			<path fill="#4a2e1a" d="M4-10 20-18 36-10 20-2Z" />
 		</g>
-	{:else if pose === 'carry'}
-		<g transform="translate(42 20)">
+	{/if}
+	<image
+		href={picture(pose, season)}
+		data-wears={season}
+		x={pose === 'hello' ? 35 : 5}
+		y="-26.7"
+		width="112.3"
+		height="126"
+	/>
+	{#if pose === 'carry'}
+		<!-- Before it, on its hands. -->
+		<g transform="translate(56 50) scale(0.95)">
 			{@render crate()}
 			<path fill="var(--strap)" d="M8.4-5.8 28.4-15.8 31.6-14.2 11.6-4.2V15.8L8.4 14.2Z" />
 		</g>
 	{/if}
-	<FoxBody pose={poses[pose]} {season} />
 </svg>
 
 <style>

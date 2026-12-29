@@ -49,6 +49,14 @@
 					{:else}
 						<path class="tree" d={crown} />
 						<path class="shade" d="M-30-38h12v12h-12ZM6-50h12v12H6ZM-10-64H2v10h-12ZM18-34h12v8H18Z" />
+						{#if season === 'lunar'}
+							<!-- Lanterns hang in the branches. -->
+							<path
+								class="star"
+								d="M-21-26h2v4h5v2h-12v-2h5ZM-26-10h12v2h-5v5h-2v-5h-5ZM17-26h2v6h5v2H12v-2h5ZM12-8h12v2h-5v5h-2v-5h-5Z"
+							/>
+							<path class="bauble" d="M-28-20h16v10h-16ZM10-18h16v10H10Z" />
+						{/if}
 					{/if}
 				</g>
 			{/each}

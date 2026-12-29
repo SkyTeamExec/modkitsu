@@ -1,5 +1,6 @@
 <script lang="ts">
 	import EmptyState from '#web/lib/components/EmptyState.svelte';
+	import Loading from '#web/lib/components/Loading.svelte';
 	import Icon from '#web/lib/components/Icon.svelte';
 	import { formatAgo } from '#web/lib/content.ts';
 	import { api } from './api.ts';
@@ -104,7 +105,7 @@
 				{#each app.instances as instance (instance.id)}
 					<li>
 						<button type="button" class="open" onclick={() => go({ page: 'instance', id: instance.id })}>
-							<Face src={instance.icon} />
+							<Face src={instance.picture || instance.icon} />
 							<span>
 								<strong>{instance.name}</strong>
 								<span class="muted">{what(instance)}</span>
@@ -130,7 +131,7 @@
 				</p>
 				{@render ways()}
 			</EmptyState>
-		{/if}
+		{:else if !app.problem}<Loading />{/if}
 	{/if}
 </div>
 

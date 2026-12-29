@@ -338,15 +338,15 @@ func (a *api) fetchProfile(ctx context.Context, name string, p providerConfig, c
 	return prof, nil
 }
 
-// cleanUsername keeps a-z, 0-9, "_" and "-"; "deleted-" is reserved.
+// cleanUsername keeps A-Z, a-z, 0-9, "_" and "-"; "deleted-" is reserved.
 func cleanUsername(s string) string {
 	s = strings.Map(func(r rune) rune {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '_' || r == '-' {
+		if (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '_' || r == '-' {
 			return r
 		}
 		return -1
-	}, strings.ToLower(s))
-	if len(s) < 3 || strings.HasPrefix(s, "deleted-") || slices.Contains(reservedNames, s) {
+	}, s)
+	if low := strings.ToLower(s); len(s) < 3 || strings.HasPrefix(low, "deleted-") || slices.Contains(reservedNames, low) {
 		s = "user-" + s
 	}
 	return s[:min(len(s), 32)]
@@ -390,7 +390,7 @@ func (a *api) findOrCreate(ctx context.Context, provider string, p profile) (id 
 			}
 			for attempt := 0; ; attempt++ {
 				tag, err := tx.Exec(ctx, `INSERT INTO users (id, username, display_name)
-					SELECT $1, $2, $3 WHERE NOT EXISTS (SELECT 1 FROM former_names WHERE name = $2 AND held_until > now())
+					SELECT $1, $2, $3 WHERE NOT EXISTS (SELECT 1 FROM former_names WHERE name = lower($2) AND held_until > now())
 					ON CONFLICT ((lower(username))) DO NOTHING`,
 					id, username, cleanName(p.name))
 				if err != nil {

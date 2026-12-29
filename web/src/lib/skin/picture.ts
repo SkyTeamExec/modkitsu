@@ -19,12 +19,45 @@ export const read = async (file: Blob) =>
 	modern(await pixelsOf(file, [SIZE, SIZE / 2], 'A skin is a PNG of 64 by 64 or 64 by 32 pixels.'));
 export const readCape = (file: Blob) => pixelsOf(file, [CAPE], 'A cape is a PNG of 64 by 32 pixels.');
 
-export async function png(pixels: Pixels): Promise<Blob> {
-	const { canvas, pen } = sheet(SIZE, pixels.length / SIZE / 4);
-	pen.putImageData(new ImageData(pixels, SIZE), 0, 0);
-	const made = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/png'));
-	if (!made) throw new Error('The picture could not be made.');
+function crc(bytes: Uint8Array): number {
+	let sum = ~0;
+	for (const byte of bytes) {
+		sum ^= byte;
+		for (let bit = 0; bit < 8; bit++) sum = (sum >>> 1) ^ (sum & 1 ? 0xedb88320 : 0);
+	}
+	return ~sum >>> 0;
+}
+function chunk(name: string, data: Uint8Array): Uint8Array<ArrayBuffer> {
+	const made = new Uint8Array(data.length + 12);
+	const view = new DataView(made.buffer);
+	view.setUint32(0, data.length);
+	made.set(new TextEncoder().encode(name), 4);
+	made.set(data, 8);
+	view.setUint32(data.length + 8, crc(made.subarray(4, data.length + 8)));
 	return made;
+}
+/** Written here and not by a canvas, which some browsers let change the colours. */
+export async function png(pixels: Pixels): Promise<Blob> {
+	const row = SIZE * 4;
+	const height = pixels.length / row;
+	// Each row begins with a zero: it is stored as it is.
+	const rows = new Uint8Array(height * (row + 1));
+	for (let y = 0; y < height; y++) rows.set(pixels.subarray(y * row, (y + 1) * row), y * (row + 1) + 1);
+	const packed = new Blob([rows]).stream().pipeThrough(new CompressionStream('deflate'));
+	const header = new Uint8Array(13);
+	new DataView(header.buffer).setUint32(0, SIZE);
+	new DataView(header.buffer).setUint32(4, height);
+	// Eight bits for each of red, green, blue and alpha.
+	header.set([8, 6], 8);
+	return new Blob(
+		[
+			new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+			chunk('IHDR', header),
+			chunk('IDAT', new Uint8Array(await new Response(packed).arrayBuffer())),
+			chunk('IEND', new Uint8Array())
+		],
+		{ type: 'image/png' }
+	);
 }
 
 /** Draws what others see of a cape, 10 by 16. */

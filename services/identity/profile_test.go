@@ -100,7 +100,7 @@ func TestSteam(t *testing.T) {
 		t.Errorf("redirect = %q", got)
 	}
 	me := c.want(t, "GET", "/v1/me", "", 200, "")
-	if me.s("username") != "gordon" || me.s("avatar_url") == "" {
+	if me.s("username") != "Gordon" || me.s("avatar_url") == "" {
 		t.Errorf("me = %s", me.raw)
 	}
 	// Even with the flow cookie back, Steam confirms an answer once.
@@ -221,11 +221,11 @@ func TestEditProfile(t *testing.T) {
 	c := a.login(t, "github", "alice")
 	a.login(t, "github", "bob")
 	r := c.want(t, "PATCH", "/v1/me", `{"username":"Alice_2","display_name":"  Alice  "}`, 200, "")
-	if r.s("username") != "alice_2" || r.s("display_name") != "Alice" {
+	if r.s("username") != "Alice_2" || r.s("display_name") != "Alice" {
 		t.Errorf("changed to %s", r.raw)
 	}
 	c.want(t, "PATCH", "/v1/me", `{"display_name":""}`, 200, "")
-	if me := c.want(t, "GET", "/v1/me", "", 200, ""); me.s("username") != "alice_2" || me.s("display_name") != "" {
+	if me := c.want(t, "GET", "/v1/me", "", 200, ""); me.s("username") != "Alice_2" || me.s("display_name") != "" {
 		t.Errorf("me = %s", me.raw)
 	}
 	c.want(t, "PATCH", "/v1/me", `{"username":"BOB"}`, 409, "username_taken")

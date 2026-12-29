@@ -73,6 +73,8 @@ pub struct Instance {
     pub name: String,
     /// The address of a picture, or empty.
     pub icon: String,
+    /// One of the person's own that goes before it, as a data: address. It never leaves this computer.
+    pub picture: String,
     pub game: String,
     pub loader: Loader,
     pub build: Option<String>,
@@ -115,6 +117,7 @@ pub struct Options {
     pub java_args: String,
     pub java: Option<PathBuf>,
     pub size: Option<(u32, u32)>,
+    pub picture: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -226,6 +229,14 @@ impl Instances {
         if options.java.as_ref().is_some_and(|j| !j.is_file()) {
             return said("There is no program at the address of Java.");
         }
+        // The page makes it small. The first bytes of every PNG, in base64.
+        if !options.picture.is_empty()
+            && (options.picture.len() > 256 << 10
+                || !options.picture.starts_with("data:image/png;base64,iVBORw0KGgo"))
+        {
+            return said("This picture cannot be used.");
+        }
+        instance.picture = options.picture;
         instance.name = name(&options.name)?;
         instance.memory = options.memory;
         options.java_args.trim().clone_into(&mut instance.java_args);

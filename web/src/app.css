@@ -114,6 +114,43 @@
 	--drift: light-dark(#ffffff, #7284aa);
 	--drift-2: light-dark(#ffffff, #7284aa);
 }
+:root:has(.sky[data-season='lunar']),
+.scene[data-season='lunar'] {
+	--surface: light-dark(#fffaf6, #2a171d);
+	--hover: light-dark(#fbe9e1, #40242a);
+	--line: light-dark(#ecccbf, #5c343a);
+	--line-strong: light-dark(#8f6a5f, #a67c7c);
+	--ink-2: light-dark(#5c443f, #d3b9b4);
+	--accent: #c62828;
+	--accent-hover: #cd3230;
+	--on-accent: #ffffff;
+	--marker: light-dark(#fde2b8, #553021);
+	--link: light-dark(#9c1f22, #ffb37a);
+	--air: light-dark(#f8e3d6, #1f1326);
+	--strap-lit: #e2483d;
+	--strap: #c22a26;
+	--strap-dim: #931c1c;
+	--blaze: #f2b43c;
+	--blaze-2: #f7c765;
+	--glow: #fff6dc;
+	--glow-2: #fddf9b;
+	--dot: #f8cd76;
+	--edge: light-dark(#d6453c, #a5352f);
+	--edge-2: light-dark(#e8b547, #a87e2c);
+	--cap-1: #f4c95c;
+	--veil: 36 10 14;
+	--ground: light-dark(#f7ece5, #180f1a);
+	--hill-1: light-dark(#f5dfd2, #281822);
+	--hill-2: light-dark(#f1d3c1, #301c25);
+	--hill-3: light-dark(#eec8b2, #3a2128);
+	--cloud: light-dark(#fffaf5, #2a1a2c);
+	--top: light-dark(#f3d7a4, #58391f);
+	--tree: light-dark(#f7c9c4, #5c2a33);
+	--tree-2: light-dark(#f5beb9, #67303a);
+	--trunk: light-dark(#a98775, #4d3631);
+	--drift: light-dark(#dd4b41, #c9443c);
+	--drift-2: light-dark(#f0bf55, #d9a546);
+}
 :root:has(.sky[data-season='spring']),
 .scene[data-season='spring'] {
 	--surface: light-dark(#fffbfc, #1f1c31);
@@ -226,7 +263,7 @@
 	--drift-2: light-dark(#d9a83f, #a5823a);
 }
 
-/* A row of blocks along the top of every panel: snow that hangs over, a garland, pennants, leaves. And
+/* A row of blocks along the top of every panel: snow that hangs over, lanterns, a garland, pennants, leaves. And
    a cap on the filled buttons. */
 :root:has(.sky[data-season='snow']),
 .scene[data-season='snow'] {
@@ -240,6 +277,17 @@
 		var(--edge) 0 52px,
 		#0000 0
 	);
+}
+:root:has(.sky[data-season='lunar']),
+.scene[data-season='lunar'] {
+	--row-1: linear-gradient(
+		90deg,
+		var(--edge-2) 12px,
+		var(--edge) 0 28px,
+		var(--edge-2) 0 40px,
+		var(--edge) 0
+	);
+	--row-2: linear-gradient(90deg, #0000 16px, var(--edge) 0 24px, #0000 0 44px, var(--edge) 0 52px, #0000 0);
 }
 :root:has(.sky[data-season='spring']),
 .scene[data-season='spring'] {

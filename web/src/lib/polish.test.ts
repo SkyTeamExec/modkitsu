@@ -1,6 +1,8 @@
 import { afterEach, expect, mock, test } from 'bun:test';
 
 let toasts: string[] = [];
+const loads = { now: 0 };
+mock.module('#lib/loads.svelte.ts', () => ({ loads }));
 mock.module('#lib/toast.svelte.ts', () => ({ toast: (text: string) => toasts.push(text) }));
 mock.module('$app/forms', () => ({ deserialize: JSON.parse }));
 let refreshed = async () => {};
@@ -20,10 +22,12 @@ test('an ended session keeps what was typed', async () => {
 	let updated = 0;
 	const form = { ariaBusy: null, querySelector: () => null };
 	const after = await submit('Saved')({ formElement: form, cancel: () => {} } as never);
+	expect(loads.now).toBe(1);
 	await after!({
 		result: { type: 'redirect', status: 303, location: '/signin?return=%2F' },
 		update: async () => void updated++
 	} as never);
+	expect(loads.now).toBe(0);
 	expect(updated).toBe(0);
 	expect(toasts).toEqual(['Session ended; sign in in another tab, then send again']);
 });

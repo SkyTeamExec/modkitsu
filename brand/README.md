@@ -20,6 +20,8 @@ its own. Below 24 pixels use the [small version](../web/static/favicon.svg).
 | :---: | :---: | :---: | :---: |
 | <img src="mascot/hello.webp" width="150" alt="Waving"><br>[hello](mascot/hello.webp) | <img src="mascot/lost.webp" width="150" alt="Looking up"><br>[lost](mascot/lost.webp) | <img src="mascot/empty.webp" width="150" alt="Leaning forward"><br>[empty](mascot/empty.webp) | <img src="mascot/carry.webp" width="150" alt="Holding out her hands"><br>[carry](mascot/carry.webp) |
 | <img src="mascot/snow.webp" width="150" alt="In winter"><br>[snow](mascot/snow.webp) | <img src="mascot/lunar.webp" width="150" alt="For the Lunar New Year"><br>[lunar](mascot/lunar.webp) | <img src="mascot/spring.webp" width="150" alt="In spring"><br>[spring](mascot/spring.webp) | <img src="mascot/autumn.webp" width="150" alt="In autumn"><br>[autumn](mascot/autumn.webp) |
+| <img src="mascot/summer.webp" width="150" alt="In summer"><br>[summer](mascot/summer.webp) | <img src="mascot/halloween.webp" width="150" alt="For Halloween"><br>[halloween](mascot/halloween.webp) | <img src="mascot/newyear.webp" width="150" alt="For the New Year"><br>[newyear](mascot/newyear.webp) | <img src="mascot/ramadan.webp" width="150" alt="For Ramadan"><br>[ramadan](mascot/ramadan.webp) |
+| <img src="mascot/earth.webp" width="150" alt="For Earth Day"><br>[earth](mascot/earth.webp) | <img src="mascot/minecraft.webp" width="150" alt="For the birthday of Minecraft"><br>[minecraft](mascot/minecraft.webp) | <img src="mascot/anniversary.webp" width="150" alt="For the birthday of ModKitsu"><br>[anniversary](mascot/anniversary.webp) | |
 
 A fox girl who dresses for the season. She never stands next to a
 security warning.
@@ -56,7 +58,7 @@ change:
 
 ```sh
 cd web
-bun run mascot <folder>   # none.glb, snow.glb, lunar.glb, spring.glb, autumn.glb; needs Edge
+bun run mascot <folder>   # none.glb and one <season>.glb for each season; needs Edge
 bun run brand             # needs Google Chrome
 ```
 

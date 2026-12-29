@@ -292,7 +292,6 @@ Read: every endpoint, the calls between services, the web server, logs, erasure 
 - Somebody who sets the clock of their computer back to within a lease prolongs it, until they sync again.
 - A settlement that is reversed after its money was withdrawn leaves a balance below zero, which later months fill up.
 
-- Only snow, lunar, spring, summer and autumn have mascot models; the others and borrow clothes (`borrowed` in `web/src/lib/fox/pictures.ts`).
 
 ## Blockers (need the user)
 

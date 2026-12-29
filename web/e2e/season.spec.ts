@@ -66,9 +66,7 @@ test('an administrator turns the seasons on and off, and a visitor stops the sno
 			await expect
 				.poll(() => dressed.evaluate((img: HTMLImageElement) => img.naturalWidth))
 				.toBeGreaterThan(0);
-			// Some borrow the clothes of another season until there is a model for them.
-			if (['snow', 'lunar', 'spring', 'summer', 'autumn'].includes(id!))
-				coats.push(await dressed.getAttribute('src'));
+			coats.push(await dressed.getAttribute('src'));
 			expect(new Set(coats).size).toBe(coats.length);
 			await out.click();
 			await expect(walker).toHaveCount(0);

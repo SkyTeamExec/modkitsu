@@ -44,7 +44,7 @@
 		// The dialog may have been closed while the browser was open.
 		if (!waits || app.asks !== waits || (uuid !== null && !app.players?.active)) return;
 		app.asks = null;
-		play(waits.id, waits.world);
+		play(waits.id, waits.to);
 	}
 </script>
 

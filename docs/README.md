@@ -13,7 +13,8 @@ email: [sign-in.md](sign-in.md) has the steps for each.
 When something goes wrong, the runbooks have the steps:
 [deploy](runbooks/deploy.md) · [roll back](runbooks/rollback.md) · [restore](runbooks/restore.md) ·
 [a malicious file](runbooks/malicious-file.md) · [events that failed](runbooks/dead-letters.md) ·
-[change secrets](runbooks/secrets-rotation.md)
+[change secrets](runbooks/secrets-rotation.md) · [add or remove a relay](runbooks/relay.md) ·
+[release the agent of nodes](runbooks/agent-release.md)
 
 ## Change it
 

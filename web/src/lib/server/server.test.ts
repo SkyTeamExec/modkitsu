@@ -11,6 +11,7 @@ mock.module('$app/env/private', () => ({
 	NOTIFICATION_URL: 'http://notification',
 	ANALYTICS_URL: 'http://analytics',
 	REVENUE_URL: 'http://revenue',
+	FLEET_URL: 'http://fleet',
 	INGEST_TOKEN: 'shared-with-analytics',
 	IMAGES_URL: 'http://images',
 	// The example of the imgproxy documentation.
@@ -64,6 +65,16 @@ test('signing out never pretends', async () => {
 
 test('routes like the gateway', () => {
 	expect(upstream('/v1/me')).toBe('http://identity');
+	for (const path of [
+		'nodes',
+		'servers/x/snapshots',
+		'loaders',
+		'plans',
+		'me/plan',
+		'me/subscription',
+		'me/invoices/x/pay'
+	])
+		expect(upstream(`/v1/${path}`)).toBe('http://fleet');
 	expect(upstream('/v1/me/projects')).toBe('http://catalog');
 	expect(upstream('/v1/me/modrinth/projects')).toBe('http://catalog');
 	expect(upstream('/v1/auth/mfa')).toBe('http://identity');

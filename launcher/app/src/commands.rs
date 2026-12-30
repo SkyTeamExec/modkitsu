@@ -4,9 +4,10 @@
 use std::{
     collections::HashSet,
     fs,
+    io::Write,
     path::PathBuf,
     sync::{Arc, atomic::Ordering::Relaxed},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use modkitsu_core::{
@@ -18,16 +19,17 @@ use modkitsu_core::{
     launch::{AuthMode, Launch, LaunchAuth, Play, explain},
     loader::{self, Build, Loader},
     meta::{Platform, Shared},
-    modkitsu::{Answered, Asked, Me, Skin},
+    modkitsu::{Answered, Asked, Lines, Me, Skin},
     offline::Status as LeaseStatus,
     pack,
+    relay::Door,
     settings::Settings,
     versions::{self, Versions},
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tauri::{
     AppHandle, Manager, State, WebviewWindow,
-    ipc::{InvokeBody, Request, Response},
+    ipc::{Channel, InvokeBody, Request, Response},
 };
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -93,6 +95,10 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         modkitsu_sign_out,
         ask,
         send_file,
+        console,
+        server_file,
+        put_server_file,
+        save_server_file,
         skins,
         add_skin,
         player_skin,
@@ -340,7 +346,12 @@ async fn install(launcher: Of<'_>, id: String, repair: bool) -> Answer<Instance>
 
 #[tauri::command]
 async fn play(window: WebviewWindow, launcher: Of<'_>, request: Request<'_>) -> Answer<()> {
-    let Play { id, mode, world } = whole(&request)?;
+    let Play {
+        id,
+        mode,
+        world,
+        server,
+    } = whole(&request)?;
     launcher.idle(&id)?;
     let progress = Arc::<Progress>::default();
     let title = format!("Starting {}", launcher.instances.get(&id)?.name);
@@ -355,6 +366,11 @@ async fn play(window: WebviewWindow, launcher: Of<'_>, request: Request<'_>) -> 
             }
             AuthMode::Demo if cfg!(feature = "demo") => LaunchAuth::Demo,
             AuthMode::Demo => return no("This build of the launcher does not start the demo."),
+        };
+        let door = match &server {
+            Some(_) if matches!(who, LaunchAuth::Demo) => return no("The demo joins no servers."),
+            Some(server) => Some(Door::open(&launcher.modkitsu, server).await?),
+            None => None,
         };
         let installer = launcher.installer(&progress);
         let mut instance = launcher.instances.get(&id)?;
@@ -376,6 +392,7 @@ async fn play(window: WebviewWindow, launcher: Of<'_>, request: Request<'_>) -> 
             java_args: &split(&instance.java_args),
             size: instance.size,
             world: world.as_deref(),
+            server: door.as_ref().map(Door::address).transpose()?.as_deref(),
         }
         .start(&who.session()?, log)?;
         instance.played = Some(now());
@@ -388,7 +405,7 @@ async fn play(window: WebviewWindow, launcher: Of<'_>, request: Request<'_>) -> 
                 stop: stop.clone(),
             },
         );
-        tauri::async_runtime::spawn(watch(window.app_handle().clone(), id.clone(), child, stop));
+        tauri::async_runtime::spawn(watch(window.app_handle().clone(), id.clone(), child, stop, door));
         if lock(&launcher.settings).hide_in_game {
             let _ = window.hide();
         }
@@ -398,16 +415,29 @@ async fn play(window: WebviewWindow, launcher: Of<'_>, request: Request<'_>) -> 
 }
 
 /// Waits for the end of a game and says why, if it was no good one.
-async fn watch(app: AppHandle, id: String, mut child: tokio::process::Child, stop: Arc<Notify>) {
+async fn watch(
+    app: AppHandle,
+    id: String,
+    mut child: tokio::process::Child,
+    stop: Arc<Notify>,
+    door: Option<Door>,
+) {
     let started = now();
+    let launcher = app.state::<Launcher>();
+    let way = async {
+        match door {
+            Some(door) => door.keep(&launcher.modkitsu).await,
+            None => std::future::pending().await,
+        }
+    };
     let ended = tokio::select! {
         ended = child.wait() => ended.ok(),
         () = stop.notified() => {
             let _ = child.kill().await;
             None
         }
+        never = way => match never {},
     };
-    let launcher = app.state::<Launcher>();
     let last = {
         let mut games = lock(&launcher.games);
         games.remove(&id);
@@ -915,6 +945,111 @@ async fn ask(launcher: Of<'_>, of: Asked) -> Answer<Answered> {
 /// Sends a file of a project. Its bytes are the body, as JSON would make them four times as large.
 // shortcut: the whole file is in memory and nobody hears how far it is; send it in parts if people upload
 // more than some hundred megabytes from here.
+/// Tells what a server writes until it ends, or until the page wants something else: `turn` grows each time,
+/// and without a server nothing is read any more. An empty list says that the reading began.
+#[tauri::command]
+async fn console(
+    launcher: Of<'_>,
+    turn: u64,
+    server: Option<String>,
+    lines: Channel<Vec<String>>,
+) -> Answer<()> {
+    launcher.console.send_modify(|now| *now = turn.max(*now));
+    let Some(server) = server else { return Ok(()) };
+    let mut turns = launcher.console.subscribe();
+    let read = async {
+        let mut answer = launcher.modkitsu.console(&server).await?;
+        lines.send(Vec::new())?;
+        let mut parts = Lines::default();
+        // The site says every 15 seconds that it is still there.
+        while let Some(piece) = tokio::time::timeout(Duration::from_secs(60), answer.chunk()).await?? {
+            let new = parts.take(&piece);
+            if !new.is_empty() {
+                lines.send(new)?;
+            }
+        }
+        Ok(())
+    };
+    tokio::select! {
+        done = read => done,
+        _ = turns.wait_for(|now| *now != turn) => Ok(()),
+    }
+}
+
+/// A small file on a server, to be changed on the page.
+#[tauri::command]
+async fn server_file(launcher: Of<'_>, server: String, query: String) -> Answer<Response> {
+    let answer = launcher.modkitsu.server_file(&server, &query).await?;
+    Ok(Response::new(small(answer, 1 << 20).await?))
+}
+
+// ponytail: the page hands over the whole file, so one of some gigabytes needs as much memory. Choosing
+// it here and sending it in pieces would not.
+#[tauri::command]
+async fn put_server_file(launcher: Of<'_>, request: Request<'_>) -> Answer<()> {
+    let InvokeBody::Raw(file) = request.body() else {
+        return no("There is no file.");
+    };
+    let said = |name| request.headers().get(name).and_then(|v| v.to_str().ok());
+    let (server, query) = (
+        said("server").unwrap_or_default(),
+        said("query").unwrap_or_default(),
+    );
+    Ok(launcher
+        .modkitsu
+        .put_server_file(server, query, file.clone())
+        .await?)
+}
+
+/// Saves a file or a snapshot of a server where the person says; false if they changed their mind.
+#[tauri::command]
+async fn save_server_file(
+    app: AppHandle,
+    launcher: Of<'_>,
+    server: String,
+    query: String,
+    snapshot: Option<String>,
+    name: String,
+) -> Answer<bool> {
+    let (tell, chosen) = tokio::sync::oneshot::channel();
+    app.dialog().file().set_file_name(&name).save_file(|path| {
+        let _ = tell.send(path);
+    });
+    let Some(path) = chosen.await? else {
+        return Ok(false);
+    };
+    let path = path.into_path()?;
+    // Beside it until it is whole, so that nothing that was there is lost to half a file.
+    let mut part = path.clone().into_os_string();
+    part.push(".part");
+    let progress = Arc::<Progress>::default();
+    let work = async {
+        progress.at("Downloading");
+        let mut answer = match &snapshot {
+            Some(snapshot) => launcher.modkitsu.snapshot(&server, snapshot).await?,
+            None => launcher.modkitsu.server_file(&server, &query).await?,
+        };
+        progress
+            .total
+            .store(answer.content_length().unwrap_or_default(), Relaxed);
+        let mut file = fs::File::create(&part)?;
+        while let Some(piece) = answer.chunk().await? {
+            file.write_all(&piece)?;
+            progress.done.fetch_add(piece.len() as u64, Relaxed);
+        }
+        file.sync_all()?;
+        drop(file);
+        Ok(fs::rename(&part, &path)?)
+    };
+    let done = launcher
+        .job(format!("Downloading {name}"), None, &progress, work)
+        .await;
+    if done.is_err() {
+        let _ = fs::remove_file(&part);
+    }
+    done.map(|()| true)
+}
+
 #[tauri::command]
 async fn send_file(launcher: Of<'_>, request: Request<'_>) -> Answer<()> {
     let InvokeBody::Raw(file) = request.body() else {

@@ -46,6 +46,14 @@ CURSEFORGE_API_KEY=
 # From https://account.mineskin.org, for the public skins. Empty works too, with a lower limit.
 MINESKIN_API_KEY=
 
+# To be paid for server plans, from https://developer.paypal.com (Apps & Credentials): all three, or
+# none. The webhook goes to https://$site/v1/billing/paypal/webhook, README.md says with which events.
+# sandbox moves no real money; live does, and has credentials and a webhook of its own.
+PAYPAL_CLIENT_ID=
+PAYPAL_CLIENT_SECRET=
+PAYPAL_WEBHOOK_ID=
+PAYPAL_MODE=sandbox
+
 # Email, only with novu.yaml: set NOVU_URL=http://novu-api:3000 and a mail server that
 # speaks TLS, from docs/sign-in.md. SMTP_FROM is the address people see.
 NOVU_URL=
@@ -88,7 +96,7 @@ IDENTITY_KEY=$(openssl rand -base64 32)
 # launchers are built with that (launcher/README.md), and a new key needs new launchers.
 OFFLINE_LEASE_KEY=$(openssl rand -base64 32)
 POSTGRES_PASSWORD=$(hex)
-$(for name in IDENTITY CATALOG FILE SCAN MODERATION SEARCH COMMUNITY NOTIFICATION ANALYTICS REVENUE; do
+$(for name in IDENTITY CATALOG FILE SCAN MODERATION SEARCH COMMUNITY NOTIFICATION ANALYTICS REVENUE FLEET; do
   echo "${name}_DB_PASSWORD=$(hex)"
 done)
 CLICKHOUSE_PASSWORD=$(hex)

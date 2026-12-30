@@ -125,7 +125,12 @@
 </a>
 
 <!-- The browser keeps focus inside, closes on Escape and returns focus afterwards. -->
-<dialog bind:this={dialog} aria-label="Quick search" closedby="any" onclose={() => (open = false)}>
+<dialog
+	bind:this={dialog}
+	aria-label="Quick search"
+	closedby="any"
+	onclose={() => dialog.open || (open = false)}
+>
 	<div class="field">
 		<Icon name="search" />
 		<!-- svelte-ignore a11y_autofocus -->

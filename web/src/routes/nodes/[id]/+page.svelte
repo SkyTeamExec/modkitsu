@@ -1,0 +1,122 @@
+<script lang="ts">
+	import Facts from '#lib/components/Facts.svelte';
+	import Graph from '#lib/components/Graph.svelte';
+	import HostIcon from '#lib/components/HostIcon.svelte';
+	import Status from '#lib/components/Status.svelte';
+	import { formatAgo, formatDate } from '#lib/content.ts';
+	import { size, software } from '#lib/fleet.ts';
+
+	let { data } = $props();
+	let n = $derived(data.node);
+	const mb = (value: number | undefined) => size((value ?? 0) * 2 ** 20);
+	const since = (bytes: number | undefined) =>
+		bytes ? `${size(bytes)} since the machine started` : undefined;
+	const of = (key: Exclude<keyof (typeof data.samples)[number], 'at'>) =>
+		data.samples.map((s) => ({ at: s.at, value: s[key] }));
+</script>
+
+<div class="split">
+	<section class="stack" aria-labelledby="usage">
+		<h2 id="usage">The last hour</h2>
+		<div class="graphs">
+			<Graph title="Processor" points={of('cpu_percent')} limit={100} say={(v) => `${Math.round(v)}%`} />
+			<Graph
+				title="Memory, of {mb(n.info?.memory_mb)}"
+				points={of('memory_mb')}
+				limit={n.info?.memory_mb}
+				say={mb}
+			/>
+			<Graph
+				title="Disk, of {mb(n.usage?.disk_total_mb)}"
+				points={of('disk_mb')}
+				limit={n.usage?.disk_total_mb}
+				say={mb}
+				note={n.usage ? `${mb(n.usage.disk_free_mb)} free` : undefined}
+			/>
+			<Graph title="Read from disk" points={of('read_bytes')} say={(v) => `${size(v)}/s`} />
+			<Graph title="Written to disk" points={of('written_bytes')} say={(v) => `${size(v)}/s`} />
+			<Graph
+				title="Received from the network"
+				points={of('received_bytes')}
+				say={(v) => `${size(v)}/s`}
+				note={since(n.usage?.received_total)}
+			/>
+			<Graph
+				title="Sent to the network"
+				points={of('sent_bytes')}
+				say={(v) => `${size(v)}/s`}
+				note={since(n.usage?.sent_total)}
+			/>
+		</div>
+	</section>
+	<div class="stack">
+		<section class="panel" aria-labelledby="servers">
+			<h2 id="servers">Servers on it</h2>
+			<ul>
+				{#each data.servers as s (s.id)}
+					<li>
+						<HostIcon loader={s.loader} />
+						<div>
+							<a class="title" href="/servers/{s.id}">{s.name}</a>
+							<span class="muted">{software(s)}</span>
+						</div>
+						<Status status={s.status} />
+					</li>
+				{:else}
+					<li class="muted">No server runs here yet.</li>
+				{/each}
+			</ul>
+		</section>
+		<Facts
+			title="About this machine"
+			facts={[
+				['System', `${n.info?.os ?? 'Not known'} ${n.info?.arch ?? ''}`],
+				['Can run servers with', (n.info?.runtimes ?? []).join(', ')],
+				['Agent', n.info?.version ?? 'Not known'],
+				...(n.location ? ([['Place', n.location]] as [string, string][]) : []),
+				...(!n.online && n.last_seen_at
+					? ([['Last seen', formatAgo(n.last_seen_at)]] as [string, string][])
+					: []),
+				['Added on', formatDate(n.created_at)]
+			]}
+		/>
+	</div>
+</div>
+
+<style>
+	.stack {
+		gap: 1rem;
+	}
+	h2 {
+		font-size: 1.125rem;
+	}
+	.graphs {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+		gap: 1rem;
+	}
+	.panel {
+		display: grid;
+		gap: 0.5rem;
+		padding: 1.25rem;
+	}
+	ul {
+		padding: 0;
+		list-style: none;
+	}
+	li {
+		--size: 2.5rem;
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.5rem 0;
+	}
+	li div {
+		display: grid;
+		flex: 1;
+		min-width: 0;
+	}
+	li .muted {
+		font-size: var(--small);
+	}
+</style>

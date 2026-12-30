@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
-import type { Item, Project } from './api.ts';
-import { aboutLease, duration, filters, inside, join, left, linked, speed, there } from './words.ts';
+import type { Instance, Item, Project } from './api.ts';
+import { aboutLease, duration, filters, fits, inside, join, left, linked, speed, there } from './words.ts';
 
 test('time in words', () => {
 	expect(duration(20)).toBe('less than a minute');
@@ -9,6 +9,22 @@ test('time in words', () => {
 	expect(left(100, 0)).toBe('');
 	expect(left(1000, 100)).toBe('about 10 s left');
 	expect(left(61_000, 1000)).toBe('about 2 min left');
+});
+
+test('what can join a server', () => {
+	const one = (id: string, game: string, loader: string, played: number | null) =>
+		({ id, game, loader, played }) as Instance;
+	const all = [
+		one('old', '1.21.4', 'vanilla', 1),
+		one('modded', '1.21.4', 'fabric', 2),
+		one('never', '1.21.4', 'fabric', null),
+		one('other', '1.20.1', 'fabric', 9)
+	];
+	const ids = (loader: string) => fits(all, { loader, game_version: '1.21.4' }).map((i) => i.id);
+	expect(ids('paper')).toEqual(['modded', 'old', 'never']);
+	expect(ids('vanilla')).toEqual(['modded', 'old', 'never']);
+	expect(ids('fabric')).toEqual(['modded', 'never']);
+	expect(ids('forge')).toEqual([]);
 });
 
 test('a speed needs a while to be known', () => {

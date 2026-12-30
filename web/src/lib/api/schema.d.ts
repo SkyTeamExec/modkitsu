@@ -6087,7 +6087,7 @@ export interface paths {
 								/** Format: uuid */
 								id: string;
 								/** @enum {unknown} */
-								kind: 'new_version' | 'comment' | 'decision' | 'security' | 'revenue';
+								kind: 'new_version' | 'comment' | 'decision' | 'security' | 'revenue' | 'server';
 								message: string;
 								/** @description a path on the site */
 								link: string;
@@ -7088,10 +7088,3695 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/listings': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Verified server listings; with mine=true, all of your own */
+		get: {
+			parameters: {
+				query?: {
+					mine?: boolean;
+					q?: string;
+					tag?: string;
+					limit?: number;
+					cursor?: string;
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description items and next_cursor */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['serverListing'][];
+							next_cursor?: string | null;
+							/** Format: uuid */
+							owner_id?: string;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		/** List a server */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						name?: string;
+						address?: string;
+						description?: string;
+						tags?: string[];
+					};
+				};
+			};
+			responses: {
+				/** @description the listing with the code that proves it */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['serverListing'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/listings/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** One listing; an unverified one only for its owner */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['serverListing'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		/** Remove a listing */
+		delete: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description removed */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		/** Change a listing; a new address must be proven again */
+		patch: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						name?: string;
+						address?: string;
+						description?: string;
+						tags?: string[];
+					};
+				};
+			};
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		trace?: never;
+	};
+	'/v1/listings/{id}/verify': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Prove that the address is yours */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** @enum {string} */
+						method: 'dns' | 'motd';
+					};
+				};
+			};
+			responses: {
+				/** @description verified */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/plan': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Your limits and how much of them you use */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['fleetPlan'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/fleet/settings': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Whether the server platform is open to everyone */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							open: boolean;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		/** Open or close the server platform */
+		put: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						open: boolean;
+					};
+				};
+			};
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/fleet/overview': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** How much there is of the server platform, and what it earned */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['fleetOverview'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/fleet/nodes': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Everybody's nodes, newest first */
+		get: {
+			parameters: {
+				query?: {
+					limit?: number;
+					cursor?: string;
+					q?: string;
+					online?: boolean;
+					owner_id?: string;
+					node_id?: string;
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['fleetAdminNode'][];
+							next_cursor?: string | null;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/fleet/servers': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Everybody's servers, newest first */
+		get: {
+			parameters: {
+				query?: {
+					limit?: number;
+					cursor?: string;
+					q?: string;
+					status?: string;
+					owner_id?: string;
+					node_id?: string;
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['fleetAdminServer'][];
+							next_cursor?: string | null;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/fleet/holders': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Who was given a plan, the one that ends first on top */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['fleetHolder'][];
+							next_cursor?: string | null;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/fleet/payments': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** What was received for plans, newest first */
+		get: {
+			parameters: {
+				query?: {
+					limit?: number;
+					cursor?: string;
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['fleetPayment'][];
+							next_cursor?: string | null;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/fleet/plans': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** All plans */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description items */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['fleetPlan'][];
+							next_cursor?: string | null;
+							/** Format: uuid */
+							owner_id?: string;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		/** Make a plan */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						name?: string;
+						description?: string;
+						/** @description US cents */
+						price_cents?: number;
+						period_months?: number;
+						active?: boolean;
+						limits?: {
+							[key: string]: number;
+						};
+					};
+				};
+			};
+			responses: {
+				/** @description the plan */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/fleet/plans/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		/** Change a plan; limits replaces the whole set */
+		patch: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						name?: string;
+						description?: string;
+						/** @description US cents */
+						price_cents?: number;
+						period_months?: number;
+						active?: boolean;
+						limits?: {
+							[key: string]: number;
+						};
+					};
+				};
+			};
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		trace?: never;
+	};
+	'/v1/admin/fleet/users/{id}/plan': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		/** Give a user a plan */
+		put: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** Format: uuid */
+						plan_id: string;
+						/** Format: date-time */
+						expires_at?: string;
+						/** @description US cents received, written down as income */
+						paid_cents?: number;
+					};
+				};
+			};
+			responses: {
+				/** @description given */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/nodes/enrollments': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Make a one-time token to add a node; needs two-factor authentication */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the token and the command to run on the node */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							token: string;
+							command: string;
+							/** Format: date-time */
+							expires_at: string;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/agent/enroll': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** For the agent only, register the keys of a node */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						token: string;
+						/** Format: byte */
+						sign_key: string;
+						/** Format: byte */
+						box_key: string;
+						hello: Record<string, never>;
+					};
+				};
+			};
+			responses: {
+				/** @description node_id */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/agent': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** For the agent only, the WebSocket a node keeps open */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description upgraded */
+				101: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/nodes': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Your nodes */
+		get: {
+			parameters: {
+				query?: {
+					limit?: number;
+					cursor?: string;
+					q?: string;
+					online?: boolean;
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description items and next_cursor */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['fleetNode'][];
+							next_cursor?: string | null;
+							/** Format: uuid */
+							owner_id?: string;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/nodes/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** One node */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['fleetNode'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		/** Cut a node off; needs two-factor authentication */
+		delete: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description removed */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		/** Rename, describe or set maintenance */
+		patch: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						name?: string;
+						location?: string;
+						description?: string;
+						maintenance?: boolean;
+					};
+				};
+			};
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		trace?: never;
+	};
+	'/v1/nodes/{id}/diagnostics': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Ask the node about itself */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/nodes/{id}/metrics': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** What the node used in the last hour */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description samples, oldest first */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['usageSample'][];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/metrics': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** What the server used in the last hour */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description samples, oldest first */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['usageSample'][];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/relay-ticket': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** For the launcher, a way in through the relays for one connection */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description a ticket for one use, and where to use it, the least busy first */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							ticket: string;
+							/** Format: date-time */
+							expires_at: string;
+							relays: {
+								/** Format: uuid */
+								id: string;
+								address: string;
+								/** @description SHA-256 of its certificate */
+								pin: string;
+							}[];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/relay/enroll': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** For the relay only, register its keys */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						token: string;
+						/** Format: byte */
+						sign_key: string;
+						pin: string;
+					};
+				};
+			};
+			responses: {
+				/** @description relay_id */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/relay': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** For the relay only, the WebSocket it keeps open */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description upgraded */
+				101: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/fleet/relays': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The relays */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description items */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['relay'][];
+							next_cursor?: null;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		/** Add a relay; the token registers it once, within an hour */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						name: string;
+						region?: string;
+						/** @description host:port */
+						address: string;
+					};
+				};
+			};
+			responses: {
+				/** @description created */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							/** Format: uuid */
+							id: string;
+							token: string;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/fleet/relays/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Remove a relay, which ends the connections through it */
+		delete: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description removed */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		/** Change a relay; one that is draining gets no new players */
+		patch: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						name?: string;
+						region?: string;
+						/** @description host:port */
+						address?: string;
+						draining?: boolean;
+					};
+				};
+			};
+			responses: {
+				/** @description changed */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		trace?: never;
+	};
+	'/v1/loaders': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Server software that can be installed */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description items */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: {
+								id: string;
+								name: string;
+								/** @description plugin, mod or empty */
+								takes: string;
+								about: string;
+							}[];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/loaders/{id}/versions': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** Game versions of a loader, newest first */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description items */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: {
+								id: string;
+								stable: boolean;
+							}[];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Your servers */
+		get: {
+			parameters: {
+				query?: {
+					limit?: number;
+					cursor?: string;
+					q?: string;
+					status?: string;
+					node_id?: string;
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description items and next_cursor */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['gameServer'][];
+							next_cursor?: string | null;
+							/** Format: uuid */
+							owner_id?: string;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		/** Make a server on one of your nodes */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** Format: uuid */
+						node_id: string;
+						name: string;
+						loader: string;
+						game_version: string;
+						/** @enum {string} */
+						runtime: 'native' | 'podman' | 'docker';
+						memory_mb: number;
+						cpu_percent?: number;
+						port: number;
+						eula: boolean;
+						properties?: Record<string, never>;
+						auto_restart?: boolean;
+						relay?: boolean;
+						snapshots?: components['schemas']['snapshotRule'];
+					};
+				};
+			};
+			responses: {
+				/** @description the server; it installs in the background */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['gameServer'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** One server */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['gameServer'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		/** Delete a server and its files; needs two-factor authentication */
+		delete: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description removed */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		/** Change name, resources or server.properties */
+		patch: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						name?: string;
+						memory_mb?: number;
+						cpu_percent?: number;
+						properties?: {
+							[key: string]: string;
+						};
+						auto_restart?: boolean;
+						relay?: boolean;
+						snapshots?: components['schemas']['snapshotRule'];
+					};
+				};
+			};
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		trace?: never;
+	};
+	'/v1/servers/{id}/power': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Start, stop, restart or kill */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** @enum {string} */
+						action: 'start' | 'stop' | 'restart' | 'kill';
+					};
+				};
+			};
+			responses: {
+				/** @description sent to the node */
+				202: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/reinstall': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Install the server software again; the world stays. Needs two-factor authentication
+		 * @description With game_version, the newest build for that version. The server has to be stopped to change its version.
+		 */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: {
+				content: {
+					'application/json': {
+						game_version: string;
+					};
+				};
+			};
+			responses: {
+				/** @description sent to the node */
+				202: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/agent.sh': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The installer of the node agent */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description a shell script */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'text/x-shellscript': string;
+					};
+				};
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/agent/{file}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				file: string;
+			};
+			cookie?: never;
+		};
+		/** A build of the node agent, or its SHA-256 */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					file: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the file */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description no such build */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/console': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** Follow the console, one server-sent event for each line */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the last lines */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'text/event-stream': string;
+					};
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description the node is offline */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		put?: never;
+		/** Type one line into a running server */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						line: string;
+					};
+				};
+			};
+			responses: {
+				/** @description sent to the node */
+				202: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description the server is not running */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not one line */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/files': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** List a folder of a server */
+		get: {
+			parameters: {
+				query?: {
+					path?: string;
+				};
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['fileEntry'][];
+							next_cursor?: string | null;
+							/** Format: uuid */
+							owner_id?: string;
+						};
+					};
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		put?: never;
+		/** Make a folder, rename, copy, delete, compress or extract */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** @enum {string} */
+						op: 'mkdir' | 'rename' | 'copy' | 'delete' | 'zip' | 'unzip';
+						path?: string;
+						to?: string;
+						paths?: string[];
+					};
+				};
+			};
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/files/content': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** Download one file */
+		get: {
+			parameters: {
+				query?: {
+					path?: string;
+				};
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		/** Upload one file, replacing it */
+		put: {
+			parameters: {
+				query?: {
+					path?: string;
+				};
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/octet-stream': string;
+				};
+			};
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/content': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** The mods or plugins of a server, also those that came another way */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['serverContent'][];
+							next_cursor?: string | null;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		/** Install a mod or plugin with what it needs, or another version of one; the node downloads it */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						source: components['schemas']['contentSource'];
+						project_id: string;
+						/** @description without it, the newest that fits */
+						version_id?: string;
+					};
+				};
+			};
+			responses: {
+				/** @description what was installed */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['serverContent'][];
+							next_cursor?: string | null;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		/** Remove a mod or plugin */
+		delete: {
+			parameters: {
+				query: {
+					file: string;
+				};
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description removed */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		/** Turn a mod or plugin off or on; it counts from the next start */
+		patch: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						file: string;
+						enabled: boolean;
+					};
+				};
+			};
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		trace?: never;
+	};
+	'/v1/servers/{id}/content/updates': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** What has a newer version that fits */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['serverContentUpdate'][];
+							next_cursor?: string | null;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/plans': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The plans anyone can have, the free one first */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['fleetPlan'][];
+							next_cursor?: string | null;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/subscription': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Make the invoice of a plan; the plan begins when it is paid */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** Format: uuid */
+						plan_id: string;
+					};
+				};
+			};
+			responses: {
+				/** @description the invoice; an older open one is void */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['fleetInvoice'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		/** Get no more invoices; what is paid for stays until its end */
+		delete: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/invoices': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Your invoices, newest first */
+		get: {
+			parameters: {
+				query?: {
+					limit?: number;
+					cursor?: string;
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['fleetInvoice'][];
+							next_cursor?: string | null;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/invoices/{id}/pay': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Where to pay an open invoice at PayPal */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							url: string;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/invoices/{id}/capture': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Look at PayPal whether an invoice is paid, after coming back from there */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the invoice as it is now */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['fleetInvoice'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/billing/paypal/webhook': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** For PayPal only */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description taken */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/snapshots': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** The snapshots of a server, as its node lists them */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['serverSnapshots'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		/** Make a snapshot; it stays on the node */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						worlds_only?: boolean;
+					};
+				};
+			};
+			responses: {
+				/** @description the node has begun */
+				202: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/snapshots/{name}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				name: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Delete a snapshot; needs two-factor authentication */
+		delete: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+					name: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description removed */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/snapshots/{name}/restore': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				name: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Put a snapshot back into a stopped server; needs two-factor authentication */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+					name: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the node has begun */
+				202: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/snapshots/{name}/content': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				name: string;
+			};
+			cookie?: never;
+		};
+		/** Download a snapshot */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+					name: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description a zip file */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/agent/transfers/{token}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				token: string;
+			};
+			cookie?: never;
+		};
+		/** For the agent only, to fetch an upload */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					token: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		/** For the agent only, to send a download */
+		put: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					token: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/members': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** Who has a role on the server */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['serverMember'][];
+							next_cursor?: string | null;
+							/** Format: uuid */
+							owner_id?: string;
+						};
+					};
+				};
+				/** @description your role does not allow this */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		put?: never;
+		/** Invite someone; needs two-factor authentication */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** Format: uuid */
+						user_id: string;
+						/** @enum {string} */
+						role: 'admin' | 'operator' | 'viewer' | 'player';
+						granted?: string[];
+						revoked?: string[];
+					};
+				};
+			};
+			responses: {
+				/** @description done */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description your role does not allow this */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/members/{user_id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				user_id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Remove someone, or leave */
+		delete: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+					user_id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description your role does not allow this */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		options?: never;
+		head?: never;
+		/** Change a role; needs two-factor authentication */
+		patch: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+					user_id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** Format: uuid */
+						user_id?: string;
+						/** @enum {string} */
+						role: 'admin' | 'operator' | 'viewer' | 'player';
+						granted?: string[];
+						revoked?: string[];
+					};
+				};
+			};
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description your role does not allow this */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		trace?: never;
+	};
+	'/v1/nodes/{id}/members': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** Who has a role on the node */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['serverMember'][];
+							next_cursor?: string | null;
+							/** Format: uuid */
+							owner_id?: string;
+						};
+					};
+				};
+				/** @description your role does not allow this */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		put?: never;
+		/** Invite someone; needs two-factor authentication */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** Format: uuid */
+						user_id: string;
+						/** @enum {string} */
+						role: 'admin' | 'operator' | 'viewer' | 'player';
+						granted?: string[];
+						revoked?: string[];
+					};
+				};
+			};
+			responses: {
+				/** @description done */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description your role does not allow this */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/nodes/{id}/members/{user_id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				user_id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Remove someone, or leave */
+		delete: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+					user_id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description your role does not allow this */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		options?: never;
+		head?: never;
+		/** Change a role; needs two-factor authentication */
+		patch: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+					user_id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** Format: uuid */
+						user_id?: string;
+						/** @enum {string} */
+						role: 'admin' | 'operator' | 'viewer' | 'player';
+						granted?: string[];
+						revoked?: string[];
+					};
+				};
+			};
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description your role does not allow this */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		trace?: never;
+	};
+	'/v1/me/server-invitations': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Invitations waiting for you */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['serverInvitation'][];
+							next_cursor?: string | null;
+							/** Format: uuid */
+							owner_id?: string;
+						};
+					};
+				};
+				/** @description your role does not allow this */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/server-invitations/{id}/accept': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Accept the invitation to a server or node */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description your role does not allow this */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/server-invitations/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Decline it */
+		delete: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description your role does not allow this */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
+		gameServer: {
+			/** Format: uuid */
+			id: string;
+			/** Format: uuid */
+			owner_id: string;
+			permissions?: string[];
+			/** Format: uuid */
+			node_id: string;
+			name: string;
+			loader: string;
+			game_version: string;
+			build: string;
+			runtime: string;
+			memory_mb: number;
+			cpu_percent: number;
+			port: number;
+			properties: {
+				[key: string]: string;
+			};
+			auto_restart: boolean;
+			/** @description players come through a relay and no port is open */
+			relay: boolean;
+			status: string;
+			error: string;
+			memory_used_mb: number;
+			disk_used_mb: number;
+			/** @description null when none are made by themselves */
+			snapshots: components['schemas']['snapshotRule'] | null;
+			/** Format: date-time */
+			created_at: string;
+		};
+		relay: {
+			/** Format: uuid */
+			id: string;
+			name: string;
+			region: string;
+			address: string;
+			version: string;
+			draining: boolean;
+			enrolled: boolean;
+			/** Format: date-time */
+			last_seen_at: string | null;
+			/** Format: date-time */
+			created_at: string;
+			online: boolean;
+			nodes: number;
+			players: number;
+		};
+		fleetNode: {
+			/** @description how many are on it */
+			servers: number;
+			/** Format: uuid */
+			id: string;
+			name: string;
+			location: string;
+			description: string;
+			maintenance: boolean;
+			/** Format: date-time */
+			last_seen_at: string | null;
+			/** Format: date-time */
+			created_at: string;
+			info: {
+				version?: string;
+				os?: string;
+				arch?: string;
+				cpus?: number;
+				memory_mb?: number;
+				runtimes?: string[];
+			} | null;
+			usage: {
+				cpu_percent?: number;
+				memory_used_mb?: number;
+				disk_free_mb?: number;
+				disk_total_mb?: number;
+				received_bytes?: number;
+				sent_bytes?: number;
+				received_total?: number;
+				sent_total?: number;
+				read_bytes?: number;
+				written_bytes?: number;
+			} | null;
+			online: boolean;
+		};
+		usageSample: {
+			/** Format: date-time */
+			at: string;
+			/** @description 100 is one core for a server and the whole machine for a node */
+			cpu_percent: number;
+			memory_mb: number;
+			/** @description per second; 0 for a server */
+			received_bytes: number;
+			/** @description per second; 0 for a server */
+			sent_bytes: number;
+			/** @description used, by the server or on the whole disk */
+			disk_mb: number;
+			/** @description per second; 0 for a server */
+			read_bytes: number;
+			/** @description per second; 0 for a server */
+			written_bytes: number;
+		};
+		serverMember: {
+			/** Format: uuid */
+			user_id: string;
+			role: string;
+			granted: string[];
+			revoked: string[];
+			/** Format: date-time */
+			accepted_at: string | null;
+		};
+		serverInvitation: {
+			scope: string;
+			/** Format: uuid */
+			id: string;
+			name: string;
+			role: string;
+			/** Format: uuid */
+			invited_by: string | null;
+			/** Format: date-time */
+			created_at: string;
+		};
+		fileEntry: {
+			name: string;
+			dir: boolean;
+			link?: boolean;
+			size: number;
+			/** Format: date-time */
+			modified: string;
+		};
+		serverContent: {
+			file: string;
+			enabled: boolean;
+			size: number;
+			source?: components['schemas']['contentSource'];
+			project_id?: string;
+			version_id?: string;
+			title?: string;
+			icon?: string;
+			slug?: string;
+			version?: string;
+		};
+		serverContentUpdate: {
+			file: string;
+			source: components['schemas']['contentSource'];
+			project_id: string;
+			version_id: string;
+			version: string;
+		};
+		fleetOverview: {
+			nodes: number;
+			nodes_online: number;
+			servers: number;
+			servers_running: number;
+			servers_crashed: number;
+			memory_mb: number;
+			owners: number;
+			relays: number;
+			relays_online: number;
+			players: number;
+			holders: number;
+			due_soon: number;
+			/** @description the last twelve months, oldest first */
+			income: {
+				month: string;
+				cents: number;
+			}[];
+		};
+		fleetAdminNode: {
+			/** Format: uuid */
+			id: string;
+			/** Format: uuid */
+			owner_id: string;
+			name: string;
+			info: {
+				version?: string;
+				os?: string;
+				arch?: string;
+				cpus?: number;
+				memory_mb?: number;
+				runtimes?: string[];
+			} | null;
+			usage: {
+				cpu_percent?: number;
+				memory_used_mb?: number;
+				disk_free_mb?: number;
+				disk_total_mb?: number;
+				received_bytes?: number;
+				sent_bytes?: number;
+				received_total?: number;
+				sent_total?: number;
+				read_bytes?: number;
+				written_bytes?: number;
+			} | null;
+			online: boolean;
+			servers: number;
+			/** Format: date-time */
+			last_seen_at: string | null;
+			/** Format: date-time */
+			created_at: string;
+		};
+		fleetAdminServer: {
+			/** Format: uuid */
+			id: string;
+			/** Format: uuid */
+			owner_id: string;
+			/** Format: uuid */
+			node_id: string;
+			name: string;
+			loader: string;
+			game_version: string;
+			status: string;
+			memory_mb: number;
+			relay: boolean;
+			/** Format: date-time */
+			created_at: string;
+		};
+		fleetHolder: {
+			/** Format: uuid */
+			user_id: string;
+			/** Format: uuid */
+			plan_id: string;
+			plan: string;
+			/** Format: date-time */
+			given_at: string;
+			/** Format: date-time */
+			expires_at: string | null;
+		};
+		fleetPayment: {
+			/** Format: uuid */
+			id: string;
+			/** Format: uuid */
+			user_id: string | null;
+			plan: string;
+			cents: number;
+			/** Format: date-time */
+			paid_at: string;
+			/** @description whether PayPal took it; else somebody wrote it down */
+			online: boolean;
+			/** Format: date-time */
+			refunded_at: string | null;
+		};
+		fleetPlan: {
+			/** Format: uuid */
+			id: string;
+			name: string;
+			description: string;
+			limits: {
+				nodes?: number;
+				servers?: number;
+				relay_players?: number;
+			};
+			is_default: boolean;
+			active: boolean;
+			price_cents: number;
+			period_months: number;
+			usage?: {
+				[key: string]: number;
+			};
+			/**
+			 * Format: date-time
+			 * @description only of your own plan
+			 */
+			expires_at?: string | null;
+			/** @description whether an invoice comes before it ends */
+			renews?: boolean;
+			/** @description whether plans can be paid for here */
+			payments?: boolean;
+		};
+		fleetInvoice: {
+			/** Format: uuid */
+			id: string;
+			/** Format: uuid */
+			plan_id: string;
+			plan: string;
+			/** @description US cents */
+			cents: number;
+			period_months: number;
+			/** @enum {string} */
+			status: 'open' | 'paid' | 'void' | 'refunded';
+			/** Format: date-time */
+			due_at: string;
+			/** Format: date-time */
+			created_at: string;
+			/** Format: date-time */
+			paid_at: string | null;
+		};
+		snapshotRule: {
+			/** @description 0 turns it off */
+			every_hours: number;
+			/**
+			 * Format: date-time
+			 * @description the first one; the others follow from it
+			 */
+			from: string;
+			/** @description how many of these; those made by hand stay */
+			keep: number;
+			worlds_only?: boolean;
+		};
+		serverSnapshots: {
+			items: {
+				name: string;
+				/** Format: date-time */
+				at: string;
+				size: number;
+				auto: boolean;
+				worlds_only: boolean;
+				software: string;
+			}[];
+			/** @enum {string} */
+			doing: 'make' | 'restore' | '';
+			/** @description why the last one did not work */
+			failed: string;
+			/** @description bytes left on that disk */
+			free: number;
+			/** @description where they are on the node */
+			folder: string;
+		};
+		serverListing: {
+			/** Format: uuid */
+			id: string;
+			name: string;
+			address: string;
+			description: string;
+			tags: string[];
+			verified: boolean;
+			/** Format: date-time */
+			created_at: string;
+			verify_code?: string;
+		};
 		/** @enum {string} */
 		contentSource: 'modkitsu' | 'modrinth' | 'curseforge';
 		contentProject: {
@@ -7368,7 +11053,7 @@ export interface components {
 		};
 		preference: {
 			/** @enum {unknown} */
-			kind: 'new_version' | 'comment' | 'decision' | 'security' | 'revenue';
+			kind: 'new_version' | 'comment' | 'decision' | 'security' | 'revenue' | 'server';
 			email: boolean;
 			inbox: boolean;
 		};

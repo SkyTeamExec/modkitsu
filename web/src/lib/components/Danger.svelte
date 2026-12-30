@@ -19,12 +19,10 @@
 			<p>{lead}</p>
 		</div>
 	</header>
-	<div class="body">
-		<ul>
-			{#each points as point (point)}<li><Icon name="close" />{point}</li>{/each}
-		</ul>
-		<div>{@render children()}</div>
-	</div>
+	<ul>
+		{#each points as point (point)}<li><Icon name="close" />{point}</li>{/each}
+	</ul>
+	<footer>{@render children()}</footer>
 </section>
 
 <style>
@@ -60,18 +58,32 @@
 	header p {
 		font-weight: 500;
 	}
-	.body {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
-		gap: 1.25rem 2.5rem;
-		padding: 1.5rem;
-	}
 	ul {
 		display: grid;
-		align-content: start;
 		gap: 0.6rem;
-		padding: 0;
+		padding: 1.25rem 1.5rem;
 		list-style: none;
+	}
+	/* The button stands where a dialog has its own: at the end, below what it does. */
+	footer {
+		display: flex;
+		justify-content: flex-end;
+		padding: 1rem 1.5rem;
+		border-top: 1px solid var(--line);
+	}
+	footer > :global(form) {
+		display: flex;
+		flex-wrap: wrap;
+		flex: 1;
+		align-items: end;
+		justify-content: flex-end;
+		gap: 1rem;
+	}
+	/* A field to confirm with takes the room that is left. */
+	footer > :global(form > :has(input)) {
+		flex: 1 1 14rem;
+		max-width: 26rem;
+		margin-inline-end: auto;
 	}
 	li {
 		display: grid;

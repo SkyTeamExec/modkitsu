@@ -8,7 +8,7 @@ services:
     build:
       context: ..
       dockerfile: deploy/dev/certs/Dockerfile
-    command: [/certs, identity, catalog, community, file, moderation, notification, analytics, revenue, search, botkitsu]
+    command: [/certs, identity, catalog, community, fleet, file, moderation, notification, analytics, revenue, search, botkitsu]
     user: "0" # the volume belongs to root
     network_mode: none
     volumes: ["certs:/certs"]
@@ -406,6 +406,57 @@ services:
       nats: {condition: service_started}
       identity: {condition: service_started}
       catalog: {condition: service_started}
+  fleet-db:
+    image: postgres:18-alpine
+    environment: {PGHOST: postgres, PGUSER: modkitsu, PGPASSWORD: modkitsu, PGDATABASE: ping}
+    command:
+      - sh
+      - -c
+      - |
+        { psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'fleet'" | grep -q 1 || createdb fleet; } &&
+        { psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'fleet_app'" | grep -q 1 ||
+          psql -v ON_ERROR_STOP=1 -c "CREATE ROLE fleet_app LOGIN PASSWORD 'dev-only-fleet-password'"; } # DEV ONLY
+    depends_on:
+      postgres: {condition: service_healthy}
+  fleet-migrate:
+    image: modkitsu-fleet
+    build: &fleet-build
+      context: ..
+      args: {SERVICE: fleet}
+    command: [migrate]
+    environment: &fleet-env
+      DATABASE_URL: postgres://modkitsu:modkitsu@postgres:5432/fleet?sslmode=disable
+      DATABASE_RUNTIME_ROLE: fleet_app
+      NATS_URL: nats://nats:4222
+    depends_on:
+      fleet-db: {condition: service_completed_successfully}
+  fleet:
+    image: modkitsu-fleet
+    build: *fleet-build
+    environment:
+      <<: *fleet-env
+      DATABASE_URL: postgres://fleet_app:dev-only-fleet-password@postgres:5432/fleet?sslmode=disable # DEV ONLY
+      PUBLIC_URL: http://localhost:8080
+      CATALOG_URL: http://catalog:8080
+      SEARCH_URL: http://search:8080
+      PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
+      PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
+      PAYPAL_WEBHOOK_ID: ${PAYPAL_WEBHOOK_ID:-}
+      GRPC_TLS_CERT: /certs/fleet/tls.crt
+      GRPC_TLS_KEY: /certs/fleet/tls.key
+      GRPC_TLS_CA: /certs/fleet/ca.crt
+      REDIS_URL: redis://redis:6379
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+      TRUSTED_PROXY_HOPS: "1"
+      IDENTITY_ADDR: identity:9090
+    ports: ["127.0.0.1:8095:8080"]
+    volumes: ["certs:/certs:ro"]
+    depends_on:
+      certs: {condition: service_completed_successfully}
+      fleet-migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      nats: {condition: service_started}
+      identity: {condition: service_started}
   notification-db:
     image: postgres:18-alpine
     environment: {PGHOST: postgres, PGUSER: modkitsu, PGPASSWORD: modkitsu, PGDATABASE: ping}
@@ -759,6 +810,7 @@ services:
       FILE_URL: http://file:8080
       MODERATION_URL: http://moderation:8080
       COMMUNITY_URL: http://community:8080
+      FLEET_URL: http://fleet:8080
       NOTIFICATION_URL: http://notification:8080
       ANALYTICS_URL: http://analytics:8080
       REVENUE_URL: http://revenue:8080

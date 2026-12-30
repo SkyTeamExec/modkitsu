@@ -23,9 +23,10 @@ const (
 	kindDecision = "decision"
 	kindSecurity = "security"
 	kindRevenue  = "revenue"
+	kindServer   = "server"
 )
 
-var kinds = []string{kindVersion, kindComment, kindDecision, kindSecurity, kindRevenue}
+var kinds = []string{kindVersion, kindComment, kindDecision, kindSecurity, kindRevenue, kindServer}
 
 const pageSize = 500
 
@@ -179,6 +180,43 @@ func (n *notifier) onPayout(ctx context.Context, tx pgx.Tx, e event.Envelope) er
 		what = fmt.Sprintf("Your withdrawal of $%.2f was not sent and is back in your balance", float64(d.Amount)/1e6)
 	}
 	return n.tell(ctx, tx, notice{kindRevenue, "payout:" + d.PayoutID.String(), what, "/revenue/transactions"}, []string{d.UserID})
+}
+
+// onAlert tells people about their Minecraft servers. The event names no server:
+// the link opens it.
+func (n *notifier) onAlert(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
+	d, err := decode[struct {
+		Alert    string    `json:"alert"`
+		ServerID uuid.UUID `json:"server_id"`
+		Reason   string    `json:"reason"`
+		UserIDs  []string  `json:"user_ids"`
+	}](e)
+	if err != nil {
+		return err
+	}
+	what, link := "", "/servers/"+d.ServerID.String()
+	switch d.Alert {
+	case "crashed":
+		what = "Your Minecraft server crashed and is not running"
+		if d.Reason == "memory" {
+			what = "Your Minecraft server ran out of memory and is not running"
+		}
+	case "installed":
+		what = "Your Minecraft server is installed and ready to start"
+	case "install_failed":
+		what = "Your Minecraft server could not be installed"
+	case "node_offline":
+		what, link = "One of your nodes went offline", "/nodes"
+	case "plan_due":
+		what, link = "Your server plan ends in a week. Pay the next period to keep it", "/settings/plan"
+	case "plan_overdue":
+		what, link = "Your server plan has ended. It goes on for three more days, so that you can still pay", "/settings/plan"
+	case "plan_ended":
+		what, link = "Your server plan has ended and you are on the free one. Nothing was deleted", "/settings/plan"
+	default:
+		return nil // of a newer fleet
+	}
+	return n.tell(ctx, tx, notice{kindServer, "event:" + e.ID.String(), what, link}, d.UserIDs)
 }
 
 // paged tells a long list of people, committing page by page: one transaction

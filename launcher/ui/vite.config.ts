@@ -50,6 +50,7 @@ export default defineConfig({
 			'#lib/server/images.ts': at('src/kit/images.ts'),
 			'#lib/poll.ts': at('src/kit/poll.ts'),
 			'#lib/put.ts': at('src/kit/put.ts'),
+			'#lib/components/Join.svelte': at('src/Join.svelte'),
 			// The components of web/ come from there, so that both look the same.
 			'#web': at('../../web/src'),
 			// What they ask of SvelteKit, which is not here.

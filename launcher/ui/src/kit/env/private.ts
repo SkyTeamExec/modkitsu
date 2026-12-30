@@ -4,10 +4,11 @@ export const [
 	CATALOG_URL,
 	COMMUNITY_URL,
 	FILE_URL,
+	FLEET_URL,
 	IDENTITY_URL,
 	MODERATION_URL,
 	NOTIFICATION_URL,
 	REVENUE_URL,
 	SEARCH_URL
-] = Array<string>(9).fill('');
+] = Array<string>(10).fill('');
 export const [INGEST_TOKEN, LIVE_URL] = ['', ''];

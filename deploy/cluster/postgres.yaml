@@ -91,6 +91,16 @@ spec:
         login: true
         passwordSecret:
           name: pg-community-app
+      - name: fleet
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-fleet
+      - name: fleet_app
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-fleet-app
       - name: notification
         ensure: present
         login: true
@@ -207,6 +217,18 @@ spec:
   owner: community
   permissions:
     connect: [{name: community_app}]
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: fleet
+spec:
+  cluster:
+    name: pg
+  name: fleet
+  owner: fleet
+  permissions:
+    connect: [{name: fleet_app}]
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database

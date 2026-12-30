@@ -567,10 +567,14 @@ Aplikasi pemain --izin masuk--------> ModKitsu API <--pairing, manifest-- Agent 
 Aplikasi pemain --TCP game----------> ModKitsu Relay <--QUIC (koneksi keluar)-- Agent di server pemilik
 ```
 
-- Agent menghubungi relay lewat QUIC, dengan fallback WebSocket di port 443.
-- Setiap server mendapat hostname tetap, misalnya `nama.play.modkitsu.gg`. Relay membaca hostname dari handshake Minecraft, sehingga banyak server dapat berbagi satu IP.
-- Kode pairing hanya berlaku sekali dan 10 menit. Setelah itu agent memakai kunci miliknya sendiri, yang bisa dicabut dari web.
-- Node relay terpisah dari server web. Serangan ke relay tidak boleh mematikan situs.
+- Relay bersifat **opsional** per server. Server dengan IP publik bisa mematikannya dan dihubungi langsung.
+- Agent menghubungi relay lewat QUIC, dengan fallback WebSocket di port 443, sehingga server tanpa IP publik bisa dipakai.
+- Join lewat relay **wajib memakai launcher ModKitsu** (fitur eksklusif). Launcher membawa tiket dari ModKitsu;
+  relay menolak koneksi tanpa tiket.
+- Akun gratis dibatasi 10 pemain lewat relay; angkanya bagian dari plan dan diatur admin.
+- Relay bisa lebih dari satu, di server terpisah dari situs, dan dikelola dari web admin.
+
+Rancangan lengkapnya ada di [tahap 22](plans/stage-22-server-platform.md), bagian 6a.
 
 ### Mitigasi DDoS
 
@@ -586,25 +590,13 @@ Relay milik sendiri tetap membutuhkan jaringan provider yang menyaring serangan 
 | Per server | Kuota bandwidth dan koneksi; server yang diserang dapat diisolasi |
 | Operasional | Beberapa region dan IP cadangan, alert, runbook |
 
-ModKitsu App wajib dipakai untuk masuk lewat relay. Launcher lain ditolak karena mod di dalamnya tidak dapat diperiksa.
-
 Game DDoS Protection OVHcloud tersedia untuk Bare Metal Game, bukan VPS. Halamannya hanya menyebut protokol Query untuk Minecraft Java ([OVHcloud](https://us.ovhcloud.com/security/game-ddos-protection/)). Cakupan TCP perlu dikonfirmasi ke provider sebelum membeli.
 
-### Mod hanya dari ModKitsu
+### Sumber mod dan plugin di server
 
-- **Tolak secara default:** hanya mod dan plugin yang terdaftar dan lolos scan di ModKitsu yang diterima. Pemilik server tidak bisa membuat pengecualian.
-- **Mod buatan sendiri:** diunggah sebagai `unlisted`. File tetap dipindai, tetapi tidak muncul di pencarian.
-- **Server dijalankan oleh agent:** agent menyusun folder `mods` dan `plugins` dari file ModKitsu. Server JAR dan loader harus cocok dengan hash rilis resmi, dan opsi `-javaagent` atau classpath tambahan ditolak.
-- **Manifest bertanda tangan:** agent mengirim daftar SHA-512, API memeriksanya, lalu menerbitkan manifest yang ditandatangani ModKitsu.
-- **Izin relay singkat:** izin berlaku 5 menit dan hanya diperpanjang jika pemeriksaan ulang lolos. File asing atau file yang berubah menghentikan koneksi.
-- **Pemeriksaan di aplikasi:** aplikasi hanya memasang file dari manifest dan memeriksa hash sebelum game dibuka. File asing di instance memblokir tombol Play.
-- **Tidak ada kode dari luar:** modpack yang menyertakan JAR asing ditolak. Mod atau plugin yang mengunduh dan menjalankan kode saat runtime juga ditolak.
-- **Pencabutan:** mod yang diblokir langsung keluar dari daftar izin, dan server pemakainya terputus paling lambat 5 menit kemudian.
-- **Pelanggaran:** agent yang dimodifikasi atau laporan palsu berakibat pemblokiran server dan akun.
-
-Plugin hanya berjalan di server, jadi tidak pernah dikirim ke pemain. Aturannya sama dengan mod.
-
-Batasnya: pemilik menguasai penuh komputernya, sehingga agent yang dimodifikasi masih bisa melapor palsu tentang mod khusus server. File yang diterima pemain tetap aman dari celah ini karena aplikasi hanya memasang file dari manifest bertanda tangan.
+Diputuskan 2026-12-30: semua server, dengan atau tanpa relay, boleh memasang mod dan plugin dari **Modrinth,
+CurseForge, dan katalog ModKitsu**. Aturan lama "hanya dari ModKitsu" tidak berlaku lagi. File dari ModKitsu tetap
+dipindai; file dari sumber lain diperiksa hash-nya terhadap sumber tersebut.
 
 ## Risiko dan hal terbuka
 

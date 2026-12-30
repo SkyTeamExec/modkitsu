@@ -5,7 +5,7 @@ use std::{env, fs};
 
 use modkitsu_core::{
     download::small,
-    modkitsu::{Asked, ModKitsu},
+    modkitsu::{Asked, Lines, ModKitsu},
     secrets::Secrets,
 };
 use serde_json::{Value, json};
@@ -80,6 +80,10 @@ async fn only_what_is_listed_can_be_asked_for() {
         ("PUT", "me"),
         ("POST", "me/accounts/github"),
         ("DELETE", "auth/session"),
+        // The launcher asks for these itself.
+        ("POST", "servers/s/relay-ticket"),
+        ("GET", "servers/s/files/content"),
+        ("GET", "admin/fleet/relays"),
         ("DELETE", "collections/"),
         ("DELETE", "collections/.."),
         ("DELETE", "collections/../me"),
@@ -92,6 +96,45 @@ async fn only_what_is_listed_can_be_asked_for() {
         assert!(refused.is_err(), "{method} {path}");
     }
     assert!(heard.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn the_pages_of_servers_can_do_all_they_offer() {
+    let (url, heard) = serve(|_| ok("{}")).await;
+    let site = signed_in(url, true).await;
+    let mut wanted = vec![
+        ("GET", "content/search"),
+        ("GET", "me/plan"),
+        ("POST", "me/server-invitations/i/accept"),
+        ("DELETE", "me/server-invitations/i"),
+        ("POST", "nodes/enrollments"),
+        ("GET", "servers/s/content/updates"),
+        ("POST", "servers/s/console"),
+        ("POST", "servers/s/files"),
+        ("POST", "servers/s/power"),
+        ("POST", "servers/s/reinstall"),
+        ("POST", "servers/s/content"),
+    ];
+    for path in [
+        "nodes/n",
+        "servers/s",
+        "nodes/n/members/m",
+        "servers/s/members/m",
+        "servers/s/content",
+    ] {
+        wanted.extend([("PATCH", path), ("DELETE", path)]);
+    }
+    for path in ["nodes/n/members", "servers/s/members"] {
+        wanted.extend([("GET", path), ("POST", path)]);
+    }
+    for (method, path) in &wanted {
+        let answer = site.ask(asked(method, path, Value::Null)).await;
+        assert!(answer.is_ok(), "{method} {path}");
+    }
+    // Before each change it asks who is signed in, for the proof that goes along.
+    let heard = heard.lock().unwrap();
+    let asked: Vec<_> = heard.iter().filter(|r| r.path != "/v1/me").collect();
+    assert_eq!(asked.len(), wanted.len());
 }
 
 #[tokio::test]
@@ -126,6 +169,52 @@ async fn a_second_step_brings_another_session() {
         Some("other")
     );
     assert!(site.secrets.get(SESSION).is_none() && site.secrets.get("modkitsu").is_none());
+}
+
+#[tokio::test]
+async fn servers_are_run_like_from_the_site() {
+    let (url, heard) = serve(|r| match (r.method.as_str(), r.path.as_str()) {
+        ("GET", "/v1/me") => ok(r#"{"csrf_token":"proof"}"#),
+        ("POST", "/v1/servers/s-1/power") => status(204),
+        ("GET", "/v1/servers/s-1/files/content?path=a%2F%C3%A9%3Fb%26c") => ok(vec![0, 255]),
+        ("PUT", "/v1/servers/s-1/files/content?path=a") => status(204),
+        ("GET", "/v1/servers/s-1/console") => ok(": connected\n\ndata: one\n\n"),
+        _ => Answer {
+            status: 403,
+            ..ok(r#"{"detail":"you may not do this"}"#)
+        },
+    })
+    .await;
+    let site = signed_in(url, true).await;
+    let start = json!({"action": "start"});
+    let started = site.ask(asked("POST", "servers/s-1/power", start)).await;
+    assert_eq!(started.unwrap().status, 204);
+    // As it is, not as text.
+    let file = site.server_file("s-1", "path=a%2F%C3%A9%3Fb%26c").await.unwrap();
+    assert_eq!(small(file, 9).await.unwrap(), [0, 255]);
+    site.put_server_file("s-1", "path=a", b"new".to_vec())
+        .await
+        .unwrap();
+    assert!(site.console("s-1").await.is_ok());
+    let refused = site.console("s-2").await.unwrap_err().to_string();
+    assert_eq!(refused, "ModKitsu refused: you may not do this.");
+    let before = heard.lock().unwrap().len();
+    assert!(site.server_file("../me", "").await.is_err());
+    let heard = heard.lock().unwrap();
+    assert_eq!(heard.len(), before);
+    let put = heard.iter().find(|r| r.method == "PUT").unwrap();
+    assert_eq!(
+        (put.header("x-csrf-token"), put.body.as_str()),
+        (Some("proof"), "new")
+    );
+}
+
+#[test]
+fn a_console_comes_in_pieces() {
+    let mut lines = Lines::default();
+    assert!(lines.take(b": connected\n\ndata: caf\xc3").is_empty());
+    assert_eq!(lines.take(b"\xa9\n\ndata: \n\nda"), ["caf\u{e9}", ""]);
+    assert_eq!(lines.take(b"ta: data: x\n\n: alive\n\n"), ["data: x"]);
 }
 
 #[tokio::test]

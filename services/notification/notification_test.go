@@ -329,6 +329,14 @@ func TestOtherKinds(t *testing.T) {
 	if r := a.want(t, payee, "GET", "/v1/me/notifications", "", 200, ""); !strings.Contains(r.Raw, "withdrawal of $12.34 was sent") || !strings.Contains(r.Raw, "back in your balance") {
 		t.Fatalf("inbox: %s", r.Raw)
 	}
+	for i, d := range []map[string]any{{"alert": "crashed", "reason": "memory", "server_id": uuid.New()}, {"alert": "node_offline"}, {"alert": "plan_due"}} {
+		d["user_ids"] = []uuid.UUID{payee.ID}
+		a.Publish(t, alertRaised, d)
+		a.gets(t, payee, kindServer, 1+i)
+	}
+	if r := a.want(t, payee, "GET", "/v1/me/notifications", "", 200, ""); !strings.Contains(r.Raw, "ran out of memory") || !strings.Contains(r.Raw, `"link":"/nodes"`) || !strings.Contains(r.Raw, `"link":"/settings/plan"`) {
+		t.Fatalf("inbox: %s", r.Raw)
+	}
 	// Only the warning about a malicious file is mailed without being asked for.
 	a.Publish(t, decisionMade, map[string]any{"project_id": a.world.draft, "version_id": nil, "decision": "returned"})
 	a.gets(t, owner, kindDecision, 2)
@@ -371,7 +379,7 @@ func TestInboxAndPreferences(t *testing.T) {
 	}
 
 	got := a.want(t, one, "GET", "/v1/me/notification-preferences", "", 200, "")
-	if len(got.Body["items"].([]any)) != 5 || !strings.Contains(got.Raw, `{"kind":"security","email":true,"inbox":true}`) {
+	if len(got.Body["items"].([]any)) != len(kinds) || !strings.Contains(got.Raw, `{"kind":"security","email":true,"inbox":true}`) {
 		t.Fatalf("defaults: %s", got.Raw)
 	}
 	a.want(t, one, "PUT", "/v1/me/notification-preferences", allOff("gossip"), 422, "invalid_kind")
@@ -454,7 +462,7 @@ func TestSetupNovu(t *testing.T) {
 	if raw, _ := json.Marshal(made[0].body); !strings.Contains(string(raw), "{{payload.message | escape}}\\u003c/p") {
 		t.Fatalf("unescaped email body: %s", raw)
 	}
-	if len(made) != 4 || len(made[0].body["steps"].([]any)) != 2 || made[0].body["active"] != true {
+	if len(made) != len(kinds)-1 || len(made[0].body["steps"].([]any)) != 2 || made[0].body["active"] != true {
 		t.Fatalf("workflows: %+v", made)
 	}
 	if err := client.setup(context.Background(), []string{"sms"}); err == nil {

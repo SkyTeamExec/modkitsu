@@ -60,7 +60,7 @@ role_secret() {
   kubectl -n "$NAMESPACE" label secret "$1" cnpg.io/reload=true --overwrite >/dev/null
 }
 role_secret pg-ping-app ping_app # ping's owner comes with the cluster
-for db in identity catalog file scan moderation search community notification analytics revenue; do
+for db in identity catalog file scan moderation search community notification analytics revenue fleet; do
   role_secret "pg-$db" "$db"
   role_secret "pg-$db-app" "${db}_app"
 done
@@ -97,7 +97,7 @@ kubectl -n "$NAMESPACE" create configmap scan-egress --from-file=start.sh=scan-e
 kubectl -n "$NAMESPACE" apply -f scan-egress.yaml
 kubectl -n "$NAMESPACE" rollout status deployment/redis --timeout=5m
 kubectl -n "$NAMESPACE" wait --for=condition=Ready cluster.postgresql.cnpg.io/pg --timeout=5m
-for db in ping identity catalog file scan moderation search community notification analytics revenue; do
+for db in ping identity catalog file scan moderation search community notification analytics revenue fleet; do
   kubectl -n "$NAMESPACE" wait --for=jsonpath='{.status.applied}'=true "database.postgresql.cnpg.io/$db" --timeout=5m
 done
 kubectl -n "$NAMESPACE" rollout status deployment/lgtm --timeout=5m

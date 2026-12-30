@@ -157,6 +157,22 @@ from the start. The address comes from the provider they sign in with.
 
 Whoever was signed in before v0.2.0 has no address stored until they sign in again.
 
+## Payments
+
+People pay for a server plan themselves, one period at a time, on PayPal's own page. Without these values
+nobody can, and an administrator gives plans by hand at `/admin/fleet`.
+
+1. At [developer.paypal.com](https://developer.paypal.com), under Apps & Credentials, make an app. Try it in
+   *Sandbox* first: that moves no real money. *Live* has an app and a webhook of its own.
+2. In the app add a webhook to `https://example.com/v1/billing/paypal/webhook` with the events
+   `Checkout order approved`, `Payment capture completed`, `Payment capture refunded` and
+   `Payment capture reversed`.
+3. Fill in `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID` (the ID of the webhook, not its
+   address) and `PAYPAL_MODE` (`sandbox` or `live`) in the environment of the app stack, and deploy it. With
+   only some of them the service does not start.
+4. Set prices at `/admin/fleet/plans`, and buy one plan yourself. A full refund at PayPal takes back the time
+   that was paid; after a partial one, change the plan by hand.
+
 ## WebTransport
 
 Open pages show news by themselves: over HTTPS from the start, and over WebTransport (HTTP/3, QUIC)

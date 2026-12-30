@@ -13,7 +13,7 @@ cd "$root"
 export KUBECONFIG=${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}
 export TAG=${TAG:-sbx}
 ns=modkitsu
-services="ping identity catalog file scan moderation search community notification analytics revenue web"
+services="ping identity catalog file scan moderation search community notification analytics revenue fleet web"
 s3=s3.$ns.svc.cluster.local
 k() { kubectl -n "$ns" "$@"; }
 fail() { echo "FAIL: $*" >&2; exit 1; }

@@ -31,6 +31,9 @@ const OLD: &str = r#"{"id":"1.8","type":"release","mainClass":"Main","assetIndex
      "downloads":{"classifiers":{"natives-linux":{"path":"n-linux.jar","url":"u"},"natives-windows-64":{"path":"n-64.jar","url":"u"}}}}]}"#;
 
 fn command(meta: &Meta, platform: Platform) -> Vec<String> {
+    joining(meta, platform, None)
+}
+fn joining(meta: &Meta, platform: Platform, server: Option<&str>) -> Vec<String> {
     let shared = Shared::of(Path::new("/d"));
     let launch = Launch {
         meta,
@@ -43,6 +46,7 @@ fn command(meta: &Meta, platform: Platform) -> Vec<String> {
         java_args: &[],
         size: Some((1280, 720)),
         world: None,
+        server,
     };
     let who = Session {
         name: "Kit".into(),
@@ -52,6 +56,24 @@ fn command(meta: &Meta, platform: Platform) -> Vec<String> {
         demo: false,
     };
     launch.command(&who).unwrap()
+}
+
+#[test]
+fn a_server_is_joined_at_once() {
+    let end = |json: &str| {
+        let all = joining(
+            &serde_json::from_str(json).unwrap(),
+            LINUX,
+            Some("127.0.0.1:4242"),
+        );
+        all[all.len() - 4..].join(" ")
+    };
+    assert_eq!(end(OLD), "--server 127.0.0.1 --port 4242");
+    let new = r#"{"id":"1.21","type":"release","mainClass":"Main","libraries":[],"downloads":{"client":{"url":"u","sha1":"a","size":1}},
+      "arguments":{"jvm":[],"game":["--a","b",
+      {"rules":[{"action":"allow","features":{"is_quick_play_multiplayer":true}}],
+       "value":["--quickPlayMultiplayer","${quickPlayMultiplayer}"]}]}}"#;
+    assert_eq!(end(new), "--a b --quickPlayMultiplayer 127.0.0.1:4242");
 }
 
 #[test]

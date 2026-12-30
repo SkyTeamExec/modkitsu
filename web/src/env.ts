@@ -21,6 +21,7 @@ export const variables = defineEnvVars({
 	NOTIFICATION_URL: { schema: url, description: 'notification service' },
 	ANALYTICS_URL: { schema: url, description: 'analytics service' },
 	REVENUE_URL: { schema: url, description: 'revenue service' },
+	FLEET_URL: { schema: url, description: 'fleet service' },
 	INGEST_TOKEN: {
 		schema: (value: string | undefined) => {
 			if (!building && (value?.length ?? 0) < 24) throw new Error('must be at least 24 characters');

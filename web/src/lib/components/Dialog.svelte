@@ -23,8 +23,15 @@
 	});
 </script>
 
-<!-- The browser keeps focus inside, closes on Escape and returns focus afterwards. -->
-<dialog bind:this={dialog} {...first} aria-labelledby={id} closedby="any" onclose={() => (open = false)}>
+<!-- The browser keeps focus inside, closes on Escape and returns focus afterwards. It may say so late,
+     when the dialog is already open again. -->
+<dialog
+	bind:this={dialog}
+	{...first}
+	aria-labelledby={id}
+	closedby="any"
+	onclose={() => dialog.open || (open = false)}
+>
 	<header>
 		<h2 {id}>{title}</h2>
 		<button type="button" class="quiet needs-js" aria-label="Close" onclick={() => (open = false)}>

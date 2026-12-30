@@ -125,12 +125,14 @@ jobs:
           # Shared code changed, or no previous commit to compare with: build everything.
           if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null ||
             ! git diff --quiet "$BEFORE" HEAD -- api platform go.mod Dockerfile .github/workflows/ci.yml; then
-            services=$(ls services)
+            services="$(ls services) relay"
           else
             services=$(git diff --name-only "$BEFORE" HEAD -- services | cut -d/ -f2 | sort -u)
+            # fleet hands out the agent, and the relay shares its code.
+            git diff --quiet "$BEFORE" HEAD -- agent relay || services=$(printf '%s\n' "$services" fleet relay | sort -u)
           fi
           for s in $services; do
-            [ -f "services/$s/main.go" ] || continue # deleted, or only tests (pipeline)
+            [ "$s" = relay ] || [ -f "services/$s/main.go" ] || continue # deleted, or only tests (pipeline)
             image=ghcr.io/${GITHUB_REPOSITORY,,}/$s:$GITHUB_SHA
             file=Dockerfile
             [ ! -f "services/$s/Dockerfile" ] || file=services/$s/Dockerfile

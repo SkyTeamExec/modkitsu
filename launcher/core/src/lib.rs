@@ -21,6 +21,7 @@ pub mod meta;
 pub mod modkitsu;
 pub mod offline;
 pub mod pack;
+pub mod relay;
 pub mod secrets;
 pub mod settings;
 pub mod versions;

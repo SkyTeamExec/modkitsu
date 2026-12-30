@@ -36,6 +36,8 @@ pub struct Launch<'a> {
     pub size: Option<(u32, u32)>,
     /// A world to open at once.
     pub world: Option<&'a str>,
+    /// A server to join at once, as `address:port`.
+    pub server: Option<&'a str>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -58,6 +60,9 @@ pub struct Play {
     /// A world to open at once.
     #[serde(default)]
     pub world: Option<String>,
+    /// The id of a server on ModKitsu to join at once, through a relay.
+    #[serde(default)]
+    pub server: Option<String>,
 }
 
 /// On whose word the game is started.
@@ -172,6 +177,10 @@ impl Launch<'_> {
             features.push("is_quick_play_singleplayer");
             values.insert("quickPlaySingleplayer", world.into());
         }
+        if let Some(server) = self.server {
+            features.push("is_quick_play_multiplayer");
+            values.insert("quickPlayMultiplayer", server.into());
+        }
         let (java, game) = self
             .meta
             .arguments(self.platform, &features, self.java_args.is_empty());
@@ -184,7 +193,15 @@ impl Launch<'_> {
             all.push(argument.replace("${path}", &text(&file.path)));
         }
         all.push(self.meta.main_class.clone());
-        all.extend(game.into_iter().map(fill));
+        // Before 1.20 it was said like this.
+        if let Some((host, port)) = self.server.and_then(|s| s.rsplit_once(':'))
+            && !game.iter().any(|word| word == "--quickPlayMultiplayer")
+        {
+            all.extend(game.into_iter().map(fill));
+            all.extend(["--server", host, "--port", port].map(Into::into));
+        } else {
+            all.extend(game.into_iter().map(fill));
+        }
         Ok(all)
     }
 

@@ -27,6 +27,19 @@
 Since stage 10 every service, the web app and their engines also run on a real k3s in the sandbox
 (`deploy/e2e/cluster.sh`).
 
+## Stage 22: server platform (in progress)
+
+Fleet service, node agent, servers, console, files, snapshots, plugins and mods, members, relays, plans paid with PayPal,
+the pages of the site and those of the launcher are written and tested, not merged or deployed. What is left and where
+the work differs from the plan: [plans/stage-22-server-platform.md](plans/stage-22-server-platform.md).
+
+Deploying needs `FLEET_DB_PASSWORD` in the app stack's environment. The three `PAYPAL_` values let people pay
+([how](../deploy/docker/README.md#payments)); without them plans are only given by hand. In
+PayPal's sandbox a payment was approved, taken once and refunded; its signed webhook and a live account were not tried.
+The platform stays hidden until an administrator opens it at `/admin/fleet`. Relays run on
+machines of their own ([runbook](runbooks/relay.md)). Agents update themselves only once the owner made the key
+([runbook](runbooks/agent-release.md)).
+
 ## Stage 1 tasks
 
 - [x] 1 config and HTTP server

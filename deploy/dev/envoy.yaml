@@ -32,6 +32,57 @@ static_resources:
                           route: {cluster: moderation, timeout: 30s}
                         - match: {path_separated_prefix: /v1/reports}
                           route: {cluster: moderation, timeout: 30s}
+                        # The agent keeps one WebSocket open: no time limit on it.
+                        - match: {path: /v1/agent}
+                          route: {cluster: fleet, timeout: 0s, upgrade_configs: [{upgrade_type: websocket}]}
+                        - match: {path_separated_prefix: /v1/agent/transfers}
+                          route: {cluster: fleet, timeout: 0s}
+                        - match: {path: /v1/relay}
+                          route: {cluster: fleet, timeout: 0s, upgrade_configs: [{upgrade_type: websocket}]}
+                        - match: {path_separated_prefix: /v1/relay}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/agent}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path: /agent.sh}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path_separated_prefix: /agent}
+                          route: {cluster: fleet, timeout: 300s}
+                        - match: {path_separated_prefix: /v1/listings}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/nodes}
+                          route: {cluster: fleet, timeout: 30s}
+                        # Files stream through, however large.
+                        - match: {safe_regex: {regex: "/v1/servers/[^/]+/files(/content)?"}}
+                          route: {cluster: fleet, timeout: 0s}
+                        # A snapshot is as large as the server.
+                        - match: {safe_regex: {regex: "/v1/servers/[^/]+/snapshots/[^/]+/content"}}
+                          route: {cluster: fleet, timeout: 0s}
+                        # The node downloads what is installed before this answers.
+                        - match: {safe_regex: {regex: "/v1/servers/[^/]+/content(/updates)?"}}
+                          route: {cluster: fleet, timeout: 0s}
+                        # A console is read for as long as someone watches.
+                        - match: {safe_regex: {regex: "/v1/servers/[^/]+/console"}}
+                          route: {cluster: fleet, timeout: 0s}
+                        - match: {path_separated_prefix: /v1/servers}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/loaders}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/me/server-invitations}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path: /v1/me/plan}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path: /v1/me/subscription}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/me/invoices}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path: /v1/plans}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/billing}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/admin/fleet}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/commands}
+                          route: {cluster: fleet, timeout: 30s}
                         - match: {safe_regex: {regex: "/v1/projects/[^/]+/(follow|comments)"}}
                           route: {cluster: community, timeout: 30s}
                         - match: {path_separated_prefix: /v1/followers}
@@ -73,60 +124,77 @@ static_resources:
   clusters:
     - name: identity
       type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
       connect_timeout: 2s
       load_assignment:
         cluster_name: identity
         endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: identity, port_value: 8080}}}}]}]
     - name: catalog
       type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
       connect_timeout: 2s
       load_assignment:
         cluster_name: catalog
         endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: catalog, port_value: 8080}}}}]}]
     - name: file
       type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
       connect_timeout: 2s
       load_assignment:
         cluster_name: file
         endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: file, port_value: 8080}}}}]}]
     - name: moderation
       type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
       connect_timeout: 2s
       load_assignment:
         cluster_name: moderation
         endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: moderation, port_value: 8080}}}}]}]
     - name: search
       type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
       connect_timeout: 2s
       load_assignment:
         cluster_name: search
         endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: search, port_value: 8080}}}}]}]
     - name: community
       type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
       connect_timeout: 2s
       load_assignment:
         cluster_name: community
         endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: community, port_value: 8080}}}}]}]
+    - name: fleet
+      type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: fleet
+        endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: fleet, port_value: 8080}}}}]}]
     - name: notification
       type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
       connect_timeout: 2s
       load_assignment:
         cluster_name: notification
         endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: notification, port_value: 8080}}}}]}]
     - name: analytics
       type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
       connect_timeout: 2s
       load_assignment:
         cluster_name: analytics
         endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: analytics, port_value: 8080}}}}]}]
     - name: revenue
       type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
       connect_timeout: 2s
       load_assignment:
         cluster_name: revenue
         endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: revenue, port_value: 8080}}}}]}]
     - name: web
       type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
       connect_timeout: 2s
       load_assignment:
         cluster_name: web

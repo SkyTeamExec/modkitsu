@@ -81,7 +81,7 @@
 			'The address becomes free for others.'
 		]}
 	>
-		<form method="POST" action="?/remove" class="stack" {@attach enhance(submit('Project deleted'))}>
+		<form method="POST" action="?/remove" {@attach enhance(submit('Project deleted'))}>
 			<Field label="Write {data.project.slug} to confirm" error={at(removal, 'unconfirmed')}>
 				{#snippet control(attrs)}
 					<input

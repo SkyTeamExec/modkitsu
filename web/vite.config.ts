@@ -15,7 +15,10 @@ async function sampleData(mode: string): Promise<Plugin | undefined> {
 	const services = ['IDENTITY', 'CATALOG', 'SEARCH', 'FILE', 'MODERATION', 'COMMUNITY', 'NOTIFICATION'];
 	const env = {
 		...Object.fromEntries(
-			[...services, 'ANALYTICS', 'REVENUE', 'IMAGES', 'UPLOADS'].map((name) => [`${name}_URL`, origin])
+			[...services, 'ANALYTICS', 'REVENUE', 'FLEET', 'IMAGES', 'UPLOADS'].map((name) => [
+				`${name}_URL`,
+				origin
+			])
 		),
 		IMGPROXY_KEY: '00'.repeat(16),
 		IMGPROXY_SALT: '00'.repeat(16),

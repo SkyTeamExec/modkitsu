@@ -241,6 +241,18 @@ mockIPC(async (command, args: any) => {
 			return 'C:\\Users\\Kit\\Downloads\\pack.zip';
 		case 'ask':
 			return ask(args.of);
+		case 'console':
+			if (!args.server) return;
+			args.lines.onmessage([]);
+			args.lines.onmessage(['[Server thread/INFO]: Starting', '[Server thread/INFO]: Done (2.1s)!']);
+			return new Promise(() => {});
+		case 'server_file':
+			return new TextEncoder().encode('motd=Hello\n').buffer;
+		case 'put_server_file':
+			return;
+		case 'save_server_file':
+			await wait(300);
+			return true;
 		case 'setup_about':
 			return {
 				version: '9.9.9',

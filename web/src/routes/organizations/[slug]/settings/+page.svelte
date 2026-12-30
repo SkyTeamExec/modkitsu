@@ -54,7 +54,7 @@
 			'The projects stay with their own teams; one without a team goes to an owner of the organization.'
 		]}
 	>
-		<form method="POST" action="?/dissolve" class="stack" {@attach enhance(submit('Organization dissolved'))}>
+		<form method="POST" action="?/dissolve" {@attach enhance(submit('Organization dissolved'))}>
 			<Problem problem={form && 'dissolve' in form ? form.dissolve : undefined} />
 			<div>
 				<button

@@ -1932,7 +1932,7 @@ paths:
           description: "ok"
           content:
             application/json:
-              schema: {type: object, required: [items, next_cursor, unread], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {type: object, required: [id, kind, message, link, created_at, read], properties: {id: {type: string, format: uuid}, kind: {enum: [new_version, comment, decision, security, revenue]}, message: {type: string}, link: {type: string, description: a path on the site}, created_at: {type: string, format: date-time}, read: {type: boolean}}}}, unread: {type: integer}}}
+              schema: {type: object, required: [items, next_cursor, unread], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {type: object, required: [id, kind, message, link, created_at, read], properties: {id: {type: string, format: uuid}, kind: {enum: [new_version, comment, decision, security, revenue, server]}, message: {type: string}, link: {type: string, description: a path on the site}, created_at: {type: string, format: date-time}, read: {type: boolean}}}}, unread: {type: integer}}}
         default: {$ref: "#/components/responses/problem"}
   /v1/me/notifications/read:
     post:
@@ -2197,8 +2197,1078 @@ paths:
         "201": {description: "reversed", content: {application/json: {schema: {type: object, required: [transaction_id], properties: {transaction_id: {type: string}}}}}}
         "404": {description: "no such transaction"}
         default: {$ref: "#/components/responses/problem"}
+  /v1/listings:
+    get:
+      summary: Verified server listings; with mine=true, all of your own
+      security: [{}, {session: []}]
+      parameters:
+        - {name: mine, in: query, schema: {type: boolean}}
+        - {name: q, in: query, schema: {type: string}}
+        - {name: tag, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer}}
+        - {name: cursor, in: query, schema: {type: string}}
+      responses:
+        "200":
+          description: items and next_cursor
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/serverListing"}}, next_cursor: {type: [string, "null"]}, owner_id: {type: string, format: uuid}}}}}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: List a server
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 80}, address: {type: string}, description: {type: string, maxLength: 2000}, tags: {type: array, maxItems: 5, items: {type: string}}}}}}
+      responses:
+        "201":
+          description: the listing with the code that proves it
+          content: {application/json: {schema: {$ref: "#/components/schemas/serverListing"}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/listings/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: One listing; an unverified one only for its owner
+      security: [{}, {session: []}]
+      responses:
+        "200":
+          description: ok
+          content: {application/json: {schema: {$ref: "#/components/schemas/serverListing"}}}
+        default: {$ref: "#/components/responses/problem"}
+    patch:
+      summary: Change a listing; a new address must be proven again
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 80}, address: {type: string}, description: {type: string, maxLength: 2000}, tags: {type: array, maxItems: 5, items: {type: string}}}}}}
+      responses:
+        "200": {description: ok}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Remove a listing
+      security: [{session: []}]
+      responses:
+        "204": {description: removed}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/listings/{id}/verify:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Prove that the address is yours
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [method], properties: {method: {type: string, enum: [dns, motd]}}}}}
+      responses:
+        "200": {description: verified}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/plan:
+    get:
+      summary: Your limits and how much of them you use
+      security: [{session: []}]
+      responses:
+        "200":
+          description: ok
+          content: {application/json: {schema: {$ref: "#/components/schemas/fleetPlan"}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/fleet/settings:
+    get:
+      summary: Whether the server platform is open to everyone
+      security: [{session: []}]
+      responses:
+        "200":
+          description: ok
+          content: {application/json: {schema: {type: object, required: [open], properties: {open: {type: boolean}}}}}
+        default: {$ref: "#/components/responses/problem"}
+    put:
+      summary: Open or close the server platform
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [open], properties: {open: {type: boolean}}}}}
+      responses:
+        "200": {description: ok}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/fleet/overview:
+    get:
+      summary: How much there is of the server platform, and what it earned
+      security: [{session: []}]
+      responses:
+        "200":
+          description: done
+          content: {application/json: {schema: {$ref: "#/components/schemas/fleetOverview"}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/fleet/nodes:
+    get:
+      summary: Everybody's nodes, newest first
+      security: [{session: []}]
+      parameters:
+        - {name: limit, in: query, schema: {type: integer}}
+        - {name: cursor, in: query, schema: {type: string}}
+        - {name: q, in: query, schema: {type: string}}
+        - {name: online, in: query, schema: {type: boolean}}
+        - {name: owner_id, in: query, schema: {type: string}}
+        - {name: node_id, in: query, schema: {type: string}}
+      responses:
+        "200":
+          description: done
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/fleetAdminNode"}}, next_cursor: {type: [string, "null"]}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/fleet/servers:
+    get:
+      summary: Everybody's servers, newest first
+      security: [{session: []}]
+      parameters:
+        - {name: limit, in: query, schema: {type: integer}}
+        - {name: cursor, in: query, schema: {type: string}}
+        - {name: q, in: query, schema: {type: string}}
+        - {name: status, in: query, schema: {type: string}}
+        - {name: owner_id, in: query, schema: {type: string}}
+        - {name: node_id, in: query, schema: {type: string}}
+      responses:
+        "200":
+          description: done
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/fleetAdminServer"}}, next_cursor: {type: [string, "null"]}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/fleet/holders:
+    get:
+      summary: Who was given a plan, the one that ends first on top
+      security: [{session: []}]
+      responses:
+        "200":
+          description: done
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/fleetHolder"}}, next_cursor: {type: [string, "null"]}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/fleet/payments:
+    get:
+      summary: What was received for plans, newest first
+      security: [{session: []}]
+      parameters:
+        - {name: limit, in: query, schema: {type: integer}}
+        - {name: cursor, in: query, schema: {type: string}}
+      responses:
+        "200":
+          description: done
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/fleetPayment"}}, next_cursor: {type: [string, "null"]}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/fleet/plans:
+    get:
+      summary: All plans
+      security: [{session: []}]
+      responses:
+        "200":
+          description: items
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/fleetPlan"}}, next_cursor: {type: [string, "null"]}, owner_id: {type: string, format: uuid}}}}}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: Make a plan
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 40}, description: {type: string, maxLength: 500}, price_cents: {type: integer, minimum: 0, description: US cents}, period_months: {type: integer, minimum: 1}, active: {type: boolean}, limits: {type: object, additionalProperties: {type: integer, minimum: 0}}}}}}
+      responses:
+        "201": {description: the plan}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/fleet/plans/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    patch:
+      summary: Change a plan; limits replaces the whole set
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 40}, description: {type: string, maxLength: 500}, price_cents: {type: integer, minimum: 0, description: US cents}, period_months: {type: integer, minimum: 1}, active: {type: boolean}, limits: {type: object, additionalProperties: {type: integer, minimum: 0}}}}}}
+      responses:
+        "200": {description: ok}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/fleet/users/{id}/plan:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Give a user a plan
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [plan_id], properties: {plan_id: {type: string, format: uuid}, expires_at: {type: string, format: date-time}, paid_cents: {type: integer, minimum: 0, description: "US cents received, written down as income"}}}}}
+      responses:
+        "204": {description: given}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/nodes/enrollments:
+    post:
+      summary: Make a one-time token to add a node; needs two-factor authentication
+      security: [{session: []}]
+      responses:
+        "201":
+          description: the token and the command to run on the node
+          content: {application/json: {schema: {type: object, required: [token, command, expires_at], properties: {token: {type: string}, command: {type: string}, expires_at: {type: string, format: date-time}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/agent/enroll:
+    post:
+      summary: For the agent only, register the keys of a node
+      security: []
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [token, sign_key, box_key, hello], properties: {token: {type: string}, sign_key: {type: string, format: byte}, box_key: {type: string, format: byte}, hello: {type: object}}}}}
+      responses:
+        "201": {description: node_id}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/agent:
+    get:
+      summary: For the agent only, the WebSocket a node keeps open
+      security: []
+      responses:
+        "101": {description: upgraded}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/nodes:
+    get:
+      summary: Your nodes
+      security: [{session: []}]
+      parameters:
+        - {name: limit, in: query, schema: {type: integer}}
+        - {name: cursor, in: query, schema: {type: string}}
+        - {name: q, in: query, schema: {type: string}}
+        - {name: online, in: query, schema: {type: boolean}}
+      responses:
+        "200":
+          description: items and next_cursor
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/fleetNode"}}, next_cursor: {type: [string, "null"]}, owner_id: {type: string, format: uuid}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/nodes/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: One node
+      security: [{session: []}]
+      responses:
+        "200":
+          description: ok
+          content: {application/json: {schema: {$ref: "#/components/schemas/fleetNode"}}}
+        default: {$ref: "#/components/responses/problem"}
+    patch:
+      summary: Rename, describe or set maintenance
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 60}, location: {type: string, maxLength: 60}, description: {type: string, maxLength: 500}, maintenance: {type: boolean}}}}}
+      responses:
+        "200": {description: ok}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Cut a node off; needs two-factor authentication
+      security: [{session: []}]
+      responses:
+        "204": {description: removed}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/nodes/{id}/diagnostics:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Ask the node about itself
+      security: [{session: []}]
+      responses:
+        "200": {description: ok}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/nodes/{id}/metrics:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: What the node used in the last hour
+      security: [{session: []}]
+      responses:
+        "200":
+          description: samples, oldest first
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/usageSample"}}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/servers/{id}/metrics:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: What the server used in the last hour
+      security: [{session: []}]
+      responses:
+        "200":
+          description: samples, oldest first
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/usageSample"}}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/servers/{id}/relay-ticket:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: For the launcher, a way in through the relays for one connection
+      security: [{session: []}]
+      responses:
+        "201":
+          description: a ticket for one use, and where to use it, the least busy first
+          content: {application/json: {schema: {type: object, required: [ticket, expires_at, relays], properties: {ticket: {type: string}, expires_at: {type: string, format: date-time}, relays: {type: array, items: {type: object, required: [id, address, pin], properties: {id: {type: string, format: uuid}, address: {type: string}, pin: {type: string, description: SHA-256 of its certificate}}}}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/relay/enroll:
+    post:
+      summary: For the relay only, register its keys
+      security: []
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [token, sign_key, pin], properties: {token: {type: string}, sign_key: {type: string, format: byte}, pin: {type: string}}}}}
+      responses:
+        "201": {description: relay_id}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/relay:
+    get:
+      summary: For the relay only, the WebSocket it keeps open
+      security: []
+      responses:
+        "101": {description: upgraded}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/fleet/relays:
+    get:
+      summary: The relays
+      security: [{session: []}]
+      responses:
+        "200":
+          description: items
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/relay"}}, next_cursor: {type: "null"}}}}}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: Add a relay; the token registers it once, within an hour
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [name, address], properties: {name: {type: string, maxLength: 60}, region: {type: string, maxLength: 60}, address: {type: string, description: "host:port"}}}}}
+      responses:
+        "201":
+          description: created
+          content: {application/json: {schema: {type: object, required: [id, token], properties: {id: {type: string, format: uuid}, token: {type: string}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/fleet/relays/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    patch:
+      summary: Change a relay; one that is draining gets no new players
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 60}, region: {type: string, maxLength: 60}, address: {type: string, description: "host:port"}, draining: {type: boolean}}}}}
+      responses:
+        "204": {description: changed}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Remove a relay, which ends the connections through it
+      security: [{session: []}]
+      responses:
+        "204": {description: removed}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/loaders:
+    get:
+      summary: Server software that can be installed
+      security: [{session: []}]
+      responses:
+        "200":
+          description: items
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {type: object, required: [id, name, takes, about], properties: {id: {type: string}, name: {type: string}, takes: {type: string, description: "plugin, mod or empty"}, about: {type: string}}}}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/loaders/{id}/versions:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      summary: Game versions of a loader, newest first
+      security: [{session: []}]
+      responses:
+        "200":
+          description: items
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {type: object, required: [id, stable], properties: {id: {type: string}, stable: {type: boolean}}}}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/servers:
+    get:
+      summary: Your servers
+      security: [{session: []}]
+      parameters:
+        - {name: limit, in: query, schema: {type: integer}}
+        - {name: cursor, in: query, schema: {type: string}}
+        - {name: q, in: query, schema: {type: string}}
+        - {name: status, in: query, schema: {type: string}}
+        - {name: node_id, in: query, schema: {type: string}}
+      responses:
+        "200":
+          description: items and next_cursor
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/gameServer"}}, next_cursor: {type: [string, "null"]}, owner_id: {type: string, format: uuid}}}}}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: Make a server on one of your nodes
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [node_id, name, loader, game_version, runtime, memory_mb, port, eula], properties: {node_id: {type: string, format: uuid}, name: {type: string}, loader: {type: string}, game_version: {type: string}, runtime: {type: string, enum: [native, podman, docker]}, memory_mb: {type: integer}, cpu_percent: {type: integer}, port: {type: integer}, eula: {type: boolean}, properties: {type: object}, auto_restart: {type: boolean}, relay: {type: boolean}, snapshots: {$ref: "#/components/schemas/snapshotRule"}}}}}
+      responses:
+        "201":
+          description: the server; it installs in the background
+          content: {application/json: {schema: {$ref: "#/components/schemas/gameServer"}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/servers/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: One server
+      security: [{session: []}]
+      responses:
+        "200":
+          description: ok
+          content: {application/json: {schema: {$ref: "#/components/schemas/gameServer"}}}
+        default: {$ref: "#/components/responses/problem"}
+    patch:
+      summary: Change name, resources or server.properties
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 60}, memory_mb: {type: integer, minimum: 512}, cpu_percent: {type: integer, minimum: 0}, properties: {type: object, additionalProperties: {type: string}}, auto_restart: {type: boolean}, relay: {type: boolean}, snapshots: {$ref: "#/components/schemas/snapshotRule"}}}}}
+      responses:
+        "200": {description: ok}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Delete a server and its files; needs two-factor authentication
+      security: [{session: []}]
+      responses:
+        "204": {description: removed}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/servers/{id}/power:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Start, stop, restart or kill
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [action], properties: {action: {type: string, enum: [start, stop, restart, kill]}}}}}
+      responses:
+        "202": {description: sent to the node}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/servers/{id}/reinstall:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Install the server software again; the world stays. Needs two-factor authentication
+      description: With game_version, the newest build for that version. The server has to be stopped to change its version.
+      security: [{session: []}]
+      requestBody:
+        content: {application/json: {schema: {type: object, required: [game_version], properties: {game_version: {type: string, maxLength: 40}}}}}
+      responses:
+        "202": {description: sent to the node}
+        default: {$ref: "#/components/responses/problem"}
+  /agent.sh:
+    get:
+      tags: [fleet]
+      summary: The installer of the node agent
+      security: []
+      responses:
+        "200": {description: a shell script, content: {text/x-shellscript: {schema: {type: string}}}}
+  /agent/{file}:
+    parameters:
+      - {name: file, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [fleet]
+      summary: A build of the node agent, or its SHA-256
+      security: []
+      responses:
+        "200": {description: the file}
+        "404": {description: no such build}
+  /v1/servers/{id}/console:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [fleet]
+      summary: Follow the console, one server-sent event for each line
+      responses:
+        "200": {description: the last lines, then new ones, content: {text/event-stream: {schema: {type: string}}}}
+        "404": {description: not found}
+        "409": {description: the node is offline}
+    post:
+      tags: [fleet]
+      summary: Type one line into a running server
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [line], properties: {line: {type: string, maxLength: 1000}}}}}
+      responses:
+        "202": {description: sent to the node}
+        "409": {description: the server is not running}
+        "422": {description: not one line}
+  /v1/servers/{id}/files:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [fleet]
+      summary: List a folder of a server
+      parameters:
+        - {name: path, in: query, schema: {type: string}}
+      responses:
+        "200":
+          description: done
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/fileEntry"}}, next_cursor: {type: [string, "null"]}, owner_id: {type: string, format: uuid}}}}}
+        "404": {description: not found}
+    post:
+      tags: [fleet]
+      summary: Make a folder, rename, copy, delete, compress or extract
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [op], properties: {op: {type: string, enum: [mkdir, rename, copy, delete, zip, unzip]}, path: {type: string}, to: {type: string}, paths: {type: array, items: {type: string}}}}}}}
+      responses:
+        "204": {description: done}
+        "404": {description: not found}
+  /v1/servers/{id}/files/content:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [fleet]
+      summary: Download one file
+      parameters:
+        - {name: path, in: query, schema: {type: string}}
+      responses:
+        "200": {description: done}
+        "404": {description: not found}
+    put:
+      tags: [fleet]
+      summary: Upload one file, replacing it
+      parameters:
+        - {name: path, in: query, schema: {type: string}}
+      requestBody: {required: true, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+      responses:
+        "204": {description: done}
+        "404": {description: not found}
+  /v1/servers/{id}/content:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: The mods or plugins of a server, also those that came another way
+      security: [{session: []}]
+      responses:
+        "200":
+          description: done
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/serverContent"}}, next_cursor: {type: [string, "null"]}}}}}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: Install a mod or plugin with what it needs, or another version of one; the node downloads it
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [source, project_id], properties: {source: {$ref: "#/components/schemas/contentSource"}, project_id: {type: string}, version_id: {type: string, description: "without it, the newest that fits"}}}}}
+      responses:
+        "200":
+          description: what was installed
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/serverContent"}}, next_cursor: {type: [string, "null"]}}}}}
+        default: {$ref: "#/components/responses/problem"}
+    patch:
+      summary: Turn a mod or plugin off or on; it counts from the next start
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [file, enabled], properties: {file: {type: string}, enabled: {type: boolean}}}}}
+      responses:
+        "204": {description: done}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Remove a mod or plugin
+      security: [{session: []}]
+      parameters:
+        - {name: file, in: query, required: true, schema: {type: string}}
+      responses:
+        "204": {description: removed}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/servers/{id}/content/updates:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: What has a newer version that fits
+      security: [{session: []}]
+      responses:
+        "200":
+          description: done
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/serverContentUpdate"}}, next_cursor: {type: [string, "null"]}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/plans:
+    get:
+      summary: The plans anyone can have, the free one first
+      security: []
+      responses:
+        "200":
+          description: done
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/fleetPlan"}}, next_cursor: {type: [string, "null"]}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/subscription:
+    post:
+      summary: Make the invoice of a plan; the plan begins when it is paid
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [plan_id], properties: {plan_id: {type: string, format: uuid}}}}}
+      responses:
+        "201":
+          description: the invoice; an older open one is void
+          content: {application/json: {schema: {$ref: "#/components/schemas/fleetInvoice"}}}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Get no more invoices; what is paid for stays until its end
+      security: [{session: []}]
+      responses:
+        "204": {description: done}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/invoices:
+    get:
+      summary: Your invoices, newest first
+      security: [{session: []}]
+      parameters:
+        - {name: limit, in: query, schema: {type: integer}}
+        - {name: cursor, in: query, schema: {type: string}}
+      responses:
+        "200":
+          description: done
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/fleetInvoice"}}, next_cursor: {type: [string, "null"]}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/invoices/{id}/pay:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Where to pay an open invoice at PayPal
+      security: [{session: []}]
+      responses:
+        "200":
+          description: done
+          content: {application/json: {schema: {type: object, required: [url], properties: {url: {type: string}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/invoices/{id}/capture:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Look at PayPal whether an invoice is paid, after coming back from there
+      security: [{session: []}]
+      responses:
+        "200":
+          description: the invoice as it is now
+          content: {application/json: {schema: {$ref: "#/components/schemas/fleetInvoice"}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/billing/paypal/webhook:
+    post:
+      summary: For PayPal only
+      security: []
+      responses:
+        "204": {description: taken}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/servers/{id}/snapshots:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: The snapshots of a server, as its node lists them
+      security: [{session: []}]
+      responses:
+        "200":
+          description: done
+          content: {application/json: {schema: {$ref: "#/components/schemas/serverSnapshots"}}}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: Make a snapshot; it stays on the node
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, properties: {worlds_only: {type: boolean}}}}}
+      responses:
+        "202": {description: the node has begun}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/servers/{id}/snapshots/{name}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: name, in: path, required: true, schema: {type: string}}
+    delete:
+      summary: Delete a snapshot; needs two-factor authentication
+      security: [{session: []}]
+      responses:
+        "204": {description: removed}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/servers/{id}/snapshots/{name}/restore:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: name, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Put a snapshot back into a stopped server; needs two-factor authentication
+      security: [{session: []}]
+      responses:
+        "202": {description: the node has begun}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/servers/{id}/snapshots/{name}/content:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: name, in: path, required: true, schema: {type: string}}
+    get:
+      summary: Download a snapshot
+      security: [{session: []}]
+      responses:
+        "200": {description: a zip file}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/agent/transfers/{token}:
+    parameters:
+      - {name: token, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [fleet]
+      summary: For the agent only, to fetch an upload
+      security: []
+      responses:
+        "200": {description: done}
+        "404": {description: not found}
+    put:
+      tags: [fleet]
+      summary: For the agent only, to send a download
+      security: []
+      responses:
+        "204": {description: done}
+        "404": {description: not found}
+  /v1/servers/{id}/members:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [fleet]
+      summary: Who has a role on the server
+      responses:
+        "200":
+          description: done
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/serverMember"}}, next_cursor: {type: [string, "null"]}, owner_id: {type: string, format: uuid}}}}}
+        "403": {description: your role does not allow this}
+        "404": {description: not found}
+    post:
+      tags: [fleet]
+      summary: Invite someone; needs two-factor authentication
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [user_id, role], properties: {user_id: {type: string, format: uuid}, role: {type: string, enum: [admin, operator, viewer, player]}, granted: {type: array, items: {type: string}}, revoked: {type: array, items: {type: string}}}}}}}
+      responses:
+        "201": {description: done}
+        "403": {description: your role does not allow this}
+        "404": {description: not found}
+  /v1/servers/{id}/members/{user_id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: user_id, in: path, required: true, schema: {type: string, format: uuid}}
+    patch:
+      tags: [fleet]
+      summary: Change a role; needs two-factor authentication
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [role], properties: {user_id: {type: string, format: uuid}, role: {type: string, enum: [admin, operator, viewer, player]}, granted: {type: array, items: {type: string}}, revoked: {type: array, items: {type: string}}}}}}}
+      responses:
+        "204": {description: done}
+        "403": {description: your role does not allow this}
+        "404": {description: not found}
+    delete:
+      tags: [fleet]
+      summary: Remove someone, or leave
+      responses:
+        "204": {description: done}
+        "403": {description: your role does not allow this}
+        "404": {description: not found}
+  /v1/nodes/{id}/members:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [fleet]
+      summary: Who has a role on the node
+      responses:
+        "200":
+          description: done
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/serverMember"}}, next_cursor: {type: [string, "null"]}, owner_id: {type: string, format: uuid}}}}}
+        "403": {description: your role does not allow this}
+        "404": {description: not found}
+    post:
+      tags: [fleet]
+      summary: Invite someone; needs two-factor authentication
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [user_id, role], properties: {user_id: {type: string, format: uuid}, role: {type: string, enum: [admin, operator, viewer, player]}, granted: {type: array, items: {type: string}}, revoked: {type: array, items: {type: string}}}}}}}
+      responses:
+        "201": {description: done}
+        "403": {description: your role does not allow this}
+        "404": {description: not found}
+  /v1/nodes/{id}/members/{user_id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: user_id, in: path, required: true, schema: {type: string, format: uuid}}
+    patch:
+      tags: [fleet]
+      summary: Change a role; needs two-factor authentication
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [role], properties: {user_id: {type: string, format: uuid}, role: {type: string, enum: [admin, operator, viewer, player]}, granted: {type: array, items: {type: string}}, revoked: {type: array, items: {type: string}}}}}}}
+      responses:
+        "204": {description: done}
+        "403": {description: your role does not allow this}
+        "404": {description: not found}
+    delete:
+      tags: [fleet]
+      summary: Remove someone, or leave
+      responses:
+        "204": {description: done}
+        "403": {description: your role does not allow this}
+        "404": {description: not found}
+  /v1/me/server-invitations:
+    get:
+      tags: [fleet]
+      summary: Invitations waiting for you
+      responses:
+        "200":
+          description: done
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/serverInvitation"}}, next_cursor: {type: [string, "null"]}, owner_id: {type: string, format: uuid}}}}}
+        "403": {description: your role does not allow this}
+        "404": {description: not found}
+  /v1/me/server-invitations/{id}/accept:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [fleet]
+      summary: Accept the invitation to a server or node
+      responses:
+        "204": {description: done}
+        "403": {description: your role does not allow this}
+        "404": {description: not found}
+  /v1/me/server-invitations/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    delete:
+      tags: [fleet]
+      summary: Decline it
+      responses:
+        "204": {description: done}
+        "403": {description: your role does not allow this}
+        "404": {description: not found}
 components:
   schemas:
+    gameServer:
+      type: object
+      required: [id, owner_id, node_id, name, loader, game_version, build, runtime, memory_mb, cpu_percent, port, properties, auto_restart, relay, status, error, memory_used_mb, disk_used_mb, snapshots, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        owner_id: {type: string, format: uuid}
+        permissions: {type: array, items: {type: string}}
+        node_id: {type: string, format: uuid}
+        name: {type: string}
+        loader: {type: string}
+        game_version: {type: string}
+        build: {type: string}
+        runtime: {type: string}
+        memory_mb: {type: integer}
+        cpu_percent: {type: integer}
+        port: {type: integer}
+        properties: {type: object, additionalProperties: {type: string}}
+        auto_restart: {type: boolean}
+        relay: {type: boolean, description: players come through a relay and no port is open}
+        status: {type: string}
+        error: {type: string}
+        memory_used_mb: {type: integer}
+        disk_used_mb: {type: integer}
+        snapshots: {oneOf: [{$ref: "#/components/schemas/snapshotRule"}, {type: "null"}], description: null when none are made by themselves}
+        created_at: {type: string, format: date-time}
+    relay:
+      type: object
+      required: [id, name, region, address, version, draining, enrolled, last_seen_at, created_at, online, nodes, players]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        region: {type: string}
+        address: {type: string}
+        version: {type: string}
+        draining: {type: boolean}
+        enrolled: {type: boolean}
+        last_seen_at: {type: [string, "null"], format: date-time}
+        created_at: {type: string, format: date-time}
+        online: {type: boolean}
+        nodes: {type: integer}
+        players: {type: integer}
+    fleetNode:
+      type: object
+      required: [id, name, location, description, maintenance, last_seen_at, created_at, info, usage, online, servers]
+      properties:
+        servers: {type: integer, description: how many are on it}
+        id: {type: string, format: uuid}
+        name: {type: string}
+        location: {type: string}
+        description: {type: string}
+        maintenance: {type: boolean}
+        last_seen_at: {type: [string, "null"], format: date-time}
+        created_at: {type: string, format: date-time}
+        info: {type: [object, "null"], properties: {version: {type: string}, os: {type: string}, arch: {type: string}, cpus: {type: integer}, memory_mb: {type: integer}, runtimes: {type: array, items: {type: string}}}}
+        usage: {type: [object, "null"], properties: {cpu_percent: {type: number}, memory_used_mb: {type: integer}, disk_free_mb: {type: integer}, disk_total_mb: {type: integer}, received_bytes: {type: integer}, sent_bytes: {type: integer}, received_total: {type: integer}, sent_total: {type: integer}, read_bytes: {type: integer}, written_bytes: {type: integer}}}
+        online: {type: boolean}
+    usageSample:
+      type: object
+      required: [at, cpu_percent, memory_mb, disk_mb, received_bytes, sent_bytes, read_bytes, written_bytes]
+      properties:
+        at: {type: string, format: date-time}
+        cpu_percent: {type: number, description: 100 is one core for a server and the whole machine for a node}
+        memory_mb: {type: integer}
+        received_bytes: {type: integer, description: per second; 0 for a server}
+        sent_bytes: {type: integer, description: per second; 0 for a server}
+        disk_mb: {type: integer, description: "used, by the server or on the whole disk"}
+        read_bytes: {type: integer, description: per second; 0 for a server}
+        written_bytes: {type: integer, description: per second; 0 for a server}
+    serverMember:
+      type: object
+      required: [user_id, role, granted, revoked, accepted_at]
+      properties:
+        user_id: {type: string, format: uuid}
+        role: {type: string}
+        granted: {type: array, items: {type: string}}
+        revoked: {type: array, items: {type: string}}
+        accepted_at: {type: [string, "null"], format: date-time}
+    serverInvitation:
+      type: object
+      required: [scope, id, name, role, invited_by, created_at]
+      properties:
+        scope: {type: string}
+        id: {type: string, format: uuid}
+        name: {type: string}
+        role: {type: string}
+        invited_by: {type: [string, "null"], format: uuid}
+        created_at: {type: string, format: date-time}
+    fileEntry:
+      type: object
+      required: [name, dir, size, modified]
+      properties:
+        name: {type: string}
+        dir: {type: boolean}
+        link: {type: boolean}
+        size: {type: integer}
+        modified: {type: string, format: date-time}
+    serverContent:
+      type: object
+      required: [file, enabled, size]
+      properties:
+        file: {type: string}
+        enabled: {type: boolean}
+        size: {type: integer}
+        source: {$ref: "#/components/schemas/contentSource"}
+        project_id: {type: string}
+        version_id: {type: string}
+        title: {type: string}
+        icon: {type: string}
+        slug: {type: string}
+        version: {type: string}
+    serverContentUpdate:
+      type: object
+      required: [file, source, project_id, version_id, version]
+      properties:
+        file: {type: string}
+        source: {$ref: "#/components/schemas/contentSource"}
+        project_id: {type: string}
+        version_id: {type: string}
+        version: {type: string}
+    fleetOverview:
+      type: object
+      required: [nodes, nodes_online, servers, servers_running, servers_crashed, memory_mb, owners, relays, relays_online, players, holders, due_soon, income]
+      properties:
+        nodes: {type: integer}
+        nodes_online: {type: integer}
+        servers: {type: integer}
+        servers_running: {type: integer}
+        servers_crashed: {type: integer}
+        memory_mb: {type: integer}
+        owners: {type: integer}
+        relays: {type: integer}
+        relays_online: {type: integer}
+        players: {type: integer}
+        holders: {type: integer}
+        due_soon: {type: integer}
+        income: {type: array, description: "the last twelve months, oldest first", items: {type: object, required: [month, cents], properties: {month: {type: string}, cents: {type: integer}}}}
+    fleetAdminNode:
+      type: object
+      required: [id, owner_id, name, info, usage, online, servers, last_seen_at, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        owner_id: {type: string, format: uuid}
+        name: {type: string}
+        info: {type: [object, "null"], properties: {version: {type: string}, os: {type: string}, arch: {type: string}, cpus: {type: integer}, memory_mb: {type: integer}, runtimes: {type: array, items: {type: string}}}}
+        usage: {type: [object, "null"], properties: {cpu_percent: {type: number}, memory_used_mb: {type: integer}, disk_free_mb: {type: integer}, disk_total_mb: {type: integer}, received_bytes: {type: integer}, sent_bytes: {type: integer}, received_total: {type: integer}, sent_total: {type: integer}, read_bytes: {type: integer}, written_bytes: {type: integer}}}
+        online: {type: boolean}
+        servers: {type: integer}
+        last_seen_at: {type: [string, "null"], format: date-time}
+        created_at: {type: string, format: date-time}
+    fleetAdminServer:
+      type: object
+      required: [id, owner_id, node_id, name, loader, game_version, status, memory_mb, relay, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        owner_id: {type: string, format: uuid}
+        node_id: {type: string, format: uuid}
+        name: {type: string}
+        loader: {type: string}
+        game_version: {type: string}
+        status: {type: string}
+        memory_mb: {type: integer}
+        relay: {type: boolean}
+        created_at: {type: string, format: date-time}
+    fleetHolder:
+      type: object
+      required: [user_id, plan_id, plan, given_at, expires_at]
+      properties:
+        user_id: {type: string, format: uuid}
+        plan_id: {type: string, format: uuid}
+        plan: {type: string}
+        given_at: {type: string, format: date-time}
+        expires_at: {type: [string, "null"], format: date-time}
+    fleetPayment:
+      type: object
+      required: [id, user_id, plan, cents, paid_at, online, refunded_at]
+      properties:
+        id: {type: string, format: uuid}
+        user_id: {type: [string, "null"], format: uuid}
+        plan: {type: string}
+        cents: {type: integer}
+        paid_at: {type: string, format: date-time}
+        online: {type: boolean, description: "whether PayPal took it; else somebody wrote it down"}
+        refunded_at: {type: [string, "null"], format: date-time}
+    fleetPlan:
+      type: object
+      required: [id, name, description, limits, is_default, active, price_cents, period_months]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        description: {type: string}
+        limits: {type: object, additionalProperties: false, properties: {nodes: {type: integer}, servers: {type: integer}, relay_players: {type: integer}}}
+        is_default: {type: boolean}
+        active: {type: boolean}
+        price_cents: {type: integer}
+        period_months: {type: integer}
+        usage: {type: object, additionalProperties: {type: integer}}
+        expires_at: {type: [string, "null"], format: date-time, description: only of your own plan}
+        renews: {type: boolean, description: whether an invoice comes before it ends}
+        payments: {type: boolean, description: whether plans can be paid for here}
+    fleetInvoice:
+      type: object
+      required: [id, plan_id, plan, cents, period_months, status, due_at, created_at, paid_at]
+      properties:
+        id: {type: string, format: uuid}
+        plan_id: {type: string, format: uuid}
+        plan: {type: string}
+        cents: {type: integer, description: US cents}
+        period_months: {type: integer}
+        status: {type: string, enum: [open, paid, void, refunded]}
+        due_at: {type: string, format: date-time}
+        created_at: {type: string, format: date-time}
+        paid_at: {type: [string, "null"], format: date-time}
+    snapshotRule:
+      type: object
+      required: [every_hours, from, keep]
+      properties:
+        every_hours: {type: integer, minimum: 0, maximum: 744, description: "0 turns it off"}
+        from: {type: string, format: date-time, description: the first one; the others follow from it}
+        keep: {type: integer, minimum: 1, maximum: 100, description: how many of these; those made by hand stay}
+        worlds_only: {type: boolean}
+    serverSnapshots:
+      type: object
+      required: [items, doing, failed, free, folder]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [name, at, size, auto, worlds_only, software]
+            properties: {name: {type: string}, at: {type: string, format: date-time}, size: {type: integer}, auto: {type: boolean}, worlds_only: {type: boolean}, software: {type: string}}
+        doing: {type: string, enum: [make, restore, ""]}
+        failed: {type: string, description: why the last one did not work}
+        free: {type: integer, description: bytes left on that disk}
+        folder: {type: string, description: where they are on the node}
+    serverListing:
+      type: object
+      required: [id, name, address, description, tags, verified, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        address: {type: string}
+        description: {type: string}
+        tags: {type: array, items: {type: string}}
+        verified: {type: boolean}
+        created_at: {type: string, format: date-time}
+        verify_code: {type: string}
     contentSource: {type: string, enum: [modkitsu, modrinth, curseforge]}
     contentProject:
       type: object
@@ -2372,7 +3442,7 @@ components:
         author_name: {type: string}
         body_md: {type: string, description: raw Markdown; sanitize what you render}
         created_at: {type: string, format: date-time}
-    preference: {type: object, required: [kind, email, inbox], properties: {kind: {enum: [new_version, comment, decision, security, revenue]}, email: {type: boolean}, inbox: {type: boolean}}}
+    preference: {type: object, required: [kind, email, inbox], properties: {kind: {enum: [new_version, comment, decision, security, revenue, server]}, email: {type: boolean}, inbox: {type: boolean}}}
     csrf:
       type: object
       required: [csrf_token]

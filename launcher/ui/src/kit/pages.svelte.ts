@@ -9,7 +9,7 @@ import { above, actionOf, router } from './routes.ts';
 // Left to the browser: what only administrators and moderators do, and the pages that present ModKitsu.
 // The launcher has a search, a page for projects and one for skins of its own (`inside` in words.ts).
 const files = import.meta.glob<File>([
-	'../../../../web/src/routes/{changelog,charts,collections,dashboard,help,legal,library,news,notifications,organizations,projects,revenue,settings,users}/**/+{page,layout}{.svelte,.server.ts}',
+	'../../../../web/src/routes/{changelog,charts,collections,dashboard,help,legal,library,news,nodes,notifications,organizations,projects,revenue,servers,settings,users}/**/+{page,layout}{.svelte,.server.ts}',
 	'../../../../web/src/routes/signin/2fa/+page{.svelte,.server.ts}',
 	'../../../../web/src/routes/+layout.server.ts',
 	'!../../../../web/src/routes/settings/skins/*'

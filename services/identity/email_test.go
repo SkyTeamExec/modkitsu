@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
+	"strings"
 	"testing"
 
 	"google.golang.org/grpc/credentials"
@@ -68,6 +69,17 @@ func TestMicrosoftEmail(t *testing.T) {
 	for _, bad := range []any{token(`{"tid":"0","email":"victim@example.test"}`), "nonsense", "a.!.c", nil} {
 		if got := microsoftEmail(bad); got != "" {
 			t.Errorf("%v gave %q", bad, got)
+		}
+	}
+}
+
+// The application is registered for personal accounts only, and Microsoft refuses such a one
+// at the endpoint every account uses.
+func TestMicrosoftSignsInPersonalAccounts(t *testing.T) {
+	p := providerDefaults["microsoft"]
+	for _, u := range []string{p.AuthURL, p.TokenURL} {
+		if !strings.Contains(u, "login.microsoftonline.com/consumers/") {
+			t.Errorf("not the endpoint of personal accounts: %s", u)
 		}
 	}
 }

@@ -197,13 +197,13 @@ func (r *relay) link(ctx context.Context) error {
 			return err
 		}
 		r.mu.Lock()
-		switch {
-		case m.Type == nodeproto.TypeAnswer:
+		switch m.Type {
+		case nodeproto.TypeAnswer:
 			if answer := r.answers[m.Ask]; answer != nil {
 				answer <- m
 				delete(r.answers, m.Ask)
 			}
-		case m.Type == nodeproto.TypeDrop:
+		case nodeproto.TypeDrop:
 			if m.Node != nil && r.nodes[*m.Node] != nil {
 				go func(c *quic.Conn) { _ = c.CloseWithError(0, "removed") }(r.nodes[*m.Node])
 			}

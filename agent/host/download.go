@@ -36,7 +36,7 @@ const (
 // machine itself.
 func (h Host) allowed(u *url.URL) error {
 	local := u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost"
-	if !slices.Contains(h.Policy.DownloadHosts, u.Hostname()) || u.Scheme != "https" && !(local && u.Scheme == "http") {
+	if !slices.Contains(h.Policy.DownloadHosts, u.Hostname()) || u.Scheme != "https" && (!local || u.Scheme != "http") {
 		return fmt.Errorf("this node does not download from %s://%s (see its policy)", u.Scheme, u.Hostname())
 	}
 	return nil

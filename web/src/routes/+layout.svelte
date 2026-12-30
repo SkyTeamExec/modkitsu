@@ -138,6 +138,12 @@
 	let named = $state(true);
 	const look = () => (named = getComputedStyle(nav).getPropertyValue('--named') === '1');
 	onMount(look);
+	// The policy of the site ignores style attributes that come with the page, such as the length of a bar.
+	// Set from here they count, and Svelte only sets those that change.
+	onMount(() => {
+		for (const e of document.querySelectorAll<HTMLElement>('[style]'))
+			e.style.cssText = e.getAttribute('style')!;
+	});
 	function resize() {
 		const width = named ? 'small' : 'wide';
 		document.documentElement.dataset.nav = width;

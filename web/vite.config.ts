@@ -62,15 +62,22 @@ export default defineConfig(async ({ command, mode, isPreview }) => ({
 				// hooks.server.ts adds the origins of images and uploads, which are only known at run time.
 				directives: {
 					'default-src': ['none'],
-					'script-src': ['self'],
+					// Tag Manager and where its tags report, on the public site (lib/gtm.ts).
+					'script-src': ['self', 'https://www.googletagmanager.com'],
 					'style-src': ['self'],
 					// The one style attribute SvelteKit sets itself, on its page announcer.
 					'style-src-attr': ['unsafe-hashes', 'sha256-S8qMpvofolR8Mpjy4kQvEm7m1q8clzU4dfDH0AmvZjo='],
 					// blob: is a picture a person chose, shown to them before it is sent.
-					'img-src': ['self', 'blob:'],
+					'img-src': ['self', 'blob:', 'https://www.googletagmanager.com'],
 					'font-src': ['self'],
 					// The skins everybody has at first are Mojang's and come from there.
-					'connect-src': ['self', 'https://textures.minecraft.net'],
+					'connect-src': [
+						'self',
+						'https://textures.minecraft.net',
+						'https://www.googletagmanager.com',
+						'https://*.google-analytics.com',
+						'https://*.analytics.google.com'
+					],
 					'manifest-src': ['self'],
 					'form-action': ['self'],
 					'base-uri': ['none'],

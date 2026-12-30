@@ -22,6 +22,8 @@ We also store:
 
 You can search and download without an account. Your IP address is used for about a minute to limit how many requests one visitor makes. To count views and downloads without counting the same visitor twice, we also turn it into a code with a secret that changes every day and is then deleted. That code is stored with the time, the project and the country, not with your account, for up to 13 months. There are no advertising or tracking cookies.
 
+modkitsu.com also loads Google Tag Manager with all storage refused, so it sets no cookie. Google still receives your IP address, the address of the page you are on and a description of your browser.
+
 # Cookies
 
 One cookie keeps you signed in. Another exists for up to ten minutes while you sign in. If you choose the light or dark look or fold the sidebar yourself, two more remember that for a year. None of them follows you to other sites.

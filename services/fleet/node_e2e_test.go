@@ -8,7 +8,12 @@ package main
 // MODKITSU_NODE_RUNTIME=docker or podman tests those instead of native.
 
 import (
+	"bufio"
 	"cmp"
+	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
 	"io"
 	"net"
 	"net/url"
@@ -19,29 +24,72 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/UnknowUser0/modkitsu/agent/update"
+	"github.com/UnknowUser0/modkitsu/platform/testkit/svctest"
 )
 
-func TestRealNode(t *testing.T) {
-	base := os.Getenv("MODKITSU_NODE_E2E")
-	if base == "" {
-		t.Skip("set MODKITSU_NODE_E2E to the image of the machine to test, e.g. debian:13")
+// machine is a container that boots systemd, with the agent on it.
+type machine struct {
+	app
+	owner  who
+	name   string
+	node   string
+	builds string // what fleet hands out as the agent
+}
+
+func command(t *testing.T, name string, args ...string) string {
+	t.Helper()
+	out, err := exec.Command(name, args...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%s %s: %v\n%s", name, strings.Join(args, " "), err, out)
 	}
-	command := func(name string, args ...string) string {
-		t.Helper()
-		out, err := exec.Command(name, args...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("%s %s: %v\n%s", name, strings.Join(args, " "), err, out)
-		}
-		return string(out)
+	return string(out)
+}
+
+func (m machine) run(t *testing.T, args ...string) string {
+	t.Helper()
+	return command(t, "docker", append([]string{"exec", m.name}, args...)...)
+}
+
+// online tells which version is connected, or "".
+func (m machine) online(t *testing.T) string {
+	t.Helper()
+	items, _ := m.want(t, m.owner, "GET", "/v1/nodes", "", 200, "").Body["items"].([]any)
+	if len(items) != 1 {
+		return ""
 	}
-	builds := t.TempDir()
+	n := items[0].(map[string]any)
+	if n["online"] != true {
+		return ""
+	}
+	return n["info"].(map[string]any)["version"].(string)
+}
+
+// build makes an agent of this version, which believes releases signed by key.
+func build(t *testing.T, dir, version, key string) {
+	t.Helper()
+	of := "github.com/UnknowUser0/modkitsu/agent/update."
 	for _, name := range agentBuilds {
-		c := exec.Command("go", "build", "-o", filepath.Join(builds, name), "github.com/UnknowUser0/modkitsu/agent")
+		_ = os.Remove(filepath.Join(dir, name)) // go build does not replace what is no program
+		c := exec.Command("go", "build", "-ldflags=-X "+of+"Version="+version+" -X "+of+"PublicKey="+key, "-o", filepath.Join(dir, name), "github.com/UnknowUser0/modkitsu/agent")
 		c.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS=linux", "GOARCH="+name[strings.LastIndex(name, "-")+1:])
 		if out, err := c.CombinedOutput(); err != nil {
 			t.Fatalf("build: %v\n%s", err, out)
 		}
 	}
+}
+
+func boot(t *testing.T, runtime, version, key string) machine {
+	t.Helper()
+	base := os.Getenv("MODKITSU_NODE_E2E")
+	if base == "" {
+		t.Skip("set MODKITSU_NODE_E2E to the image of the machine to test, e.g. debian:13")
+	}
+	builds := t.TempDir()
+	build(t, builds, version, key)
 	a := startWith(t, func(s *settings) { s.Sources, s.AgentDir = upstream, builds })
 	a.open(t)
 	admin := newAdmin()
@@ -50,23 +98,22 @@ func TestRealNode(t *testing.T) {
 	a.want(t, admin, "PUT", "/v1/admin/fleet/users/"+one.ID.String()+"/plan",
 		`{"plan_id":"`+a.plan(t, admin, `{"name":"Test","limits":{}}`)+`"}`, 204, "")
 
-	runtime := cmp.Or(os.Getenv("MODKITSU_NODE_RUNTIME"), "native")
 	extra := map[string]string{"docker": "docker.io docker-cli", "podman": "podman nftables dbus"}[runtime]
-	image := "modkitsu-node-e2e"
-	command("docker", "build", "-t", image, "--build-arg", "BASE="+base, "--build-arg", "EXTRA="+extra, "../../deploy/e2e/node")
-	machine := "modkitsu-node-" + strconv.Itoa(os.Getpid())
+	image := "modkitsu-node-e2e-" + runtime
+	command(t, "docker", "build", "-t", image, "--build-arg", "BASE="+base, "--build-arg", "EXTRA="+extra, "../../deploy/e2e/node")
+	m := machine{app: a, owner: one, builds: builds, name: "modkitsu-node-" + uuid.NewString()[:8]}
 	// The machine has a network of its own: the engines in it rewrite firewall rules.
-	command("docker", "run", "-d", "--name", machine, "--privileged", "--add-host", "host.docker.internal:host-gateway",
+	command(t, "docker", "run", "-d", "--name", m.name, "--privileged", "--add-host", "host.docker.internal:host-gateway",
 		"--tmpfs", "/run", "-v", "/var/lib/docker", "-v", "/var/lib/containers", image)
 	t.Cleanup(func() {
 		if t.Failed() {
-			out, _ := exec.Command("docker", "exec", machine, "journalctl", "--no-pager", "-n", "60", "--output=short").CombinedOutput()
+			out, _ := exec.Command("docker", "exec", m.name, "journalctl", "--no-pager", "-n", "60", "--output=short").CombinedOutput()
 			t.Logf("journal of the node:\n%s", out)
 		}
-		_ = exec.Command("docker", "rm", "-f", "-v", machine).Run()
+		_ = exec.Command("docker", "rm", "-f", "-v", m.name).Run()
 	})
 	until(t, time.Minute, "systemd did not boot", func() bool {
-		out, _ := exec.Command("docker", "exec", machine, "systemctl", "is-system-running").CombinedOutput()
+		out, _ := exec.Command("docker", "exec", m.name, "systemctl", "is-system-running").CombinedOutput()
 		s := strings.TrimSpace(string(out))
 		return s == "running" || s == "degraded"
 	})
@@ -74,24 +121,118 @@ func TestRealNode(t *testing.T) {
 	at, _ := url.Parse(a.URL)
 	// The agent accepts plain HTTP from its own machine only: forward that to the test.
 	port := at.Port()
-	command("docker", "exec", "-d", machine, "socat", "TCP-LISTEN:"+port+",bind=127.0.0.1,fork,reuseaddr",
+	command(t, "docker", "exec", "-d", m.name, "socat", "TCP-LISTEN:"+port+",bind=127.0.0.1,fork,reuseaddr",
 		"TCP:host.docker.internal:"+reachable(t, at.Host))
 	address := "http://127.0.0.1:" + port
 	install := a.want(t, one, "POST", "/v1/nodes/enrollments", `{"name":"e2e"}`, 201, "").S("command")
 	token := install[strings.LastIndex(install, " ")+1:]
-	t.Log(command("docker", "exec", machine, "sh", "-c",
-		"curl -fsSL "+address+"/agent.sh | sh -s -- --url "+address+" --token "+token))
+	t.Log(m.run(t, "sh", "-c", "curl -fsSL "+address+"/agent.sh | sh -s -- --url "+address+" --token "+token))
+	until(t, 30*time.Second, "node never came online", func() bool { return m.online(t) == version })
+	m.node = a.want(t, one, "GET", "/v1/nodes", "", 200, "").Body["items"].([]any)[0].(map[string]any)["id"].(string)
+	return m
+}
 
-	var node string
-	until(t, 30*time.Second, "node never came online", func() bool {
-		items, _ := a.want(t, one, "GET", "/v1/nodes", "", 200, "").Body["items"].([]any)
-		if len(items) != 1 {
-			return false
-		}
-		n := items[0].(map[string]any)
-		node, _ = n["id"].(string)
-		return n["online"] == true
+// relay runs one beside the test. The node reaches it as host.docker.internal.
+func (m machine) relay(t *testing.T) {
+	t.Helper()
+	program := filepath.Join(t.TempDir(), "relay")
+	command(t, "go", "build", "-o", program, "../../relay")
+	_, port, _ := net.SplitHostPort(freePort(t))
+	made := m.want(t, newAdmin(), "POST", "/v1/admin/fleet/relays", `{"name":"e2e","address":"host.docker.internal:`+port+`"}`, 201, "")
+	c := exec.Command(program, "--url", m.URL, "--listen", ":"+port, "--state", filepath.Join(t.TempDir(), "state.json"))
+	c.Env = append(os.Environ(), "RELAY_TOKEN="+made.S("token"))
+	c.Stdout, c.Stderr = t.Output(), t.Output()
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Process.Kill(); _ = c.Wait() })
+}
+
+// look asks a server through the relay what its place in the server list shows.
+func (m machine) look(t *testing.T, id string) string {
+	t.Helper()
+	var way svctest.Response
+	until(t, 30*time.Second, "the node did not connect to the relay", func() bool {
+		way = svctest.Do(t, m.owner, "POST", m.URL+"/v1/servers/"+id+"/relay-ticket", "")
+		return way.Status == 201
 	})
+	x := way.Body["relays"].([]any)[0].(map[string]any)
+	c := through(t, strings.Replace(x["address"].(string), "host.docker.internal", "127.0.0.1", 1), x["pin"].(string), way.S("ticket"), 1)
+	if _, err := c.Write([]byte{1, 0}); err != nil {
+		t.Fatal(err)
+	}
+	in := bufio.NewReader(c)
+	size, err := binary.ReadUvarint(in)
+	if err != nil || size > 1<<20 {
+		t.Fatalf("no answer through the relay: %d, %v", size, err)
+	}
+	b := make([]byte, size)
+	if _, err := io.ReadFull(in, b); err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// A release that does not work is undone, one that works stays, and neither stops a unit
+// that runs a server.
+func TestRealNodeUpdate(t *testing.T) {
+	t.Parallel()
+	public, private, _ := ed25519.GenerateKey(nil)
+	key := base64.StdEncoding.EncodeToString(public)
+	m := boot(t, "native", "1", key)
+	offer := func(version string) {
+		t.Helper()
+		of := update.Manifest{Version: version, SHA256: map[string]string{}}
+		for _, name := range agentBuilds {
+			sum, err := update.Sum(filepath.Join(m.builds, name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			of.SHA256[name] = sum
+		}
+		r, err := update.Sign(private, of)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(r)
+		if err := os.WriteFile(filepath.Join(m.builds, "release.json"), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		m.run(t, "systemctl", "restart", "modkitsu-agent") // it looks a minute later
+	}
+	hash := func() string { return m.run(t, "sha256sum", "/usr/local/bin/modkitsu-agent") }
+	first := hash()
+	m.run(t, "systemd-run", "--unit=modkitsu-stand-in", "sleep", "infinity")
+	started := m.run(t, "systemctl", "show", "-P", "ExecMainPID", "modkitsu-stand-in")
+
+	for _, name := range agentBuilds {
+		if err := os.WriteFile(filepath.Join(m.builds, name), []byte("#!/bin/sh\nexit 1\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	offer("2")
+	until(t, 2*time.Minute, "the broken agent was not tried", func() bool { return hash() != first })
+	until(t, 3*time.Minute, "the broken agent was not undone", func() bool { return hash() == first && m.online(t) == "1" })
+
+	build(t, m.builds, "3", key)
+	offer("3")
+	until(t, 2*time.Minute, "the working agent was not installed", func() bool { return m.online(t) == "3" })
+	until(t, 30*time.Second, "the update was not settled", func() bool {
+		_, err := exec.Command("docker", "exec", m.name, "test", "-e", "/var/lib/modkitsu/update/pending").CombinedOutput()
+		return err != nil
+	})
+	if now := m.run(t, "systemctl", "show", "-P", "ExecMainPID", "modkitsu-stand-in"); now != started || started == "0" {
+		t.Fatalf("another unit was restarted: %q, then %q", started, now)
+	}
+}
+
+func TestRealNode(t *testing.T) {
+	t.Parallel()
+	runtime := cmp.Or(os.Getenv("MODKITSU_NODE_RUNTIME"), "native")
+	m := boot(t, runtime, "1", "")
+	a, one, machine, node := m.app, m.owner, m.name, m.node
+	command := func(name string, args ...string) string { t.Helper(); return command(t, name, args...) }
+	m.relay(t)
 
 	version := a.latest(t, one, "fabric")
 	ids := []string{}
@@ -100,18 +241,37 @@ func TestRealNode(t *testing.T) {
 		if loader == "vanilla" {
 			v = version
 		}
-		port := 25570 + i
+		first := v
+		if loader == "paper" { // made with the version before, then moved to v
+			first = a.stable(t, one, loader)[1]
+		}
+		port, relayed := 25570+i, loader != "vanilla"
 		id := a.want(t, one, "POST", "/v1/servers", `{"node_id":"`+node+`","name":"`+loader+`","loader":"`+loader+
-			`","game_version":"`+v+`","runtime":"`+runtime+`","memory_mb":1536,"port":`+strconv.Itoa(port)+
-			`,"eula":true,"properties":{"online-mode":"true","view-distance":"3","simulation-distance":"3"}}`, 201, "").S("id")
+			`","game_version":"`+first+`","runtime":"`+runtime+`","memory_mb":1536,"port":`+strconv.Itoa(port)+
+			`,"eula":true,"properties":{"online-mode":"true","view-distance":"3","simulation-distance":"3"},"relay":`+strconv.FormatBool(relayed)+`}`, 201, "").S("id")
 		ids = append(ids, id)
 		a.await(t, one, id, "stopped", 10*time.Minute)
+		if first != v {
+			a.want(t, one, "POST", "/v1/servers/"+id+"/reinstall", `{"game_version":"`+v+`"}`, 202, "")
+			a.await(t, one, id, "stopped", 10*time.Minute)
+		}
 		a.want(t, one, "POST", "/v1/servers/"+id+"/power", `{"action":"start"}`, 202, "")
 		a.await(t, one, id, "running", 10*time.Minute)
 		until(t, 20*time.Second, "nothing listens on the port", func() bool {
 			out, _ := exec.Command("docker", "exec", machine, "ss", "-ltn").CombinedOutput()
 			return strings.Contains(string(out), ":"+strconv.Itoa(port))
 		})
+		if relayed {
+			// Reached through the relay, and from the network in no other way.
+			for line := range strings.Lines(m.run(t, "ss", "-Hltn", "sport = :"+strconv.Itoa(port))) {
+				if at := strings.Fields(line)[3]; !strings.Contains(at, "127.0.0.1") {
+					t.Fatalf("the server listens on %s", at)
+				}
+			}
+			if got := m.look(t, id); !strings.Contains(got, `"version"`) || !strings.Contains(got, v) {
+				t.Fatalf("through the relay: %q", got)
+			}
+		}
 		// The server runs as its own user, not root.
 		// Inside a container it has the number of that user, which may show as either.
 		if who := command("docker", "exec", machine, "sh", "-c", "ps -o user:32= -C java | head -1"); !strings.HasPrefix(who, "mks-") {
@@ -224,14 +384,22 @@ func reachable(t *testing.T, target string) string {
 
 func (a app) latest(t *testing.T, c who, loader string) string {
 	t.Helper()
+	return a.stable(t, c, loader)[0]
+}
+
+// stable is every stable version of the game that loader has a server for, the newest first.
+func (a app) stable(t *testing.T, c who, loader string) (out []string) {
+	t.Helper()
 	items, _ := a.want(t, c, "GET", "/v1/loaders/"+loader+"/versions", "", 200, "").Body["items"].([]any)
 	for _, i := range items {
 		if v := i.(map[string]any); v["stable"] == true {
-			return v["id"].(string)
+			out = append(out, v["id"].(string))
 		}
 	}
-	t.Fatal("no stable version of " + loader)
-	return ""
+	if len(out) < 2 {
+		t.Fatalf("stable versions of %s: %q", loader, out)
+	}
+	return out
 }
 
 func (a app) await(t *testing.T, c who, id, status string, d time.Duration) {

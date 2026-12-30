@@ -1,11 +1,23 @@
 import { api, ok } from '#lib/server/api.ts';
+import { names } from '#lib/server/fleet.ts';
 import { admin } from '#lib/server/session.ts';
 
 export async function load(event) {
-	const session = await admin(event);
-	const [settings, plans] = await Promise.all([
+	await admin(event);
+	const [settings, overview, plans, holders, payments] = await Promise.all([
 		ok(api(event).GET('/v1/admin/fleet/settings')),
-		ok(api(event).GET('/v1/admin/fleet/plans'))
+		ok(api(event).GET('/v1/admin/fleet/overview')),
+		ok(api(event).GET('/v1/admin/fleet/plans')),
+		ok(api(event).GET('/v1/admin/fleet/holders')),
+		ok(api(event).GET('/v1/admin/fleet/payments'))
 	]);
-	return { csrf: session.csrf_token ?? '', open: settings.open, plans: plans.items };
+	const people = [...holders.items, ...payments.items].flatMap((x) => x.user_id ?? []);
+	return {
+		open: settings.open,
+		overview,
+		plans: plans.items,
+		holders: holders.items.map((h) => ({ ...h, id: h.user_id })),
+		payments: payments.items,
+		names: await names(event, [...new Set(people)])
+	};
 }

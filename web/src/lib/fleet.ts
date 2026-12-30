@@ -1,5 +1,6 @@
 // The server platform, as pages call it from the browser: the gateway has /v1 on
 // the same origin, so the session cookie goes along.
+import { loaderName } from './tags.ts';
 import { refreshAll } from '$app/navigation';
 import { toast } from '#lib/toast.svelte.ts';
 
@@ -45,6 +46,24 @@ export async function change(...call: Parameters<typeof send>): Promise<boolean>
 	if (answer.ok) await refreshAll();
 	return answer.ok;
 }
+
+/** The id behind a user name, or nothing, which is said in a toast. */
+export async function userOf(name: FormDataEntryValue | null): Promise<string | undefined> {
+	const found = await fetch(`/v1/users/${encodeURIComponent(String(name).trim())}`).catch(() => undefined);
+	if (found?.ok) return (await found.json()).id;
+	toast(
+		found?.status === 404
+			? 'There is nobody with this user name.'
+			: 'This is not working right now. Try again soon.'
+	);
+}
+
+/** "Paper 1.21.4". The lists of projects call what a vanilla server runs "No loader". */
+export const software = (s: { loader: string; game_version: string }) =>
+	`${s.loader === 'vanilla' ? 'Vanilla' : loaderName(s.loader)} ${s.game_version}`;
+
+export const dollars = (cents: number) =>
+	new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
 
 /** For `{@attach}`: loads again every few seconds while the page is in view. */
 export const watch = (seconds: number) => () => {

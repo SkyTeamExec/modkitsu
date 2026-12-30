@@ -6,7 +6,7 @@ use reqwest::{Client, Method, StatusCode, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{Error, Result, loopback::Loopback, offline::Lease, said, secrets::Secrets};
+use crate::{Error, Result, loopback::Loopback, offline::Lease, relay::Ticket, said, secrets::Secrets};
 
 const TOKEN: &str = "modkitsu";
 /// What tokens may not do, such as changing the nickname, needs a session as in a browser.
@@ -82,8 +82,11 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("collections/*", &["GET", "PATCH", "DELETE"]),
     ("collections/*/projects/*", &["PUT", "DELETE"]),
     ("comments/*", &["DELETE"]),
+    ("content/search", &["GET"]),
     ("followers", &["GET"]),
     ("me", &["GET", "PATCH", "DELETE"]),
+    ("loaders", &["GET"]),
+    ("loaders/*/versions", &["GET"]),
     ("me/accounts", &["GET"]),
     ("me/accounts/*", &["DELETE"]),
     ("me/avatar", &["PUT", "DELETE"]),
@@ -106,6 +109,10 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("me/payouts/*", &["DELETE"]),
     ("me/projects", &["GET"]),
     ("me/revenue", &["GET"]),
+    ("me/plan", &["GET"]),
+    ("me/server-invitations", &["GET"]),
+    ("me/server-invitations/*", &["DELETE"]),
+    ("me/server-invitations/*/accept", &["POST"]),
     ("me/sessions", &["GET", "DELETE"]),
     ("me/sessions/*", &["DELETE"]),
     ("me/tokens", &["GET", "POST"]),
@@ -113,6 +120,12 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("moderation/decisions/*/appeal", &["POST"]),
     ("moderation/projects/*/decisions", &["GET"]),
     ("moderation/versions/*/decisions", &["GET"]),
+    ("nodes", &["GET"]),
+    ("nodes/enrollments", &["POST"]),
+    ("nodes/*", &["GET", "PATCH", "DELETE"]),
+    ("nodes/*/members", &["GET", "POST"]),
+    ("nodes/*/members/*", &["PATCH", "DELETE"]),
+    ("nodes/*/metrics", &["GET"]),
     ("organizations", &["POST"]),
     ("organizations/*", &["GET", "PATCH", "DELETE"]),
     ("organizations/*/members", &["PUT"]),
@@ -135,6 +148,17 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("reports", &["POST"]),
     ("search", &["GET"]),
     ("season", &["GET"]),
+    ("servers", &["GET", "POST"]),
+    ("servers/*", &["GET", "PATCH", "DELETE"]),
+    ("servers/*/console", &["POST"]),
+    ("servers/*/content", &["GET", "POST", "PATCH", "DELETE"]),
+    ("servers/*/content/updates", &["GET"]),
+    ("servers/*/files", &["GET", "POST"]),
+    ("servers/*/members", &["GET", "POST"]),
+    ("servers/*/members/*", &["PATCH", "DELETE"]),
+    ("servers/*/metrics", &["GET"]),
+    ("servers/*/power", &["POST"]),
+    ("servers/*/reinstall", &["POST"]),
     ("tags", &["GET"]),
     ("uploads/*/complete", &["POST"]),
     ("users/*", &["GET"]),
@@ -158,6 +182,44 @@ fn allowed(method: &str, path: &str) -> bool {
                 && known.len() == parts.len()
                 && known.iter().zip(&parts).all(|(k, p)| *k == "*" || k == p)
         })
+}
+
+/// An answer that is what was asked for, or what the site has against it.
+async fn well(answer: reqwest::Response) -> Result<reqwest::Response> {
+    if answer.status() == StatusCode::UNAUTHORIZED {
+        return said("Sign in to ModKitsu first.");
+    }
+    if answer.status().is_success() {
+        return Ok(answer);
+    }
+    let status = answer.status();
+    let problem: Value = answer.json().await.unwrap_or_default();
+    match problem["detail"].as_str() {
+        Some(why) => said(format!("ModKitsu refused: {why}.")),
+        None => said(format!("ModKitsu answered {status}.")),
+    }
+}
+
+/// Takes the events of a console apart, of which each is one line. They come in pieces of any size.
+#[derive(Default)]
+pub struct Lines(Vec<u8>);
+
+impl Lines {
+    pub fn take(&mut self, piece: &[u8]) -> Vec<String> {
+        self.0.extend_from_slice(piece);
+        let Some(end) = self.0.iter().rposition(|b| *b == b'\n') else {
+            // No line of a console is as long as this.
+            if self.0.len() > 1 << 20 {
+                self.0.clear();
+            }
+            return Vec::new();
+        };
+        let whole: Vec<u8> = self.0.drain(..=end).collect();
+        String::from_utf8_lossy(&whole)
+            .lines()
+            .filter_map(|line| Some(line.strip_prefix("data: ")?.to_owned()))
+            .collect()
+    }
 }
 
 /// The session that an answer sets, which is empty where it ends.
@@ -216,6 +278,76 @@ impl ModKitsu {
         Ok(Some(answer.error_for_status()?))
     }
 
+    /// A question like the site would send it, with the session that only this side knows.
+    async fn as_page(&self, method: Method, url: Url) -> Result<reqwest::RequestBuilder> {
+        let session = self.secrets.get(SESSION);
+        let with = |request: reqwest::RequestBuilder| match &session {
+            Some(session) => request.header("cookie", format!("{COOKIE}={session}")),
+            None => request,
+        };
+        let request = with(self.client.request(method.clone(), url));
+        if method == Method::GET {
+            return Ok(request);
+        }
+        // An answer without a proof, as to nobody, makes the site refuse what follows.
+        let me = with(self.client.get(self.url("/v1/me"))).timeout(Duration::from_secs(30));
+        let me: Value = me.send().await?.json().await.unwrap_or_default();
+        Ok(request.header("x-csrf-token", me["csrf_token"].as_str().unwrap_or_default()))
+    }
+
+    /// Something of a server that no page asks for by itself: what comes back is long, or not for it.
+    async fn of_server(
+        &self,
+        method: Method,
+        id: &str,
+        part: &str,
+        query: &str,
+    ) -> Result<reqwest::RequestBuilder> {
+        if !name(id) {
+            return said("This is no server of ModKitsu.");
+        }
+        let mut url = Url::parse(&self.url(&format!("/v1/servers/{id}/{part}")))
+            .map_err(|e| Error::Said(e.to_string()))?;
+        url.set_query((!query.is_empty()).then_some(query));
+        self.as_page(method, url).await
+    }
+
+    /// The way into a server through a relay, once.
+    pub(crate) async fn ticket(&self, server: &str) -> Result<Ticket> {
+        let request = self.of_server(Method::POST, server, "relay-ticket", "").await?;
+        let answer = request.timeout(Duration::from_secs(15)).send().await?;
+        Ok(well(answer).await?.json().await?)
+    }
+
+    /// What a server writes, for as long as somebody reads it: `Lines` takes it apart.
+    pub async fn console(&self, server: &str) -> Result<reqwest::Response> {
+        well(
+            self.of_server(Method::GET, server, "console", "")
+                .await?
+                .send()
+                .await?,
+        )
+        .await
+    }
+
+    /// A file on a server. `query` names it, as `path=`.
+    pub async fn server_file(&self, server: &str, query: &str) -> Result<reqwest::Response> {
+        let request = self
+            .of_server(Method::GET, server, "files/content", query)
+            .await?;
+        well(request.send().await?).await
+    }
+
+    pub async fn put_server_file(&self, server: &str, query: &str, content: Vec<u8>) -> Result<()> {
+        let request = self
+            .of_server(Method::PUT, server, "files/content", query)
+            .await?;
+        let request = request
+            .header("content-type", "application/octet-stream")
+            .body(content);
+        well(request.send().await?).await.map(drop)
+    }
+
     /// Asks the API like the site does, with the session that only this side knows.
     pub async fn ask(&self, asked: Asked) -> Result<Answered> {
         let Asked {
@@ -228,24 +360,15 @@ impl ModKitsu {
         if !allowed(&method, &path) {
             return said("This is only possible on the site.");
         }
-        let session = self.secrets.get(SESSION);
-        let with = |request: reqwest::RequestBuilder| match &session {
-            Some(session) => request.header("cookie", format!("{COOKIE}={session}")),
-            None => request,
-        };
         let mut url =
             Url::parse(&self.url(&format!("/v1/{path}"))).map_err(|e| Error::Said(e.to_string()))?;
         url.set_query((!query.is_empty()).then_some(&query));
-        // To complete an upload the site reads the whole file.
-        let patience = Duration::from_secs(if path.ends_with("/complete") { 300 } else { 30 });
+        // To complete an upload the site reads the whole file, and what is put on a server is
+        // downloaded there first, with all it needs.
+        let long = path.ends_with("/complete") || path.ends_with("/content");
+        let patience = Duration::from_secs(if long { 300 } else { 30 });
         let method = Method::from_bytes(method.as_bytes()).map_err(|e| Error::Said(e.to_string()))?;
-        let mut request = with(self.client.request(method.clone(), url)).timeout(patience);
-        if method != Method::GET {
-            // An answer without a proof, as to nobody, makes the site refuse what follows.
-            let me = with(self.client.get(self.url("/v1/me"))).timeout(Duration::from_secs(30));
-            let me: Value = me.send().await?.json().await.unwrap_or_default();
-            request = request.header("x-csrf-token", me["csrf_token"].as_str().unwrap_or_default());
-        }
+        let mut request = self.as_page(method, url).await?.timeout(patience);
         if !body.is_empty() {
             request = request.header("content-type", kind).body(body);
         }

@@ -28,13 +28,15 @@ func fakeUpstream(t *testing.T) Sources {
 		var body string
 		switch r.URL.Path {
 		case "/mc/game/version_manifest_v2.json":
-			body = `{"versions":[{"id":"26.4.1","type":"release","url":"` + s.URL + `/v.json"},{"id":"old","type":"old_beta","url":""}]}`
+			body = `{"versions":[{"id":"26.4.2","type":"release","url":"` + s.URL + `/v.json"},{"id":"26.4.1","type":"release","url":"` + s.URL + `/v.json"},{"id":"old","type":"old_beta","url":""}]}`
 		case "/v.json":
 			body = `{"javaVersion":{"majorVersion":25},"downloads":{"server":{"url":"https://example.net/server.jar","sha1":"aa"}}}`
 		case "/v3/projects/paper":
 			body = `{"versions":{"26.4":["26.4.1","26.4.1-rc-1"],"1.21":["1.21.11"]}}`
 		case "/v3/projects/paper/versions/26.4.1/builds/latest":
 			body = `{"id":94,"channel":"BETA","downloads":{"server:default":{"url":"https://example.net/paper.jar","checksums":{"sha256":"bb"}}}}`
+		case "/v3/projects/paper/versions/26.4.2/builds/latest":
+			body = `{"id":7,"channel":"STABLE","downloads":{"server:default":{"url":"https://example.net/paper-new.jar","checksums":{"sha256":"dd"}}}}`
 		case "/v2/versions/game", "/v2/versions/loader", "/v2/versions/installer":
 			body = `[{"version":"26.4.1","stable":true}]`
 		case "/v3/assets/latest/25/hotspot":
@@ -59,6 +61,7 @@ type fakeNode struct {
 	fail  string
 	typed []chan string // open console streams
 	files map[string][]byte
+	jars  map[string]bool // what is in the folder of mods or plugins; nil: there is no such folder
 }
 
 func (n *fakeNode) ReadFile(_ context.Context, _ uuid.UUID, path string, send func(int64, io.Reader) error) error {
@@ -146,6 +149,32 @@ func (n *fakeNode) handle(_ context.Context, c nodeproto.Command) (any, error) {
 		_ = json.Unmarshal(c.Payload, &op)
 		if op.Path == "broken" {
 			return nil, errors.New("disk is full")
+		}
+		if op.From != nil && op.From.SHA512 == "damaged" {
+			return nil, errors.New("the download does not match its hash")
+		}
+		switch folder, name, _ := strings.Cut(op.Path, "/"); {
+		case folder != "plugins" && op.Op != "delete":
+		case op.Op == "list" && n.jars == nil:
+			return nil, errors.New("openat plugins: no such file or directory")
+		case op.Op == "list":
+			list := []nodeproto.FileEntry{{Name: "a folder", Dir: true}, {Name: "notes.txt"}}
+			for jar := range n.jars {
+				list = append(list, nodeproto.FileEntry{Name: jar, Size: 7})
+			}
+			return list, nil
+		case op.Op == "fetch":
+			if n.jars == nil {
+				n.jars = map[string]bool{}
+			}
+			n.jars[name] = true
+		case op.Op == "rename":
+			delete(n.jars, name)
+			n.jars[strings.TrimPrefix(op.To, "plugins/")] = true
+		case op.Op == "delete":
+			for _, p := range op.Paths {
+				delete(n.jars, strings.TrimPrefix(p, "plugins/"))
+			}
 		}
 		if op.Op == "list" {
 			return []nodeproto.FileEntry{{Name: "in " + op.Path}}, nil
@@ -278,6 +307,25 @@ func TestServerLifecycle(t *testing.T) {
 	a.want(t, &plain, "POST", path+"/reinstall", "", 403, "mfa_required")
 	a.want(t, one, "POST", path+"/reinstall", "", 202, "")
 	a.waitStatus(t, one, id, "stopped")
+
+	// Another version of the game, but not under a server that runs.
+	newer := `{"game_version":"26.4.2"}`
+	a.want(t, one, "POST", path+"/reinstall", `{"game_version":"1.0"}`, 422, "unknown_version")
+	a.want(t, one, "POST", path+"/power", `{"action":"start"}`, 202, "")
+	a.waitStatus(t, one, id, "running")
+	a.want(t, one, "POST", path+"/reinstall", newer, 409, "running")
+	a.want(t, one, "POST", path+"/power", `{"action":"stop"}`, 202, "")
+	a.waitStatus(t, one, id, "stopped")
+	a.want(t, one, "POST", path+"/reinstall", newer, 202, "")
+	a.waitStatus(t, one, id, "stopped")
+	if r := a.want(t, one, "GET", path, "", 200, ""); r.S("game_version") != "26.4.2" || r.S("build") != "7 stable" {
+		t.Fatalf("version: %s", r.Raw)
+	}
+	told := n.commands(nodeproto.ServerApply)
+	if last := told[len(told)-1]; !strings.Contains(last, "paper-new.jar") {
+		t.Fatalf("the node was told %s", last)
+	}
+
 	a.want(t, one, "DELETE", path, "", 204, "")
 	a.want(t, one, "GET", path, "", 404, "")
 	within10s(t, "delete did not reach the node", func() bool { return len(n.commands(nodeproto.ServerDelete)) == 1 })

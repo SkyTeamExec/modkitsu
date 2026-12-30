@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -72,6 +73,8 @@ func (h Host) fetch(ctx context.Context, w io.Writer, d nodeproto.Download) erro
 	var sum hash.Hash
 	want := ""
 	switch {
+	case d.SHA512 != "":
+		sum, want = sha512.New(), d.SHA512
 	case d.SHA256 != "":
 		sum, want = sha256.New(), d.SHA256
 	case d.SHA1 != "":

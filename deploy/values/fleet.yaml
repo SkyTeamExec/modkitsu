@@ -1,7 +1,8 @@
 image:
   repository: ghcr.io/skyteamexec/modkitsu/fleet
   tag: dev
-paths: [/v1/agent, /agent.sh, /agent, /v1/listings, /v1/nodes, /v1/servers, /v1/loaders, /v1/commands, /v1/me/plan, /v1/me/server-invitations, /v1/admin/fleet]
+paths: [/v1/agent, /v1/relay, /agent.sh, /agent, /v1/listings, /v1/nodes, /v1/servers, /v1/loaders, /v1/commands, /v1/me/plan, /v1/me/server-invitations, /v1/admin/fleet]
+upstreams: [catalog, search]
 grpcPort: 9090
 tls: true
 env:
@@ -10,3 +11,6 @@ env:
   OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
   TRUSTED_PROXY_HOPS: "1"
   IDENTITY_ADDR: identity:9090
+  # What fits a server, and where its files are.
+  CATALOG_URL: http://catalog
+  SEARCH_URL: http://search

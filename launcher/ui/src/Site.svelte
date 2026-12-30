@@ -58,7 +58,7 @@
 		margin-bottom: 0.75rem;
 	}
 	/* The launcher has a way back on every page. */
-	.site :global(.button.back) {
+	.site :global(a.back) {
 		display: none;
 	}
 </style>

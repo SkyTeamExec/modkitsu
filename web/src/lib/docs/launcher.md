@@ -26,7 +26,7 @@ Needs [Rust](https://rustup.rs), [Bun](https://bun.sh) and what
     bun run tauri dev --features demo         # Play starts Mojang's demo for whoever has no account
     bun run tauri build    # the installer for this system, in ../target/release/bundle
 
-    cd .. && cargo test                       # add `-- --ignored` to ask Mojang for the real list
+    cd .. && cargo test                       # needs openssl; add `-- --ignored` to ask Mojang for the real list
     cargo clippy --all-targets -- -D warnings
     cd ui && bun run check && bun run lint && bun run test
 
@@ -52,6 +52,13 @@ the window and has **Quit**. Starting the launcher again only shows the one that
 
 On Linux this needs `libayatana-appindicator` (the `.deb` asks for it). A desktop that shows no tray icons
 (GNOME without an extension) gets the window back by starting the launcher again.
+
+## Game servers
+
+**Servers** shows the servers and nodes of the account, with the pages of the site. **Join** there takes an instance that
+fits the server, or makes one, and starts the game on that server. If the server is behind a relay, the launcher asks
+ModKitsu for a ticket and opens a door on `127.0.0.1` that leads there for as long as the game runs
+(`core/src/relay.rs`). Other programs on the computer can use that door meanwhile.
 
 ## Playing offline
 

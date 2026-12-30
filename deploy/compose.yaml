@@ -437,6 +437,8 @@ services:
       <<: *fleet-env
       DATABASE_URL: postgres://fleet_app:dev-only-fleet-password@postgres:5432/fleet?sslmode=disable # DEV ONLY
       PUBLIC_URL: http://localhost:8080
+      CATALOG_URL: http://catalog:8080
+      SEARCH_URL: http://search:8080
       GRPC_TLS_CERT: /certs/fleet/tls.crt
       GRPC_TLS_KEY: /certs/fleet/tls.key
       GRPC_TLS_CA: /certs/fleet/ca.crt

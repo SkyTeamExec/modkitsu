@@ -343,6 +343,8 @@ services:
       DATABASE_URL: postgres://fleet_app:${FLEET_DB_PASSWORD}@postgres:5432/fleet?sslmode=disable
       DATABASE_RUNTIME_ROLE: fleet_app
       PUBLIC_URL: https://${SITE_HOST}
+      CATALOG_URL: http://catalog:8080
+      SEARCH_URL: http://search:8080
     volumes: [{type: volume, source: certs, target: /tls, read_only: true, volume: {subpath: fleet}}]
     depends_on:
       certs: {condition: service_completed_successfully}
@@ -515,6 +517,12 @@ services:
                                 # The agent keeps one WebSocket open: no time limit on it.
                                 - match: {path: /v1/agent}
                                   route: {cluster: fleet, timeout: 0s, upgrade_configs: [{upgrade_type: websocket}]}
+                                - match: {path_separated_prefix: /v1/agent/transfers}
+                                  route: {cluster: fleet, timeout: 0s}
+                                - match: {path: /v1/relay}
+                                  route: {cluster: fleet, timeout: 0s, upgrade_configs: [{upgrade_type: websocket}]}
+                                - match: {path_separated_prefix: /v1/relay}
+                                  route: {cluster: fleet, timeout: 30s}
                                 - match: {path_separated_prefix: /v1/agent}
                                   route: {cluster: fleet, timeout: 30s}
                                 - match: {path: /agent.sh}
@@ -528,7 +536,8 @@ services:
                                 # Files stream through, however large.
                                 - match: {safe_regex: {regex: "/v1/servers/[^/]+/files(/content)?"}}
                                   route: {cluster: fleet, timeout: 0s}
-                                - match: {path_separated_prefix: /v1/agent/transfers}
+                                # The node downloads what is installed before this answers.
+                                - match: {safe_regex: {regex: "/v1/servers/[^/]+/content(/updates)?"}}
                                   route: {cluster: fleet, timeout: 0s}
                                 # A console is read for as long as someone watches.
                                 - match: {safe_regex: {regex: "/v1/servers/[^/]+/console"}}

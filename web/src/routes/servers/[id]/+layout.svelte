@@ -1,9 +1,9 @@
 <script lang="ts">
 	import Head from '#lib/components/Head.svelte';
+	import HostHead from '#lib/components/HostHead.svelte';
 	import Icon from '#lib/components/Icon.svelte';
-	import SideNav from '#lib/components/SideNav.svelte';
-	import Status from '#lib/components/Status.svelte';
-	import { change, watch } from '#lib/fleet.ts';
+	import Notice from '#lib/components/Notice.svelte';
+	import { change, software, watch } from '#lib/fleet.ts';
 
 	let { data, children } = $props();
 	let s = $derived(data.server);
@@ -11,62 +11,48 @@
 	let settling = $derived(['installing', 'starting', 'stopping'].includes(s.status));
 	let up = $derived(['starting', 'running', 'stopping'].includes(s.status));
 	const power = (action: string) => change(data.csrf, 'POST', `/v1/servers/${s.id}/power`, { action });
-	let parts = $derived([
-		{ href: `/servers/${s.id}`, label: 'Console', icon: 'code' as const },
-		...(may.has('console.read')
-			? [{ href: `/servers/${s.id}/usage`, label: 'Usage', icon: 'charts' as const }]
-			: []),
-		...(may.has('file.read')
-			? [{ href: `/servers/${s.id}/files`, label: 'Files', icon: 'folder' as const }]
-			: []),
-		...(may.has('members')
-			? [{ href: `/servers/${s.id}/members`, label: 'Members', icon: 'people' as const }]
-			: []),
-		{ href: `/servers/${s.id}/settings`, label: 'Settings', icon: 'settings' as const }
-	]);
+	let tabs = $derived.by(() => {
+		const at = `/servers/${s.id}`;
+		const list: [string, string][] = [[at, 'Overview']];
+		if (may.has('console.read')) list.push([`${at}/console`, 'Console']);
+		if (may.has('file.read'))
+			list.push([`${at}/content`, s.loader === 'fabric' ? 'Mods' : 'Plugins'], [`${at}/files`, 'Files']);
+		if (may.has('members')) list.push([`${at}/members`, 'Members']);
+		return [...list, [`${at}/settings`, 'Settings'] as [string, string]];
+	});
 </script>
 
 <Head title={s.name} />
 
 <div class="stack">
 	{#key settling}<span hidden {@attach watch(settling ? 3 : 10)}></span>{/key}
-	<a href="/servers" class="back"><Icon name="back" />Your servers</a>
-	<div class="row head">
-		<div>
-			<h1>{s.name}</h1>
-			<p class="muted">
-				<Status status={s.status} />
-				{s.loader}
-				{s.game_version}, port {s.port}{#if s.status === 'running'}, {s.memory_used_mb} of {s.memory_mb} MB{/if}
-			</p>
-		</div>
-		{#if may.has('power')}
-			<div class="row">
-				<button class="primary" disabled={up || s.status === 'installing'} onclick={() => power('start')}>
-					<Icon name="play" />Start
-				</button>
-				<button disabled={!up} onclick={() => power('restart')}><Icon name="history" />Restart</button>
-				<button disabled={!up} onclick={() => power('stop')}><Icon name="stop" />Stop</button>
-				{#if s.status === 'stopping'}<button class="danger" onclick={() => power('kill')}>
-						Force stop
-					</button>{/if}
-			</div>
-		{/if}
-	</div>
-	{#if s.error}<p class="problem" role="alert">{s.error}</p>{/if}
-	<SideNav label="Server" {parts} />
+	<HostHead id={s.id} name={s.name} status={s.status} loader={s.loader} back="/servers" {tabs}>
+		{#snippet facts()}
+			<span>{software(s)}</span>
+			<span>
+				<Icon name={s.relay ? 'link' : 'globe'} />{s.relay ? 'Through the relay' : `Port ${s.port}`}
+			</span>
+			{#if data.node}<span><Icon name="client" />{data.node.name}</span>{/if}
+		{/snippet}
+		{#snippet actions()}
+			{#if may.has('power')}
+				{#if up}
+					<button onclick={() => power('restart')} disabled={s.status === 'stopping'}>
+						<Icon name="history" />Restart
+					</button>
+					{#if s.status === 'stopping'}
+						<button class="danger" onclick={() => power('kill')}><Icon name="stop" />Force stop</button>
+					{:else}
+						<button onclick={() => power('stop')}><Icon name="stop" />Stop</button>
+					{/if}
+				{:else}
+					<button class="primary" disabled={s.status === 'installing'} onclick={() => power('start')}>
+						<Icon name="play" />Start
+					</button>
+				{/if}
+			{/if}
+		{/snippet}
+	</HostHead>
+	{#if s.error}<div role="alert"><Notice tone="bad"><p>{s.error}</p></Notice></div>{/if}
 	{@render children()}
 </div>
-
-<style>
-	.back {
-		justify-self: start;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.3rem;
-	}
-	.problem {
-		color: var(--bad);
-		overflow-wrap: anywhere;
-	}
-</style>

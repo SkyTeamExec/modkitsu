@@ -16,6 +16,7 @@ import (
 )
 
 const (
+	permJoin           = "join" // through the relay
 	permConsoleRead    = "console.read"
 	permConsoleCommand = "console.command"
 	permPower          = "power"
@@ -28,19 +29,21 @@ const (
 )
 
 const (
+	rolePlayer   = "player"
 	roleViewer   = "viewer"
 	roleOperator = "operator"
 	roleAdmin    = "admin"
 )
 
 // Each role has what the one below it has, and more.
-var roles = []string{roleViewer, roleOperator, roleAdmin}
+var roles = []string{rolePlayer, roleViewer, roleOperator, roleAdmin}
 
 var rolePermissions = map[string][]string{
-	roleViewer: {permConsoleRead},
+	rolePlayer: {permJoin},
+	roleViewer: {permJoin, permConsoleRead},
 	// file.read opens files that hold plugin credentials, so viewers have not got it.
-	roleOperator: {permConsoleRead, permConsoleCommand, permPower, permFileRead},
-	roleAdmin:    {permConsoleRead, permConsoleCommand, permPower, permFileRead, permFileWrite, permStartup, permMembers},
+	roleOperator: {permJoin, permConsoleRead, permConsoleCommand, permPower, permFileRead},
+	roleAdmin:    {permJoin, permConsoleRead, permConsoleCommand, permPower, permFileRead, permFileWrite, permStartup, permMembers},
 }
 
 func ownerPermissions() []string {
@@ -132,7 +135,7 @@ type change struct {
 // check holds a change to what the caller may hand out. Custom startup is the
 // owner's alone to give, as is any role at or above the caller's own.
 func (c *change) check(s scoped, me uuid.UUID) error {
-	bad := httpx.Invalid("invalid_member", "give someone other than the owner a role: admin, operator or viewer")
+	bad := httpx.Invalid("invalid_member", "give someone other than the owner a role: admin, operator, viewer or player")
 	rank := slices.Index(roles, c.Role)
 	if rank < 0 || c.UserID == uuid.Nil || c.UserID == s.owner {
 		return bad
@@ -257,6 +260,9 @@ func (a *api) changeMember(kind string) func(http.ResponseWriter, *http.Request)
 			return err
 		}
 		a.hub.shut(in.UserID) // an open console asks again, under the new role
+		if slices.Contains(in.Revoked, permJoin) {
+			a.hub.kick(func(p slot) bool { return p.User == in.UserID && (p.Server == s.id || p.node == s.id) })
+		}
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
@@ -304,6 +310,7 @@ func (a *api) removeMember(kind string) func(http.ResponseWriter, *http.Request)
 			return err
 		}
 		a.hub.shut(user)
+		a.hub.kick(func(p slot) bool { return p.User == user && (p.Server == s.id || p.node == s.id) })
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}

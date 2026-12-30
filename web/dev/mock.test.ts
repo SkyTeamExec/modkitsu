@@ -281,3 +281,61 @@ test('skins: the one that is worn is on the profile', async () => {
 	await as('player', 'DELETE', `/v1/me/skins/${id}`);
 	expect((await as('kitsune', 'GET', '/v1/me/skins')).body.items).toHaveLength(1);
 });
+
+test('the buttons of the server pages have an answer', async () => {
+	// Their addresses are put together, so they are found by their shape.
+	const known = Object.keys(routes).map((route) => {
+		const [method, path] = route.split(' ') as [string, string];
+		return [method, new RegExp(`^${path.replace(/\{[^}]+\}/g, '[^/]+')}$`)] as const;
+	});
+	for (const [method, path] of [
+		['POST', '/v1/nodes/enrollments'],
+		...['PATCH', 'DELETE'].flatMap((m) => [
+			...['nodes', 'servers', 'nodes/x/members', 'servers/x/members'].map((p) => [m, `/v1/${p}/y`]),
+			[m, '/v1/servers/x/content'],
+			[m, '/v1/admin/fleet/relays/x']
+		]),
+		...['', '/x/power', '/x/reinstall', '/x/console', '/x/files', '/x/content', '/x/members'].map((p) => [
+			'POST',
+			`/v1/servers${p}`
+		]),
+		['POST', '/v1/nodes/x/members'],
+		['POST', '/v1/me/server-invitations/x/accept'],
+		['DELETE', '/v1/me/server-invitations/x'],
+		['PUT', '/v1/admin/fleet/settings'],
+		['PUT', '/v1/admin/fleet/users/x/plan'],
+		['POST', '/v1/admin/fleet/plans'],
+		['PATCH', '/v1/admin/fleet/plans/x'],
+		['POST', '/v1/admin/fleet/relays']
+	] as [string, string][])
+		expect([method, path, known.some(([m, p]) => m === method && p.test(path))]).toEqual([
+			method,
+			path,
+			true
+		]);
+});
+
+test('servers take plugins, files and commands', async () => {
+	const [server] = (await as('kitsune', 'GET', '/v1/servers')).body.items;
+	const at = `/v1/servers/${server.id}`;
+	const found = (await as('kitsune', 'GET', '/v1/content/search?type=plugin&loader=paper')).body.items;
+	expect(found.length).toBeGreaterThan(1);
+	const wanted = found.at(-1);
+	const install = { source: wanted.sources[0].source, project_id: wanted.id };
+	expect((await as('kitsune', 'POST', `${at}/content`, install)).body.items).toHaveLength(1);
+	const listed = (await as('kitsune', 'GET', `${at}/content`)).body.items;
+	expect(listed.at(-1).title).toBe(wanted.title);
+	expect((await as('kitsune', 'GET', `${at}/content/updates`)).body.items).toHaveLength(1);
+
+	const file = `${at}/files/content?path=notes.txt`;
+	const headers = { cookie: '__Host-session=kitsune' };
+	await handle(new Request(site + file, { method: 'PUT', headers, body: 'not: json' }));
+	expect(await (await handle(new Request(site + file, { headers }))).text()).toBe('not: json');
+	expect((await handle(new Request(site + file))).status).toBe(401);
+
+	expect((await as('kitsune', 'POST', `${at}/power`, { action: 'stop' })).status).toBe(204);
+	expect((await as('kitsune', 'GET', at)).body.status).toBe('stopping');
+	expect((await as('kitsune', 'GET', '/v1/admin/fleet/overview')).status).toBe(403);
+	const { income } = (await as('tanuki', 'GET', '/v1/admin/fleet/overview')).body;
+	expect(income).toHaveLength(12);
+});

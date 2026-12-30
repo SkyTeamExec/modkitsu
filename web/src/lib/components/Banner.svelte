@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { HEIGHT, scene, WIDTH } from './banner.ts';
+	import { HEIGHT, scene, WIDTH } from '#lib/banner.ts';
 	// Only for the eyes: what stands beside it says whose it is.
 	let { seed }: { seed: string } = $props();
 	const id = $props.id();

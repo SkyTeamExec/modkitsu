@@ -1,0 +1,40 @@
+# Release the agent of nodes
+
+Agents replace themselves only by a build that was signed with a key that is not on any server, so whoever breaks into
+the site cannot put a program on the nodes. Until that key exists, agents never update themselves, and people run the
+install command again.
+
+## Once: make the key
+
+On a computer that serves nothing, in this repository:
+
+    go run ./agent/release keygen <file outside the repository>
+
+Put the line it prints (`var PublicKey = …`) in `agent/update/update.go` and commit that. Keep a copy of the file
+offline. If it is lost, nodes can only be updated by hand; if it is stolen, make a new one, and have every node
+installed again. Agents that were installed before the key existed need that once too.
+
+## For each version
+
+1. Raise `Version` in `agent/update/update.go`.
+2. `go run ./agent/release sign <file>` writes `agent/release.json`. Use the Go version of the `Dockerfile`: the bytes
+   have to be the same as those that the image builds.
+3. Commit both, and deploy `fleet`. It offers the update only if its builds are the ones
+   that were signed; otherwise its log says so.
+
+Nodes ask a few times a day. An agent that does not connect after an update goes back to the one before it. Servers keep
+running meanwhile. The owner of a machine can switch updates off with `"auto_update": false` in
+`/etc/modkitsu/policy.json`.
+
+## Running your own ModKitsu
+
+An agent downloads only from the hosts in its policy. The default has those of modkitsu.com, so nodes of another
+installation need this in `/etc/modkitsu/policy.json` before plugins and mods of that site can be installed. The list
+replaces the default one, so name all that are needed (`DefaultPolicy` in `agent/host/host.go`), then run
+`systemctl restart modkitsu-agent modkitsu-helper`:
+
+    {"download_hosts": ["piston-data.mojang.com", "fill-data.papermc.io", "meta.fabricmc.net", "github.com",
+      "release-assets.githubusercontent.com", "objects.githubusercontent.com", "cdn.modrinth.com",
+      "files.example.com"]}
+
+Machines whose policy has its own `download_hosts` since before content could be installed need the new hosts too.

@@ -1,6 +1,6 @@
 # Architecture
 
-Ten small services in Go, a website in SvelteKit, and engines that each do one thing. This page is the
+Eleven small services in Go, a website in SvelteKit, and engines that each do one thing. This page is the
 short version; [design.md](design.md) (in Indonesian) has the reasons and the database schemas.
 
 ## Services
@@ -17,6 +17,11 @@ short version; [design.md](design.md) (in Indonesian) has the reasons and the da
 | notification | inbox and preferences | tells people; email goes through Novu, which is optional, to the address identity has. Tells open pages that something changed, over WebTransport or server-sent events |
 | analytics | views and downloads in ClickHouse | daily numbers without bots |
 | revenue | a ledger that is only added to | shares of advertising income, withdrawals that a person sends |
+| fleet | nodes, game servers, their members, plans and relays | sends typed commands to the agents on people's own machines, and keeps no files, worlds or logs of them |
+
+Two more programs run elsewhere. The **agent** (`agent/`) is on a machine that somebody added as a node; it only
+connects outwards, and does only what is in `platform/nodeproto`. A **relay** (`relay/`) carries players to servers
+that no port was opened for.
 
 `ping` is the template that a new service is copied from.
 

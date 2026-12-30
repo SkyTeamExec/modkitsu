@@ -1,6 +1,7 @@
 // The pages of web/ ask with fetch. What is meant for ModKitsu goes through Rust, which has the session.
 import { api } from '../api.ts';
-import { app } from '../state.svelte.ts';
+import { toast } from '#web/lib/toast.svelte.ts';
+import { act, app } from '../state.svelte.ts';
 import { post } from './pages.svelte.ts';
 
 const real = window.fetch.bind(window);
@@ -8,6 +9,71 @@ const real = window.fetch.bind(window);
 /** Pictures of people and skins come as a path on the site. No text can hold this: its quotes are escaped. */
 export const whole = (json: string, site: string) =>
 	json.replace(/"(avatar_url|url)":"(?=\/v1\/)/g, `"$1":"${site}`);
+
+/** A file on a server, which can be any bytes: `ask` only carries text. */
+const fileOf = (url: URL) => /^\/v1\/servers\/([^/]+)\/files\/content$/.exec(url.pathname)?.[1];
+
+/** Saves what a link of the site downloads. False if it is none that has to come through here. */
+export function save(link: HTMLAnchorElement): boolean {
+	const url = new URL(link.getAttribute('href') ?? '', location.origin);
+	const server = link.hasAttribute('download') && fileOf(url);
+	if (!server) return false;
+	void act('save', async () => {
+		const name = link.download || 'file';
+		if (await api.saveServerFile({ server, query: url.search.slice(1), name })) toast(`${name} saved`);
+	});
+	return true;
+}
+
+let turn = Date.now();
+/** The console of a server, as lib of web/ opens it. There is one at a time. */
+class Console {
+	static readonly [Symbol.toStringTag] = 'EventSource';
+	static readonly CLOSED = 2;
+	readyState = 0;
+	onopen?: () => void;
+	onmessage?: (e: { data: string }) => void;
+	onerror?: () => void;
+	#turn = 0;
+	#server: string;
+	#again?: ReturnType<typeof setTimeout>;
+	constructor(path: string) {
+		this.#server = /^\/v1\/servers\/([^/]+)\/console$/.exec(path)![1]!;
+		// Whoever makes it says what to call only afterwards.
+		this.#again = setTimeout(() => void this.#read());
+	}
+	async #read() {
+		const mine = (this.#turn = ++turn);
+		const over = (state: number) => {
+			if (this.readyState === Console.CLOSED || this.#turn !== mine) return;
+			this.readyState = state;
+			this.onerror?.();
+			if (state === 0) this.#again = setTimeout(() => void this.#read(), 3000);
+		};
+		let opened = false;
+		await api
+			.console(mine, this.#server, (lines) => {
+				if (this.readyState === Console.CLOSED) return;
+				if (!opened) {
+					opened = true;
+					this.readyState = 1;
+					this.onopen?.();
+				}
+				for (const data of lines) this.onmessage?.({ data });
+			})
+			// What the site refused is not tried again; a connection that broke is.
+			.then(
+				() => over(0),
+				() => over(opened ? 0 : Console.CLOSED)
+			);
+	}
+	close() {
+		this.readyState = Console.CLOSED;
+		clearTimeout(this.#again);
+		void api.console(++turn, null, () => {});
+	}
+}
+window.EventSource = Console as unknown as typeof EventSource;
 
 window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 	// An action of the open page, from lib/upload.ts.
@@ -18,6 +84,17 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 	const ours = url.origin === location.origin || url.origin === app.site;
 	if (!ours || !url.pathname.startsWith('/v1/')) return real(input, init);
 	if (/\/(skins|avatar)\//.test(url.pathname)) return new Response(await api.skinPicture({ url: url.href }));
+	const server = fileOf(url);
+	if (server) {
+		const query = url.search.slice(1);
+		try {
+			if (request.method === 'GET') return new Response(await api.serverFile({ server, query }));
+			await api.putServerFile(server, query, await request.arrayBuffer());
+			return new Response(null, { status: 204 });
+		} catch (cause) {
+			return Response.json({ detail: String(cause) }, { status: 502 });
+		}
+	}
 	const { status, body } = await api.ask({
 		of: {
 			method: request.method,

@@ -32,6 +32,9 @@ export type View =
 	/** One of the site, as kit/pages.svelte.ts runs it. */
 	| SiteView;
 
+/** Where in the game somebody wants to be at once: a world here, or a server on ModKitsu by its id. */
+export type To = { world?: string; server?: string };
+
 export const app = $state({
 	views: [{ page: 'home' }] as View[],
 	settings: { theme: 'system', tray: true, hide_in_game: true, renew: true } as Settings,
@@ -47,7 +50,7 @@ export const app = $state({
 	/** The site wants a code before it shows what is one's own. */
 	owesCode: false,
 	/** What is to be played as soon as there is an account for it. */
-	asks: null as { id: string; world?: string } | null,
+	asks: null as { id: string; to: To } | null,
 	/** A launcher newer than this one. */
 	newer: null as Newer | null,
 	job: null as Job | null,
@@ -127,7 +130,7 @@ export const lookAtLease = async () => void (app.lease = await api.offlineLease(
 /** Whether the button can be offered. The launcher itself looks again before it starts the game. */
 export const playsOffline = () => aboutLease(app.lease).valid && !!app.players?.all.length;
 
-export async function play(id: string, world?: string) {
+export async function play(id: string, to: To = {}) {
 	let mode: AuthMode = 'microsoft';
 	if (app.players && !app.players.active) {
 		await lookAtLease();
@@ -135,11 +138,11 @@ export async function play(id: string, world?: string) {
 	}
 	if (mode === 'demo' && !app.players?.demo) {
 		app.problem = '';
-		app.asks = { id, world };
+		app.asks = { id, to };
 		return;
 	}
 	await act(`play ${id}`, async () => {
-		await api.play({ id, mode, ...(world && { world }) });
+		await api.play({ id, mode, ...to });
 		await reload();
 	});
 }

@@ -17,7 +17,7 @@ use modkitsu_core::{
     settings::Settings,
 };
 use serde::Serialize;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 
 /// What Microsoft calls this launcher. No secret, but it has to be registered: see launcher/README.md.
 const CLIENT_ID: Option<&str> = option_env!("MODKITSU_MS_CLIENT_ID");
@@ -81,6 +81,8 @@ pub struct Launcher {
     pub crash: Mutex<Option<Crash>>,
     /// A `modkitsu://` link that nobody has looked at yet.
     pub link: Mutex<Option<String>>,
+    /// Which console is read: a page counts its wishes, and only the last one goes on.
+    pub console: watch::Sender<u64>,
     /// Two jobs could write the same file, so they wait for each other.
     turn: tokio::sync::Mutex<()>,
     now: Mutex<Option<Now>>,
@@ -121,6 +123,7 @@ impl Launcher {
             games: Mutex::default(),
             crash: Mutex::default(),
             link: Mutex::default(),
+            console: watch::Sender::default(),
             turn: tokio::sync::Mutex::default(),
             now: Mutex::default(),
         })

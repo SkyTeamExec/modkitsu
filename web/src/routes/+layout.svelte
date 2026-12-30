@@ -118,6 +118,8 @@
 	];
 	let here = $derived.by(() => {
 		const type = page.url.searchParams.get('type');
+		// Reached from the servers, and not listed by themselves.
+		if (/^\/nodes(\/|$)/.test(page.url.pathname)) return '/servers/nodes';
 		return page.url.pathname + (page.url.pathname === '/search' && type ? `?type=${type}` : '');
 	});
 	const current = (href: string) =>

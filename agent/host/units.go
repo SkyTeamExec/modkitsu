@@ -24,10 +24,14 @@ func javaArgs(s nodeproto.Server) []string {
 // directory and its port, and nothing else.
 func (h Host) container(s nodeproto.Server, runAs string) []string {
 	port := strconv.Itoa(s.Port)
+	open := port + ":" + port
+	if s.Local {
+		open = "127.0.0.1:" + open
+	}
 	args := []string{"/usr/bin/" + s.Runtime, "run", "--rm", "-i", "--name", unit(s.ID), "--user", runAs,
 		"--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only", "--tmpfs", "/tmp",
 		"--memory", strconv.Itoa(s.MemoryMB) + "m", "--pids-limit", "1024",
-		"-v", h.dir(s.ID) + ":/data", "-w", "/data", "-p", port + ":" + port + "/tcp", "-p", port + ":" + port + "/udp"}
+		"-v", h.dir(s.ID) + ":/data", "-w", "/data", "-p", open + "/tcp", "-p", open + "/udp"}
 	if s.CPUPercent > 0 {
 		args = append(args, "--cpus", strconv.FormatFloat(float64(s.CPUPercent)/100, 'f', 2, 64))
 	}

@@ -25,7 +25,7 @@
 	import Settings from './Settings.svelte';
 	import Site from './Site.svelte';
 	import Skins from './Skins.svelte';
-	import './kit/bridge.ts';
+	import { save } from './kit/bridge.ts';
 	import { open, page, reloadRoot, shown, waiting } from './kit/pages.svelte.ts';
 	import { app, go, renew, start, view, type View } from './state.svelte.ts';
 	import { linked } from './words.ts';
@@ -37,6 +37,7 @@
 		['skins', 'Skins', 'person'],
 		['/library', 'Library', 'library'],
 		['/notifications', 'Inbox', 'inbox'],
+		['/servers', 'Servers', 'server'],
 		['/dashboard', 'Your projects', 'dashboard'],
 		['/organizations', 'Organizations', 'organization'],
 		['settings', 'Settings', 'settings']
@@ -56,7 +57,11 @@
 	let first = $derived.by(() => {
 		const view = app.views[0]!;
 		if (view.page !== 'site') return view.page;
-		return pages.find(([to]) => view.url === to || view.url.startsWith(`${to}/`))?.[0];
+		return (
+			pages.find(([to]) => view.url === to || view.url.startsWith(`${to}/`))?.[0] ??
+			// Its machines are a part of it.
+			(view.url.startsWith('/nodes') ? '/servers' : undefined)
+		);
 	});
 
 	let crashed = $state(false);
@@ -83,6 +88,7 @@
 		const link = (e.target as Element).closest('a');
 		if (!link || e.defaultPrevented) return;
 		e.preventDefault();
+		if (save(link)) return;
 		const to = link.getAttribute('href') ?? '';
 		const project = linked(to);
 		if (project) go({ page: 'project', source: 'modkitsu', id: project });

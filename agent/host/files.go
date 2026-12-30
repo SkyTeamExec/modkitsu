@@ -208,6 +208,21 @@ func (h Host) Files(ctx context.Context, op nodeproto.FileOp) (any, error) {
 			_ = h.hand(ctx, op.ID)
 			return nil, err
 		}
+	case "fetch":
+		p, err := below(op.Path)
+		if err != nil {
+			return nil, err
+		}
+		// Nothing from elsewhere is run here without a sum to compare it with.
+		if op.From == nil || op.From.SHA512 == "" && op.From.SHA1 == "" {
+			return nil, errors.New("no hash to check the download against")
+		}
+		if err := root.MkdirAll(path.Dir(p), 0o750); err != nil {
+			return nil, err
+		}
+		if err := h.fetchInto(ctx, root, p, *op.From); err != nil {
+			return nil, err
+		}
 	default:
 		return nil, fmt.Errorf("unknown file operation %q", op.Op)
 	}

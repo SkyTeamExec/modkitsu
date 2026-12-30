@@ -34,6 +34,8 @@ type Message struct {
 	Stream *uuid.UUID `json:"stream,omitempty"`
 	Server *uuid.UUID `json:"server,omitempty"`
 	Lines  []string   `json:"lines,omitempty"`
+	// Relayed replaces what the node was told before.
+	Relayed *Relayed `json:"relayed,omitempty"` // relays
 }
 
 // Message types.
@@ -97,6 +99,7 @@ const (
 type ServerState struct {
 	ID       uuid.UUID `json:"id"`
 	Status   string    `json:"status"`
+	Port     int       `json:"port"`
 	MemoryMB int       `json:"memory_mb"`
 	// CPUPercent is 100 for one core.
 	CPUPercent float64 `json:"cpu_percent"`
@@ -115,6 +118,7 @@ type Download struct {
 	URL    string `json:"url"`
 	SHA256 string `json:"sha256,omitempty"`
 	SHA1   string `json:"sha1,omitempty"`
+	SHA512 string `json:"sha512,omitempty"`
 }
 
 // Server is everything a node needs to run one Minecraft server. It holds no
@@ -131,6 +135,8 @@ type Server struct {
 	Properties  map[string]string `json:"properties,omitempty"`
 	EULA        bool              `json:"eula"` // the owner accepted the Minecraft EULA
 	AutoRestart bool              `json:"auto_restart"`
+	// Local opens the port to this machine only: players come through a relay.
+	Local bool `json:"local,omitempty"`
 }
 
 // Apply installs or changes a server. Reinstall replaces the server software
@@ -147,13 +153,15 @@ type Console struct {
 }
 
 // FileOp is one operation of the file manager. Paths are relative to the server's
-// folder. Op is "list", "mkdir", "rename", "copy", "delete", "zip" or "unzip".
+// folder. Op is "list", "mkdir", "rename", "copy", "delete", "zip", "unzip" or "fetch",
+// which only fleet asks for: a mod or plugin that the node downloads itself.
 type FileOp struct {
 	ID    uuid.UUID `json:"id"`
 	Op    string    `json:"op"`
 	Path  string    `json:"path,omitempty"`
 	To    string    `json:"to,omitempty"`
 	Paths []string  `json:"paths,omitempty"`
+	From  *Download `json:"from,omitempty"`
 }
 
 // FileEntry is one line of a folder.

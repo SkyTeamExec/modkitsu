@@ -40,6 +40,7 @@ type gameServer struct {
 	Port        int               `json:"port"`
 	Properties  map[string]string `json:"properties"`
 	AutoRestart bool              `json:"auto_restart"`
+	Relay       bool              `json:"relay"` // players come through a relay and no port is open
 	Status      string            `json:"status"`
 	Error       string            `json:"error"`
 	MemoryUsed  int               `json:"memory_used_mb" db:"memory_used_mb"`
@@ -48,7 +49,7 @@ type gameServer struct {
 }
 
 const serverColumns = `id, owner_id, node_id, name, loader, game_version, build, runtime, memory_mb, cpu_percent, port,
-	properties, auto_restart, status, error, memory_used_mb, created_at, install`
+	properties, auto_restart, relay, status, error, memory_used_mb, created_at, install`
 
 var propertyKey = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,63}$`)
 
@@ -71,7 +72,7 @@ func checkProperties(p map[string]string) error {
 
 func (s gameServer) spec(in install, java nodeproto.Download) nodeproto.Server {
 	return nodeproto.Server{ID: s.ID, Runtime: s.Runtime, MemoryMB: s.MemoryMB, CPUPercent: s.CPUPercent, Port: s.Port,
-		JavaMajor: in.JavaMajor, Java: java, Jar: in.Jar, Properties: s.Properties, EULA: true, AutoRestart: s.AutoRestart}
+		JavaMajor: in.JavaMajor, Java: java, Jar: in.Jar, Properties: s.Properties, EULA: true, AutoRestart: s.AutoRestart, Local: s.Relay}
 }
 
 // stored is what is kept of an install, to send the node the same again.
@@ -121,6 +122,7 @@ type resources struct {
 	CPUPercent  *int               `json:"cpu_percent"`
 	Properties  *map[string]string `json:"properties"`
 	AutoRestart *bool              `json:"auto_restart"`
+	Relay       *bool              `json:"relay"`
 }
 
 // check holds a change to the machine and the plan.
@@ -217,20 +219,16 @@ func (a *api) createServer(w http.ResponseWriter, r *http.Request) error {
 	if err := in.check(p, machine); err != nil {
 		return err
 	}
-	found, err := a.catalogue.resolve(ctx, in.Loader, in.GameVersion)
+	installed, build, err := a.software(ctx, in.Loader, in.GameVersion, machine.Arch)
 	if err != nil {
-		return upstreamError(err)
-	}
-	java, err := a.catalogue.jre(ctx, found.JavaMajor, machine.Arch)
-	if err != nil {
-		return upstreamError(err)
+		return err
 	}
 
 	id, err := uuid.NewV7()
 	if err != nil {
 		return err
 	}
-	s := gameServer{ID: id, OwnerID: me, Permissions: ownerPermissions(), NodeID: in.NodeID, Name: *in.Name, Loader: in.Loader, GameVersion: in.GameVersion, Build: found.Build,
+	s := gameServer{ID: id, OwnerID: me, Permissions: ownerPermissions(), NodeID: in.NodeID, Name: *in.Name, Loader: in.Loader, GameVersion: in.GameVersion, Build: build, Install: installed,
 		Runtime: in.Runtime, MemoryMB: *in.MemoryMB, Port: in.Port, Properties: map[string]string{}, AutoRestart: true, Status: "installing"}
 	if in.CPUPercent != nil {
 		s.CPUPercent = *in.CPUPercent
@@ -243,8 +241,8 @@ func (a *api) createServer(w http.ResponseWriter, r *http.Request) error {
 	if in.AutoRestart != nil {
 		s.AutoRestart = *in.AutoRestart
 	}
-	if s.Install, err = json.Marshal(stored{found, java}); err != nil {
-		return err
+	if in.Relay != nil {
+		s.Relay = *in.Relay
 	}
 	var cmd nodeproto.Command
 	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
@@ -262,10 +260,10 @@ func (a *api) createServer(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		err := tx.QueryRow(ctx, `INSERT INTO servers (id, node_id, owner_id, name, loader, game_version, build, runtime,
-			memory_mb, cpu_percent, port, properties, auto_restart, install, eula_accepted_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $3) RETURNING created_at`,
+			memory_mb, cpu_percent, port, properties, auto_restart, relay, install, eula_accepted_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $3) RETURNING created_at`,
 			s.ID, s.NodeID, me, s.Name, s.Loader, s.GameVersion, s.Build, s.Runtime, s.MemoryMB, s.CPUPercent, s.Port,
-			s.Properties, s.AutoRestart, s.Install).Scan(&s.CreatedAt)
+			s.Properties, s.AutoRestart, s.Relay, s.Install).Scan(&s.CreatedAt)
 		if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.Code == "23505" {
 			return httpx.Conflict("port_taken", "another server on this node uses this port")
 		}
@@ -285,6 +283,9 @@ func (a *api) createServer(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	a.deliver(ctx, s.NodeID, cmd)
+	if s.Relay {
+		a.tellRelayed(ctx, s.NodeID)
+	}
 	httpx.WriteJSON(w, http.StatusCreated, s)
 	return nil
 }
@@ -414,8 +415,9 @@ func (a *api) patchServer(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 		rows, _ := tx.Query(ctx, `UPDATE servers SET name = coalesce($2, name), memory_mb = coalesce($3, memory_mb),
-			cpu_percent = coalesce($4, cpu_percent), properties = coalesce($5, properties), auto_restart = coalesce($6, auto_restart)
-			WHERE id = $1 RETURNING `+serverColumns, s.ID, in.Name, in.MemoryMB, in.CPUPercent, properties, in.AutoRestart)
+			cpu_percent = coalesce($4, cpu_percent), properties = coalesce($5, properties), auto_restart = coalesce($6, auto_restart),
+			relay = coalesce($7, relay)
+			WHERE id = $1 RETURNING `+serverColumns, s.ID, in.Name, in.MemoryMB, in.CPUPercent, properties, in.AutoRestart, in.Relay)
 		may := s.Permissions
 		if s, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[gameServer]); err != nil {
 			return nil, err
@@ -425,6 +427,12 @@ func (a *api) patchServer(w http.ResponseWriter, r *http.Request) error {
 	})
 	if err != nil {
 		return err
+	}
+	if in.Relay != nil {
+		a.tellRelayed(ctx, s.NodeID)
+		if !*in.Relay {
+			a.hub.kick(func(p slot) bool { return p.Server == s.ID })
+		}
 	}
 	httpx.WriteJSON(w, http.StatusOK, s)
 	return nil
@@ -438,8 +446,20 @@ func (a *api) reinstallServer(w http.ResponseWriter, r *http.Request) error {
 	if err := secured(r); err != nil {
 		return err
 	}
+	if r.ContentLength != 0 { // with a version of the game: the newest build for it
+		in, ok := httpx.DecodeJSON[struct {
+			GameVersion string `json:"game_version"`
+		}](w, r)
+		if !ok {
+			return nil
+		}
+		if s, err = a.moveTo(r.Context(), s, in.GameVersion); err != nil {
+			return err
+		}
+	}
 	err = a.change(r, s, "server.reinstall", installTime, nodeproto.ServerApply, func(ctx context.Context, tx pgx.Tx) (any, error) {
-		if _, err := tx.Exec(ctx, "UPDATE servers SET status = 'installing', error = '' WHERE id = $1", s.ID); err != nil {
+		if _, err := tx.Exec(ctx, "UPDATE servers SET status = 'installing', error = '', game_version = $2, build = $3, install = $4 WHERE id = $1",
+			s.ID, s.GameVersion, s.Build, s.Install); err != nil {
 			return nil, err
 		}
 		return s.apply(true)
@@ -449,6 +469,40 @@ func (a *api) reinstallServer(w http.ResponseWriter, r *http.Request) error {
 	}
 	w.WriteHeader(http.StatusAccepted)
 	return nil
+}
+
+// moveTo is s with the newest build of its software for version. Nothing is stored yet.
+func (a *api) moveTo(ctx context.Context, s gameServer, version string) (gameServer, error) {
+	if !text(version, 1, 40) {
+		return s, errUnknownVersion
+	}
+	// The files of the old version would be changed below a game that uses them.
+	if version != s.GameVersion && slices.Contains([]string{"starting", "running", "stopping"}, s.Status) {
+		return s, httpx.Conflict("running", "stop the server before you change its version")
+	}
+	machine, _, err := a.machine(ctx, s.NodeID, s.OwnerID)
+	if err != nil {
+		return s, err
+	}
+	if s.Install, s.Build, err = a.software(ctx, s.Loader, version, machine.Arch); err != nil {
+		return s, err
+	}
+	s.GameVersion = version
+	return s, nil
+}
+
+// software finds what to install for a version: what is stored of it, and its build.
+func (a *api) software(ctx context.Context, loader, version, arch string) (json.RawMessage, string, error) {
+	found, err := a.catalogue.resolve(ctx, loader, version)
+	if err != nil {
+		return nil, "", upstreamError(err)
+	}
+	java, err := a.catalogue.jre(ctx, found.JavaMajor, arch)
+	if err != nil {
+		return nil, "", upstreamError(err)
+	}
+	b, err := json.Marshal(stored{found, java})
+	return b, found.Build, err
 }
 
 func (a *api) powerServer(w http.ResponseWriter, r *http.Request) error {
@@ -517,6 +571,10 @@ func (a *api) deleteServer(w http.ResponseWriter, r *http.Request) error {
 	})
 	if err != nil {
 		return err
+	}
+	if s.Relay {
+		a.tellRelayed(r.Context(), s.NodeID)
+		a.hub.kick(func(p slot) bool { return p.Server == s.ID })
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil

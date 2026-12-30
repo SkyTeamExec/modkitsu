@@ -2,7 +2,7 @@
 # The server platform through the gateway: a throwaway machine joins as a node,
 # then a real Minecraft server is made, followed, managed and removed. For a test
 # stack only: it opens the platform and makes an administrator.
-# usage: docker compose -f deploy/compose.yaml up -d --wait --build envoy web fleet && deploy/e2e/fleet.sh
+# usage: docker compose -f deploy/compose.yaml up -d --wait --build envoy web fleet moderation && deploy/e2e/fleet.sh
 set -euo pipefail
 # shellcheck source=deploy/e2e/lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -16,6 +16,10 @@ signin
 secret=$(api creator POST "$identity/v1/me/mfa/totp" | jq -er .secret)
 api creator POST "$identity/v1/me/mfa/totp/confirm" "{\"code\":\"$(totp "$secret")\"}" | jq -er .csrf_token >"$work/creator.csrf.new"
 mv "$work/creator.csrf.new" "$work/creator.csrf"
+
+# The gateway takes a moment to find a container that was just made again.
+found() { [ "$(status "$gate/v1/nodes")" = 401 ]; }
+wait_for "the gateway" found
 
 step "open the platform"
 api admin PUT "$gate/v1/admin/fleet/settings" '{"open":true}' >/dev/null
@@ -68,12 +72,14 @@ cmp "$work/up.bin" "$work/down.bin" || fail "the download differs"
 api creator POST "$gate/v1/servers/$server/files" '{"op":"delete","paths":["up.bin"]}' >/dev/null
 
 step "the web pages show it"
-for path in /servers "/servers/$server" "/servers/$server/files" "/servers/$server/settings" "/servers/$server/members" /servers/new /nodes; do
+for path in /servers /servers/new "/servers/$server"{,/console,/content,/files,/settings,/members} "/nodes/$node"{,/people,/settings} /nodes; do
   code=$(curl -sS -m 30 -b "$work/creator" -o "$work/page" -w '%{http_code}' "$gate$path")
   [ "$code" = 200 ] || fail "page $path = $code"
 done
 grep -q "Home\|e2e\|$machine" "$work/page" || fail "the nodes page shows no node"
-[ "$(status -b "$work/admin" "$gate/admin/fleet")" = 200 ] || fail "the admin page"
+for path in /admin/fleet{,/machines,/plans,/relays}; do
+  [ "$(status -b "$work/admin" "$gate$path")" = 200 ] || fail "page $path"
+done
 
 step "stop and remove"
 api creator POST "$gate/v1/servers/$server/power" '{"action":"stop"}' >/dev/null

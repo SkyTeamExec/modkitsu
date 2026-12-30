@@ -138,11 +138,14 @@ type nodeInfo struct {
 type Remote struct{ client *http.Client }
 
 // Dial returns the helper listening at socket.
-func Dial(socket string) Remote {
-	return Remote{&http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+func Dial(socket string) Remote { return Remote{Socket(socket)} }
+
+// Socket is an HTTP client whose every request goes to socket.
+func Socket(socket string) *http.Client {
+	return &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		var d net.Dialer
 		return d.DialContext(ctx, "unix", socket)
-	}}}}
+	}}}
 }
 
 func (r Remote) call(ctx context.Context, method, path string, in, out any) error {

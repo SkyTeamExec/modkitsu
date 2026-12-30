@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/UnknowUser0/modkitsu/agent/update"
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
 )
 
@@ -32,6 +34,18 @@ func (a *api) getInstaller(w http.ResponseWriter, _ *http.Request) error {
 
 // getAgent serves a build of the agent, or its hash at <name>.sha256.
 func (a *api) getAgent(w http.ResponseWriter, r *http.Request) error {
+	if r.PathValue("file") == "release.json" {
+		b, err := update.Available(a.agentDir)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "the release of the agent is not offered", "error", err)
+		}
+		if b == nil {
+			return httpx.ErrNotFound
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, err = w.Write(b)
+		return err
+	}
 	name, hashOnly := strings.CutSuffix(r.PathValue("file"), ".sha256")
 	if !slices.Contains(agentBuilds, name) {
 		return httpx.ErrNotFound

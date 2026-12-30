@@ -276,6 +276,7 @@ func (a *api) deleteNode(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	a.hub.revoke(n.ID)
+	a.hub.dropNode(n.ID)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

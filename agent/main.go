@@ -3,6 +3,7 @@
 //	modkitsu-agent enroll --url https://modkitsu.com --token <token>
 //	modkitsu-agent run       the connection, without root
 //	modkitsu-agent helper    what needs root, behind a unix socket
+//	modkitsu-agent settle    exchanges the agent for a newer one; the helper starts it
 package main
 
 import (
@@ -24,16 +25,16 @@ import (
 
 	"github.com/UnknowUser0/modkitsu/agent/host"
 	"github.com/UnknowUser0/modkitsu/agent/link"
+	"github.com/UnknowUser0/modkitsu/agent/update"
 	"github.com/UnknowUser0/modkitsu/platform/nodeproto"
 )
-
-var version = "dev" // set when built
 
 const (
 	stateFile  = "/var/lib/modkitsu-agent/state.json"
 	socketFile = "/run/modkitsu/helper.sock"
 	policyFile = "/etc/modkitsu/policy.json"
 	dataDir    = "/var/lib/modkitsu"
+	updateDir  = "/var/lib/modkitsu/update"
 	group      = "modkitsu-agent"
 )
 
@@ -46,7 +47,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: modkitsu-agent enroll|run|helper|version")
+		return errors.New("usage: modkitsu-agent enroll|run|helper|settle|version")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -69,25 +70,35 @@ func run(args []string) error {
 		if err := flags.Parse(args[1:]); err != nil {
 			return err
 		}
-		return connect(ctx, *state, host.Dial(*socket))
+		return connect(ctx, *state, *socket)
 	case "helper":
 		if err := flags.Parse(args[1:]); err != nil {
 			return err
 		}
 		return helper(ctx, *socket)
+	case "settle": // a copy of the agent that made way for a newer one
+		return update.System(updateDir).Settle(ctx)
 	case "version":
-		fmt.Println(version)
+		fmt.Println(update.Version)
 		return nil
 	}
 	return fmt.Errorf("unknown command %q", args[0])
 }
 
-func connect(ctx context.Context, path string, node host.Node) error {
+func connect(ctx context.Context, path, socket string) error {
+	node := host.Dial(socket)
 	s, err := link.Load(path)
 	if err != nil {
 		return fmt.Errorf("enroll this node first: %w", err)
 	}
+	updates := update.Client{URL: s.URL, Web: http.DefaultClient, Helper: host.Socket(socket)}
+	go updates.Keep(ctx, time.Minute, 6*time.Hour)
 	c := &link.Client{State: s, Logs: node.Logs, Files: node,
+		Connected: func() {
+			if err := updates.Confirm(ctx); err != nil {
+				slog.Warn("confirm the update", "error", err)
+			}
+		},
 		Hello: func() nodeproto.Hello { return hello(node) },
 		Usage: func() nodeproto.Usage {
 			u := usage()
@@ -140,7 +151,15 @@ func helper(ctx context.Context, socket string) error {
 	if err := os.Chmod(socket, 0o660); err != nil {
 		return err
 	}
-	s := &http.Server{Handler: host.Handler(host.Host{Root: dataDir, Policy: policy}), ReadHeaderTimeout: 5 * time.Second}
+	mux := http.NewServeMux()
+	mux.Handle("/", host.Handler(host.Host{Root: dataDir, Policy: policy}))
+	if policy.AutoUpdate {
+		updater := update.System(updateDir)
+		mux.Handle("/update", updater.Handler())
+		mux.Handle("/update/", updater.Handler())
+		updater.Resume(ctx)
+	}
+	s := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { <-ctx.Done(); _ = s.Close() }()
 	if err := s.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		return err
@@ -149,7 +168,7 @@ func helper(ctx context.Context, socket string) error {
 }
 
 func hello(node host.Node) nodeproto.Hello {
-	return nodeproto.Hello{Version: version, OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(),
+	return nodeproto.Hello{Version: update.Version, OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(),
 		MemoryMB: memory("MemTotal:"), Runtimes: node.Runtimes()}
 }
 

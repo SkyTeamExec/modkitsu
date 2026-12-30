@@ -26,17 +26,21 @@ import (
 // Policy is what the owner of the machine allows. It is read from a file only they
 // can write: nothing ModKitsu sends can loosen it.
 type Policy struct {
-	// DownloadHosts are the only places server software and Java come from.
+	// DownloadHosts are the only places server software, Java, mods and plugins come from.
 	DownloadHosts []string `json:"download_hosts"`
 	MinPort       int      `json:"min_port"`
 	MaxPort       int      `json:"max_port"`
+	// AutoUpdate lets the agent replace itself by a newer one that its makers signed.
+	AutoUpdate bool `json:"auto_update"`
 }
 
 // DefaultPolicy allows the official sources.
 var DefaultPolicy = Policy{
 	DownloadHosts: []string{"piston-data.mojang.com", "fill-data.papermc.io", "meta.fabricmc.net",
-		"github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"},
-	MinPort: 1024, MaxPort: 65535,
+		"github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com",
+		// Mods and plugins: of ModKitsu, Modrinth and CurseForge.
+		"modkitsu.com", "storage.modkitsu.com", "cdn.modrinth.com", "edge.forgecdn.net", "mediafilez.forgecdn.net"},
+	MinPort: 1024, MaxPort: 65535, AutoUpdate: true,
 }
 
 // LoadPolicy reads path over the default; a missing file is the default.
@@ -223,6 +227,11 @@ func writeProperties(root *os.Root, s nodeproto.Server) error {
 	}
 	set["server-port"] = strconv.Itoa(s.Port)
 	set["enable-rcon"] = "false"
+	set["server-ip"] = ""
+	// In a container the engine decides who reaches the port.
+	if s.Local && s.Runtime == "native" {
+		set["server-ip"] = "127.0.0.1"
+	}
 	old, err := root.ReadFile("server.properties")
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
@@ -399,9 +408,11 @@ func (h Host) state(ctx context.Context, id uuid.UUID) (nodeproto.ServerState, e
 		k, v, _ := strings.Cut(strings.TrimSpace(line), "=")
 		property[k] = v
 	}
+	s, err := h.read(id)
+	out.Port = s.Port
 	if property["ActiveState"] == "active" {
 		group := property["ControlGroup"]
-		if s, err := h.read(id); err == nil && s.Runtime != "native" {
+		if err == nil && s.Runtime != "native" {
 			group = containerGroup(ctx, s) // the unit itself holds only the engine's client
 		}
 		out.MemoryMB, out.CPUPercent = consumption(id, group)

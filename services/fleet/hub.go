@@ -36,11 +36,12 @@ type hub struct {
 	waiting map[uuid.UUID]chan nodeproto.Result // by command
 	streams map[uuid.UUID]*stream               // consoles being read
 	carried map[string]*carry                   // files on their way, by token
+	relays  relayHub
 }
 
 func newHub() *hub {
 	return &hub{nodes: map[uuid.UUID]*websocket.Conn{}, waiting: map[uuid.UUID]chan nodeproto.Result{},
-		streams: map[uuid.UUID]*stream{}, carried: map[string]*carry{}}
+		streams: map[uuid.UUID]*stream{}, carried: map[string]*carry{}, relays: newRelayHub()}
 }
 
 func (h *hub) conn(node uuid.UUID) *websocket.Conn {
@@ -106,6 +107,7 @@ func (a *api) agent(w http.ResponseWriter, r *http.Request) error {
 	a.hub.join(node, c)
 	defer a.hub.leave(node, c)
 	a.deliverQueued(ctx, node, c)
+	a.tellRelayed(ctx, node)
 
 	for {
 		var m nodeproto.Message

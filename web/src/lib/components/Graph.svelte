@@ -27,6 +27,11 @@
 			})
 			.join('')
 	);
+	let area = $derived(
+		xy.length
+			? `M${xy[0]![0]} ${H}${xy.map(([x, y]) => `L${x.toFixed(1)} ${y.toFixed(1)}`).join('')}V${H}Z`
+			: ''
+	);
 	let shown = $derived(points[at ?? points.length - 1] ?? points.at(-1));
 	const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -59,6 +64,7 @@
 		>
 			<path class="base" d="M0 {H - 0.5}H{W}" />
 			{#if at !== null && xy[at]}<path class="base" d="M{xy[at]![0]} 0V{H}" />{/if}
+			<path class="area" d={area} />
 			<path class="line" d={line} />
 		</svg>
 		<p class="ends muted" aria-hidden="true">
@@ -78,12 +84,12 @@
 		font-size: var(--small);
 	}
 	strong {
-		font-size: 1.25rem;
+		font-size: 1.5rem;
 		font-variant-numeric: tabular-nums;
 	}
 	svg {
 		width: 100%;
-		height: 5rem;
+		height: 8rem;
 		touch-action: pan-y;
 	}
 	path {
@@ -92,6 +98,9 @@
 	}
 	.base {
 		stroke: var(--line);
+	}
+	.area {
+		fill: color-mix(in oklab, var(--link) 12%, transparent);
 	}
 	.line {
 		stroke: var(--link);

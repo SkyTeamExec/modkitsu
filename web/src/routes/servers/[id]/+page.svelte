@@ -1,134 +1,81 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
-	import { send } from '#lib/fleet.ts';
+	import Facts from '#lib/components/Facts.svelte';
+	import Graph from '#lib/components/Graph.svelte';
+	import Join from '#lib/components/Join.svelte';
+	import { formatDate } from '#lib/content.ts';
+	import { size, software } from '#lib/fleet.ts';
 
 	let { data } = $props();
-	const KEPT = 1000;
-	let id = $derived(data.server.id);
-	let may = $derived(new Set(data.server.permissions ?? []));
-	let lines = $state.raw<{ n: number; text: string }[]>([]);
-	let link = $state<'connecting' | 'live' | 'gone'>('connecting');
-	let following = $state(true);
-	let command = $state('');
-	let attempt = $state(0);
-	let count = 0;
-	let box: HTMLDivElement;
-
-	const bottom = () => box.scrollTo({ top: box.scrollHeight });
-
-	$effect(() => {
-		void attempt;
-		const source = new EventSource(`/v1/servers/${id}/console`);
-		let pending: { n: number; text: string }[] = [];
-		let frame = 0;
-		let fresh = true;
-		link = 'connecting';
-		source.onopen = () => {
-			// Every connection starts with the latest lines again.
-			fresh = true;
-			link = 'live';
-		};
-		source.onmessage = (e) => {
-			pending.push({ n: ++count, text: e.data });
-			frame ||= requestAnimationFrame(async () => {
-				frame = 0;
-				lines = (fresh ? pending : [...untrack(() => lines), ...pending]).slice(-KEPT);
-				fresh = false;
-				pending = [];
-				await tick();
-				if (following) bottom();
-			});
-		};
-		// A closed source does not try again: the node is away or access ended.
-		source.onerror = () => (link = source.readyState === EventSource.CLOSED ? 'gone' : 'connecting');
-		return () => {
-			source.close();
-			cancelAnimationFrame(frame);
-		};
-	});
-
-	async function run(e: SubmitEvent) {
-		e.preventDefault();
-		if (!command.trim()) return;
-		const line = command;
-		command = '';
-		const answer = await send(data.csrf, 'POST', `/v1/servers/${id}/console`, { line });
-		if (!answer.ok) command = line;
-	}
+	let s = $derived(data.server);
+	const RUNTIMES: Record<string, string> = { native: 'systemd', podman: 'Podman', docker: 'Docker' };
+	let set = $derived(s.properties);
 </script>
 
-<section class="stack" aria-labelledby="console">
-	<div class="row">
-		<h2 id="console">Console</h2>
-		<p class="muted" role="status">
-			{link === 'live' ? 'Live' : link === 'gone' ? 'Not connected' : 'Connecting…'}
-		</p>
-		{#if link === 'gone'}<button onclick={() => attempt++}>Try again</button>{/if}
-	</div>
-	<div class="screen">
-		<!-- Not announced line by line: a busy server would never let a screen reader finish. -->
-		<!-- It scrolls, so the keyboard must reach it. -->
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<div
-			class="lines"
-			role="log"
-			aria-live="off"
-			aria-label="Output of the server"
-			tabindex="0"
-			bind:this={box}
-			onscroll={() => (following = box.scrollHeight - box.scrollTop - box.clientHeight < 40)}
-		>
-			{#each lines as line (line.n)}<div>{line.text}</div>{:else}<p>Nothing written yet.</p>{/each}
-		</div>
-		{#if !following}
-			<button class="latest" onclick={() => ((following = true), bottom())}>Jump to latest</button>
-		{/if}
-	</div>
-	{#if may.has('console.command')}
-		<form class="row" onsubmit={run}>
-			<input
-				aria-label="Command"
-				placeholder={data.server.status === 'running'
-					? 'Type a command, for example: say hello'
-					: 'Start the server to type commands'}
-				maxlength="1000"
-				autocomplete="off"
-				spellcheck="false"
-				disabled={data.server.status !== 'running'}
-				bind:value={command}
+<div class={{ split: data.samples }}>
+	{#if data.samples}
+		<section class="stack" aria-labelledby="usage">
+			<h2 id="usage">The last hour</h2>
+			<Graph
+				title="Processor, where 100% is one core"
+				points={data.samples.map((x) => ({ at: x.at, value: x.cpu_percent }))}
+				limit={s.cpu_percent || 100}
+				say={(v) => `${Math.round(v)}%`}
 			/>
-			<button class="primary" disabled={data.server.status !== 'running'}>Send</button>
-		</form>
+			<Graph
+				title="Memory, of {size(s.memory_mb * 2 ** 20)}"
+				points={data.samples.map((x) => ({ at: x.at, value: x.memory_mb }))}
+				limit={s.memory_mb}
+				say={(v) => size(v * 2 ** 20)}
+			/>
+		</section>
 	{/if}
-</section>
+	<div class="stack">
+		{#if s.relay && s.permissions?.includes('join')}
+			<Join server={s} />
+		{:else if !s.relay}
+			<section class="panel join" aria-labelledby="join">
+				<h2 id="join">Join</h2>
+				{#if s.port === 25565}
+					<p>
+						Players type the address of the machine {data.node?.name ?? ''} into Minecraft, without a port.
+					</p>
+				{:else}
+					<p>
+						Players type the address of the machine {data.node?.name ?? ''} into Minecraft, followed by
+						<code>:{s.port}</code>.
+					</p>
+				{/if}
+				<p class="muted">The firewall of the machine must let port {s.port} (TCP) through.</p>
+			</section>
+		{/if}
+		<Facts
+			title="About this server"
+			facts={[
+				['Software', software(s)],
+				...(s.build ? ([['Build', s.build]] as [string, string][]) : []),
+				['Message of the day', set.motd ?? 'The default'],
+				['Most players', set['max-players'] ?? '20'],
+				['Kept apart by', RUNTIMES[s.runtime] ?? s.runtime],
+				['After a crash', s.auto_restart ? 'Starts again' : 'Stays off'],
+				['Made on', formatDate(s.created_at)]
+			]}
+		/>
+	</div>
+</div>
 
 <style>
-	.screen {
-		position: relative;
+	h2 {
+		font-size: 1.125rem;
 	}
-	.lines {
-		height: min(60vh, 34rem);
-		overflow: auto;
-		padding: 0.75rem;
-		border: 1px solid var(--line);
-		border-radius: var(--radius-lg);
-		background: var(--panel);
-		font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+	.stack {
+		gap: 1rem;
+	}
+	.join {
+		display: grid;
+		gap: 0.6rem;
+		padding: 1.25rem;
+	}
+	.muted {
 		font-size: var(--small);
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-	}
-	.latest {
-		position: absolute;
-		inset-inline: 0;
-		bottom: 0.75rem;
-		width: max-content;
-		margin-inline: auto;
-		border-radius: 99px;
-		box-shadow: var(--shadow);
-	}
-	form input {
-		flex: 1;
-		min-width: 0;
 	}
 </style>

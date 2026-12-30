@@ -25,6 +25,7 @@ if [ -n "$uninstall" ]; then
 	systemctl disable --now modkitsu-agent.service modkitsu-helper.service 2>/dev/null || true
 	rm -f /etc/systemd/system/modkitsu-agent.service /etc/systemd/system/modkitsu-helper.service \
 		/usr/local/bin/modkitsu-agent /var/lib/modkitsu-agent/state.json
+	rm -rf /var/lib/modkitsu/update
 	systemctl daemon-reload
 	echo "The agent is removed. Server files stay in /var/lib/modkitsu."
 	exit 0
@@ -111,3 +112,4 @@ runuser -u modkitsu-agent -- /usr/local/bin/modkitsu-agent enroll --url "$url" -
 systemctl restart modkitsu-agent.service
 echo "This machine is connected to ModKitsu."
 echo "Players connect to the port of each server: open it in your firewall if you have one."
+echo "Servers that use the relay of ModKitsu need no open port."

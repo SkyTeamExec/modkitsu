@@ -34,6 +34,8 @@ type settings struct {
 	VerifyRate int                                                      // per address and minute, 0 for the default
 	PublicURL  string                                                   // of the site, as agents reach it
 	Sources    Sources                                                  // zero: the real ones
+	CatalogURL string                                                   // of the service; empty: through PublicURL
+	SearchURL  string                                                   // likewise
 	AgentDir   string                                                   // the agent builds that are handed out
 	// OfflineAfter is how long a node is silent before its owner is told; 0 for five minutes.
 	OfflineAfter time.Duration
@@ -44,7 +46,7 @@ func main() {
 	// The migrate command needs only the database.
 	if len(os.Args) > 1 && os.Args[1] == "serve" {
 		var err error
-		s.PublicURL = os.Getenv("PUBLIC_URL")
+		s.PublicURL, s.CatalogURL, s.SearchURL = os.Getenv("PUBLIC_URL"), os.Getenv("CATALOG_URL"), os.Getenv("SEARCH_URL")
 		if s.Env, err = auth.LoadEnv(); err != nil {
 			slog.Error("exit", "error", err)
 			os.Exit(1)
@@ -78,8 +80,10 @@ func newService(s settings) (service.Service, error) {
 	if s.Sources == (Sources{}) {
 		s.Sources = upstream
 	}
-	a := &api{lookupTXT: s.LookupTXT, dialable: s.Dialable, verifyRate: s.VerifyRate,
-		publicURL: strings.TrimSuffix(s.PublicURL, "/"), hub: newHub(), metrics: newMetrics(), catalogue: newCatalogue(s.Sources),
+	site := strings.TrimSuffix(s.PublicURL, "/")
+	a := &api{content: contentAPI{catalog: cmp.Or(s.CatalogURL, site), search: cmp.Or(s.SearchURL, site), site: site, http: &http.Client{Timeout: 20 * time.Second}},
+		lookupTXT: s.LookupTXT, dialable: s.Dialable, verifyRate: s.VerifyRate,
+		publicURL: site, hub: newHub(), metrics: newMetrics(), catalogue: newCatalogue(s.Sources),
 		agentDir: cmp.Or(s.AgentDir, "/agent"), offlineAfter: cmp.Or(s.OfflineAfter, 5*time.Minute)}
 	return service.Service{
 		Name:       "fleet",
@@ -107,6 +111,7 @@ func eraseUser(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
 		"UPDATE commands SET actor_id = NULL WHERE actor_id = $1",
 		"DELETE FROM user_plans WHERE user_id = $1",
 		"UPDATE user_plans SET given_by = NULL WHERE given_by = $1",
+		"UPDATE plan_payments SET user_id = NULL WHERE user_id = $1",
 	} {
 		if _, err := tx.Exec(ctx, query, user); err != nil {
 			return err

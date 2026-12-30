@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strconv"
 	"time"
 
@@ -24,6 +25,7 @@ type api struct {
 	publicURL    string
 	hub          *hub
 	catalogue    catalogue
+	content      contentAPI
 	agentDir     string
 	metrics      *metrics
 	offlineAfter time.Duration
@@ -81,15 +83,32 @@ func (a *api) routes() []route {
 		{"POST /v1/servers/{id}/files", user, a.changeFiles},
 		{"GET /v1/servers/{id}/files/content", user, a.downloadFile},
 		{"PUT /v1/servers/{id}/files/content", user, a.uploadFile},
+		{"GET /v1/servers/{id}/content", user, a.listContent},
+		{"POST /v1/servers/{id}/content", &auth.Rule{Role: auth.RoleUser, PerIP: 60}, a.installContent},
+		{"PATCH /v1/servers/{id}/content", user, a.switchContent},
+		{"DELETE /v1/servers/{id}/content", user, a.removeContent},
+		{"GET /v1/servers/{id}/content/updates", &auth.Rule{Role: auth.RoleUser, PerIP: 30}, a.updatesOfContent},
 		{"GET /v1/agent/transfers/{token}", nil, a.agentFetch},
 		{"PUT /v1/agent/transfers/{token}", nil, a.agentSend},
 		{"GET /v1/servers/{id}/console", user, a.readConsole},
 		{"POST /v1/servers/{id}/console", user, a.typeConsole},
+		{"POST /v1/servers/{id}/relay-ticket", user, a.joinServer},
+		{"POST /v1/relay/enroll", nil, a.enrollRelay},
+		{"GET /v1/relay", nil, a.serveRelay},
+		{"GET /v1/admin/fleet/relays", admin, a.listRelays},
+		{"POST /v1/admin/fleet/relays", admin, a.createRelay},
+		{"PATCH /v1/admin/fleet/relays/{id}", admin, a.patchRelay},
+		{"DELETE /v1/admin/fleet/relays/{id}", admin, a.deleteRelay},
 		{"GET /agent.sh", nil, a.getInstaller},
 		{"GET /agent/{file}", nil, a.getAgent},
 		{"GET /v1/me/plan", user, a.myPlan},
 		{"GET /v1/admin/fleet/settings", admin, a.getSettings},
 		{"PUT /v1/admin/fleet/settings", admin, a.putSettings},
+		{"GET /v1/admin/fleet/overview", admin, a.getOverview},
+		{"GET /v1/admin/fleet/nodes", admin, a.allNodes},
+		{"GET /v1/admin/fleet/servers", admin, a.allServers},
+		{"GET /v1/admin/fleet/holders", admin, a.listHolders},
+		{"GET /v1/admin/fleet/payments", admin, a.listPayments},
 		{"GET /v1/admin/fleet/plans", admin, a.listPlans},
 		{"POST /v1/admin/fleet/plans", admin, a.createPlan},
 		{"PATCH /v1/admin/fleet/plans/{id}", admin, a.patchPlan},
@@ -101,8 +120,8 @@ func (a *api) register(mux *http.ServeMux, m *auth.Middleware) {
 	for _, r := range a.routes() {
 		h := httpx.Handle(r.handle)
 		switch {
-		case r.pattern == "POST /v1/agent/enroll" || r.pattern == "GET /v1/agent":
-			// An agent has no session; the token or its key is the credential.
+		case slices.Contains([]string{"POST /v1/agent/enroll", "GET /v1/agent", "POST /v1/relay/enroll", "GET /v1/relay"}, r.pattern):
+			// An agent or relay has no session; the token or its key is the credential.
 			mux.Handle(r.pattern, m.Public(30, h))
 			continue
 		case r.rule == nil:

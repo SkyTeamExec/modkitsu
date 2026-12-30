@@ -29,10 +29,11 @@ Since stage 10 every service, the web app and their engines also run on a real k
 
 ## Stage 22: server platform (in progress)
 
-Fleet service, node agent, servers, console, files, members and web pages are written and tested, not merged
-or deployed. What is left and where the work differs from the plan:
+Fleet service, node agent, servers, console, files, plugins and mods, members, relays, the pages of the site and those
+of the launcher are written and tested, not merged or deployed. What is left and where the work differs from the plan:
 [plans/stage-22-server-platform.md](plans/stage-22-server-platform.md). Deploying needs `FLEET_DB_PASSWORD` in the
-app stack's environment, and the platform stays hidden until an administrator opens it at `/admin/fleet`.
+app stack's environment, and the platform stays hidden until an administrator opens it at `/admin/fleet`. Relays run on machines of their own ([runbook](runbooks/relay.md)). Agents update themselves only
+once the owner made the key ([runbook](runbooks/agent-release.md)).
 
 ## Stage 1 tasks
 

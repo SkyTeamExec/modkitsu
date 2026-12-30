@@ -4,7 +4,7 @@
 	import Icon from '#web/lib/components/Icon.svelte';
 	import { formatAgo } from '#web/lib/content.ts';
 	import { api, type Instance } from './api.ts';
-	import Banner from './Banner.svelte';
+	import Banner from '#web/lib/components/Banner.svelte';
 	import Create from './Create.svelte';
 	import Face from './Face.svelte';
 	import PlayButton from './PlayButton.svelte';

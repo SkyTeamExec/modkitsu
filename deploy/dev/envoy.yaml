@@ -35,6 +35,12 @@ static_resources:
                         # The agent keeps one WebSocket open: no time limit on it.
                         - match: {path: /v1/agent}
                           route: {cluster: fleet, timeout: 0s, upgrade_configs: [{upgrade_type: websocket}]}
+                        - match: {path_separated_prefix: /v1/agent/transfers}
+                          route: {cluster: fleet, timeout: 0s}
+                        - match: {path: /v1/relay}
+                          route: {cluster: fleet, timeout: 0s, upgrade_configs: [{upgrade_type: websocket}]}
+                        - match: {path_separated_prefix: /v1/relay}
+                          route: {cluster: fleet, timeout: 30s}
                         - match: {path_separated_prefix: /v1/agent}
                           route: {cluster: fleet, timeout: 30s}
                         - match: {path: /agent.sh}
@@ -48,7 +54,8 @@ static_resources:
                         # Files stream through, however large.
                         - match: {safe_regex: {regex: "/v1/servers/[^/]+/files(/content)?"}}
                           route: {cluster: fleet, timeout: 0s}
-                        - match: {path_separated_prefix: /v1/agent/transfers}
+                        # The node downloads what is installed before this answers.
+                        - match: {safe_regex: {regex: "/v1/servers/[^/]+/content(/updates)?"}}
                           route: {cluster: fleet, timeout: 0s}
                         # A console is read for as long as someone watches.
                         - match: {safe_regex: {regex: "/v1/servers/[^/]+/console"}}

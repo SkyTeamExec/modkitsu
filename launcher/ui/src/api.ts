@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 import { remember } from './remember.ts';
 
 // What app/src/commands.rs answers.
@@ -225,7 +225,7 @@ export const api = {
 	delete: ask<void, One>('delete'),
 	moveTo: ask<Instance, One & OfVersion>('move_to'),
 	install: ask<Instance, One & { repair: boolean }>('install'),
-	play: ask<void, One & { mode: AuthMode; world?: string }>('play'),
+	play: ask<void, One & { mode: AuthMode; world?: string; server?: string }>('play'),
 	stopGame: ask<void, One>('stop_game'),
 	switch: ask<Instance, OfFile & { on: boolean }>('switch'),
 	remove: ask<Instance, OfFile>('remove'),
@@ -266,6 +266,17 @@ export const api = {
 	ask: ask<{ status: number; body: string }, { of: Asked }>('ask'),
 	/** Sends a file of a project to the address the site gave for it. */
 	sendFile: (to: string, file: ArrayBuffer) => invoke<void>('send_file', file, { headers: { to } }),
+	/** Tells what a server writes, as app/src/commands.rs says. A higher turn, or no server, ends the last one. */
+	console: (turn: number, server: string | null, tell: (lines: string[]) => void) => {
+		const lines = new Channel<string[]>();
+		lines.onmessage = tell;
+		return invoke<void>('console', { turn, server, lines });
+	},
+	serverFile: ask<ArrayBuffer, { server: string; query: string }>('server_file'),
+	putServerFile: (server: string, query: string, file: ArrayBuffer) =>
+		invoke<void>('put_server_file', file, { headers: { server, query } }),
+	/** False if the person changed their mind. */
+	saveServerFile: ask<boolean, { server: string; query: string; name: string }>('save_server_file'),
 	skins: ask<Skin[]>('skins'),
 	addSkin: ask<void, { name: string; slim: boolean; edition: string; png: number[] }>('add_skin'),
 	/** What a player of Java Edition wears, from Mojang. */

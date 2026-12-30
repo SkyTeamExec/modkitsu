@@ -10,14 +10,18 @@ dan metrik. File, log console, backup, dan database tidak disimpan di ModKitsu.
 
 ## Status pengerjaan (2026-12-30)
 
-Sudah jadi dan diuji: layanan `fleet`, daftar server, pendaftaran node dengan 2FA, paket dan batas yang diatur admin,
-buat/start/stop/restart/reinstall/hapus server (vanilla, Paper, Fabric), console live, file manager, anggota dan role,
-penjelasan crash, halaman web (`/servers`, `/nodes`, `/server-list`, `/admin/fleet`).
-Uji: `go test ./...`, `TestRealNode` (Debian 13, Ubuntu 22.04 dan 24.04), `deploy/e2e/fleet.sh` (lewat gateway).
+Fase 1 sudah ditulis, belum dirilis: layanan `fleet`, daftar server, pendaftaran node dengan 2FA, paket, pembayaran
+yang dicatat admin, buat/start/stop/restart/ganti versi/hapus server (vanilla, Paper, Fabric), console live, file
+manager, pasang/perbarui/matikan/hapus plugin dan mod, grafik satu jam terakhir, anggota dan role, penjelasan dan
+notifikasi crash, relay, pembaruan agent bertanda tangan dengan rollback, halaman web (`/servers`, `/nodes`,
+`/server-list`, `/admin/fleet`), dan halaman yang sama di launcher dengan tombol Join.
 
-Belum dikerjakan: update otomatis dan rollback agent (butuh kunci tanda tangan milik pemilik), notifikasi crash,
-metrik dan dashboard, relay, control plane di launcher, seluruh Fase 2 dan Fase 3.
-Kuota disk per server belum ditegakkan. Node arm64 belum diuji.
+Belum dikerjakan: icon sendiri per server, uji keterjangkauan port, kuota disk per server, serta seluruh Fase 2
+(loader lain, pemain dan world, backup S3, jadwal, monitoring 30 hari, langganan PayPal) dan Fase 3.
+Memasang plugin dan mod (rencananya Fase 2) sudah ada, tanpa pratinjau dependensi dan tanpa rollback.
+
+Belum diuji: game Minecraft sungguhan lewat relay, node arm64, node di balik CGNAT sungguhan, launcher di macOS.
+Pembaruan agent mati sampai pemilik membuat kuncinya ([panduan](../runbooks/agent-release.md)).
 
 Berbeda dari rencana di bawah:
 
@@ -28,6 +32,10 @@ Berbeda dari rencana di bawah:
 4. Operasi file di node berjalan sebagai root yang dikurung `os.Root` lalu `chown` ke user server, bukan sebagai
    user server itu.
 5. Undangan server ada di `/v1/me/server-invitations`, karena `/v1/me/invitations` sudah dipakai organisasi.
+6. Relay: tidak ada jalur WebSocket untuk node yang UDP-nya ditutup, tidak ada PROXY protocol (server tidak melihat
+   IP pemain), dan tidak ada batas bandwidth. Hanya ada satu batas bersama (512) untuk koneksi yang belum
+   menunjukkan tiket. Selama game berjalan, program lain di komputer pemain bisa memakai pintu lokal launcher.
+7. Unggahan file lewat launcher ditampung di memori.
 
 ## 0. Keputusan pemilik (2026-12-30)
 

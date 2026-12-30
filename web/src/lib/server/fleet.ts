@@ -9,6 +9,11 @@ export async function member(event: Parameters<typeof signedIn>[0]) {
 	return { session, csrf: session.csrf_token ?? '', twoFactor: session.mfa_passed === true };
 }
 
+/** A node, for whoever may see it: a server is also shown to people who have no access to its node. */
+export async function nodeOf(event: Pick<RequestEvent, 'cookies' | 'getClientAddress'>, id: string) {
+	return (await api(event).GET('/v1/nodes/{id}', { params: { path: { id } } })).data;
+}
+
 /** False while the platform is not switched on: the service then says nothing is there. */
 export async function platformOpen(event: Pick<RequestEvent, 'cookies' | 'getClientAddress'>) {
 	const { response } = await api(event).GET('/v1/me/plan');

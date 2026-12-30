@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Readable } from 'node:stream';
 import type { components, paths } from '../src/lib/api/schema.d.ts';
-import free from '../src/lib/skin/free.json';
+import free from '../src/lib/skin/free.json' with { type: 'json' };
 import { fee } from '../src/lib/payouts.ts';
 import { hash, newId, sampleData, type Data } from './data.ts';
 

@@ -12,10 +12,12 @@ import (
 	"net/netip"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/UnknowUser0/modkitsu/platform/auth"
 	"github.com/UnknowUser0/modkitsu/platform/event"
@@ -33,6 +35,8 @@ type settings struct {
 	PublicURL  string                                                   // of the site, as agents reach it
 	Sources    Sources                                                  // zero: the real ones
 	AgentDir   string                                                   // the agent builds that are handed out
+	// OfflineAfter is how long a node is silent before its owner is told; 0 for five minutes.
+	OfflineAfter time.Duration
 }
 
 func main() {
@@ -74,14 +78,19 @@ func newService(s settings) (service.Service, error) {
 	if s.Sources == (Sources{}) {
 		s.Sources = upstream
 	}
+	a := &api{lookupTXT: s.LookupTXT, dialable: s.Dialable, verifyRate: s.VerifyRate,
+		publicURL: strings.TrimSuffix(s.PublicURL, "/"), hub: newHub(), metrics: newMetrics(), catalogue: newCatalogue(s.Sources),
+		agentDir: cmp.Or(s.AgentDir, "/agent"), offlineAfter: cmp.Or(s.OfflineAfter, 5*time.Minute)}
 	return service.Service{
 		Name:       "fleet",
 		Migrations: migrations,
+		Publishes:  []string{alertRaised},
 		Consumes:   map[string]event.Handler{event.UserDeleted: event.Erase(eraseUser)},
 		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
-			(&api{pool: pool, lookupTXT: s.LookupTXT, dialable: s.Dialable, verifyRate: s.VerifyRate,
-				publicURL: strings.TrimSuffix(s.PublicURL, "/"), hub: newHub(), catalogue: newCatalogue(s.Sources), agentDir: cmp.Or(s.AgentDir, "/agent")}).register(mux, m)
+			a.pool = pool // Routes runs before Background and before any event.
+			a.register(mux, m)
 		},
+		Background: func(ctx context.Context, _ *pgxpool.Pool, _ jetstream.JetStream) { a.watch(ctx) },
 	}, nil
 }
 

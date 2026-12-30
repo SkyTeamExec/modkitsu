@@ -13,6 +13,9 @@
 	const power = (action: string) => change(data.csrf, 'POST', `/v1/servers/${s.id}/power`, { action });
 	let parts = $derived([
 		{ href: `/servers/${s.id}`, label: 'Console', icon: 'code' as const },
+		...(may.has('console.read')
+			? [{ href: `/servers/${s.id}/usage`, label: 'Usage', icon: 'charts' as const }]
+			: []),
 		...(may.has('file.read')
 			? [{ href: `/servers/${s.id}/files`, label: 'Files', icon: 'folder' as const }]
 			: []),

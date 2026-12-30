@@ -76,6 +76,10 @@ type Usage struct {
 	CPUPercent   float64 `json:"cpu_percent"`
 	MemoryUsedMB int     `json:"memory_used_mb"`
 	DiskFreeMB   int     `json:"disk_free_mb"`
+	DiskTotalMB  int     `json:"disk_total_mb"`
+	// Per second, over all networks but the loopback.
+	ReceivedBytes int64 `json:"received_bytes"`
+	SentBytes     int64 `json:"sent_bytes"`
 	// Servers is what each server on the node is doing.
 	Servers []ServerState `json:"servers,omitempty"`
 }
@@ -94,6 +98,8 @@ type ServerState struct {
 	ID       uuid.UUID `json:"id"`
 	Status   string    `json:"status"`
 	MemoryMB int       `json:"memory_mb"`
+	// CPUPercent is 100 for one core.
+	CPUPercent float64 `json:"cpu_percent"`
 	// Reason is why it crashed: CrashMemory or CrashError, else empty.
 	Reason string `json:"reason,omitempty"`
 }

@@ -6087,7 +6087,7 @@ export interface paths {
 								/** Format: uuid */
 								id: string;
 								/** @enum {unknown} */
-								kind: 'new_version' | 'comment' | 'decision' | 'security' | 'revenue';
+								kind: 'new_version' | 'comment' | 'decision' | 'security' | 'revenue' | 'server';
 								message: string;
 								/** @description a path on the site */
 								link: string;
@@ -7874,6 +7874,92 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/nodes/{id}/metrics': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** What the node used in the last hour */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description samples, oldest first */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['usageSample'][];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/metrics': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** What the server used in the last hour */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description samples, oldest first */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['usageSample'][];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/loaders': {
 		parameters: {
 			query?: never;
@@ -9264,8 +9350,22 @@ export interface components {
 				cpu_percent?: number;
 				memory_used_mb?: number;
 				disk_free_mb?: number;
+				disk_total_mb?: number;
+				received_bytes?: number;
+				sent_bytes?: number;
 			} | null;
 			online: boolean;
+		};
+		usageSample: {
+			/** Format: date-time */
+			at: string;
+			/** @description 100 is one core for a server and the whole machine for a node */
+			cpu_percent: number;
+			memory_mb: number;
+			/** @description per second; 0 for a server */
+			received_bytes: number;
+			/** @description per second; 0 for a server */
+			sent_bytes: number;
 		};
 		serverMember: {
 			/** Format: uuid */
@@ -9610,7 +9710,7 @@ export interface components {
 		};
 		preference: {
 			/** @enum {unknown} */
-			kind: 'new_version' | 'comment' | 'decision' | 'security' | 'revenue';
+			kind: 'new_version' | 'comment' | 'decision' | 'security' | 'revenue' | 'server';
 			email: boolean;
 			inbox: boolean;
 		};

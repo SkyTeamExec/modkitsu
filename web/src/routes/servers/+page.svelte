@@ -51,9 +51,25 @@
 				<li class="row panel">
 					<div class="grow">
 						<h2><a class="title" href="/servers/{s.id}">{s.name}</a></h2>
-						<p class="muted">{s.loader} {s.game_version}, port {s.port}, {s.memory_mb} MB</p>
+						<p class="muted">
+							{s.loader}
+							{s.game_version}, port {s.port}, {s.status === 'running'
+								? `${s.memory_used_mb} of `
+								: ''}{s.memory_mb} MB
+						</p>
 					</div>
 					<Status status={s.status} />
+					{#if s.permissions?.includes('power')}
+						{const up = $derived(['starting', 'running'].includes(s.status))}
+						<button
+							disabled={!up && !['stopped', 'crashed'].includes(s.status)}
+							onclick={() =>
+								change(data.csrf, 'POST', `/v1/servers/${s.id}/power`, { action: up ? 'stop' : 'start' })}
+						>
+							<Icon name={up ? 'stop' : 'play'} />{up ? 'Stop' : 'Start'}
+							<span class="visually-hidden">{s.name}</span>
+						</button>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -75,6 +91,11 @@
 		content: '';
 		position: absolute;
 		inset: 0;
+	}
+	/* Above the link that covers the row. */
+	li button {
+		position: relative;
+		z-index: 1;
 	}
 	.grow {
 		flex: 1;

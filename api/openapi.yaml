@@ -1932,7 +1932,7 @@ paths:
           description: "ok"
           content:
             application/json:
-              schema: {type: object, required: [items, next_cursor, unread], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {type: object, required: [id, kind, message, link, created_at, read], properties: {id: {type: string, format: uuid}, kind: {enum: [new_version, comment, decision, security, revenue]}, message: {type: string}, link: {type: string, description: a path on the site}, created_at: {type: string, format: date-time}, read: {type: boolean}}}}, unread: {type: integer}}}
+              schema: {type: object, required: [items, next_cursor, unread], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {type: object, required: [id, kind, message, link, created_at, read], properties: {id: {type: string, format: uuid}, kind: {enum: [new_version, comment, decision, security, revenue, server]}, message: {type: string}, link: {type: string, description: a path on the site}, created_at: {type: string, format: date-time}, read: {type: boolean}}}}, unread: {type: integer}}}
         default: {$ref: "#/components/responses/problem"}
   /v1/me/notifications/read:
     post:
@@ -2403,6 +2403,28 @@ paths:
       responses:
         "200": {description: ok}
         default: {$ref: "#/components/responses/problem"}
+  /v1/nodes/{id}/metrics:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: What the node used in the last hour
+      security: [{session: []}]
+      responses:
+        "200":
+          description: samples, oldest first
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/usageSample"}}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/servers/{id}/metrics:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: What the server used in the last hour
+      security: [{session: []}]
+      responses:
+        "200":
+          description: samples, oldest first
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/usageSample"}}}}}}
+        default: {$ref: "#/components/responses/problem"}
   /v1/loaders:
     get:
       summary: Server software that can be installed
@@ -2731,8 +2753,17 @@ components:
         last_seen_at: {type: [string, "null"], format: date-time}
         created_at: {type: string, format: date-time}
         info: {type: [object, "null"], properties: {version: {type: string}, os: {type: string}, arch: {type: string}, cpus: {type: integer}, memory_mb: {type: integer}, runtimes: {type: array, items: {type: string}}}}
-        usage: {type: [object, "null"], properties: {cpu_percent: {type: number}, memory_used_mb: {type: integer}, disk_free_mb: {type: integer}}}
+        usage: {type: [object, "null"], properties: {cpu_percent: {type: number}, memory_used_mb: {type: integer}, disk_free_mb: {type: integer}, disk_total_mb: {type: integer}, received_bytes: {type: integer}, sent_bytes: {type: integer}}}
         online: {type: boolean}
+    usageSample:
+      type: object
+      required: [at, cpu_percent, memory_mb, received_bytes, sent_bytes]
+      properties:
+        at: {type: string, format: date-time}
+        cpu_percent: {type: number, description: 100 is one core for a server and the whole machine for a node}
+        memory_mb: {type: integer}
+        received_bytes: {type: integer, description: per second; 0 for a server}
+        sent_bytes: {type: integer, description: per second; 0 for a server}
     serverMember:
       type: object
       required: [user_id, role, granted, revoked, accepted_at]
@@ -2957,7 +2988,7 @@ components:
         author_name: {type: string}
         body_md: {type: string, description: raw Markdown; sanitize what you render}
         created_at: {type: string, format: date-time}
-    preference: {type: object, required: [kind, email, inbox], properties: {kind: {enum: [new_version, comment, decision, security, revenue]}, email: {type: boolean}, inbox: {type: boolean}}}
+    preference: {type: object, required: [kind, email, inbox], properties: {kind: {enum: [new_version, comment, decision, security, revenue, server]}, email: {type: boolean}, inbox: {type: boolean}}}
     csrf:
       type: object
       required: [csrf_token]

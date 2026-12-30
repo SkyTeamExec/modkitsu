@@ -12,11 +12,18 @@ export async function load(event) {
 				(await ok(api(event).GET('/v1/nodes/{id}/members', { params: { path: { id: n.id } } }))).items
 		)
 	);
+	const samples = await Promise.all(
+		items.map(
+			async (n) =>
+				(await ok(api(event).GET('/v1/nodes/{id}/metrics', { params: { path: { id: n.id } } }))).items
+		)
+	);
 	return {
 		csrf,
 		twoFactor,
 		nodes: items,
 		members,
+		samples,
 		names: await names(
 			event,
 			members.flat().map((m) => m.user_id)

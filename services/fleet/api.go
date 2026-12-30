@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -16,14 +17,16 @@ import (
 )
 
 type api struct {
-	pool       *pgxpool.Pool
-	lookupTXT  func(ctx context.Context, name string) ([]string, error)
-	dialable   func(netip.Addr) bool
-	verifyRate int
-	publicURL  string
-	hub        *hub
-	catalogue  catalogue
-	agentDir   string
+	pool         *pgxpool.Pool
+	lookupTXT    func(ctx context.Context, name string) ([]string, error)
+	dialable     func(netip.Addr) bool
+	verifyRate   int
+	publicURL    string
+	hub          *hub
+	catalogue    catalogue
+	agentDir     string
+	metrics      *metrics
+	offlineAfter time.Duration
 }
 
 type route struct {
@@ -52,6 +55,8 @@ func (a *api) routes() []route {
 		{"PATCH /v1/nodes/{id}", user, a.patchNode},
 		{"DELETE /v1/nodes/{id}", user, a.deleteNode},
 		{"POST /v1/nodes/{id}/diagnostics", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.diagnoseNode},
+		{"GET /v1/nodes/{id}/metrics", user, a.nodeMetrics},
+		{"GET /v1/servers/{id}/metrics", user, a.serverMetrics},
 		{"GET /v1/loaders", user, a.listLoaders},
 		{"GET /v1/loaders/{id}/versions", user, a.listVersions},
 		{"GET /v1/servers/{id}/members", user, a.listMembers("server")},

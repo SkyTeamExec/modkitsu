@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Dialog from '#lib/components/Dialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import Graph from '#lib/components/Graph.svelte';
 	import Head from '#lib/components/Head.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Members from '#lib/components/Members.svelte';
@@ -57,6 +58,34 @@
 					)} memory,
 					{size((n.usage.disk_free_mb ?? 0) * 2 ** 20)} of disk free.
 				</p>
+				{const samples = $derived(data.samples[i] ?? [])}
+				<details>
+					<summary>The last hour</summary>
+					<div class="grid">
+						<Graph
+							title="Processor"
+							points={samples.map((s) => ({ at: s.at, value: s.cpu_percent }))}
+							limit={100}
+							say={(v) => `${Math.round(v)}%`}
+						/>
+						<Graph
+							title="Memory"
+							points={samples.map((s) => ({ at: s.at, value: s.memory_mb }))}
+							limit={n.info?.memory_mb}
+							say={(v) => size(v * 2 ** 20)}
+						/>
+						<Graph
+							title="Received"
+							points={samples.map((s) => ({ at: s.at, value: s.received_bytes }))}
+							say={(v) => `${size(v)}/s`}
+						/>
+						<Graph
+							title="Sent"
+							points={samples.map((s) => ({ at: s.at, value: s.sent_bytes }))}
+							say={(v) => `${size(v)}/s`}
+						/>
+					</div>
+				</details>
 			{/if}
 			<form
 				class="row"
@@ -136,6 +165,12 @@
 </Dialog>
 
 <style>
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+		gap: 1rem;
+		margin-top: 0.75rem;
+	}
 	pre {
 		padding: 0.75rem;
 		border: 1px solid var(--line);

@@ -8,5 +8,10 @@ export const NOTICES: Record<Kind, { label: string; short: string; icon: IconNam
 	comment: { label: 'Comments on your projects', short: 'Comment', icon: 'person' },
 	decision: { label: 'Moderation decisions about your projects', short: 'Moderation', icon: 'moderation' },
 	security: { label: 'Something you downloaded turns out to be malicious', short: 'Security', icon: 'flag' },
-	revenue: { label: 'Settled revenue', short: 'Revenue', icon: 'revenue' }
+	revenue: { label: 'Settled revenue', short: 'Revenue', icon: 'revenue' },
+	server: {
+		label: 'Your servers: crashes, installs and nodes that go offline',
+		short: 'Server',
+		icon: 'server'
+	}
 };

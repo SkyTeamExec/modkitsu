@@ -5,13 +5,18 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/UnknowUser0/modkitsu/platform/nodeproto"
 )
 
 var umask = syscall.Umask
 
-var last struct{ busy, total uint64 }
+var last struct {
+	busy, total    uint64
+	received, sent int64
+	at             time.Time
+}
 
 // usage is what the machine uses since it was last asked.
 func usage() (u nodeproto.Usage) {
@@ -19,6 +24,14 @@ func usage() (u nodeproto.Usage) {
 	var fs syscall.Statfs_t
 	if syscall.Statfs("/var/lib", &fs) == nil {
 		u.DiskFreeMB = int(fs.Bavail * uint64(fs.Bsize) >> 20)
+		u.DiskTotalMB = int(fs.Blocks * uint64(fs.Bsize) >> 20)
+	}
+	if b, err := os.ReadFile("/proc/net/dev"); err == nil {
+		received, sent := traffic(string(b))
+		if s := time.Since(last.at).Seconds(); !last.at.IsZero() && s > 0 && received >= last.received && sent >= last.sent {
+			u.ReceivedBytes, u.SentBytes = int64(float64(received-last.received)/s), int64(float64(sent-last.sent)/s)
+		}
+		last.received, last.sent, last.at = received, sent, time.Now()
 	}
 	b, err := os.ReadFile("/proc/stat")
 	if err != nil {

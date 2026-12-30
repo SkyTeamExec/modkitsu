@@ -117,14 +117,15 @@ func (a *api) agent(w http.ResponseWriter, r *http.Request) error {
 		}
 		switch {
 		case m.Type == nodeproto.TypeHeartbeat:
-			tag, err := a.pool.Exec(ctx, "UPDATE nodes SET last_seen_at = now(), usage = $2 WHERE id = $1 AND revoked_at IS NULL", node, figures(m.Usage))
+			tag, err := a.pool.Exec(ctx, "UPDATE nodes SET last_seen_at = now(), offline_told = false, usage = $2 WHERE id = $1 AND revoked_at IS NULL", node, figures(m.Usage))
 			if err != nil {
 				slog.ErrorContext(ctx, "heartbeat", "error", err)
 			} else if tag.RowsAffected() == 0 { // removed by another path, such as an erased account
 				_ = c.Close(nodeproto.RevokedStatus, "removed")
 				return nil
 			}
-			if m.Usage != nil {
+			if u := m.Usage; u != nil {
+				a.metrics.add(node, sample{time.Now(), u.CPUPercent, u.MemoryUsedMB, u.ReceivedBytes, u.SentBytes})
 				if err := a.states(ctx, node, m.Usage.Servers); err != nil {
 					slog.ErrorContext(ctx, "server states", "error", err)
 				}

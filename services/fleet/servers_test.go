@@ -52,6 +52,7 @@ func fakeUpstream(t *testing.T) Sources {
 // fakeNode is an agent that obeys: it remembers what it was told.
 type fakeNode struct {
 	id    uuid.UUID
+	stop  func()
 	mu    sync.Mutex
 	told  []nodeproto.Command
 	state map[uuid.UUID]string
@@ -189,7 +190,7 @@ func (a app) node(t *testing.T, owner who) *fakeNode {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n := &fakeNode{id: s.NodeID, state: map[uuid.UUID]string{}, files: map[string][]byte{}}
+	n := &fakeNode{id: s.NodeID, stop: cancel, state: map[uuid.UUID]string{}, files: map[string][]byte{}}
 	c := &link.Client{State: s, Hello: hello, Handle: n.handle, Logs: n.logs, Files: n, Usage: n.usage, Heartbeat: 100 * time.Millisecond}
 	go func() { _ = c.Run(ctx) }()
 	within10s(t, "node did not come online", func() bool {
@@ -308,5 +309,56 @@ func TestCrashIsExplained(t *testing.T) {
 	a.waitStatus(t, owner, id, "crashed")
 	if why := a.want(t, owner, "GET", "/v1/servers/"+id, "", 200, "").S("error"); !strings.Contains(why, "memory") {
 		t.Fatalf("error = %q", why)
+	}
+}
+
+// alerts are the kinds of alert waiting for or taken by the event bus, for user.
+func (a app) alerts(t *testing.T, user who) string {
+	t.Helper()
+	return a.Str(t, `SELECT coalesce(string_agg(payload->'data'->>'alert', ',' ORDER BY id), '') FROM outbox
+		WHERE subject = '`+alertRaised+`' AND payload->'data'->'user_ids' ? '`+user.ID.String()+`'`)
+}
+
+func TestPeopleAreToldOnce(t *testing.T) {
+	a := startWith(t, func(s *settings) { s.OfflineAfter = 2 * time.Second })
+	a.open(t)
+	owner, operator, viewer := mfaUser(), mfaUser(), mfaUser()
+	n := a.node(t, owner)
+	id := a.want(t, owner, "POST", "/v1/servers", server(n.id, ""), 201, "").S("id")
+	a.waitStatus(t, owner, id, "stopped")
+	a.invite(t, owner, operator, "server", id, "operator")
+	a.invite(t, owner, viewer, "server", id, "viewer")
+
+	set := func(state string) {
+		n.mu.Lock()
+		n.state[uuid.MustParse(id)] = state
+		n.mu.Unlock()
+		a.waitStatus(t, owner, id, state)
+	}
+	// A crash loop is one message, not one for each crash.
+	for range 3 {
+		set(nodeproto.Crashed)
+		set(nodeproto.Running)
+	}
+	// Changing settings is no install.
+	a.want(t, owner, "PATCH", "/v1/servers/"+id, `{"memory_mb":1500}`, 200, "")
+	within10s(t, "alerts", func() bool { return a.alerts(t, owner) == "installed,crashed" })
+	if got := a.alerts(t, operator) + "/" + a.alerts(t, viewer); got != "crashed/" {
+		t.Fatalf("operator and viewer were told %q", got)
+	}
+	r := a.want(t, viewer, "GET", "/v1/servers/"+id+"/metrics", "", 200, "")
+	if items, _ := r.Body["items"].([]any); len(items) == 0 {
+		t.Fatalf("metrics: %s", r.Raw)
+	}
+	a.want(t, viewer, "GET", "/v1/nodes/"+n.id.String()+"/metrics", "", 404, "")
+	a.want(t, owner, "GET", "/v1/nodes/"+n.id.String()+"/metrics", "", 200, "")
+
+	n.stop()
+	within10s(t, "the owner was not told of the silent node", func() bool {
+		return a.alerts(t, owner) == "installed,crashed,node_offline"
+	})
+	time.Sleep(3 * time.Second)
+	if got := a.alerts(t, owner); got != "installed,crashed,node_offline" {
+		t.Fatalf("told again: %s", got)
 	}
 }

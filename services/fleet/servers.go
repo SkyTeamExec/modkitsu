@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/UnknowUser0/modkitsu/platform/event"
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
 	"github.com/UnknowUser0/modkitsu/platform/nodeproto"
 )
@@ -523,10 +524,27 @@ func (a *api) deleteServer(w http.ResponseWriter, r *http.Request) error {
 
 // installed records how an install ended.
 func (a *api) installed(ctx context.Context, r nodeproto.Result) error {
-	_, err := a.pool.Exec(ctx, `UPDATE servers s SET error = $2, status = CASE
-			WHEN $2 <> '' THEN 'failed' WHEN s.status IN ('installing', 'failed') THEN 'stopped' ELSE s.status END
-		FROM commands c WHERE c.id = $1 AND c.server_id = s.id AND c.kind = $3`, r.ID, clip(r.Error, 500), nodeproto.ServerApply)
-	return err
+	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+		var server uuid.UUID
+		var actor *uuid.UUID
+		var before string
+		err := tx.QueryRow(ctx, `UPDATE servers s SET error = $2, status = CASE
+				WHEN $2 <> '' THEN 'failed' WHEN s.status IN ('installing', 'failed') THEN 'stopped' ELSE s.status END
+			FROM commands c WHERE c.id = $1 AND c.server_id = s.id AND c.kind = $3
+			RETURNING s.id, c.actor_id, old.status`, r.ID, clip(r.Error, 500), nodeproto.ServerApply).Scan(&server, &actor, &before)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil || actor == nil || before != "installing" {
+			return err // a change of settings is not an install
+		}
+		what := alertInstalled
+		if r.Error != "" {
+			what = alertNotDone
+		}
+		_, err = event.Enqueue(ctx, tx, alertRaised, alert{Alert: what, ServerID: &server, UserIDs: []uuid.UUID{*actor}})
+		return err
+	})
 }
 
 // states takes what a node says its servers are doing. It speaks only for its own.
@@ -543,9 +561,22 @@ func (a *api) states(ctx context.Context, node uuid.UUID, servers []nodeproto.Se
 				why = "It ran out of memory. Give it more memory, or use fewer mods or plugins."
 			}
 		}
-		if _, err := a.pool.Exec(ctx, `UPDATE servers SET status = $3, memory_used_mb = $4, error = $5
-			WHERE id = $1 AND node_id = $2 AND status NOT IN ('installing', 'failed')`, s.ID, node, s.Status, max(s.MemoryMB, 0), why); err != nil {
+		var told bool
+		err := a.pool.QueryRow(ctx, `UPDATE servers SET status = $3, memory_used_mb = $4, error = $5,
+			crash_told_at = CASE WHEN $3 = 'running' AND crash_told_at < now() - interval '10 minutes' THEN NULL ELSE crash_told_at END
+			WHERE id = $1 AND node_id = $2 AND status NOT IN ('installing', 'failed') RETURNING crash_told_at IS NOT NULL`,
+			s.ID, node, s.Status, max(s.MemoryMB, 0), why).Scan(&told)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
 			return err
+		}
+		a.metrics.add(s.ID, sample{At: time.Now(), CPU: s.CPUPercent, MemoryMB: max(s.MemoryMB, 0)})
+		if s.Status == nodeproto.Crashed && !told {
+			if err := a.crashed(ctx, s.ID, s.Reason); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

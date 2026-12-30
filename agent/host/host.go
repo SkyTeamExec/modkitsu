@@ -390,7 +390,7 @@ func (h Host) States(ctx context.Context) ([]nodeproto.ServerState, error) {
 
 func (h Host) state(ctx context.Context, id uuid.UUID) (nodeproto.ServerState, error) {
 	out := nodeproto.ServerState{ID: id, Status: nodeproto.Stopped}
-	shown, err := h.systemctl(ctx, "show", unit(id)+".service", "-p", "ActiveState", "-p", "Result", "-p", "ExecMainStatus", "-p", "MemoryCurrent", "-p", "InvocationID")
+	shown, err := h.systemctl(ctx, "show", unit(id)+".service", "-p", "ActiveState", "-p", "Result", "-p", "ExecMainStatus", "-p", "ControlGroup", "-p", "InvocationID")
 	if err != nil {
 		return out, err
 	}
@@ -399,8 +399,12 @@ func (h Host) state(ctx context.Context, id uuid.UUID) (nodeproto.ServerState, e
 		k, v, _ := strings.Cut(strings.TrimSpace(line), "=")
 		property[k] = v
 	}
-	if n, err := strconv.ParseInt(property["MemoryCurrent"], 10, 64); err == nil && n > 0 {
-		out.MemoryMB = int(n >> 20)
+	if property["ActiveState"] == "active" {
+		group := property["ControlGroup"]
+		if s, err := h.read(id); err == nil && s.Runtime != "native" {
+			group = containerGroup(ctx, s) // the unit itself holds only the engine's client
+		}
+		out.MemoryMB, out.CPUPercent = consumption(id, group)
 	}
 	switch property["ActiveState"] {
 	case "failed":

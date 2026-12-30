@@ -117,6 +117,16 @@ func TestRealNode(t *testing.T) {
 		if who := command("docker", "exec", machine, "sh", "-c", "ps -o user:32= -C java | head -1"); !strings.HasPrefix(who, "mks-") {
 			t.Fatalf("java runs as %q", who)
 		}
+		// Measured where the server really runs, which for a container is not its unit.
+		until(t, 30*time.Second, "no memory or processor use is reported", func() bool {
+			items, _ := a.want(t, one, "GET", "/v1/servers/"+id+"/metrics", "", 200, "").Body["items"].([]any)
+			for _, s := range items {
+				if s := s.(map[string]any); s["memory_mb"].(float64) > 200 && s["cpu_percent"].(float64) > 0 {
+					return true
+				}
+			}
+			return false
+		})
 		t.Logf("%s %s is running", loader, v)
 		lines, status, leave := a.follow(t, one, id)
 		if status != 200 {

@@ -330,7 +330,7 @@ on('POST', '/v1/me/notifications/read', (call) => {
 on('GET', '/v1/me/notification-preferences', (call) => ({
 	items:
 		db.preferences.get(call.user().id) ??
-		(['new_version', 'comment', 'decision', 'security', 'revenue'] as const).map((kind) => ({
+		(['new_version', 'comment', 'decision', 'security', 'revenue', 'server'] as const).map((kind) => ({
 			...{ kind, inbox: true, email: kind === 'security' }
 		}))
 }));
@@ -1625,6 +1625,18 @@ on('GET', '/v1/me/plan', (call) => ({
 on('GET', '/v1/servers', (call) => (call.user(), all(fleet().servers)));
 on('GET', '/v1/servers/{id}', server);
 on('GET', '/v1/me/server-invitations', () => all([]));
+const hour = () =>
+	all(
+		Array.from({ length: 360 }, (_, i) => ({
+			at: new Date(Date.now() - (359 - i) * 10_000).toISOString(),
+			cpu_percent: 40 + 30 * Math.sin(i / 20) + (i % 7),
+			memory_mb: 900 + i,
+			received_bytes: 20_000 + 9_000 * Math.sin(i / 9),
+			sent_bytes: 90_000 + 40_000 * Math.sin(i / 15)
+		}))
+	);
+on('GET', '/v1/servers/{id}/metrics', hour);
+on('GET', '/v1/nodes/{id}/metrics', hour);
 on('GET', '/v1/servers/{id}/members', () => all([]));
 on('GET', '/v1/nodes/{id}/members', () => all([]));
 on('GET', '/v1/servers/{id}/files', () =>

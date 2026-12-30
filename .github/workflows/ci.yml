@@ -129,7 +129,7 @@ jobs:
           else
             services=$(git diff --name-only "$BEFORE" HEAD -- services | cut -d/ -f2 | sort -u)
             # fleet hands out the agent, and the relay shares its code.
-            git diff --quiet "$BEFORE" HEAD -- agent relay || services=$(printf '%s\n' $services fleet relay | sort -u)
+            git diff --quiet "$BEFORE" HEAD -- agent relay || services=$(printf '%s\n' "$services" fleet relay | sort -u)
           fi
           for s in $services; do
             [ "$s" = relay ] || [ -f "services/$s/main.go" ] || continue # deleted, or only tests (pipeline)

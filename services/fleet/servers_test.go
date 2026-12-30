@@ -1,0 +1,312 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/UnknowUser0/modkitsu/agent/link"
+	"github.com/UnknowUser0/modkitsu/platform/nodeproto"
+)
+
+// fakeUpstream answers like Mojang, PaperMC, Fabric and Adoptium for one version.
+func fakeUpstream(t *testing.T) Sources {
+	t.Helper()
+	var s *httptest.Server
+	s = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body string
+		switch r.URL.Path {
+		case "/mc/game/version_manifest_v2.json":
+			body = `{"versions":[{"id":"26.4.1","type":"release","url":"` + s.URL + `/v.json"},{"id":"old","type":"old_beta","url":""}]}`
+		case "/v.json":
+			body = `{"javaVersion":{"majorVersion":25},"downloads":{"server":{"url":"https://example.net/server.jar","sha1":"aa"}}}`
+		case "/v3/projects/paper":
+			body = `{"versions":{"26.4":["26.4.1","26.4.1-rc-1"],"1.21":["1.21.11"]}}`
+		case "/v3/projects/paper/versions/26.4.1/builds/latest":
+			body = `{"id":94,"channel":"BETA","downloads":{"server:default":{"url":"https://example.net/paper.jar","checksums":{"sha256":"bb"}}}}`
+		case "/v2/versions/game", "/v2/versions/loader", "/v2/versions/installer":
+			body = `[{"version":"26.4.1","stable":true}]`
+		case "/v3/assets/latest/25/hotspot":
+			body = `[{"binary":{"package":{"link":"https://example.net/jre.tar.gz","checksum":"cc"}}}]`
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(s.Close)
+	return Sources{s.URL, s.URL, s.URL, s.URL}
+}
+
+// fakeNode is an agent that obeys: it remembers what it was told.
+type fakeNode struct {
+	id    uuid.UUID
+	mu    sync.Mutex
+	told  []nodeproto.Command
+	state map[uuid.UUID]string
+	fail  string
+	typed []chan string // open console streams
+	files map[string][]byte
+}
+
+func (n *fakeNode) ReadFile(_ context.Context, _ uuid.UUID, path string, send func(int64, io.Reader) error) error {
+	n.mu.Lock()
+	b, ok := n.files[path]
+	n.mu.Unlock()
+	if !ok {
+		return errors.New("no such file")
+	}
+	return send(int64(len(b)), bytes.NewReader(b))
+}
+
+func (n *fakeNode) WriteFile(_ context.Context, _ uuid.UUID, path string, r io.Reader) error {
+	if path == "broken" {
+		return errors.New("disk is full")
+	}
+	b, err := io.ReadAll(r)
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.files[path] = b
+	return err
+}
+
+func (n *fakeNode) watching() int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return len(n.typed)
+}
+
+func (n *fakeNode) logs(ctx context.Context, server uuid.UUID, line func(string)) error {
+	typed := make(chan string, 10)
+	n.mu.Lock()
+	n.typed = append(n.typed, typed)
+	n.mu.Unlock()
+	defer func() {
+		n.mu.Lock()
+		n.typed = slices.DeleteFunc(n.typed, func(c chan string) bool { return c == typed })
+		n.mu.Unlock()
+	}()
+	line("backlog of " + server.String())
+	for {
+		select {
+		case l := <-typed:
+			line("typed " + l)
+		case <-ctx.Done():
+			return nil
+		}
+	}
+}
+
+func (n *fakeNode) handle(_ context.Context, c nodeproto.Command) (any, error) {
+	if c.Kind == nodeproto.FileSend || c.Kind == nodeproto.FileReceive {
+		return nil, errors.New("handled by link")
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.told = append(n.told, c)
+	if n.fail != "" {
+		return nil, errors.New(n.fail)
+	}
+	switch c.Kind {
+	case nodeproto.ServerApply:
+		var a nodeproto.Apply
+		if err := json.Unmarshal(c.Payload, &a); err != nil {
+			return nil, err
+		}
+		// A change leaves a running server running, as the real node does.
+		if n.state[a.Server.ID] == "" || a.Reinstall {
+			n.state[a.Server.ID] = nodeproto.Stopped
+		}
+	case nodeproto.ServerPower:
+		var p nodeproto.Power
+		if err := json.Unmarshal(c.Payload, &p); err != nil {
+			return nil, err
+		}
+		n.state[p.ID] = map[string]string{"start": nodeproto.Running, "restart": nodeproto.Running, "stop": nodeproto.Stopped, "kill": nodeproto.Stopped}[p.Action]
+	case nodeproto.ServerConsole:
+		var p nodeproto.Console
+		_ = json.Unmarshal(c.Payload, &p)
+		for _, typed := range n.typed {
+			typed <- p.Line
+		}
+	case nodeproto.Files:
+		var op nodeproto.FileOp
+		_ = json.Unmarshal(c.Payload, &op)
+		if op.Path == "broken" {
+			return nil, errors.New("disk is full")
+		}
+		if op.Op == "list" {
+			return []nodeproto.FileEntry{{Name: "in " + op.Path}}, nil
+		}
+	case nodeproto.ServerDelete:
+		var p nodeproto.Power
+		_ = json.Unmarshal(c.Payload, &p)
+		delete(n.state, p.ID)
+	}
+	return nil, nil
+}
+
+func (n *fakeNode) usage() (u nodeproto.Usage) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for id, s := range n.state {
+		state := nodeproto.ServerState{ID: id, Status: s, MemoryMB: 100}
+		if s == nodeproto.Crashed {
+			state.Reason = nodeproto.CrashMemory
+		}
+		u.Servers = append(u.Servers, state)
+	}
+	return u
+}
+
+func (n *fakeNode) commands(kind string) (out []string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, c := range n.told {
+		if c.Kind == kind {
+			out = append(out, string(c.Payload))
+		}
+	}
+	return out
+}
+
+func (a app) node(t *testing.T, owner who) *fakeNode {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	s, err := link.Enroll(ctx, a.URL, a.token(t, owner), hello())
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := &fakeNode{id: s.NodeID, state: map[uuid.UUID]string{}, files: map[string][]byte{}}
+	c := &link.Client{State: s, Hello: hello, Handle: n.handle, Logs: n.logs, Files: n, Usage: n.usage, Heartbeat: 100 * time.Millisecond}
+	go func() { _ = c.Run(ctx) }()
+	within10s(t, "node did not come online", func() bool {
+		return a.want(t, owner, "GET", "/v1/nodes/"+s.NodeID.String(), "", 200, "").Body["online"] == true
+	})
+	return n
+}
+
+func server(node uuid.UUID, more string) string {
+	return `{"node_id":"` + node.String() + `","name":"Kebun","loader":"paper","game_version":"26.4.1","runtime":"native","memory_mb":1024,"port":25565,"eula":true` + more + `}`
+}
+
+func (a app) waitStatus(t *testing.T, c who, id, status string) {
+	t.Helper()
+	within10s(t, "server never became "+status, func() bool {
+		return a.want(t, c, "GET", "/v1/servers/"+id, "", 200, "").S("status") == status
+	})
+}
+
+func TestServerLifecycle(t *testing.T) {
+	a := start(t)
+	a.open(t)
+	one, two := mfaUser(), mfaUser()
+
+	if r := a.want(t, one, "GET", "/v1/loaders", "", 200, ""); !strings.Contains(r.Raw, `"paper"`) {
+		t.Fatalf("loaders: %s", r.Raw)
+	}
+	if r := a.want(t, one, "GET", "/v1/loaders/paper/versions", "", 200, ""); !strings.Contains(r.Raw, `[{"id":"26.4.1","stable":true},{"id":"26.4.1-rc-1","stable":false},{"id":"1.21.11","stable":true}]`) {
+		t.Fatalf("paper versions out of order: %s", r.Raw)
+	}
+	if r := a.want(t, one, "GET", "/v1/loaders/vanilla/versions", "", 200, ""); strings.Contains(r.Raw, "old") {
+		t.Fatalf("vanilla versions: %s", r.Raw)
+	}
+	a.want(t, one, "GET", "/v1/loaders/nope/versions", "", 404, "")
+
+	n := a.node(t, one)
+	a.want(t, one, "POST", "/v1/servers", strings.Replace(server(n.id, ""), `"eula":true`, `"eula":false`, 1), 422, "eula_required")
+	for code, bad := range map[string]string{
+		"invalid_runtime":    strings.Replace(server(n.id, ""), `"native"`, `"docker"`, 1), // the node has no Docker
+		"invalid_memory":     strings.Replace(server(n.id, ""), `1024`, `4096`, 1),
+		"invalid_port":       strings.Replace(server(n.id, ""), `25565`, `80`, 1),
+		"unknown_version":    strings.Replace(server(n.id, ""), `"26.4.1"`, `"9.9"`, 1),
+		"invalid_properties": server(n.id, `,"properties":{"enable-rcon":"true"}`),
+	} {
+		a.want(t, one, "POST", "/v1/servers", bad, 422, code)
+	}
+	a.want(t, two, "POST", "/v1/servers", server(n.id, ""), 404, "") // not their node
+
+	id := a.want(t, one, "POST", "/v1/servers", server(n.id, `,"properties":{"motd":"hi"}`), 201, "").S("id")
+	a.waitStatus(t, one, id, "stopped")
+	applied := n.commands(nodeproto.ServerApply)
+	if len(applied) != 1 {
+		t.Fatalf("applied %d times", len(applied))
+	}
+	var apply nodeproto.Apply
+	if err := json.Unmarshal([]byte(applied[0]), &apply); err != nil {
+		t.Fatal(err)
+	}
+	if s := apply.Server; s.Jar.SHA256 != "bb" || s.Java.SHA256 != "cc" || s.JavaMajor != 25 || !s.EULA || s.Properties["motd"] != "hi" {
+		t.Fatalf("spec: %+v", s)
+	}
+	// Free allows one server.
+	a.want(t, one, "POST", "/v1/servers", strings.Replace(server(n.id, ""), `25565`, `25566`, 1), 409, "plan_limit")
+
+	path := "/v1/servers/" + id
+	for _, p := range []string{"GET " + path, "DELETE " + path, "POST " + path + "/reinstall"} {
+		method, url, _ := strings.Cut(p, " ")
+		a.want(t, two, method, url, "", 404, "")
+	}
+	a.want(t, two, "POST", path+"/power", `{"action":"start"}`, 404, "")
+	a.want(t, two, "PATCH", path, `{"name":"mine"}`, 404, "")
+
+	a.want(t, one, "POST", path+"/power", `{"action":"explode"}`, 422, "invalid_action")
+	a.want(t, one, "POST", path+"/power", `{"action":"start"}`, 202, "")
+	a.waitStatus(t, one, id, "running")
+	a.want(t, one, "POST", path+"/power", `{"action":"stop"}`, 202, "")
+	a.waitStatus(t, one, id, "stopped")
+
+	a.want(t, one, "PATCH", path, `{"memory_mb":1536,"name":"Kebun 2"}`, 200, "")
+	within10s(t, "change did not reach the node", func() bool { return len(n.commands(nodeproto.ServerApply)) == 2 })
+
+	plain := *one
+	plain.MFA = false
+	a.want(t, &plain, "DELETE", path, "", 403, "mfa_required")
+	a.want(t, &plain, "POST", path+"/reinstall", "", 403, "mfa_required")
+	a.want(t, one, "POST", path+"/reinstall", "", 202, "")
+	a.waitStatus(t, one, id, "stopped")
+	a.want(t, one, "DELETE", path, "", 204, "")
+	a.want(t, one, "GET", path, "", 404, "")
+	within10s(t, "delete did not reach the node", func() bool { return len(n.commands(nodeproto.ServerDelete)) == 1 })
+}
+
+func TestFailedInstallIsShown(t *testing.T) {
+	a := start(t)
+	a.open(t)
+	one := mfaUser()
+	n := a.node(t, one)
+	n.fail = "disk is full"
+	id := a.want(t, one, "POST", "/v1/servers", server(n.id, ""), 201, "").S("id")
+	a.waitStatus(t, one, id, "failed")
+	if r := a.want(t, one, "GET", "/v1/servers/"+id, "", 200, ""); r.S("error") != "disk is full" {
+		t.Fatalf("error: %s", r.Raw)
+	}
+}
+
+func TestCrashIsExplained(t *testing.T) {
+	a := start(t)
+	a.open(t)
+	owner := mfaUser()
+	n := a.node(t, owner)
+	id := a.want(t, owner, "POST", "/v1/servers", server(n.id, ""), 201, "").S("id")
+	a.waitStatus(t, owner, id, "stopped")
+	n.mu.Lock()
+	n.state[uuid.MustParse(id)] = nodeproto.Crashed
+	n.mu.Unlock()
+	a.waitStatus(t, owner, id, "crashed")
+	if why := a.want(t, owner, "GET", "/v1/servers/"+id, "", 200, "").S("error"); !strings.Contains(why, "memory") {
+		t.Fatalf("error = %q", why)
+	}
+}

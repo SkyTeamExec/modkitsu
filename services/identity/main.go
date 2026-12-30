@@ -140,7 +140,7 @@ func newService(s settings) (service.Service, error) {
 				PerIP: s.PerIP, PerCaller: s.PerCaller, TrustedHops: s.TrustedProxyHopCount,
 			})
 		},
-		GRPCCallers: []string{"analytics", "botkitsu", "catalog", "community", "file", "moderation", "notification", "revenue"},
+		GRPCCallers: []string{"analytics", "botkitsu", "catalog", "community", "file", "fleet", "moderation", "notification", "revenue"},
 		GRPC:        registerGRPC,
 		Commands:    map[string]command{"grant-admin": grantAdmin, "reset-mfa": resetMFA},
 	}, nil

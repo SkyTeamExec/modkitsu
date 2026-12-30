@@ -47,7 +47,7 @@ services:
     entrypoint: [sh, -euc]
     command:
       - |
-        names="identity catalog file moderation search community notification analytics revenue botkitsu"
+        names="identity catalog file moderation search community notification analytics revenue fleet botkitsu"
         cd /certs
         fresh=yes
         for n in $$names; do
@@ -88,6 +88,7 @@ services:
       PASSWORD_moderation: ${MODERATION_DB_PASSWORD:?see env.sh}
       PASSWORD_search: ${SEARCH_DB_PASSWORD:?see env.sh}
       PASSWORD_community: ${COMMUNITY_DB_PASSWORD:?see env.sh}
+      PASSWORD_fleet: ${FLEET_DB_PASSWORD:?see env.sh}
       PASSWORD_notification: ${NOTIFICATION_DB_PASSWORD:?see env.sh}
       PASSWORD_analytics: ${ANALYTICS_DB_PASSWORD:?see env.sh}
       PASSWORD_revenue: ${REVENUE_DB_PASSWORD:?see env.sh}
@@ -97,7 +98,7 @@ services:
     command:
       - |
         for i in $$(seq 60); do pg_isready -q && break; sleep 1; done
-        for name in identity catalog file scan moderation search community notification analytics revenue botkitsu; do
+        for name in identity catalog file scan moderation search community notification analytics revenue fleet botkitsu; do
           eval "password=\$$PASSWORD_$$name"
           [ -n "$$password" ] || continue
           psql -qv ON_ERROR_STOP=1 -v name=$$name -v role=$${name}_app -v password="$$password" <<'SQL'
@@ -327,6 +328,25 @@ services:
     depends_on:
       certs: {condition: service_completed_successfully}
       community-migrate: {condition: service_completed_successfully}
+  fleet-migrate:
+    <<: *migrate
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/fleet:${TAG:-latest}
+    environment:
+      DATABASE_URL: postgres://modkitsu:${POSTGRES_PASSWORD}@postgres:5432/fleet?sslmode=disable
+      DATABASE_RUNTIME_ROLE: fleet_app
+      NATS_URL: nats://nats:4222
+  fleet:
+    <<: *service
+    image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/fleet:${TAG:-latest}
+    environment:
+      <<: *env
+      DATABASE_URL: postgres://fleet_app:${FLEET_DB_PASSWORD}@postgres:5432/fleet?sslmode=disable
+      DATABASE_RUNTIME_ROLE: fleet_app
+      PUBLIC_URL: https://${SITE_HOST}
+    volumes: [{type: volume, source: certs, target: /tls, read_only: true, volume: {subpath: fleet}}]
+    depends_on:
+      certs: {condition: service_completed_successfully}
+      fleet-migrate: {condition: service_completed_successfully}
   notification-migrate:
     <<: *migrate
     image: ${IMAGES:-ghcr.io/skyteamexec/modkitsu}/notification:${TAG:-latest}
@@ -415,6 +435,7 @@ services:
       FILE_URL: http://file:8080
       MODERATION_URL: http://moderation:8080
       COMMUNITY_URL: http://community:8080
+      FLEET_URL: http://fleet:8080
       NOTIFICATION_URL: http://notification:8080
       ANALYTICS_URL: http://analytics:8080
       REVENUE_URL: http://revenue:8080
@@ -491,6 +512,39 @@ services:
                                   route: {cluster: moderation, timeout: 30s}
                                 - match: {path_separated_prefix: /v1/reports}
                                   route: {cluster: moderation, timeout: 30s}
+                                # The agent keeps one WebSocket open: no time limit on it.
+                                - match: {path: /v1/agent}
+                                  route: {cluster: fleet, timeout: 0s, upgrade_configs: [{upgrade_type: websocket}]}
+                                - match: {path_separated_prefix: /v1/agent}
+                                  route: {cluster: fleet, timeout: 30s}
+                                - match: {path: /agent.sh}
+                                  route: {cluster: fleet, timeout: 30s}
+                                - match: {path_separated_prefix: /agent}
+                                  route: {cluster: fleet, timeout: 300s}
+                                - match: {path_separated_prefix: /v1/listings}
+                                  route: {cluster: fleet, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/nodes}
+                                  route: {cluster: fleet, timeout: 30s}
+                                # Files stream through, however large.
+                                - match: {safe_regex: {regex: "/v1/servers/[^/]+/files(/content)?"}}
+                                  route: {cluster: fleet, timeout: 0s}
+                                - match: {path_separated_prefix: /v1/agent/transfers}
+                                  route: {cluster: fleet, timeout: 0s}
+                                # A console is read for as long as someone watches.
+                                - match: {safe_regex: {regex: "/v1/servers/[^/]+/console"}}
+                                  route: {cluster: fleet, timeout: 0s}
+                                - match: {path_separated_prefix: /v1/servers}
+                                  route: {cluster: fleet, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/loaders}
+                                  route: {cluster: fleet, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/me/server-invitations}
+                                  route: {cluster: fleet, timeout: 30s}
+                                - match: {path: /v1/me/plan}
+                                  route: {cluster: fleet, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/admin/fleet}
+                                  route: {cluster: fleet, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/commands}
+                                  route: {cluster: fleet, timeout: 30s}
                                 - match: {safe_regex: {regex: "/v1/projects/[^/]+/(follow|comments)"}}
                                   route: {cluster: community, timeout: 30s}
                                 - match: {path_separated_prefix: /v1/followers}
@@ -574,6 +628,13 @@ services:
               load_assignment:
                 cluster_name: community
                 endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: community.modkitsu, port_value: 8080}}}}]}]
+            - name: fleet
+              type: STRICT_DNS
+              dns_lookup_family: V4_ONLY
+              connect_timeout: 2s
+              load_assignment:
+                cluster_name: fleet
+                endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: fleet.modkitsu, port_value: 8080}}}}]}]
             - name: notification
               type: STRICT_DNS
               dns_lookup_family: V4_ONLY

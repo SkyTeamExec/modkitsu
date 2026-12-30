@@ -11,6 +11,7 @@ mock.module('$app/env/private', () => ({
 	NOTIFICATION_URL: 'http://notification',
 	ANALYTICS_URL: 'http://analytics',
 	REVENUE_URL: 'http://revenue',
+	FLEET_URL: 'http://fleet',
 	INGEST_TOKEN: 'shared-with-analytics',
 	IMAGES_URL: 'http://images',
 	// The example of the imgproxy documentation.

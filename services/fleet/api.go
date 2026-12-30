@@ -1,0 +1,205 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/netip"
+	"strconv"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/UnknowUser0/modkitsu/platform/auth"
+	"github.com/UnknowUser0/modkitsu/platform/httpx"
+)
+
+type api struct {
+	pool       *pgxpool.Pool
+	lookupTXT  func(ctx context.Context, name string) ([]string, error)
+	dialable   func(netip.Addr) bool
+	verifyRate int
+	publicURL  string
+	hub        *hub
+	catalogue  catalogue
+	agentDir   string
+}
+
+type route struct {
+	pattern string
+	rule    *auth.Rule // nil: anyone may read, and sees their own when signed in
+	handle  func(http.ResponseWriter, *http.Request) error
+}
+
+// routes is the single list of endpoints; the OpenAPI test walks it. None takes
+// an API token.
+func (a *api) routes() []route {
+	user := &auth.Rule{Role: auth.RoleUser}
+	admin := &auth.Rule{Role: auth.RoleAdmin}
+	return []route{
+		{"GET /v1/listings", nil, a.listListings},
+		{"POST /v1/listings", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.createListing},
+		{"GET /v1/listings/{id}", nil, a.getListing},
+		{"PATCH /v1/listings/{id}", user, a.patchListing},
+		{"DELETE /v1/listings/{id}", user, a.deleteListing},
+		{"POST /v1/listings/{id}/verify", &auth.Rule{Role: auth.RoleUser, PerIP: a.verifyRate}, a.verifyListing},
+		{"POST /v1/nodes/enrollments", &auth.Rule{Role: auth.RoleUser, PerIP: 10}, a.createEnrollment},
+		{"POST /v1/agent/enroll", nil, a.enroll},
+		{"GET /v1/agent", nil, a.agent},
+		{"GET /v1/nodes", user, a.listNodes},
+		{"GET /v1/nodes/{id}", user, a.getNode},
+		{"PATCH /v1/nodes/{id}", user, a.patchNode},
+		{"DELETE /v1/nodes/{id}", user, a.deleteNode},
+		{"POST /v1/nodes/{id}/diagnostics", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.diagnoseNode},
+		{"GET /v1/loaders", user, a.listLoaders},
+		{"GET /v1/loaders/{id}/versions", user, a.listVersions},
+		{"GET /v1/servers/{id}/members", user, a.listMembers("server")},
+		{"POST /v1/servers/{id}/members", user, a.addMember("server")},
+		{"PATCH /v1/servers/{id}/members/{user_id}", user, a.changeMember("server")},
+		{"DELETE /v1/servers/{id}/members/{user_id}", user, a.removeMember("server")},
+		{"GET /v1/nodes/{id}/members", user, a.listMembers("node")},
+		{"POST /v1/nodes/{id}/members", user, a.addMember("node")},
+		{"PATCH /v1/nodes/{id}/members/{user_id}", user, a.changeMember("node")},
+		{"DELETE /v1/nodes/{id}/members/{user_id}", user, a.removeMember("node")},
+		{"GET /v1/me/server-invitations", user, a.listInvitations},
+		{"POST /v1/me/server-invitations/{id}/accept", user, a.acceptInvitation},
+		{"DELETE /v1/me/server-invitations/{id}", user, a.declineInvitation},
+		{"GET /v1/servers", user, a.listServers},
+		{"POST /v1/servers", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.createServer},
+		{"GET /v1/servers/{id}", user, a.getServer},
+		{"PATCH /v1/servers/{id}", user, a.patchServer},
+		{"DELETE /v1/servers/{id}", user, a.deleteServer},
+		{"POST /v1/servers/{id}/power", user, a.powerServer},
+		{"POST /v1/servers/{id}/reinstall", user, a.reinstallServer},
+		{"GET /v1/servers/{id}/files", user, a.listFiles},
+		{"POST /v1/servers/{id}/files", user, a.changeFiles},
+		{"GET /v1/servers/{id}/files/content", user, a.downloadFile},
+		{"PUT /v1/servers/{id}/files/content", user, a.uploadFile},
+		{"GET /v1/agent/transfers/{token}", nil, a.agentFetch},
+		{"PUT /v1/agent/transfers/{token}", nil, a.agentSend},
+		{"GET /v1/servers/{id}/console", user, a.readConsole},
+		{"POST /v1/servers/{id}/console", user, a.typeConsole},
+		{"GET /agent.sh", nil, a.getInstaller},
+		{"GET /agent/{file}", nil, a.getAgent},
+		{"GET /v1/me/plan", user, a.myPlan},
+		{"GET /v1/admin/fleet/settings", admin, a.getSettings},
+		{"PUT /v1/admin/fleet/settings", admin, a.putSettings},
+		{"GET /v1/admin/fleet/plans", admin, a.listPlans},
+		{"POST /v1/admin/fleet/plans", admin, a.createPlan},
+		{"PATCH /v1/admin/fleet/plans/{id}", admin, a.patchPlan},
+		{"PUT /v1/admin/fleet/users/{id}/plan", admin, a.givePlan},
+	}
+}
+
+func (a *api) register(mux *http.ServeMux, m *auth.Middleware) {
+	for _, r := range a.routes() {
+		h := httpx.Handle(r.handle)
+		switch {
+		case r.pattern == "POST /v1/agent/enroll" || r.pattern == "GET /v1/agent":
+			// An agent has no session; the token or its key is the credential.
+			mux.Handle(r.pattern, m.Public(30, h))
+			continue
+		case r.rule == nil:
+			mux.Handle(r.pattern, m.Optional("", h)) // no token has the empty scope
+			continue
+		}
+		mux.Handle(r.pattern, m.Protect(*r.rule, h))
+	}
+}
+
+func caller(r *http.Request) auth.Principal {
+	p, _ := auth.From(r.Context())
+	return p
+}
+
+func pathID(r *http.Request) (uuid.UUID, error) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		return id, httpx.ErrNotFound
+	}
+	return id, nil
+}
+
+// open hides the platform from everyone but admins until it is switched on.
+func (a *api) open(r *http.Request) error {
+	if caller(r).Role.AtLeast(auth.RoleAdmin) {
+		return nil
+	}
+	var on bool
+	if err := a.pool.QueryRow(r.Context(), "SELECT open FROM settings").Scan(&on); err != nil {
+		return err
+	}
+	if !on {
+		return httpx.ErrNotFound
+	}
+	return nil
+}
+
+type platformSettings struct {
+	Open bool `json:"open"`
+}
+
+func (a *api) getSettings(w http.ResponseWriter, r *http.Request) error {
+	var s platformSettings
+	if err := a.pool.QueryRow(r.Context(), "SELECT open FROM settings").Scan(&s.Open); err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, http.StatusOK, s)
+	return nil
+}
+
+func (a *api) putSettings(w http.ResponseWriter, r *http.Request) error {
+	s, ok := httpx.DecodeJSON[platformSettings](w, r)
+	if !ok {
+		return nil
+	}
+	err := pgx.BeginFunc(r.Context(), a.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(r.Context(), "UPDATE settings SET open = $1", s.Open); err != nil {
+			return err
+		}
+		return audit(r.Context(), tx, caller(r).UserID, "settings.update", uuid.Nil, s)
+	})
+	if err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, http.StatusOK, s)
+	return nil
+}
+
+// audit records a change in the transaction that makes it. data must not hold
+// anything personal or secret.
+func audit(ctx context.Context, tx pgx.Tx, actor uuid.UUID, action string, target uuid.UUID, data any) error {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return err
+	}
+	b, err := json.Marshal(data)
+	if err != nil {
+		return err
+	}
+	var on *uuid.UUID // NULL when the action has no one thing as its target
+	if target != uuid.Nil {
+		on = &target
+	}
+	_, err = tx.Exec(ctx, "INSERT INTO audit_log (id, actor_id, action, target_id, data) VALUES ($1, $2, $3, $4, $5)",
+		id, actor, action, on, b)
+	return err
+}
+
+// paging reads ?limit= (1 to 100) and ?cursor=, an id before which to continue.
+func paging(r *http.Request) (limit int, before uuid.UUID, err error) {
+	limit, before = 20, uuid.Max
+	q := r.URL.Query()
+	if v := q.Get("limit"); v != "" {
+		if limit, err = strconv.Atoi(v); err != nil || limit < 1 || limit > 100 {
+			return 0, before, httpx.Invalid("invalid_limit", "limit must be 1 to 100")
+		}
+	}
+	if v := q.Get("cursor"); v != "" {
+		if before, err = uuid.Parse(v); err != nil {
+			return 0, before, httpx.Invalid("invalid_cursor", "cursor is not one this list returned")
+		}
+	}
+	return limit, before, nil
+}

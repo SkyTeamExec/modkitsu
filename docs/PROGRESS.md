@@ -27,6 +27,13 @@
 Since stage 10 every service, the web app and their engines also run on a real k3s in the sandbox
 (`deploy/e2e/cluster.sh`).
 
+## Stage 22: server platform (in progress)
+
+Fleet service, node agent, servers, console, files, members and web pages are written and tested, not merged
+or deployed. What is left and where the work differs from the plan:
+[plans/stage-22-server-platform.md](plans/stage-22-server-platform.md). Deploying needs `FLEET_DB_PASSWORD` in the
+app stack's environment, and the platform stays hidden until an administrator opens it at `/admin/fleet`.
+
 ## Stage 1 tasks
 
 - [x] 1 config and HTTP server

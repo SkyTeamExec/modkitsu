@@ -43,6 +43,7 @@
 					{ href: '/library', label: 'Library', icon: 'library' },
 					{ href: '/dashboard', label: 'Your projects', icon: 'dashboard' },
 					{ href: '/organizations', label: 'Organizations', icon: 'organization' },
+					{ href: '/servers', label: 'Your servers', icon: 'server' },
 					{ href: '/revenue', label: 'Revenue', icon: 'revenue' }
 				]
 			: []
@@ -55,6 +56,7 @@
 		...(data.user?.role === 'admin'
 			? ([
 					{ href: '/admin/users', label: 'People', icon: 'people' },
+					{ href: '/admin/fleet', label: 'Server platform', icon: 'server' },
 					{ href: '/admin/tags', label: 'Lists', icon: 'tag' },
 					{ href: '/admin/seasons', label: 'Seasons', icon: 'leaf' },
 					{ href: '/admin/revenue', label: 'Share rates', icon: 'settings' },
@@ -73,6 +75,7 @@
 	);
 	const more: Entry[] = [
 		{ href: '/about', label: 'About', icon: 'fox' },
+		{ href: '/server-list', label: 'Server list', icon: 'server' },
 		{ href: '/news', label: 'News', icon: 'flag' },
 		{ href: '/changelog', label: 'Changelog', icon: 'calendar' },
 		{ href: '/creators', label: 'For creators', icon: 'upload' },

@@ -4,7 +4,7 @@ image:
 # Everything no service claims; longer prefixes win.
 paths: [/]
 migrate: false
-upstreams: [identity, catalog, search, file, moderation, community, notification, analytics, revenue]
+upstreams: [identity, catalog, search, file, moderation, community, notification, analytics, revenue, fleet]
 env:
   IDENTITY_URL: http://identity
   CATALOG_URL: http://catalog
@@ -12,6 +12,7 @@ env:
   FILE_URL: http://file
   MODERATION_URL: http://moderation
   COMMUNITY_URL: http://community
+  FLEET_URL: http://fleet
   NOTIFICATION_URL: http://notification
   # The Secret "web-env" holds INGEST_TOKEN, the same value as in "analytics-env".
   ANALYTICS_URL: http://analytics

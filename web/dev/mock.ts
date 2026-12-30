@@ -1555,6 +1555,118 @@ async function other(
 const holes = (path: string) => path.split('{').length;
 let table: [string, RegExp, (call: Call) => unknown][] | undefined;
 
+// The server platform: one machine with one server, so that its pages can be looked at.
+type Fleet = {
+	servers: Schemas['gameServer'][];
+	nodes: Schemas['fleetNode'][];
+	listings: Schemas['serverListing'][];
+	files: Map<string, string>;
+};
+const fleets = new WeakMap<Data, Fleet>();
+const allowed = [
+	'console.read',
+	'console.command',
+	'power',
+	'file.read',
+	'file.write',
+	'startup',
+	'members',
+	'server.delete'
+];
+function fleet(): Fleet {
+	let f = fleets.get(db);
+	if (f) return f;
+	const node: Schemas['fleetNode'] = {
+		...{ id: newId(), name: 'Home box', location: '', description: '', maintenance: false, online: true },
+		...{ last_seen_at: now(), created_at: now() },
+		info: {
+			version: '1',
+			os: 'debian 13',
+			arch: 'amd64',
+			cpus: 4,
+			memory_mb: 8192,
+			runtimes: ['native', 'docker']
+		},
+		usage: { cpu_percent: 12, memory_used_mb: 2300, disk_free_mb: 41000 }
+	};
+	f = {
+		nodes: [node],
+		servers: [
+			{
+				...{ id: newId(), owner_id: db.users[0]!.id, node_id: node.id, name: 'Kebun', permissions: allowed },
+				...{
+					loader: 'paper',
+					game_version: '1.21.4',
+					build: '1',
+					runtime: 'native',
+					memory_mb: 2048,
+					cpu_percent: 0
+				},
+				...{ port: 25565, properties: { motd: 'Hello' }, auto_restart: true, status: 'running', error: '' },
+				...{ memory_used_mb: 1210, created_at: now() }
+			}
+		],
+		listings: [],
+		files: new Map([['server.properties', 'motd=Hello\n']])
+	};
+	fleets.set(db, f);
+	return f;
+}
+const all = <T>(items: T[]) => ({ items, next_cursor: null });
+function server(call: { ids: string[] }) {
+	const found = fleet().servers.find((s) => s.id === call.ids[0]);
+	if (!found) throw missing();
+	return found;
+}
+on('GET', '/v1/me/plan', (call) => ({
+	...{ id: newId(), name: 'Free', description: '', limits: { nodes: 1 }, is_default: true, active: true },
+	usage: { nodes: call.user() ? fleet().nodes.length : 0 }
+}));
+on('GET', '/v1/servers', (call) => (call.user(), all(fleet().servers)));
+on('GET', '/v1/servers/{id}', server);
+on('GET', '/v1/me/server-invitations', () => all([]));
+on('GET', '/v1/servers/{id}/members', () => all([]));
+on('GET', '/v1/nodes/{id}/members', () => all([]));
+on('GET', '/v1/servers/{id}/files', () =>
+	all([...fleet().files].map(([name, text]) => ({ name, dir: false, size: text.length, modified: now() })))
+);
+on('GET', '/v1/nodes', () => all(fleet().nodes));
+on('GET', '/v1/loaders', () => ({
+	items: [
+		{ id: 'paper', name: 'Paper' },
+		{ id: 'vanilla', name: 'Vanilla' }
+	]
+}));
+on('GET', '/v1/loaders/{id}/versions', () => ({ items: [{ id: '1.21.4', stable: true }] }));
+on('GET', '/v1/listings', () => all(fleet().listings));
+on('GET', '/v1/admin/fleet/settings', (call) => (staff(call, 'admin'), { open: true }));
+on('GET', '/v1/admin/fleet/plans', (call) => {
+	staff(call, 'admin');
+	return all([
+		{
+			id: newId(),
+			name: 'Free',
+			description: '',
+			limits: { nodes: 1, servers: 2 },
+			is_default: true,
+			active: true
+		}
+	]);
+});
+
+/** The console, which the page reads by itself and not through the API client. */
+function consoleOf(url: URL): Response | undefined {
+	if (!/^\/v1\/servers\/[^/]+\/console$/.test(url.pathname)) return;
+	const lines = [
+		'[Server thread/INFO]: Starting minecraft server version 1.21.4',
+		'[Server thread/INFO]: Done (2.1s)!'
+	];
+	const body = new ReadableStream({
+		start: (c) => c.enqueue(new TextEncoder().encode(lines.map((l) => `data: ${l}\n\n`).join('')))
+	});
+	return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
+}
+
 export async function handle(request: Request): Promise<Response> {
 	const url = new URL(request.url);
 	const session = /(?:^|;\s*)__Host-session=([^;]*)/.exec(request.headers.get('cookie') ?? '')?.[1] ?? '';
@@ -1562,7 +1674,7 @@ export async function handle(request: Request): Promise<Response> {
 	const viewer = db.users.find((u) => u.username === username);
 	const headers = new Headers();
 	try {
-		const special = await other(request, url, viewer);
+		const special = consoleOf(url) ?? (await other(request, url, viewer));
 		if (special) return special;
 		table ??= Object.entries(routes)
 			.sort(([a], [b]) => holes(a) - holes(b))

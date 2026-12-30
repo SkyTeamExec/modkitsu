@@ -3,6 +3,7 @@ module github.com/UnknowUser0/modkitsu
 go 1.27
 
 require (
+	github.com/coder/websocket v1.8.17
 	github.com/exaring/otelpgx v0.14.0
 	github.com/felixge/httpsnoop v1.1.0
 	github.com/google/uuid v1.6.0

@@ -1,0 +1,236 @@
+package main
+
+// The whole thing on a real machine: a container that boots systemd installs the
+// agent with agent.sh, and real Minecraft servers are made, started and removed.
+//
+//	MODKITSU_NODE_E2E=debian:13 go test -run TestRealNode -timeout 30m ./services/fleet/
+//
+// MODKITSU_NODE_RUNTIME=docker or podman tests those instead of native.
+
+import (
+	"cmp"
+	"io"
+	"net"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestRealNode(t *testing.T) {
+	base := os.Getenv("MODKITSU_NODE_E2E")
+	if base == "" {
+		t.Skip("set MODKITSU_NODE_E2E to the image of the machine to test, e.g. debian:13")
+	}
+	command := func(name string, args ...string) string {
+		t.Helper()
+		out, err := exec.Command(name, args...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s %s: %v\n%s", name, strings.Join(args, " "), err, out)
+		}
+		return string(out)
+	}
+	builds := t.TempDir()
+	for _, name := range agentBuilds {
+		c := exec.Command("go", "build", "-o", filepath.Join(builds, name), "github.com/UnknowUser0/modkitsu/agent")
+		c.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS=linux", "GOARCH="+name[strings.LastIndex(name, "-")+1:])
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("build: %v\n%s", err, out)
+		}
+	}
+	a := startWith(t, func(s *settings) { s.Sources, s.AgentDir = upstream, builds })
+	a.open(t)
+	admin := newAdmin()
+	admin.MFA = true
+	one := mfaUser()
+	a.want(t, admin, "PUT", "/v1/admin/fleet/users/"+one.ID.String()+"/plan",
+		`{"plan_id":"`+a.plan(t, admin, `{"name":"Test","limits":{}}`)+`"}`, 204, "")
+
+	runtime := cmp.Or(os.Getenv("MODKITSU_NODE_RUNTIME"), "native")
+	extra := map[string]string{"docker": "docker.io docker-cli", "podman": "podman nftables dbus"}[runtime]
+	image := "modkitsu-node-e2e"
+	command("docker", "build", "-t", image, "--build-arg", "BASE="+base, "--build-arg", "EXTRA="+extra, "../../deploy/e2e/node")
+	machine := "modkitsu-node-" + strconv.Itoa(os.Getpid())
+	// The machine has a network of its own: the engines in it rewrite firewall rules.
+	command("docker", "run", "-d", "--name", machine, "--privileged", "--add-host", "host.docker.internal:host-gateway",
+		"--tmpfs", "/run", "-v", "/var/lib/docker", "-v", "/var/lib/containers", image)
+	t.Cleanup(func() {
+		if t.Failed() {
+			out, _ := exec.Command("docker", "exec", machine, "journalctl", "--no-pager", "-n", "60", "--output=short").CombinedOutput()
+			t.Logf("journal of the node:\n%s", out)
+		}
+		_ = exec.Command("docker", "rm", "-f", "-v", machine).Run()
+	})
+	until(t, time.Minute, "systemd did not boot", func() bool {
+		out, _ := exec.Command("docker", "exec", machine, "systemctl", "is-system-running").CombinedOutput()
+		s := strings.TrimSpace(string(out))
+		return s == "running" || s == "degraded"
+	})
+
+	at, _ := url.Parse(a.URL)
+	// The agent accepts plain HTTP from its own machine only: forward that to the test.
+	port := at.Port()
+	command("docker", "exec", "-d", machine, "socat", "TCP-LISTEN:"+port+",bind=127.0.0.1,fork,reuseaddr",
+		"TCP:host.docker.internal:"+reachable(t, at.Host))
+	address := "http://127.0.0.1:" + port
+	install := a.want(t, one, "POST", "/v1/nodes/enrollments", `{"name":"e2e"}`, 201, "").S("command")
+	token := install[strings.LastIndex(install, " ")+1:]
+	t.Log(command("docker", "exec", machine, "sh", "-c",
+		"curl -fsSL "+address+"/agent.sh | sh -s -- --url "+address+" --token "+token))
+
+	var node string
+	until(t, 30*time.Second, "node never came online", func() bool {
+		items, _ := a.want(t, one, "GET", "/v1/nodes", "", 200, "").Body["items"].([]any)
+		if len(items) != 1 {
+			return false
+		}
+		n := items[0].(map[string]any)
+		node, _ = n["id"].(string)
+		return n["online"] == true
+	})
+
+	version := a.latest(t, one, "fabric")
+	ids := []string{}
+	for i, loader := range []string{"vanilla", "paper", "fabric"} {
+		v := a.latest(t, one, loader)
+		if loader == "vanilla" {
+			v = version
+		}
+		port := 25570 + i
+		id := a.want(t, one, "POST", "/v1/servers", `{"node_id":"`+node+`","name":"`+loader+`","loader":"`+loader+
+			`","game_version":"`+v+`","runtime":"`+runtime+`","memory_mb":1536,"port":`+strconv.Itoa(port)+
+			`,"eula":true,"properties":{"online-mode":"true","view-distance":"3","simulation-distance":"3"}}`, 201, "").S("id")
+		ids = append(ids, id)
+		a.await(t, one, id, "stopped", 10*time.Minute)
+		a.want(t, one, "POST", "/v1/servers/"+id+"/power", `{"action":"start"}`, 202, "")
+		a.await(t, one, id, "running", 10*time.Minute)
+		until(t, 20*time.Second, "nothing listens on the port", func() bool {
+			out, _ := exec.Command("docker", "exec", machine, "ss", "-ltn").CombinedOutput()
+			return strings.Contains(string(out), ":"+strconv.Itoa(port))
+		})
+		// The server runs as its own user, not root.
+		// Inside a container it has the number of that user, which may show as either.
+		if who := command("docker", "exec", machine, "sh", "-c", "ps -o user:32= -C java | head -1"); !strings.HasPrefix(who, "mks-") {
+			t.Fatalf("java runs as %q", who)
+		}
+		t.Logf("%s %s is running", loader, v)
+		lines, status, leave := a.follow(t, one, id)
+		if status != 200 {
+			t.Fatalf("console: %d", status)
+		}
+		a.want(t, one, "POST", "/v1/servers/"+id+"/console", `{"line":"say modkitsu-e2e"}`, 202, "")
+		for seen := false; !seen; {
+			line := next(t, lines)
+			if line == "<closed>" {
+				t.Fatal("the console closed")
+			}
+			// The server's own echo, not the backlog of an earlier run.
+			seen = strings.Contains(line, "modkitsu-e2e") && strings.Contains(line, "[Server]")
+		}
+		leave()
+		a.want(t, one, "POST", "/v1/servers/"+id+"/power", `{"action":"restart"}`, 202, "")
+		a.await(t, one, id, "running", 5*time.Minute)
+		a.want(t, one, "POST", "/v1/servers/"+id+"/power", `{"action":"stop"}`, 202, "")
+		a.await(t, one, id, "stopped", 3*time.Minute)
+		if log := command("docker", "exec", machine, "journalctl", "-u", "modkitsu-"+id+".service", "--output=cat"); !strings.Contains(log, "Saving") {
+			t.Fatalf("stop did not save:\n%s", log)
+		}
+	}
+
+	// The file manager, on the files of a real server.
+	files := "/v1/servers/" + ids[0] + "/files"
+	listing := a.want(t, one, "GET", files+"?path=", "", 200, "").Raw
+	for _, want := range []string{"server.properties", "eula.txt", "world"} {
+		if !strings.Contains(listing, `"name":"`+want+`"`) {
+			t.Fatalf("no %s in %s", want, listing)
+		}
+	}
+	content := strings.Repeat("kept ", 500_000)
+	a.want(t, one, "PUT", files+"/content?path=notes/a.txt", content, 204, "")
+	a.want(t, one, "POST", files, `{"op":"zip","paths":["notes","world"],"to":"backup.zip"}`, 204, "")
+	a.want(t, one, "POST", files, `{"op":"delete","paths":["notes"]}`, 204, "")
+	a.want(t, one, "POST", files, `{"op":"unzip","path":"backup.zip","to":"restored"}`, 204, "")
+	if got := a.want(t, one, "GET", files+"/content?path=restored/notes/a.txt", "", 200, ""); got.Raw != content {
+		t.Fatalf("got back %d bytes of %d", len(got.Raw), len(content))
+	}
+	// What a plugin could leave behind must not open the machine.
+	command("docker", "exec", machine, "ln", "-s", "/etc", "/var/lib/modkitsu/servers/"+ids[0]+"/etc")
+	a.want(t, one, "GET", files+"/content?path=etc/shadow", "", 422, "file_error")
+	a.want(t, one, "GET", files+"/content?path=../../../../etc/shadow", "", 422, "file_error")
+	a.want(t, one, "PUT", files+"/content?path=etc/modkitsu-was-here", "x", 422, "file_error")
+	// Restored files belong to the server, so that it can still change them.
+	if owner := command("docker", "exec", machine, "stat", "-c", "%U", "/var/lib/modkitsu/servers/"+ids[0]+"/restored/notes/a.txt"); !strings.HasPrefix(owner, "mks-") {
+		t.Fatalf("owned by %q", owner)
+	}
+
+	// Servers go on without the control plane's agent.
+	a.want(t, one, "POST", "/v1/servers/"+ids[0]+"/power", `{"action":"start"}`, 202, "")
+	a.await(t, one, ids[0], "running", 5*time.Minute)
+	command("docker", "exec", machine, "systemctl", "stop", "modkitsu-agent", "modkitsu-helper")
+	command("docker", "exec", machine, "systemctl", "is-active", "modkitsu-"+ids[0]+".service")
+	command("docker", "exec", machine, "systemctl", "start", "modkitsu-agent")
+	a.await(t, one, ids[0], "running", time.Minute)
+
+	for _, id := range ids {
+		a.want(t, one, "DELETE", "/v1/servers/"+id, "", 204, "")
+	}
+	until(t, time.Minute, "files were not removed", func() bool {
+		return strings.TrimSpace(command("docker", "exec", machine, "sh", "-c", "ls /var/lib/modkitsu/servers; getent passwd | grep mks- || true")) == ""
+	})
+}
+
+// reachable forwards a port that the machine under test can dial to target.
+func reachable(t *testing.T, target string) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", ":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			in, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer func() { _ = in.Close() }()
+				out, err := net.Dial("tcp", target)
+				if err != nil {
+					return
+				}
+				defer func() { _ = out.Close() }()
+				go func() { _, _ = io.Copy(out, in) }()
+				_, _ = io.Copy(in, out)
+			}()
+		}
+	}()
+	return strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
+}
+
+func (a app) latest(t *testing.T, c who, loader string) string {
+	t.Helper()
+	items, _ := a.want(t, c, "GET", "/v1/loaders/"+loader+"/versions", "", 200, "").Body["items"].([]any)
+	for _, i := range items {
+		if v := i.(map[string]any); v["stable"] == true {
+			return v["id"].(string)
+		}
+	}
+	t.Fatal("no stable version of " + loader)
+	return ""
+}
+
+func (a app) await(t *testing.T, c who, id, status string, d time.Duration) {
+	t.Helper()
+	until(t, d, "server never became "+status, func() bool {
+		s := a.want(t, c, "GET", "/v1/servers/"+id, "", 200, "")
+		if got := s.S("status"); got == "failed" || got == "crashed" && status != "crashed" {
+			t.Fatalf("server %s: %s", got, s.S("error"))
+		}
+		return s.S("status") == status
+	})
+}

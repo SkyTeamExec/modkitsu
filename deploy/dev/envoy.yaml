@@ -32,6 +32,39 @@ static_resources:
                           route: {cluster: moderation, timeout: 30s}
                         - match: {path_separated_prefix: /v1/reports}
                           route: {cluster: moderation, timeout: 30s}
+                        # The agent keeps one WebSocket open: no time limit on it.
+                        - match: {path: /v1/agent}
+                          route: {cluster: fleet, timeout: 0s, upgrade_configs: [{upgrade_type: websocket}]}
+                        - match: {path_separated_prefix: /v1/agent}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path: /agent.sh}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path_separated_prefix: /agent}
+                          route: {cluster: fleet, timeout: 300s}
+                        - match: {path_separated_prefix: /v1/listings}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/nodes}
+                          route: {cluster: fleet, timeout: 30s}
+                        # Files stream through, however large.
+                        - match: {safe_regex: {regex: "/v1/servers/[^/]+/files(/content)?"}}
+                          route: {cluster: fleet, timeout: 0s}
+                        - match: {path_separated_prefix: /v1/agent/transfers}
+                          route: {cluster: fleet, timeout: 0s}
+                        # A console is read for as long as someone watches.
+                        - match: {safe_regex: {regex: "/v1/servers/[^/]+/console"}}
+                          route: {cluster: fleet, timeout: 0s}
+                        - match: {path_separated_prefix: /v1/servers}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/loaders}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/me/server-invitations}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path: /v1/me/plan}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/admin/fleet}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/commands}
+                          route: {cluster: fleet, timeout: 30s}
                         - match: {safe_regex: {regex: "/v1/projects/[^/]+/(follow|comments)"}}
                           route: {cluster: community, timeout: 30s}
                         - match: {path_separated_prefix: /v1/followers}
@@ -107,6 +140,12 @@ static_resources:
       load_assignment:
         cluster_name: community
         endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: community, port_value: 8080}}}}]}]
+    - name: fleet
+      type: STRICT_DNS
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: fleet
+        endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: fleet, port_value: 8080}}}}]}]
     - name: notification
       type: STRICT_DNS
       connect_timeout: 2s

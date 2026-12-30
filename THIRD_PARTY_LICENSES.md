@@ -36,6 +36,14 @@ launcher shows it in its settings.
 | motion (framer-motion, motion-dom 15.0.3, motion-utils 15.0.0) | 15.0.3 | MIT | Motion B.V. |
 | Host Grotesk, variable font (@fontsource-variable/host-grotesk) | 6.0.0 | SIL OFL 1.1 | 2023 The Host Grotesk Project Authors |
 
+## Part of the server platform
+
+Built into the `fleet` service and the node agent (`agent/`), which the owner of a node downloads and runs.
+
+| Module | Version | Licence | Copyright |
+| --- | --- | --- | --- |
+| github.com/coder/websocket | 1.8.17 | ISC | 2025 Coder |
+
 ## Part of the web server
 
 | Package | Version | Licence | Copyright |

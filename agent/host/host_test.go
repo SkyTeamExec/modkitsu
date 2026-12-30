@@ -14,6 +14,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -47,6 +49,32 @@ func targz(t *testing.T, name, content string) []byte {
 	_ = w.Close()
 	_ = gz.Close()
 	return b.Bytes()
+}
+
+// Servers that are made at the same time wait for one Java, and none sees half of it.
+func TestJavaIsInstalledOnce(t *testing.T) {
+	jre := targz(t, "jdk/bin/java", fakeJava)
+	var asked atomic.Int32
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked.Add(1)
+		_, _ = w.Write(jre)
+	}))
+	defer s.Close()
+	h := Host{Root: t.TempDir(), Policy: Policy{DownloadHosts: []string{"127.0.0.1"}}}
+	var all sync.WaitGroup
+	for range 8 {
+		all.Go(func() {
+			if err := h.java(t.Context(), nodeproto.Server{JavaMajor: 25, Java: nodeproto.Download{URL: s.URL, SHA256: sum(jre)}}); err != nil {
+				t.Error(err)
+			} else if _, err := os.Stat(filepath.Join(h.javaDir(25), "bin", "java")); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	all.Wait()
+	if asked.Load() != 1 {
+		t.Errorf("downloaded %d times", asked.Load())
+	}
 }
 
 func sum(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(s[:]) }

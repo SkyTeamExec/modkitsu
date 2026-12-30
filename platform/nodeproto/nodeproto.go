@@ -58,6 +58,8 @@ const (
 	Files         = "files"          // payload: FileOp
 	FileSend      = "file.send"      // payload: Transfer; the node uploads the file
 	FileReceive   = "file.receive"   // payload: Transfer; the node downloads it
+	Snapshots     = "snapshots"      // payload: SnapshotOp; the answer to "list" is SnapshotList
+	SnapshotSend  = "snapshot.send"  // payload: Transfer, with the snapshot's name as its path
 )
 
 // RevokedStatus is the close code of a node that was removed: stop trying.
@@ -82,6 +84,12 @@ type Usage struct {
 	// Per second, over all networks but the loopback.
 	ReceivedBytes int64 `json:"received_bytes"`
 	SentBytes     int64 `json:"sent_bytes"`
+	// The same networks since the machine started.
+	ReceivedTotal int64 `json:"received_total"`
+	SentTotal     int64 `json:"sent_total"`
+	// Per second, over all disks.
+	ReadBytes    int64 `json:"read_bytes"`
+	WrittenBytes int64 `json:"written_bytes"`
 	// Servers is what each server on the node is doing.
 	Servers []ServerState `json:"servers,omitempty"`
 }
@@ -103,6 +111,8 @@ type ServerState struct {
 	MemoryMB int       `json:"memory_mb"`
 	// CPUPercent is 100 for one core.
 	CPUPercent float64 `json:"cpu_percent"`
+	// DiskMB is the size of its folder, measured now and then; 0 until it is known.
+	DiskMB int `json:"disk_mb"`
 	// Reason is why it crashed: CrashMemory or CrashError, else empty.
 	Reason string `json:"reason,omitempty"`
 }
@@ -137,6 +147,54 @@ type Server struct {
 	AutoRestart bool              `json:"auto_restart"`
 	// Local opens the port to this machine only: players come through a relay.
 	Local bool `json:"local,omitempty"`
+	// Setup is set for software that Jar installs and is not itself.
+	Setup *Setup `json:"setup,omitempty"`
+	// Software is what people call it, such as "Paper 1.21.4".
+	Software  string        `json:"software,omitempty"`
+	Snapshots *SnapshotRule `json:"snapshots,omitempty"`
+}
+
+// Setup says which installer Jar is, and for what. The agent knows how to run each.
+type Setup struct {
+	Kind   string `json:"kind"`   // "forge", "neoforge" or "quilt"
+	Game   string `json:"game"`   // version of Minecraft
+	Loader string `json:"loader"` // version of the loader
+}
+
+// SnapshotRule is when a node makes snapshots of a server by itself.
+type SnapshotRule struct {
+	EveryHours int       `json:"every_hours"` // 0: never
+	From       time.Time `json:"from"`        // the first one; the others follow from it
+	Keep       int       `json:"keep"`        // how many of these; those made by hand stay
+	WorldsOnly bool      `json:"worlds_only"`
+}
+
+// SnapshotOp is one thing to do with the snapshots of a server. Op is "list",
+// "make", "restore" or "delete". Making and restoring go on after the answer.
+type SnapshotOp struct {
+	ID         uuid.UUID `json:"id"`
+	Op         string    `json:"op"`
+	Name       string    `json:"name,omitempty"`
+	WorldsOnly bool      `json:"worlds_only,omitempty"`
+}
+
+// Snapshot is a copy of a server that is kept on its node.
+type Snapshot struct {
+	Name       string    `json:"name"`
+	At         time.Time `json:"at"`
+	Size       int64     `json:"size"`
+	Auto       bool      `json:"auto"`
+	WorldsOnly bool      `json:"worlds_only"`
+	Software   string    `json:"software"`
+}
+
+// SnapshotList is what a node has of one server.
+type SnapshotList struct {
+	Items  []Snapshot `json:"items"`  // newest first
+	Doing  string     `json:"doing"`  // "make", "restore" or empty
+	Failed string     `json:"failed"` // why the last one did not work, until one does
+	Free   int64      `json:"free"`   // bytes left on that disk
+	Folder string     `json:"folder"`
 }
 
 // Apply installs or changes a server. Reinstall replaces the server software

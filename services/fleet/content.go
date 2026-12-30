@@ -41,11 +41,17 @@ type extension struct {
 }
 
 var extensions = map[string]extension{
-	"paper":  {"plugin", "plugins", []string{"paper", "spigot", "bukkit"}},
-	"fabric": {"mod", "mods", []string{"fabric"}},
+	"paper":    {"plugin", "plugins", []string{"paper", "spigot", "bukkit"}},
+	"purpur":   {"plugin", "plugins", []string{"purpur", "paper", "spigot", "bukkit"}},
+	"leaves":   {"plugin", "plugins", []string{"paper", "spigot", "bukkit"}},
+	"folia":    {"plugin", "plugins", []string{"folia"}},
+	"fabric":   {"mod", "mods", []string{"fabric"}},
+	"quilt":    {"mod", "mods", []string{"quilt", "fabric"}},
+	"neoforge": {"mod", "mods", []string{"neoforge"}},
+	"forge":    {"mod", "mods", []string{"forge"}},
 }
 
-var errNoContent = httpx.Conflict("no_content", "a vanilla server takes no mods or plugins; make one with Paper or Fabric")
+var errNoContent = httpx.Conflict("no_content", "a vanilla server takes no mods or plugins; make one with Paper, Fabric or another that does")
 
 // jarName is a plain file name: no folder, not hidden.
 var jarName = regexp.MustCompile(`^[^/\\\x00-\x1f.][^/\\\x00-\x1f]{0,200}\.jar$`)

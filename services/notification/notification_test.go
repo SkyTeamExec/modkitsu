@@ -329,12 +329,12 @@ func TestOtherKinds(t *testing.T) {
 	if r := a.want(t, payee, "GET", "/v1/me/notifications", "", 200, ""); !strings.Contains(r.Raw, "withdrawal of $12.34 was sent") || !strings.Contains(r.Raw, "back in your balance") {
 		t.Fatalf("inbox: %s", r.Raw)
 	}
-	for i, d := range []map[string]any{{"alert": "crashed", "reason": "memory", "server_id": uuid.New()}, {"alert": "node_offline"}} {
+	for i, d := range []map[string]any{{"alert": "crashed", "reason": "memory", "server_id": uuid.New()}, {"alert": "node_offline"}, {"alert": "plan_due"}} {
 		d["user_ids"] = []uuid.UUID{payee.ID}
 		a.Publish(t, alertRaised, d)
 		a.gets(t, payee, kindServer, 1+i)
 	}
-	if r := a.want(t, payee, "GET", "/v1/me/notifications", "", 200, ""); !strings.Contains(r.Raw, "ran out of memory") || !strings.Contains(r.Raw, `"link":"/nodes"`) {
+	if r := a.want(t, payee, "GET", "/v1/me/notifications", "", 200, ""); !strings.Contains(r.Raw, "ran out of memory") || !strings.Contains(r.Raw, `"link":"/nodes"`) || !strings.Contains(r.Raw, `"link":"/settings/plan"`) {
 		t.Fatalf("inbox: %s", r.Raw)
 	}
 	// Only the warning about a malicious file is mailed without being asked for.

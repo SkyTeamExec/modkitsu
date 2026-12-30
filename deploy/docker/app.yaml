@@ -345,6 +345,11 @@ services:
       PUBLIC_URL: https://${SITE_HOST}
       CATALOG_URL: http://catalog:8080
       SEARCH_URL: http://search:8080
+      # People pay for plans with these. Without them, plans are only given by hand.
+      PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
+      PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
+      PAYPAL_WEBHOOK_ID: ${PAYPAL_WEBHOOK_ID:-}
+      PAYPAL_MODE: ${PAYPAL_MODE:-sandbox}
     volumes: [{type: volume, source: certs, target: /tls, read_only: true, volume: {subpath: fleet}}]
     depends_on:
       certs: {condition: service_completed_successfully}
@@ -536,6 +541,9 @@ services:
                                 # Files stream through, however large.
                                 - match: {safe_regex: {regex: "/v1/servers/[^/]+/files(/content)?"}}
                                   route: {cluster: fleet, timeout: 0s}
+                                # A snapshot is as large as the server.
+                                - match: {safe_regex: {regex: "/v1/servers/[^/]+/snapshots/[^/]+/content"}}
+                                  route: {cluster: fleet, timeout: 0s}
                                 # The node downloads what is installed before this answers.
                                 - match: {safe_regex: {regex: "/v1/servers/[^/]+/content(/updates)?"}}
                                   route: {cluster: fleet, timeout: 0s}
@@ -549,6 +557,14 @@ services:
                                 - match: {path_separated_prefix: /v1/me/server-invitations}
                                   route: {cluster: fleet, timeout: 30s}
                                 - match: {path: /v1/me/plan}
+                                  route: {cluster: fleet, timeout: 30s}
+                                - match: {path: /v1/me/subscription}
+                                  route: {cluster: fleet, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/me/invoices}
+                                  route: {cluster: fleet, timeout: 30s}
+                                - match: {path: /v1/plans}
+                                  route: {cluster: fleet, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/billing}
                                   route: {cluster: fleet, timeout: 30s}
                                 - match: {path_separated_prefix: /v1/admin/fleet}
                                   route: {cluster: fleet, timeout: 30s}

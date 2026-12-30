@@ -3,7 +3,7 @@
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Icon from '#lib/components/Icon.svelte';
-	import { change, dollars, size } from '#lib/fleet.ts';
+	import { change, dollars } from '#lib/fleet.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 
 	let { data } = $props();
@@ -11,26 +11,9 @@
 	const LIMITS = {
 		nodes: 'Nodes',
 		servers: 'Servers',
-		listings: 'Listings in the server list',
-		relay_players: 'Players at once through the relay',
-		memory_per_server_mb: 'Memory per server (MB)',
-		memory_total_mb: 'Memory of all servers (MB)',
-		cpu_per_server_percent: 'CPU per server (100 is one core)',
-		disk_per_server_mb: 'Disk per server (MB)',
-		members_per_server: 'Members per server',
-		schedules_per_server: 'Schedules per server',
-		backups_per_server: 'Backups per server',
-		databases_per_server: 'Databases per server',
-		extra_ports_per_server: 'Extra ports per server',
-		metric_retention_days: 'Days that measurements are kept'
+		relay_players: 'Players at once through the relay'
 	} as const;
-	/** What people compare plans by; the rest is in the dialog. */
-	const MAIN = ['nodes', 'servers', 'relay_players', 'memory_per_server_mb'] as const;
-	const shown = (p: Plan, key: (typeof MAIN)[number]) => {
-		const value = p.limits[key];
-		if (value === undefined) return 'Unlimited';
-		return key === 'memory_per_server_mb' ? size(value * 2 ** 20) : String(value);
-	};
+	const KEYS = Object.keys(LIMITS) as (keyof typeof LIMITS)[];
 
 	let editing = $state<Plan | 'new' | null>(null);
 	let plan = $derived(editing === 'new' ? null : editing);
@@ -39,7 +22,7 @@
 		e.preventDefault();
 		const form = new FormData(e.currentTarget as HTMLFormElement);
 		const limits = Object.fromEntries(
-			Object.keys(LIMITS).flatMap((key) => {
+			KEYS.flatMap((key) => {
 				const value = String(form.get(key) ?? '').trim();
 				return value ? [[key, Number(value)]] : [];
 			})
@@ -84,10 +67,10 @@
 			</p>
 			<p class="muted">{p.description}</p>
 			<dl>
-				{#each MAIN as key (key)}
+				{#each KEYS as key (key)}
 					<div>
-						<dt>{LIMITS[key].replace(' (MB)', '')}</dt>
-						<dd>{shown(p, key)}</dd>
+						<dt>{LIMITS[key]}</dt>
+						<dd>{p.limits[key] ?? 'Unlimited'}</dd>
 					</div>
 				{/each}
 			</dl>
@@ -156,15 +139,15 @@
 					<legend>Limits</legend>
 					<p class="muted">Empty means unlimited.</p>
 					<div class="fields">
-						{#each Object.entries(LIMITS) as [key, label] (key)}
-							<Field {label}>
+						{#each KEYS as key (key)}
+							<Field label={LIMITS[key]}>
 								{#snippet control(props)}
 									<input
 										name={key}
 										type="number"
 										min="0"
 										placeholder="Unlimited"
-										value={plan?.limits[key as keyof typeof LIMITS] ?? ''}
+										value={plan?.limits[key] ?? ''}
 										{...props}
 									/>
 								{/snippet}
@@ -215,6 +198,9 @@
 		gap: 1rem;
 		padding: 0.45rem 0;
 		border-top: 1px solid var(--line);
+	}
+	dd {
+		flex: none;
 	}
 	dt {
 		color: var(--ink-2);

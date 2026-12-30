@@ -119,10 +119,6 @@ func (a *api) createListing(w http.ResponseWriter, r *http.Request) error {
 		if err := lockOwner(ctx, tx, l.Owner); err != nil {
 			return err
 		}
-		p, err := planOf(ctx, tx, l.Owner)
-		if err != nil {
-			return err
-		}
 		var have int
 		var again bool
 		if err := tx.QueryRow(ctx, "SELECT count(*), count(*) FILTER (WHERE address = $2) > 0 FROM listings WHERE owner_id = $1",
@@ -132,7 +128,7 @@ func (a *api) createListing(w http.ResponseWriter, r *http.Request) error {
 		if again {
 			return httpx.Conflict("listing_exists", "you already listed this address")
 		}
-		if err := within(p.Limits.Listings, have, "listings"); err != nil {
+		if err := atMost(mostListings, have, "listings"); err != nil {
 			return err
 		}
 		return tx.QueryRow(ctx, `INSERT INTO listings (id, owner_id, name, address, description, tags, verify_code)

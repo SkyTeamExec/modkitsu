@@ -16,6 +16,8 @@ We also store:
 - which versions you downloaded while signed in, to warn you if one turns out to be malicious;
 - your two-factor secret, encrypted, if you turn two-factor on;
 - what you earned and withdrew. Where a withdrawal goes, such as an email address or a wallet, is kept until it is sent or refused, then only shortened so that you recognize it;
+- the machines you add as nodes, with their name, system and size, and your game servers: their settings, who may manage them and how much they use, for the last hour. Their files, worlds, snapshots and logs stay on your machine and only pass through when you open them;
+- the plan you have and what you paid for it. You pay at PayPal, which tells us that you did, but not your card or bank account;
 - a record of security, moderation and money actions.
 
 # When you only visit
@@ -30,7 +32,7 @@ One cookie keeps you signed in. Another exists for up to ten minutes while you s
 
 # Who gets to see it
 
-We do not sell your data and do not give it to advertisers. When you sign in, the provider you chose learns that you use ModKitsu. Pictures and files are kept at a storage provider. Email passes through the mail service of whoever runs this site. An administrator sees where a withdrawal goes and gives it to the payment service you chose.
+We do not sell your data and do not give it to advertisers. When you sign in, the provider you chose learns that you use ModKitsu. Pictures and files are kept at a storage provider. Email passes through the mail service of whoever runs this site. An administrator sees where a withdrawal goes and gives it to the payment service you chose. If you pay for a plan, PayPal learns its name and price, and who you are to it.
 
 If you use our Discord bot, it asks ModKitsu which account your Discord account is linked to, so that it can show your public profile and projects. It keeps that answer for five minutes. Unlink Discord in your settings to stop this.
 

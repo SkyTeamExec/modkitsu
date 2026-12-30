@@ -29,6 +29,7 @@ type api struct {
 	agentDir     string
 	metrics      *metrics
 	offlineAfter time.Duration
+	paypal       *paypal // nil: plans cannot be paid for here
 }
 
 type route struct {
@@ -101,7 +102,19 @@ func (a *api) routes() []route {
 		{"DELETE /v1/admin/fleet/relays/{id}", admin, a.deleteRelay},
 		{"GET /agent.sh", nil, a.getInstaller},
 		{"GET /agent/{file}", nil, a.getAgent},
+		{"GET /v1/servers/{id}/snapshots", user, a.listSnapshots},
+		{"POST /v1/servers/{id}/snapshots", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.makeSnapshot},
+		{"DELETE /v1/servers/{id}/snapshots/{name}", user, a.deleteSnapshot},
+		{"POST /v1/servers/{id}/snapshots/{name}/restore", user, a.restoreSnapshot},
+		{"GET /v1/servers/{id}/snapshots/{name}/content", user, a.downloadSnapshot},
 		{"GET /v1/me/plan", user, a.myPlan},
+		{"GET /v1/plans", nil, a.offeredPlans},
+		{"POST /v1/me/subscription", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.subscribe},
+		{"DELETE /v1/me/subscription", user, a.unsubscribe},
+		{"GET /v1/me/invoices", user, a.myInvoices},
+		{"POST /v1/me/invoices/{id}/pay", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.payInvoice},
+		{"POST /v1/me/invoices/{id}/capture", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.confirmInvoice},
+		{"POST /v1/billing/paypal/webhook", nil, a.paypalWebhook},
 		{"GET /v1/admin/fleet/settings", admin, a.getSettings},
 		{"PUT /v1/admin/fleet/settings", admin, a.putSettings},
 		{"GET /v1/admin/fleet/overview", admin, a.getOverview},
@@ -123,6 +136,9 @@ func (a *api) register(mux *http.ServeMux, m *auth.Middleware) {
 		case slices.Contains([]string{"POST /v1/agent/enroll", "GET /v1/agent", "POST /v1/relay/enroll", "GET /v1/relay"}, r.pattern):
 			// An agent or relay has no session; the token or its key is the credential.
 			mux.Handle(r.pattern, m.Public(30, h))
+			continue
+		case r.pattern == "POST /v1/billing/paypal/webhook":
+			mux.Handle(r.pattern, m.Public(300, h)) // PayPal signs what it sends, from few addresses
 			continue
 		case r.rule == nil:
 			mux.Handle(r.pattern, m.Optional("", h)) // no token has the empty scope
@@ -202,12 +218,15 @@ func audit(ctx context.Context, tx pgx.Tx, actor uuid.UUID, action string, targe
 	if err != nil {
 		return err
 	}
-	var on *uuid.UUID // NULL when the action has no one thing as its target
+	var on, by *uuid.UUID // NULL when the action has no one thing as its target, or nobody did it
 	if target != uuid.Nil {
 		on = &target
 	}
+	if actor != uuid.Nil {
+		by = &actor
+	}
 	_, err = tx.Exec(ctx, "INSERT INTO audit_log (id, actor_id, action, target_id, data) VALUES ($1, $2, $3, $4, $5)",
-		id, actor, action, on, b)
+		id, by, action, on, b)
 	return err
 }
 

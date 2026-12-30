@@ -4,7 +4,11 @@ package main
 // that ends. It names no address of a node and shows no console and no file.
 
 import (
+	"maps"
 	"net/http"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -51,7 +55,7 @@ func (a *api) getOverview(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	rows, _ = a.pool.Query(ctx, `SELECT to_char(m, 'YYYY-MM'), coalesce(sum(p.cents), 0)
+	rows, _ = a.pool.Query(ctx, `SELECT to_char(m, 'YYYY-MM'), coalesce(sum(p.cents) FILTER (WHERE p.refunded_at IS NULL), 0)
 		FROM generate_series(date_trunc('month', now() AT TIME ZONE 'UTC') - interval '11 months', date_trunc('month', now() AT TIME ZONE 'UTC'), interval '1 month') m
 		LEFT JOIN plan_payments p ON date_trunc('month', p.paid_at AT TIME ZONE 'UTC') = m
 		GROUP BY m ORDER BY m`)
@@ -71,6 +75,7 @@ type adminNode struct {
 	Name      string           `json:"name"`
 	Info      nodeproto.Hello  `json:"info"`
 	Usage     *nodeproto.Usage `json:"usage"`
+	Online    bool             `json:"online"`
 	Servers   int              `json:"servers"`
 	LastSeen  *time.Time       `json:"last_seen_at"`
 	CreatedAt time.Time        `json:"created_at"`
@@ -103,17 +108,57 @@ type payment struct {
 	Plan   string     `json:"plan"`
 	Cents  int        `json:"cents"`
 	PaidAt time.Time  `json:"paid_at"`
+	// Online is whether PayPal took it; else somebody wrote it down.
+	Online     bool       `json:"online"`
+	RefundedAt *time.Time `json:"refunded_at"`
+}
+
+// filters narrow a list: ?q= in the name, ?status= (several with commas), ?node_id=,
+// ?owner_id= and ?online=. A list ignores those that it does not have.
+type filters struct {
+	q, status   string
+	node, owner *uuid.UUID
+	online      *bool
+	connected   []uuid.UUID // the nodes that are
+}
+
+func (a *api) filters(r *http.Request) (f filters, err error) {
+	q := r.URL.Query()
+	f.q, f.status = strings.TrimSpace(q.Get("q")), q.Get("status")
+	if !text(f.q, 0, 60) || !text(f.status, 0, 100) {
+		return f, httpx.Invalid("invalid_filter", "q is at most 60 characters")
+	}
+	for name, to := range map[string]**uuid.UUID{"node_id": &f.node, "owner_id": &f.owner} {
+		if v := q.Get(name); v != "" {
+			id, err := uuid.Parse(v)
+			if err != nil {
+				return f, httpx.Invalid("invalid_filter", name+" is not an id")
+			}
+			*to = &id
+		}
+	}
+	if v := q.Get("online"); v != "" {
+		on, err := strconv.ParseBool(v)
+		if err != nil {
+			return f, httpx.Invalid("invalid_filter", "online is true or false")
+		}
+		f.online = &on
+	}
+	a.hub.mu.Lock()
+	defer a.hub.mu.Unlock()
+	f.connected = slices.Collect(maps.Keys(a.hub.nodes))
+	return f, nil
 }
 
 // adminList answers with a page of rows by id, newest first. sql takes the id to
-// go on before as $1 and how many as $2.
-func adminList[T any](a *api, sql string, id func(T) uuid.UUID) func(http.ResponseWriter, *http.Request) error {
+// go on before as $1, how many as $2, and then more.
+func adminList[T any](a *api, sql string, id func(T) uuid.UUID, more ...any) func(http.ResponseWriter, *http.Request) error {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		limit, before, err := paging(r)
 		if err != nil {
 			return err
 		}
-		rows, _ := a.pool.Query(r.Context(), sql, before, limit+1)
+		rows, _ := a.pool.Query(r.Context(), sql, append([]any{before, limit + 1}, more...)...)
 		items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[T])
 		if err != nil {
 			return err
@@ -130,17 +175,29 @@ func adminList[T any](a *api, sql string, id func(T) uuid.UUID) func(http.Respon
 }
 
 func (a *api) allNodes(w http.ResponseWriter, r *http.Request) error {
-	return adminList(a, `SELECT id, owner_id, name, info, usage, (SELECT count(*) FROM servers s WHERE s.node_id = nodes.id), last_seen_at, created_at
-		FROM nodes WHERE revoked_at IS NULL AND id < $1 ORDER BY id DESC LIMIT $2`, func(n adminNode) uuid.UUID { return n.ID })(w, r)
+	f, err := a.filters(r)
+	if err != nil {
+		return err
+	}
+	return adminList(a, `SELECT id, owner_id, name, info, usage, id = ANY($5::uuid[]), (SELECT count(*) FROM servers s WHERE s.node_id = nodes.id), last_seen_at, created_at
+		FROM nodes WHERE revoked_at IS NULL AND id < $1 AND ($3 = '' OR strpos(lower(name), lower($3)) > 0)
+		AND ($4::boolean IS NULL OR (id = ANY($5)) = $4) AND ($6::uuid IS NULL OR owner_id = $6) AND ($7::uuid IS NULL OR id = $7)
+		ORDER BY id DESC LIMIT $2`, func(n adminNode) uuid.UUID { return n.ID }, f.q, f.online, f.connected, f.owner, f.node)(w, r)
 }
 
 func (a *api) allServers(w http.ResponseWriter, r *http.Request) error {
+	f, err := a.filters(r)
+	if err != nil {
+		return err
+	}
 	return adminList(a, `SELECT id, owner_id, node_id, name, loader, game_version, status, memory_mb, relay, created_at
-		FROM servers WHERE id < $1 ORDER BY id DESC LIMIT $2`, func(s adminServer) uuid.UUID { return s.ID })(w, r)
+		FROM servers WHERE id < $1 AND ($3 = '' OR strpos(lower(name), lower($3)) > 0) AND ($4 = '' OR status = ANY(string_to_array($4, ',')))
+		AND ($5::uuid IS NULL OR owner_id = $5) AND ($6::uuid IS NULL OR node_id = $6)
+		ORDER BY id DESC LIMIT $2`, func(s adminServer) uuid.UUID { return s.ID }, f.q, f.status, f.owner, f.node)(w, r)
 }
 
 func (a *api) listPayments(w http.ResponseWriter, r *http.Request) error {
-	return adminList(a, `SELECT y.id, y.user_id, p.name, y.cents, y.paid_at FROM plan_payments y JOIN plans p ON p.id = y.plan_id
+	return adminList(a, `SELECT y.id, y.user_id, p.name, y.cents, y.paid_at, y.invoice_id IS NOT NULL, y.refunded_at FROM plan_payments y JOIN plans p ON p.id = y.plan_id
 		WHERE y.id < $1 ORDER BY y.id DESC LIMIT $2`, func(p payment) uuid.UUID { return p.ID })(w, r)
 }
 

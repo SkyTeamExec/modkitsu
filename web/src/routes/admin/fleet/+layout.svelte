@@ -13,7 +13,8 @@
 		label="Server platform"
 		tabs={[
 			['/admin/fleet', 'Overview'],
-			['/admin/fleet/machines', 'Nodes and servers'],
+			['/admin/fleet/nodes', 'Nodes'],
+			['/admin/fleet/servers', 'Servers'],
 			['/admin/fleet/plans', 'Plans'],
 			['/admin/fleet/relays', 'Relays']
 		]}

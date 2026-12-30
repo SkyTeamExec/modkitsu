@@ -22,6 +22,24 @@ export async function platformOpen(event: Pick<RequestEvent, 'cookies' | 'getCli
 	return true;
 }
 
+/** What a list is narrowed by, as its address has it. */
+export function narrowed(url: URL) {
+	const get = (key: string) => url.searchParams.get(key) || undefined;
+	const online = get('online');
+	return {
+		...{ q: get('q'), status: get('status'), node_id: get('node_id'), cursor: get('cursor') },
+		online: online === undefined ? undefined : online === 'true'
+	};
+}
+
+/** The filters of an administrator, with the id of the owner they name; null if there is nobody like that. */
+export async function byOwner(event: Pick<RequestEvent, 'cookies' | 'getClientAddress' | 'url'>) {
+	const owner = event.url.searchParams.get('owner');
+	if (!owner) return narrowed(event.url);
+	const { data } = await api(event).GET('/v1/users/{user}', { params: { path: { user: owner } } });
+	return data ? { ...narrowed(event.url), owner_id: data.id } : null;
+}
+
 /** Who the ids are, for lists of people. One that is gone keeps its id. */
 export async function names(event: Pick<RequestEvent, 'cookies' | 'getClientAddress'>, ids: string[]) {
 	const found = await Promise.all(

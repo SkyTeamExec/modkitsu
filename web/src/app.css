@@ -1126,7 +1126,7 @@ form[aria-busy='true'] button {
 	min-width: 13rem;
 	list-style: none;
 }
-.menu:not(:popover-open, ul) {
+.menu:not(:popover-open, ul:not([popover])) {
 	display: none;
 }
 .menu :is(a, button) {

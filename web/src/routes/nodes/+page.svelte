@@ -5,30 +5,37 @@
 	import Copy from '#lib/components/Copy.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import Finder from '#lib/components/Finder.svelte';
 	import Head from '#lib/components/Head.svelte';
 	import HostCard from '#lib/components/HostCard.svelte';
 	import HostCards from '#lib/components/HostCards.svelte';
 	import HostsHead from '#lib/components/HostsHead.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Pages from '#lib/components/Pages.svelte';
 	import Pill from '#lib/components/Pill.svelte';
 	import TwoFactor from '#lib/components/TwoFactor.svelte';
-	import { send, size, watch } from '#lib/fleet.ts';
+	import { ONLINE_FILTER, send, size, watch } from '#lib/fleet.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 
 	let { data } = $props();
 	let command = $state('');
 	let known = $state(0);
 	let limit = $derived(data.plan.limits.nodes);
+	let have = $derived(data.plan.usage?.nodes ?? data.nodes.length);
+	/** A handful is found at a glance. */
+	let many = $derived(
+		!!data.next || data.nodes.length > 6 || ['q', 'online'].some((key) => page.url.searchParams.has(key))
+	);
 	// The dialog closes by itself once the new node shows up.
 	$effect(() => {
-		if (command && data.nodes.length > known) {
+		if (command && have > known) {
 			command = '';
 			toast('The node is connected.');
 		}
 	});
 
 	async function add() {
-		known = data.nodes.length;
+		known = have;
 		const answer = await send<{ command: string }>(data.csrf, 'POST', '/v1/nodes/enrollments');
 		if (answer.ok) command = answer.data.command;
 	}
@@ -48,18 +55,20 @@
 		title="Your nodes"
 		lead={limit === undefined
 			? `${data.plan.name} plan`
-			: `${data.plan.name} plan: ${data.nodes.length} of ${limit} ${limit === 1 ? 'node' : 'nodes'} in use`}
+			: `${data.plan.name} plan: ${have} of ${limit} ${limit === 1 ? 'node' : 'nodes'} in use`}
 	>
-		{#if data.twoFactor && data.nodes.length}
+		{#if data.twoFactor && have}
 			<button class="primary" onclick={add}><Icon name="plus" />Add a node</button>
 		{/if}
 	</HostsHead>
 	{#if !data.twoFactor}<TwoFactor />{/if}
 
+	{#if many}<Finder label="Name or place of a node" filters={[ONLINE_FILTER]} />{/if}
 	{#if data.nodes.length}
 		<HostCards>
 			{#each data.nodes as n (n.id)}
 				{const usage = $derived(n.online ? n.usage : null)}
+				{const disk = $derived((usage?.disk_total_mb ?? 0) - (usage?.disk_free_mb ?? 0))}
 				<HostCard
 					id={n.id}
 					href="/nodes/{n.id}"
@@ -77,6 +86,12 @@
 							value: usage?.memory_used_mb ?? 0,
 							max: n.info?.memory_mb || 1,
 							say: usage ? `${mb(usage.memory_used_mb)} of ${mb(n.info?.memory_mb)}` : 'Not known'
+						},
+						{
+							label: 'Storage',
+							value: disk,
+							max: usage?.disk_total_mb || 1,
+							say: usage ? `${mb(disk)} of ${mb(usage.disk_total_mb)}` : 'Not known'
 						}
 					]}
 				>
@@ -88,6 +103,9 @@
 				</HostCard>
 			{/each}
 		</HostCards>
+		<Pages next={data.next} />
+	{:else if have}
+		<EmptyState title="No node like that"><p>Try less of the name.</p></EmptyState>
 	{:else}
 		<EmptyState title="Add your first node">
 			<p>

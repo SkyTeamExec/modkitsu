@@ -126,7 +126,7 @@ func (a *api) changeFiles(w http.ResponseWriter, r *http.Request) error {
 }
 
 // start registers a transfer and asks the node to make its half of it.
-func (a *api) start(r *http.Request, s gameServer, kind string) (c *carry, answer <-chan nodeproto.Result, done func(), err error) {
+func (a *api) start(r *http.Request, s gameServer, kind, path string) (c *carry, answer <-chan nodeproto.Result, done func(), err error) {
 	token := rand.Text()
 	c = &carry{upload: kind == nodeproto.FileReceive, body: make(chan carried), done: make(chan error, 1)}
 	a.hub.mu.Lock()
@@ -138,7 +138,7 @@ func (a *api) start(r *http.Request, s gameServer, kind string) (c *carry, answe
 		delete(a.hub.carried, token)
 	}
 	answer, finished, err := a.request(r.Context(), s.NodeID, caller(r).UserID, kind,
-		nodeproto.Transfer{ID: s.ID, Path: r.URL.Query().Get("path"), Token: token}, fileWait)
+		nodeproto.Transfer{ID: s.ID, Path: path, Token: token}, fileWait)
 	if err != nil {
 		forget()
 		return nil, nil, nil, err
@@ -147,14 +147,20 @@ func (a *api) start(r *http.Request, s gameServer, kind string) (c *carry, answe
 }
 
 func (a *api) downloadFile(w http.ResponseWriter, r *http.Request) error {
-	s, err := a.myServer(r, permFileRead)
+	return a.download(w, r, permFileRead, nodeproto.FileSend, r.URL.Query().Get("path"))
+}
+
+// download passes what the node sends on to the reader.
+func (a *api) download(w http.ResponseWriter, r *http.Request, need, kind, path string) error {
+	s, err := a.myServer(r, need)
 	if err != nil {
 		return err
 	}
-	if err := a.note(r.Context(), caller(r).UserID, s.ID, "file.download", map[string]string{"path": r.URL.Query().Get("path")}); err != nil {
+	action := map[string]string{nodeproto.FileSend: "file.download", nodeproto.SnapshotSend: "snapshot.download"}[kind]
+	if err := a.note(r.Context(), caller(r).UserID, s.ID, action, map[string]string{"path": clip(path, 500)}); err != nil {
 		return err
 	}
-	c, answer, done, err := a.start(r, s, nodeproto.FileSend)
+	c, answer, done, err := a.start(r, s, kind, path)
 	if err != nil {
 		return err
 	}
@@ -192,7 +198,7 @@ func (a *api) uploadFile(w http.ResponseWriter, r *http.Request) error {
 	if err := a.note(r.Context(), caller(r).UserID, s.ID, "file.upload", map[string]string{"path": r.URL.Query().Get("path")}); err != nil {
 		return err
 	}
-	c, answer, done, err := a.start(r, s, nodeproto.FileReceive)
+	c, answer, done, err := a.start(r, s, nodeproto.FileReceive, r.URL.Query().Get("path"))
 	if err != nil {
 		return err
 	}

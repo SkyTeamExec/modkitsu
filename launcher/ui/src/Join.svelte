@@ -2,6 +2,7 @@
 	import type { components } from '#web/lib/api/schema.d.ts';
 	import Field from '#web/lib/components/Field.svelte';
 	import Icon from '#web/lib/components/Icon.svelte';
+	import Select from '#web/lib/components/Select.svelte';
 	import { api, type Loader } from './api.ts';
 	import { act, app, keep, play, reload } from './state.svelte.ts';
 	import { fits, what } from './words.ts';
@@ -40,9 +41,15 @@
 	{#if able.length > 1}
 		<Field label="Join with">
 			{#snippet control(props)}
-				<select {...props} value={chosen?.id} onchange={(e) => (picked = e.currentTarget.value)}>
-					{#each able as i (i.id)}<option value={i.id}>{i.name} ({what(i)})</option>{/each}
-				</select>
+				<div class="with" onchange={(e) => (picked = (e.target as HTMLSelectElement).value)}>
+					<Select
+						name="instance"
+						label="Join with"
+						value={chosen?.id}
+						options={able.map((i) => ({ value: i.id, label: `${i.name} (${what(i)})` }))}
+						{...props}
+					/>
+				</div>
 			{/snippet}
 		</Field>
 	{:else}
@@ -61,6 +68,9 @@
 	.panel {
 		align-items: end;
 		justify-content: space-between;
+	}
+	.with {
+		min-width: 16rem;
 	}
 	.grow {
 		flex: 1;

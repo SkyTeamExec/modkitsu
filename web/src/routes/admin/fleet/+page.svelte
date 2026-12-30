@@ -5,6 +5,7 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Select from '#lib/components/Select.svelte';
 	import Table from '#lib/components/Table.svelte';
 	import { formatDate } from '#lib/content.ts';
 	import { change, dollars, size, userOf } from '#lib/fleet.ts';
@@ -124,7 +125,10 @@
 		</Table>
 	{:else}
 		<EmptyState title="Nobody has a paid plan yet">
-			<p>When someone paid you, record it here. Their plan starts at once and ends by itself.</p>
+			<p>
+				People pay for a plan in their settings, with PayPal. What someone paid you in another way is recorded
+				here.
+			</p>
 		</EmptyState>
 	{/if}
 </section>
@@ -132,7 +136,11 @@
 {#if data.payments.length}
 	<section class="stack" aria-labelledby="payments">
 		<h2 id="payments">Latest payments</h2>
-		<Table caption="Latest payments" columns={['Person', 'Plan', 'Date', 'Amount']} items={data.payments}>
+		<Table
+			caption="Latest payments"
+			columns={['Person', 'Plan', 'Date', 'Paid', 'Amount']}
+			items={data.payments}
+		>
 			{#snippet row(p)}
 				{const name = $derived(p.user_id && data.names[p.user_id])}
 				<td>
@@ -140,7 +148,11 @@
 				</td>
 				<td data-label="Plan">{p.plan}</td>
 				<td data-label="Date">{formatDate(p.paid_at)}</td>
-				<td data-label="Amount" class="amount">{dollars(p.cents)}</td>
+				<td data-label="Paid">{p.online ? 'With PayPal' : 'Recorded by hand'}</td>
+				<td data-label="Amount" class="amount">
+					{dollars(p.cents)}
+					{#if p.refunded_at}<Badge tone="warn">Refunded</Badge>{/if}
+				</td>
 			{/snippet}
 		</Table>
 	</section>
@@ -183,9 +195,15 @@
 				</Field>
 				<Field label="Plan">
 					{#snippet control(props)}
-						<select name="plan" bind:value={giving!.plan} {...props}>
-							{#each sold as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
-						</select>
+						<div onchange={(e) => (giving!.plan = (e.target as HTMLSelectElement).value)}>
+							<Select
+								name="plan"
+								label="Plan"
+								value={giving!.plan}
+								options={sold.map((p) => ({ value: p.id, label: p.name }))}
+								{...props}
+							/>
+						</div>
 					{/snippet}
 				</Field>
 				<div class="pair">

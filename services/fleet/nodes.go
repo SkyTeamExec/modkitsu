@@ -43,9 +43,11 @@ type node struct {
 	Info        json.RawMessage `json:"info"`
 	Usage       json.RawMessage `json:"usage"`
 	Online      bool            `json:"online" db:"-"`
+	Servers     int             `json:"servers"`
 }
 
-const nodeColumns = "id, name, location, description, maintenance, last_seen_at, created_at, info, usage"
+const nodeColumns = `id, name, location, description, maintenance, last_seen_at, created_at, info, usage,
+	(SELECT count(*) FROM servers s WHERE s.node_id = nodes.id) AS servers`
 
 // sane bounds what a node says about itself before it is stored and shown.
 func sane(h nodeproto.Hello) bool {
@@ -182,8 +184,13 @@ func (a *api) listNodes(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	rows, _ := a.pool.Query(r.Context(), "SELECT "+nodeColumns+` FROM nodes
-		WHERE owner_id = $1 AND revoked_at IS NULL AND id < $2 ORDER BY id DESC LIMIT $3`, caller(r).UserID, before, limit+1)
+	f, err := a.filters(r)
+	if err != nil {
+		return err
+	}
+	rows, _ := a.pool.Query(r.Context(), "SELECT "+nodeColumns+` FROM nodes WHERE owner_id = $1 AND revoked_at IS NULL AND id < $2
+		AND ($4 = '' OR strpos(lower(name || ' ' || location), lower($4)) > 0) AND ($5::boolean IS NULL OR (id = ANY($6::uuid[])) = $5)
+		ORDER BY id DESC LIMIT $3`, caller(r).UserID, before, limit+1, f.q, f.online, f.connected)
 	items, err := pgx.CollectRows(rows, pgx.RowToStructByName[node])
 	if err != nil {
 		return err

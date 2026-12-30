@@ -10,7 +10,7 @@ export const NOTICES: Record<Kind, { label: string; short: string; icon: IconNam
 	security: { label: 'Something you downloaded turns out to be malicious', short: 'Security', icon: 'flag' },
 	revenue: { label: 'Settled revenue', short: 'Revenue', icon: 'revenue' },
 	server: {
-		label: 'Your servers: crashes, installs and nodes that go offline',
+		label: 'Your servers: crashes, installs, nodes that go offline and a plan that ends',
 		short: 'Server',
 		icon: 'server'
 	}

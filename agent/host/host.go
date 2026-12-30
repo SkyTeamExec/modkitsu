@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,11 +33,14 @@ type Policy struct {
 	MaxPort       int      `json:"max_port"`
 	// AutoUpdate lets the agent replace itself by a newer one that its makers signed.
 	AutoUpdate bool `json:"auto_update"`
+	// SnapshotDir is where snapshots are kept, such as on another disk; empty: beside the servers.
+	SnapshotDir string `json:"snapshot_dir"`
 }
 
 // DefaultPolicy allows the official sources.
 var DefaultPolicy = Policy{
 	DownloadHosts: []string{"piston-data.mojang.com", "fill-data.papermc.io", "meta.fabricmc.net",
+		"api.purpurmc.org", "api.leavesmc.org", "maven.quiltmc.org", "maven.minecraftforge.net", "maven.neoforged.net",
 		"github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com",
 		// Mods and plugins: of ModKitsu, Modrinth and CurseForge.
 		"modkitsu.com", "storage.modkitsu.com", "cdn.modrinth.com", "edge.forgecdn.net", "mediafilez.forgecdn.net"},
@@ -55,6 +59,9 @@ func LoadPolicy(path string) (Policy, error) {
 	}
 	if err := json.Unmarshal(b, &p); err != nil {
 		return p, fmt.Errorf("%s: %w", path, err)
+	}
+	if p.SnapshotDir != "" && !filepath.IsAbs(p.SnapshotDir) {
+		return p, fmt.Errorf("%s: snapshot_dir must be a whole path", path)
 	}
 	return p, nil
 }
@@ -128,6 +135,8 @@ func (h Host) check(s nodeproto.Server) error {
 		return errors.New("unknown Java version")
 	case !s.EULA:
 		return errors.New("the Minecraft EULA was not accepted")
+	case s.Setup != nil && !known(s.Setup):
+		return errors.New("this agent does not know how to install that; update it")
 	}
 	return nil
 }
@@ -137,6 +146,9 @@ func (h Host) check(s nodeproto.Server) error {
 func (h Host) Apply(ctx context.Context, a nodeproto.Apply) error {
 	s := a.Server
 	if err := h.check(s); err != nil {
+		return err
+	}
+	if err := settle(ctx, s.ID); err != nil {
 		return err
 	}
 	dir := h.dir(s.ID)
@@ -161,8 +173,13 @@ func (h Host) Apply(ctx context.Context, a nodeproto.Apply) error {
 	}
 	defer func() { _ = root.Close() }()
 	previous, _ := h.read(s.ID)
-	if _, err := root.Stat("server.jar"); err != nil || a.Reinstall || previous.Jar != s.Jar {
-		if err := h.fetchInto(ctx, root, "server.jar", s.Jar); err != nil {
+	fresh := a.Reinstall || previous.Jar != s.Jar || !reflect.DeepEqual(previous.Setup, s.Setup) || launcher(root, s.Setup) == ""
+	if fresh {
+		name := "server.jar"
+		if s.Setup != nil {
+			name = installer
+		}
+		if err := h.fetchInto(ctx, root, name, s.Jar); err != nil {
 			return fmt.Errorf("download the server: %w", err)
 		}
 	}
@@ -174,6 +191,11 @@ func (h Host) Apply(ctx context.Context, a nodeproto.Apply) error {
 	}
 	if !h.User {
 		if err := h.own(ctx, s.ID, dir); err != nil {
+			return err
+		}
+	}
+	if fresh && s.Setup != nil {
+		if err := h.setup(ctx, root, s); err != nil {
 			return err
 		}
 	}
@@ -270,6 +292,9 @@ func (h Host) Power(ctx context.Context, p nodeproto.Power) error {
 		return err
 	}
 	start := func() error {
+		if err := settled(p.ID); err != nil {
+			return err
+		}
 		_, _ = h.systemctl(ctx, "reset-failed", service)
 		_, err := h.systemctl(ctx, "start", service)
 		return err
@@ -299,6 +324,7 @@ func (h Host) Delete(ctx context.Context, id uuid.UUID) error {
 	if id == uuid.Nil {
 		return errors.New("no server id")
 	}
+	abandon(id)
 	if _, err := h.read(id); err == nil {
 		if err := h.Power(ctx, nodeproto.Power{ID: id, Action: "kill"}); err != nil {
 			return err
@@ -314,8 +340,10 @@ func (h Host) Delete(ctx context.Context, id uuid.UUID) error {
 			return err
 		}
 	}
-	if err := os.RemoveAll(h.dir(id)); err != nil {
-		return err
+	for _, dir := range []string{h.dir(id), h.snapshots(id)} {
+		if err := os.RemoveAll(dir); err != nil {
+			return err
+		}
 	}
 	if !h.User {
 		_, _ = run(ctx, "userdel", account(id))
@@ -409,7 +437,7 @@ func (h Host) state(ctx context.Context, id uuid.UUID) (nodeproto.ServerState, e
 		property[k] = v
 	}
 	s, err := h.read(id)
-	out.Port = s.Port
+	out.Port, out.DiskMB = s.Port, h.folderMB(id)
 	if property["ActiveState"] == "active" {
 		group := property["ControlGroup"]
 		if err == nil && s.Runtime != "native" {

@@ -1,8 +1,10 @@
 package host
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -16,27 +18,34 @@ func mapsKeys(m map[string]string) func(func(string) bool) { return maps.Keys(m)
 func heap(memoryMB int) int { return memoryMB - max(256, memoryMB/5) }
 
 // java arguments; the agent writes them itself.
-func javaArgs(s nodeproto.Server) []string {
-	return []string{"-Xms256M", "-Xmx" + strconv.Itoa(heap(s.MemoryMB)) + "M", "-jar", "server.jar", "nogui"}
+func (h Host) javaArgs(s nodeproto.Server) []string {
+	start := "server.jar"
+	if root, err := os.OpenRoot(h.dir(s.ID)); err == nil {
+		start = cmp.Or(launcher(root, s.Setup), start)
+		_ = root.Close()
+	}
+	args := []string{"-Xms256M", "-Xmx" + strconv.Itoa(heap(s.MemoryMB)) + "M"}
+	if !strings.HasPrefix(start, "@") {
+		args = append(args, "-jar")
+	}
+	return append(args, start, "nogui")
 }
 
-// container is the command of a server in Docker or Podman. The container gets the server's
-// directory and its port, and nothing else.
-func (h Host) container(s nodeproto.Server, runAs string) []string {
-	port := strconv.Itoa(s.Port)
-	open := port + ":" + port
-	if s.Local {
-		open = "127.0.0.1:" + open
-	}
-	args := []string{"/usr/bin/" + s.Runtime, "run", "--rm", "-i", "--name", unit(s.ID), "--user", runAs,
+// container runs Java in Docker or Podman. The container gets the server's directory
+// and the ports, and nothing else.
+func (h Host) container(s nodeproto.Server, name, runAs string, ports, java []string) []string {
+	args := []string{"/usr/bin/" + s.Runtime, "run", "--rm", "-i", "--name", name, "--user", runAs,
 		"--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only", "--tmpfs", "/tmp",
 		"--memory", strconv.Itoa(s.MemoryMB) + "m", "--pids-limit", "1024",
-		"-v", h.dir(s.ID) + ":/data", "-w", "/data", "-p", open + "/tcp", "-p", open + "/udp"}
+		"-v", h.dir(s.ID) + ":/data", "-w", "/data"}
+	for _, p := range ports {
+		args = append(args, "-p", p)
+	}
 	if s.CPUPercent > 0 {
 		args = append(args, "--cpus", strconv.FormatFloat(float64(s.CPUPercent)/100, 'f', 2, 64))
 	}
 	args = append(args, "docker.io/library/eclipse-temurin:"+strconv.Itoa(s.JavaMajor)+"-jre", "java")
-	return append(args, javaArgs(s)...)
+	return append(args, java...)
 }
 
 // quote writes one word of an Exec line. % and $ mean something to systemd.
@@ -50,6 +59,41 @@ func line(words ...string) string {
 		words[i] = quote(w)
 	}
 	return strings.Join(words, " ")
+}
+
+// contained is a shell command: the user inside is the server's own, whose number only
+// the machine knows.
+func (h Host) contained(s nodeproto.Server, name string, ports, java []string) string {
+	if h.User {
+		return "exec " + shell(h.container(s, name, "65534:65534", ports, java))
+	}
+	return "exec " + strings.ReplaceAll(shell(h.container(s, name, "@OWNER@", ports, java)), "'@OWNER@'",
+		`"$(id -u `+account(s.ID)+`):$(id -g `+account(s.ID)+`)"`)
+}
+
+// sandbox is what holds a native server back, as lines of its unit.
+func (h Host) sandbox(s nodeproto.Server) string {
+	sandbox := fmt.Sprintf("MemoryMax=%dM\nTasksMax=1024\nNoNewPrivileges=yes\n", s.MemoryMB)
+	if s.CPUPercent > 0 {
+		sandbox += fmt.Sprintf("CPUQuota=%d%%\n", s.CPUPercent)
+	}
+	if !h.User {
+		sandbox += fmt.Sprintf(`User=%s
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+ReadWritePaths=%s
+IPAddressDeny=169.254.169.254
+`, account(s.ID), h.dir(s.ID))
+	}
+	return sandbox
 }
 
 // units are the socket that holds the console's input open and the service.
@@ -67,45 +111,23 @@ RemoveOnStop=yes
 		socket += "SocketUser=" + account(s.ID) + "\n" // ExecStop writes to it as that user
 	}
 
-	start := line(append([]string{filepath.Join(h.javaDir(s.JavaMajor), "bin", "java")}, javaArgs(s)...)...)
+	start := line(append([]string{filepath.Join(h.javaDir(s.JavaMajor), "bin", "java")}, h.javaArgs(s)...)...)
 	var after, clean string
 	sandbox := ""
 	if s.Runtime != "native" {
-		// The user inside is the server's own; $(id) is resolved by the shell below.
-		runAs := "65534:65534"
-		if !h.User {
-			runAs = "@OWNER@"
+		port := strconv.Itoa(s.Port)
+		open := port + ":" + port
+		if s.Local {
+			open = "127.0.0.1:" + open
 		}
-		start = line(h.container(s, runAs)...)
-		if !h.User {
-			start = "/bin/sh -c " + quote("exec "+strings.ReplaceAll(shell(h.container(s, runAs)), "'@OWNER@'", `"$(id -u `+account(s.ID)+`):$(id -g `+account(s.ID)+`)"`))
-		}
+		start = "/bin/sh -c " + quote(h.contained(s, name, []string{open + "/tcp", open + "/udp"}, h.javaArgs(s)))
 		if s.Runtime == "docker" {
 			after = "Requires=docker.service\nAfter=docker.service\n" // Podman has no daemon
 		}
 		engine := "/usr/bin/" + s.Runtime
 		clean = "ExecStartPre=-" + engine + " rm -f " + name + "\nExecStopPost=-" + engine + " rm -f " + name + "\n"
 	} else {
-		sandbox = fmt.Sprintf("MemoryMax=%dM\nTasksMax=1024\nNoNewPrivileges=yes\n", s.MemoryMB)
-		if s.CPUPercent > 0 {
-			sandbox += fmt.Sprintf("CPUQuota=%d%%\n", s.CPUPercent)
-		}
-		if !h.User {
-			sandbox += fmt.Sprintf(`User=%s
-ProtectSystem=strict
-ProtectHome=yes
-ProtectProc=invisible
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectControlGroups=yes
-PrivateTmp=yes
-PrivateDevices=yes
-RestrictSUIDSGID=yes
-CapabilityBoundingSet=
-ReadWritePaths=%s
-IPAddressDeny=169.254.169.254
-`, account(s.ID), dir)
-		}
+		sandbox = h.sandbox(s)
 	}
 	restart := "no"
 	if s.AutoRestart {

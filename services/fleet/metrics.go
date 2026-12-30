@@ -19,9 +19,12 @@ type sample struct {
 	At       time.Time `json:"at"`
 	CPU      float64   `json:"cpu_percent"`
 	MemoryMB int       `json:"memory_mb"`
-	// Of the machine; a server has none of its own.
+	// Traffic is of the machine; a server has none of its own.
 	ReceivedBytes int64 `json:"received_bytes"` // per second
 	SentBytes     int64 `json:"sent_bytes"`     // per second
+	ReadBytes     int64 `json:"read_bytes"`     // per second
+	WrittenBytes  int64 `json:"written_bytes"`  // per second
+	DiskMB        int   `json:"disk_mb"`        // in use
 }
 
 // metrics is the last hour of every node and server, by id.

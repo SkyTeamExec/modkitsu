@@ -2304,6 +2304,10 @@ paths:
       parameters:
         - {name: limit, in: query, schema: {type: integer}}
         - {name: cursor, in: query, schema: {type: string}}
+        - {name: q, in: query, schema: {type: string}}
+        - {name: online, in: query, schema: {type: boolean}}
+        - {name: owner_id, in: query, schema: {type: string}}
+        - {name: node_id, in: query, schema: {type: string}}
       responses:
         "200":
           description: done
@@ -2316,6 +2320,10 @@ paths:
       parameters:
         - {name: limit, in: query, schema: {type: integer}}
         - {name: cursor, in: query, schema: {type: string}}
+        - {name: q, in: query, schema: {type: string}}
+        - {name: status, in: query, schema: {type: string}}
+        - {name: owner_id, in: query, schema: {type: string}}
+        - {name: node_id, in: query, schema: {type: string}}
       responses:
         "200":
           description: done
@@ -2417,6 +2425,8 @@ paths:
       parameters:
         - {name: limit, in: query, schema: {type: integer}}
         - {name: cursor, in: query, schema: {type: string}}
+        - {name: q, in: query, schema: {type: string}}
+        - {name: online, in: query, schema: {type: boolean}}
       responses:
         "200":
           description: items and next_cursor
@@ -2552,7 +2562,7 @@ paths:
       responses:
         "200":
           description: items
-          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {type: object, required: [id, name], properties: {id: {type: string}, name: {type: string}}}}}}}}
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {type: object, required: [id, name, takes, about], properties: {id: {type: string}, name: {type: string}, takes: {type: string, description: "plugin, mod or empty"}, about: {type: string}}}}}}}}
         default: {$ref: "#/components/responses/problem"}
   /v1/loaders/{id}/versions:
     parameters:
@@ -2572,6 +2582,9 @@ paths:
       parameters:
         - {name: limit, in: query, schema: {type: integer}}
         - {name: cursor, in: query, schema: {type: string}}
+        - {name: q, in: query, schema: {type: string}}
+        - {name: status, in: query, schema: {type: string}}
+        - {name: node_id, in: query, schema: {type: string}}
       responses:
         "200":
           description: items and next_cursor
@@ -2582,7 +2595,7 @@ paths:
       security: [{session: []}]
       requestBody:
         required: true
-        content: {application/json: {schema: {type: object, required: [node_id, name, loader, game_version, runtime, memory_mb, port, eula], properties: {node_id: {type: string, format: uuid}, name: {type: string}, loader: {type: string}, game_version: {type: string}, runtime: {type: string, enum: [native, podman, docker]}, memory_mb: {type: integer}, cpu_percent: {type: integer}, port: {type: integer}, eula: {type: boolean}, properties: {type: object}, auto_restart: {type: boolean}, relay: {type: boolean}}}}}
+        content: {application/json: {schema: {type: object, required: [node_id, name, loader, game_version, runtime, memory_mb, port, eula], properties: {node_id: {type: string, format: uuid}, name: {type: string}, loader: {type: string}, game_version: {type: string}, runtime: {type: string, enum: [native, podman, docker]}, memory_mb: {type: integer}, cpu_percent: {type: integer}, port: {type: integer}, eula: {type: boolean}, properties: {type: object}, auto_restart: {type: boolean}, relay: {type: boolean}, snapshots: {$ref: "#/components/schemas/snapshotRule"}}}}}
       responses:
         "201":
           description: the server; it installs in the background
@@ -2604,7 +2617,7 @@ paths:
       security: [{session: []}]
       requestBody:
         required: true
-        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 60}, memory_mb: {type: integer, minimum: 512}, cpu_percent: {type: integer, minimum: 0}, properties: {type: object, additionalProperties: {type: string}}, auto_restart: {type: boolean}, relay: {type: boolean}}}}}
+        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 60}, memory_mb: {type: integer, minimum: 512}, cpu_percent: {type: integer, minimum: 0}, properties: {type: object, additionalProperties: {type: string}}, auto_restart: {type: boolean}, relay: {type: boolean}, snapshots: {$ref: "#/components/schemas/snapshotRule"}}}}}
       responses:
         "200": {description: ok}
         default: {$ref: "#/components/responses/problem"}
@@ -2765,6 +2778,124 @@ paths:
           description: done
           content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/serverContentUpdate"}}, next_cursor: {type: [string, "null"]}}}}}
         default: {$ref: "#/components/responses/problem"}
+  /v1/plans:
+    get:
+      summary: The plans anyone can have, the free one first
+      security: []
+      responses:
+        "200":
+          description: done
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/fleetPlan"}}, next_cursor: {type: [string, "null"]}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/subscription:
+    post:
+      summary: Make the invoice of a plan; the plan begins when it is paid
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [plan_id], properties: {plan_id: {type: string, format: uuid}}}}}
+      responses:
+        "201":
+          description: the invoice; an older open one is void
+          content: {application/json: {schema: {$ref: "#/components/schemas/fleetInvoice"}}}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Get no more invoices; what is paid for stays until its end
+      security: [{session: []}]
+      responses:
+        "204": {description: done}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/invoices:
+    get:
+      summary: Your invoices, newest first
+      security: [{session: []}]
+      parameters:
+        - {name: limit, in: query, schema: {type: integer}}
+        - {name: cursor, in: query, schema: {type: string}}
+      responses:
+        "200":
+          description: done
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/fleetInvoice"}}, next_cursor: {type: [string, "null"]}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/invoices/{id}/pay:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Where to pay an open invoice at PayPal
+      security: [{session: []}]
+      responses:
+        "200":
+          description: done
+          content: {application/json: {schema: {type: object, required: [url], properties: {url: {type: string}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/invoices/{id}/capture:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Look at PayPal whether an invoice is paid, after coming back from there
+      security: [{session: []}]
+      responses:
+        "200":
+          description: the invoice as it is now
+          content: {application/json: {schema: {$ref: "#/components/schemas/fleetInvoice"}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/billing/paypal/webhook:
+    post:
+      summary: For PayPal only
+      security: []
+      responses:
+        "204": {description: taken}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/servers/{id}/snapshots:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: The snapshots of a server, as its node lists them
+      security: [{session: []}]
+      responses:
+        "200":
+          description: done
+          content: {application/json: {schema: {$ref: "#/components/schemas/serverSnapshots"}}}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: Make a snapshot; it stays on the node
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, properties: {worlds_only: {type: boolean}}}}}
+      responses:
+        "202": {description: the node has begun}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/servers/{id}/snapshots/{name}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: name, in: path, required: true, schema: {type: string}}
+    delete:
+      summary: Delete a snapshot; needs two-factor authentication
+      security: [{session: []}]
+      responses:
+        "204": {description: removed}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/servers/{id}/snapshots/{name}/restore:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: name, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Put a snapshot back into a stopped server; needs two-factor authentication
+      security: [{session: []}]
+      responses:
+        "202": {description: the node has begun}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/servers/{id}/snapshots/{name}/content:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: name, in: path, required: true, schema: {type: string}}
+    get:
+      summary: Download a snapshot
+      security: [{session: []}]
+      responses:
+        "200": {description: a zip file}
+        default: {$ref: "#/components/responses/problem"}
   /v1/agent/transfers/{token}:
     parameters:
       - {name: token, in: path, required: true, schema: {type: string}}
@@ -2894,7 +3025,7 @@ components:
   schemas:
     gameServer:
       type: object
-      required: [id, owner_id, node_id, name, loader, game_version, build, runtime, memory_mb, cpu_percent, port, properties, auto_restart, relay, status, error, memory_used_mb, created_at]
+      required: [id, owner_id, node_id, name, loader, game_version, build, runtime, memory_mb, cpu_percent, port, properties, auto_restart, relay, status, error, memory_used_mb, disk_used_mb, snapshots, created_at]
       properties:
         id: {type: string, format: uuid}
         owner_id: {type: string, format: uuid}
@@ -2914,6 +3045,8 @@ components:
         status: {type: string}
         error: {type: string}
         memory_used_mb: {type: integer}
+        disk_used_mb: {type: integer}
+        snapshots: {oneOf: [{$ref: "#/components/schemas/snapshotRule"}, {type: "null"}], description: null when none are made by themselves}
         created_at: {type: string, format: date-time}
     relay:
       type: object
@@ -2933,8 +3066,9 @@ components:
         players: {type: integer}
     fleetNode:
       type: object
-      required: [id, name, location, description, maintenance, last_seen_at, created_at, info, usage, online]
+      required: [id, name, location, description, maintenance, last_seen_at, created_at, info, usage, online, servers]
       properties:
+        servers: {type: integer, description: how many are on it}
         id: {type: string, format: uuid}
         name: {type: string}
         location: {type: string}
@@ -2943,17 +3077,20 @@ components:
         last_seen_at: {type: [string, "null"], format: date-time}
         created_at: {type: string, format: date-time}
         info: {type: [object, "null"], properties: {version: {type: string}, os: {type: string}, arch: {type: string}, cpus: {type: integer}, memory_mb: {type: integer}, runtimes: {type: array, items: {type: string}}}}
-        usage: {type: [object, "null"], properties: {cpu_percent: {type: number}, memory_used_mb: {type: integer}, disk_free_mb: {type: integer}, disk_total_mb: {type: integer}, received_bytes: {type: integer}, sent_bytes: {type: integer}}}
+        usage: {type: [object, "null"], properties: {cpu_percent: {type: number}, memory_used_mb: {type: integer}, disk_free_mb: {type: integer}, disk_total_mb: {type: integer}, received_bytes: {type: integer}, sent_bytes: {type: integer}, received_total: {type: integer}, sent_total: {type: integer}, read_bytes: {type: integer}, written_bytes: {type: integer}}}
         online: {type: boolean}
     usageSample:
       type: object
-      required: [at, cpu_percent, memory_mb, received_bytes, sent_bytes]
+      required: [at, cpu_percent, memory_mb, disk_mb, received_bytes, sent_bytes, read_bytes, written_bytes]
       properties:
         at: {type: string, format: date-time}
         cpu_percent: {type: number, description: 100 is one core for a server and the whole machine for a node}
         memory_mb: {type: integer}
         received_bytes: {type: integer, description: per second; 0 for a server}
         sent_bytes: {type: integer, description: per second; 0 for a server}
+        disk_mb: {type: integer, description: "used, by the server or on the whole disk"}
+        read_bytes: {type: integer, description: per second; 0 for a server}
+        written_bytes: {type: integer, description: per second; 0 for a server}
     serverMember:
       type: object
       required: [user_id, role, granted, revoked, accepted_at]
@@ -3024,13 +3161,14 @@ components:
         income: {type: array, description: "the last twelve months, oldest first", items: {type: object, required: [month, cents], properties: {month: {type: string}, cents: {type: integer}}}}
     fleetAdminNode:
       type: object
-      required: [id, owner_id, name, info, usage, servers, last_seen_at, created_at]
+      required: [id, owner_id, name, info, usage, online, servers, last_seen_at, created_at]
       properties:
         id: {type: string, format: uuid}
         owner_id: {type: string, format: uuid}
         name: {type: string}
         info: {type: [object, "null"], properties: {version: {type: string}, os: {type: string}, arch: {type: string}, cpus: {type: integer}, memory_mb: {type: integer}, runtimes: {type: array, items: {type: string}}}}
-        usage: {type: [object, "null"], properties: {cpu_percent: {type: number}, memory_used_mb: {type: integer}, disk_free_mb: {type: integer}, disk_total_mb: {type: integer}, received_bytes: {type: integer}, sent_bytes: {type: integer}}}
+        usage: {type: [object, "null"], properties: {cpu_percent: {type: number}, memory_used_mb: {type: integer}, disk_free_mb: {type: integer}, disk_total_mb: {type: integer}, received_bytes: {type: integer}, sent_bytes: {type: integer}, received_total: {type: integer}, sent_total: {type: integer}, read_bytes: {type: integer}, written_bytes: {type: integer}}}
+        online: {type: boolean}
         servers: {type: integer}
         last_seen_at: {type: [string, "null"], format: date-time}
         created_at: {type: string, format: date-time}
@@ -3059,13 +3197,15 @@ components:
         expires_at: {type: [string, "null"], format: date-time}
     fleetPayment:
       type: object
-      required: [id, user_id, plan, cents, paid_at]
+      required: [id, user_id, plan, cents, paid_at, online, refunded_at]
       properties:
         id: {type: string, format: uuid}
         user_id: {type: [string, "null"], format: uuid}
         plan: {type: string}
         cents: {type: integer}
         paid_at: {type: string, format: date-time}
+        online: {type: boolean, description: "whether PayPal took it; else somebody wrote it down"}
+        refunded_at: {type: [string, "null"], format: date-time}
     fleetPlan:
       type: object
       required: [id, name, description, limits, is_default, active, price_cents, period_months]
@@ -3073,12 +3213,50 @@ components:
         id: {type: string, format: uuid}
         name: {type: string}
         description: {type: string}
-        limits: {type: object, additionalProperties: false, properties: {nodes: {type: integer}, servers: {type: integer}, listings: {type: integer}, relay_players: {type: integer}, memory_per_server_mb: {type: integer}, memory_total_mb: {type: integer}, cpu_per_server_percent: {type: integer}, disk_per_server_mb: {type: integer}, members_per_server: {type: integer}, schedules_per_server: {type: integer}, backups_per_server: {type: integer}, databases_per_server: {type: integer}, extra_ports_per_server: {type: integer}, metric_retention_days: {type: integer}}}
+        limits: {type: object, additionalProperties: false, properties: {nodes: {type: integer}, servers: {type: integer}, relay_players: {type: integer}}}
         is_default: {type: boolean}
         active: {type: boolean}
         price_cents: {type: integer}
         period_months: {type: integer}
         usage: {type: object, additionalProperties: {type: integer}}
+        expires_at: {type: [string, "null"], format: date-time, description: only of your own plan}
+        renews: {type: boolean, description: whether an invoice comes before it ends}
+        payments: {type: boolean, description: whether plans can be paid for here}
+    fleetInvoice:
+      type: object
+      required: [id, plan_id, plan, cents, period_months, status, due_at, created_at, paid_at]
+      properties:
+        id: {type: string, format: uuid}
+        plan_id: {type: string, format: uuid}
+        plan: {type: string}
+        cents: {type: integer, description: US cents}
+        period_months: {type: integer}
+        status: {type: string, enum: [open, paid, void, refunded]}
+        due_at: {type: string, format: date-time}
+        created_at: {type: string, format: date-time}
+        paid_at: {type: [string, "null"], format: date-time}
+    snapshotRule:
+      type: object
+      required: [every_hours, from, keep]
+      properties:
+        every_hours: {type: integer, minimum: 0, maximum: 744, description: "0 turns it off"}
+        from: {type: string, format: date-time, description: the first one; the others follow from it}
+        keep: {type: integer, minimum: 1, maximum: 100, description: how many of these; those made by hand stay}
+        worlds_only: {type: boolean}
+    serverSnapshots:
+      type: object
+      required: [items, doing, failed, free, folder]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [name, at, size, auto, worlds_only, software]
+            properties: {name: {type: string}, at: {type: string, format: date-time}, size: {type: integer}, auto: {type: boolean}, worlds_only: {type: boolean}, software: {type: string}}
+        doing: {type: string, enum: [make, restore, ""]}
+        failed: {type: string, description: why the last one did not work}
+        free: {type: integer, description: bytes left on that disk}
+        folder: {type: string, description: where they are on the node}
     serverListing:
       type: object
       required: [id, name, address, description, tags, verified, created_at]

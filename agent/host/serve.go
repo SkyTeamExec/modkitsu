@@ -33,6 +33,8 @@ type Node interface {
 	Files(context.Context, nodeproto.FileOp) (any, error)
 	ReadFile(ctx context.Context, server uuid.UUID, path string, send func(int64, io.Reader) error) error
 	WriteFile(ctx context.Context, server uuid.UUID, path string, r io.Reader) error
+	Snapshots(context.Context, nodeproto.SnapshotOp) (any, error)
+	ReadSnapshot(ctx context.Context, server uuid.UUID, name string, send func(int64, io.Reader) error) error
 	// Logs writes the last lines of a server and then new ones, until ctx ends.
 	Logs(ctx context.Context, server uuid.UUID, line func(string)) error
 }
@@ -58,6 +60,12 @@ func Do(ctx context.Context, n Node, c nodeproto.Command) (any, error) {
 			return nil, err
 		}
 		return n.Files(ctx, op)
+	case nodeproto.Snapshots:
+		var op nodeproto.SnapshotOp
+		if err := json.Unmarshal(c.Payload, &op); err != nil {
+			return nil, err
+		}
+		return n.Snapshots(ctx, op)
 	case nodeproto.ServerPower, nodeproto.ServerDelete:
 		var p nodeproto.Power
 		if err := json.Unmarshal(c.Payload, &p); err != nil {
@@ -102,16 +110,19 @@ func Handler(n Node) http.Handler {
 			slog.Warn("console", "server", id, "error", err)
 		}
 	})
-	mux.HandleFunc("GET /file", func(w http.ResponseWriter, r *http.Request) {
-		id, _ := uuid.Parse(r.URL.Query().Get("id"))
-		if err := n.ReadFile(r.Context(), id, r.URL.Query().Get("path"), func(size int64, body io.Reader) error {
-			w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
-			_, err := io.Copy(w, body)
-			return err
-		}); err != nil {
-			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
-		}
-	})
+	for at, read := range map[string]func(context.Context, uuid.UUID, string, func(int64, io.Reader) error) error{
+		"GET /file": n.ReadFile, "GET /snapshot": n.ReadSnapshot} {
+		mux.HandleFunc(at, func(w http.ResponseWriter, r *http.Request) {
+			id, _ := uuid.Parse(r.URL.Query().Get("id"))
+			if err := read(r.Context(), id, r.URL.Query().Get("path"), func(size int64, body io.Reader) error {
+				w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+				_, err := io.Copy(w, body)
+				return err
+			}); err != nil {
+				http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+			}
+		})
+	}
 	mux.HandleFunc("PUT /file", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := uuid.Parse(r.URL.Query().Get("id"))
 		if err := n.WriteFile(r.Context(), id, r.URL.Query().Get("path"), r.Body); err != nil {
@@ -248,20 +259,30 @@ func scan(r io.Reader, line func(string)) error {
 
 // Files implements Node.
 func (r Remote) Files(ctx context.Context, op nodeproto.FileOp) (any, error) {
-	b, err := json.Marshal(op)
+	return r.ask(ctx, nodeproto.Files, op)
+}
+
+// Snapshots implements Node.
+func (r Remote) Snapshots(ctx context.Context, op nodeproto.SnapshotOp) (any, error) {
+	return r.ask(ctx, nodeproto.Snapshots, op)
+}
+
+// ask is a command with an answer.
+func (r Remote) ask(ctx context.Context, kind string, payload any) (any, error) {
+	b, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err
 	}
 	var out json.RawMessage
-	err = r.call(ctx, http.MethodPost, "/command", nodeproto.Command{Kind: nodeproto.Files, Payload: b}, &out)
+	err = r.call(ctx, http.MethodPost, "/command", nodeproto.Command{Kind: kind, Payload: b}, &out)
 	if len(out) == 0 {
 		return nil, err
 	}
 	return out, err
 }
 
-func (r Remote) file(ctx context.Context, method string, id uuid.UUID, path string, body io.Reader) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, method, "http://helper/file?"+url.Values{"id": {id.String()}, "path": {path}}.Encode(), body)
+func (r Remote) file(ctx context.Context, method, what string, id uuid.UUID, path string, body io.Reader) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, "http://helper/"+what+"?"+url.Values{"id": {id.String()}, "path": {path}}.Encode(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -279,7 +300,16 @@ func (r Remote) file(ctx context.Context, method string, id uuid.UUID, path stri
 
 // ReadFile implements Node.
 func (r Remote) ReadFile(ctx context.Context, id uuid.UUID, path string, send func(int64, io.Reader) error) error {
-	res, err := r.file(ctx, http.MethodGet, id, path, nil)
+	return r.read(ctx, "file", id, path, send)
+}
+
+// ReadSnapshot implements Node.
+func (r Remote) ReadSnapshot(ctx context.Context, id uuid.UUID, name string, send func(int64, io.Reader) error) error {
+	return r.read(ctx, "snapshot", id, name, send)
+}
+
+func (r Remote) read(ctx context.Context, what string, id uuid.UUID, path string, send func(int64, io.Reader) error) error {
+	res, err := r.file(ctx, http.MethodGet, what, id, path, nil)
 	if err != nil {
 		return err
 	}
@@ -289,7 +319,7 @@ func (r Remote) ReadFile(ctx context.Context, id uuid.UUID, path string, send fu
 
 // WriteFile implements Node.
 func (r Remote) WriteFile(ctx context.Context, id uuid.UUID, path string, body io.Reader) error {
-	res, err := r.file(ctx, http.MethodPut, id, path, body)
+	res, err := r.file(ctx, http.MethodPut, "file", id, path, body)
 	if err != nil {
 		return err
 	}

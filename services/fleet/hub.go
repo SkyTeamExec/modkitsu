@@ -127,7 +127,9 @@ func (a *api) agent(w http.ResponseWriter, r *http.Request) error {
 				return nil
 			}
 			if u := m.Usage; u != nil {
-				a.metrics.add(node, sample{time.Now(), u.CPUPercent, u.MemoryUsedMB, u.ReceivedBytes, u.SentBytes})
+				a.metrics.add(node, sample{At: time.Now(), CPU: u.CPUPercent, MemoryMB: u.MemoryUsedMB,
+					ReceivedBytes: u.ReceivedBytes, SentBytes: u.SentBytes, ReadBytes: u.ReadBytes, WrittenBytes: u.WrittenBytes,
+					DiskMB: max(u.DiskTotalMB-u.DiskFreeMB, 0)})
 				if err := a.states(ctx, node, m.Usage.Servers); err != nil {
 					slog.ErrorContext(ctx, "server states", "error", err)
 				}

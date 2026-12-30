@@ -6,6 +6,7 @@
 	import EmptyState from './EmptyState.svelte';
 	import Field from './Field.svelte';
 	import Icon from './Icon.svelte';
+	import Select from './Select.svelte';
 	import TwoFactor from './TwoFactor.svelte';
 	import { change, userOf } from '#lib/fleet.ts';
 	import { toast } from '#lib/toast.svelte.ts';
@@ -63,20 +64,22 @@
 						<span class="muted">{m.accepted_at ? ROLES[m.role]?.about : 'Has not accepted yet'}</span>
 					</div>
 					{#if twoFactor && m.user_id !== me}
-						<select
-							aria-label="Role of {name}"
-							value={m.role}
+						<div
+							class="role"
 							onchange={async (e) => {
-								const role = e.currentTarget.value;
+								const role = (e.target as HTMLSelectElement).value;
 								const { granted, revoked } = m;
 								if (await change(csrf, 'PATCH', `${base}/${m.user_id}`, { role, granted, revoked }))
 									toast(`${name} is now ${ROLES[role]?.name}`);
 							}}
 						>
-							{#each Object.entries(ROLES) as [value, role] (value)}<option {value}>
-									{role.name}
-								</option>{/each}
-						</select>
+							<Select
+								name="role"
+								label="Role of {name}"
+								value={m.role}
+								options={Object.entries(ROLES).map(([value, { name: label }]) => ({ value, label }))}
+							/>
+						</div>
 					{:else}
 						<Badge>{ROLES[m.role]?.name ?? m.role}</Badge>
 					{/if}
@@ -152,8 +155,8 @@
 	.who .muted {
 		font-size: var(--small);
 	}
-	select {
-		width: auto;
+	.role {
+		width: 9rem;
 	}
 	.small {
 		--dialog: 30rem;

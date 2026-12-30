@@ -7455,6 +7455,10 @@ export interface paths {
 				query?: {
 					limit?: number;
 					cursor?: string;
+					q?: string;
+					online?: boolean;
+					owner_id?: string;
+					node_id?: string;
 				};
 				header?: never;
 				path?: never;
@@ -7498,6 +7502,10 @@ export interface paths {
 				query?: {
 					limit?: number;
 					cursor?: string;
+					q?: string;
+					status?: string;
+					owner_id?: string;
+					node_id?: string;
 				};
 				header?: never;
 				path?: never;
@@ -7925,6 +7933,8 @@ export interface paths {
 				query?: {
 					limit?: number;
 					cursor?: string;
+					q?: string;
+					online?: boolean;
 				};
 				header?: never;
 				path?: never;
@@ -8476,6 +8486,9 @@ export interface paths {
 							items: {
 								id: string;
 								name: string;
+								/** @description plugin, mod or empty */
+								takes: string;
+								about: string;
 							}[];
 						};
 					};
@@ -8550,6 +8563,9 @@ export interface paths {
 				query?: {
 					limit?: number;
 					cursor?: string;
+					q?: string;
+					status?: string;
+					node_id?: string;
 				};
 				header?: never;
 				path?: never;
@@ -8600,6 +8616,7 @@ export interface paths {
 						properties?: Record<string, never>;
 						auto_restart?: boolean;
 						relay?: boolean;
+						snapshots?: components['schemas']['snapshotRule'];
 					};
 				};
 			};
@@ -8702,6 +8719,7 @@ export interface paths {
 						};
 						auto_restart?: boolean;
 						relay?: boolean;
+						snapshots?: components['schemas']['snapshotRule'];
 					};
 				};
 			};
@@ -9320,6 +9338,462 @@ export interface paths {
 							next_cursor?: string | null;
 						};
 					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/plans': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The plans anyone can have, the free one first */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['fleetPlan'][];
+							next_cursor?: string | null;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/subscription': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Make the invoice of a plan; the plan begins when it is paid */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** Format: uuid */
+						plan_id: string;
+					};
+				};
+			};
+			responses: {
+				/** @description the invoice; an older open one is void */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['fleetInvoice'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		/** Get no more invoices; what is paid for stays until its end */
+		delete: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/invoices': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Your invoices, newest first */
+		get: {
+			parameters: {
+				query?: {
+					limit?: number;
+					cursor?: string;
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['fleetInvoice'][];
+							next_cursor?: string | null;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/invoices/{id}/pay': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Where to pay an open invoice at PayPal */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							url: string;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/invoices/{id}/capture': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Look at PayPal whether an invoice is paid, after coming back from there */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the invoice as it is now */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['fleetInvoice'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/billing/paypal/webhook': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** For PayPal only */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description taken */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/snapshots': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** The snapshots of a server, as its node lists them */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['serverSnapshots'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		/** Make a snapshot; it stays on the node */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						worlds_only?: boolean;
+					};
+				};
+			};
+			responses: {
+				/** @description the node has begun */
+				202: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/snapshots/{name}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				name: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Delete a snapshot; needs two-factor authentication */
+		delete: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+					name: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description removed */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/snapshots/{name}/restore': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				name: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Put a snapshot back into a stopped server; needs two-factor authentication */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+					name: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the node has begun */
+				202: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/snapshots/{name}/content': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				name: string;
+			};
+			cookie?: never;
+		};
+		/** Download a snapshot */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+					name: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description a zip file */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
 				};
 				default: components['responses']['problem'];
 			};
@@ -10000,6 +10474,9 @@ export interface components {
 			status: string;
 			error: string;
 			memory_used_mb: number;
+			disk_used_mb: number;
+			/** @description null when none are made by themselves */
+			snapshots: components['schemas']['snapshotRule'] | null;
 			/** Format: date-time */
 			created_at: string;
 		};
@@ -10021,6 +10498,8 @@ export interface components {
 			players: number;
 		};
 		fleetNode: {
+			/** @description how many are on it */
+			servers: number;
 			/** Format: uuid */
 			id: string;
 			name: string;
@@ -10046,6 +10525,10 @@ export interface components {
 				disk_total_mb?: number;
 				received_bytes?: number;
 				sent_bytes?: number;
+				received_total?: number;
+				sent_total?: number;
+				read_bytes?: number;
+				written_bytes?: number;
 			} | null;
 			online: boolean;
 		};
@@ -10059,6 +10542,12 @@ export interface components {
 			received_bytes: number;
 			/** @description per second; 0 for a server */
 			sent_bytes: number;
+			/** @description used, by the server or on the whole disk */
+			disk_mb: number;
+			/** @description per second; 0 for a server */
+			read_bytes: number;
+			/** @description per second; 0 for a server */
+			written_bytes: number;
 		};
 		serverMember: {
 			/** Format: uuid */
@@ -10147,7 +10636,12 @@ export interface components {
 				disk_total_mb?: number;
 				received_bytes?: number;
 				sent_bytes?: number;
+				received_total?: number;
+				sent_total?: number;
+				read_bytes?: number;
+				written_bytes?: number;
 			} | null;
+			online: boolean;
 			servers: number;
 			/** Format: date-time */
 			last_seen_at: string | null;
@@ -10190,6 +10684,10 @@ export interface components {
 			cents: number;
 			/** Format: date-time */
 			paid_at: string;
+			/** @description whether PayPal took it; else somebody wrote it down */
+			online: boolean;
+			/** Format: date-time */
+			refunded_at: string | null;
 		};
 		fleetPlan: {
 			/** Format: uuid */
@@ -10199,18 +10697,7 @@ export interface components {
 			limits: {
 				nodes?: number;
 				servers?: number;
-				listings?: number;
 				relay_players?: number;
-				memory_per_server_mb?: number;
-				memory_total_mb?: number;
-				cpu_per_server_percent?: number;
-				disk_per_server_mb?: number;
-				members_per_server?: number;
-				schedules_per_server?: number;
-				backups_per_server?: number;
-				databases_per_server?: number;
-				extra_ports_per_server?: number;
-				metric_retention_days?: number;
 			};
 			is_default: boolean;
 			active: boolean;
@@ -10219,6 +10706,64 @@ export interface components {
 			usage?: {
 				[key: string]: number;
 			};
+			/**
+			 * Format: date-time
+			 * @description only of your own plan
+			 */
+			expires_at?: string | null;
+			/** @description whether an invoice comes before it ends */
+			renews?: boolean;
+			/** @description whether plans can be paid for here */
+			payments?: boolean;
+		};
+		fleetInvoice: {
+			/** Format: uuid */
+			id: string;
+			/** Format: uuid */
+			plan_id: string;
+			plan: string;
+			/** @description US cents */
+			cents: number;
+			period_months: number;
+			/** @enum {string} */
+			status: 'open' | 'paid' | 'void' | 'refunded';
+			/** Format: date-time */
+			due_at: string;
+			/** Format: date-time */
+			created_at: string;
+			/** Format: date-time */
+			paid_at: string | null;
+		};
+		snapshotRule: {
+			/** @description 0 turns it off */
+			every_hours: number;
+			/**
+			 * Format: date-time
+			 * @description the first one; the others follow from it
+			 */
+			from: string;
+			/** @description how many of these; those made by hand stay */
+			keep: number;
+			worlds_only?: boolean;
+		};
+		serverSnapshots: {
+			items: {
+				name: string;
+				/** Format: date-time */
+				at: string;
+				size: number;
+				auto: boolean;
+				worlds_only: boolean;
+				software: string;
+			}[];
+			/** @enum {string} */
+			doing: 'make' | 'restore' | '';
+			/** @description why the last one did not work */
+			failed: string;
+			/** @description bytes left on that disk */
+			free: number;
+			/** @description where they are on the node */
+			folder: string;
 		};
 		serverListing: {
 			/** Format: uuid */

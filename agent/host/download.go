@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/UnknowUser0/modkitsu/platform/nodeproto"
@@ -118,8 +119,13 @@ func (h Host) javaDir(major int) string {
 	return filepath.Join(h.Root, "java", strconv.Itoa(major))
 }
 
+// installing holds back whoever needs the same Java: servers are made side by side.
+var installing sync.Mutex
+
 // java unpacks the runtime of a major version once.
 func (h Host) java(ctx context.Context, s nodeproto.Server) error {
+	installing.Lock()
+	defer installing.Unlock()
 	dir := h.javaDir(s.JavaMajor)
 	if _, err := os.Stat(filepath.Join(dir, "bin", "java")); err == nil {
 		return nil

@@ -16,11 +16,16 @@ manager, pasang/perbarui/matikan/hapus plugin dan mod, grafik satu jam terakhir,
 notifikasi crash, relay, pembaruan agent bertanda tangan dengan rollback, halaman web (`/servers`, `/nodes`,
 `/server-list`, `/admin/fleet`), dan halaman yang sama di launcher dengan tombol Join.
 
-Belum dikerjakan: icon sendiri per server, uji keterjangkauan port, kuota disk per server, serta seluruh Fase 2
-(loader lain, pemain dan world, backup S3, jadwal, monitoring 30 hari, langganan PayPal) dan Fase 3.
-Memasang plugin dan mod (rencananya Fase 2) sudah ada, tanpa pratinjau dependensi dan tanpa rollback.
+Dari Fase 2 sudah ada: langganan yang dibayar sendiri lewat PayPal (`/settings/plan`), snapshot server yang tetap di
+node pemiliknya (sekarang, terjadwal, unduh, kembalikan), loader Purpur, Folia, Leaves, NeoForge, Forge dan Quilt,
+grafik penyimpanan, disk dan jaringan, serta file manager dengan editor, klik kanan, salin, pindah dan pintasan.
+Memasang plugin dan mod juga ada, tanpa pratinjau dependensi dan tanpa rollback.
 
-Belum diuji: game Minecraft sungguhan lewat relay, node arm64, node di balik CGNAT sungguhan, launcher di macOS.
+Belum dikerjakan: icon sendiri per server, uji keterjangkauan port, kuota disk per server, notifikasi bila snapshot
+otomatis gagal (hanya tampil di halamannya), sisa Fase 2 (loader lain, pemain dan world, backup ke S3, jadwal
+umum, monitoring 30 hari) dan Fase 3.
+
+Belum diuji: pembayaran di akun PayPal sungguhan maupun sandbox (hanya tiruan yang mengikuti OpenAPI PayPal), game Minecraft sungguhan lewat relay, node arm64, node di balik CGNAT sungguhan, launcher di macOS.
 Pembaruan agent mati sampai pemilik membuat kuncinya ([panduan](../runbooks/agent-release.md)).
 
 Berbeda dari rencana di bawah:
@@ -36,6 +41,10 @@ Berbeda dari rencana di bawah:
    IP pemain), dan tidak ada batas bandwidth. Hanya ada satu batas bersama (512) untuk koneksi yang belum
    menunjukkan tiket. Selama game berjalan, program lain di komputer pemain bisa memakai pintu lokal launcher.
 7. Unggahan file lewat launcher ditampung di memori.
+8. Plan hanya membatasi node, server dan pemain relay (keputusan pemilik): RAM, disk dan snapshot adalah milik mesin user.
+9. Langganan tidak punya tabel sendiri: `user_plans` ditambah `renews`, dan `invoices` menyimpan order PayPal. Kejadian
+   ganda dikenali dari `capture_id` yang unik, bukan dari tabel `payment_events`.
+10. Refund penuh dari PayPal mencabut masa plan yang dibayar; refund sebagian diurus admin dengan tangan.
 
 ## 0. Keputusan pemilik (2026-12-30)
 

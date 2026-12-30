@@ -8,6 +8,8 @@
 	let { data } = $props();
 	let s = $derived(data.server);
 	const RUNTIMES: Record<string, string> = { native: 'systemd', podman: 'Podman', docker: 'Docker' };
+	/** Known to whoever may see the node. */
+	let disk = $derived(data.node?.usage);
 	let set = $derived(s.properties);
 </script>
 
@@ -26,6 +28,12 @@
 				points={data.samples.map((x) => ({ at: x.at, value: x.memory_mb }))}
 				limit={s.memory_mb}
 				say={(v) => size(v * 2 ** 20)}
+			/>
+			<Graph
+				title="Storage, with worlds and every file"
+				points={data.samples.map((x) => ({ at: x.at, value: x.disk_mb }))}
+				say={(v) => size(v * 2 ** 20)}
+				note={disk ? `${size((disk.disk_free_mb ?? 0) * 2 ** 20)} free on the machine` : undefined}
 			/>
 		</section>
 	{/if}

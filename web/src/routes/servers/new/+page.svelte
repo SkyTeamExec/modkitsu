@@ -11,11 +11,11 @@
 	import { send, size } from '#lib/fleet.ts';
 
 	let { data } = $props();
-	const ABOUT: Record<string, string> = {
-		paper: 'Fast, takes plugins',
-		fabric: 'Takes mods',
-		vanilla: 'The game as it is'
-	};
+	const GROUPS = [
+		['plugin', 'With plugins'],
+		['mod', 'With mods'],
+		['', 'Neither']
+	] as const;
 	const RUNTIMES: Record<string, string> = {
 		native: 'Directly on the machine (systemd)',
 		podman: 'In a Podman container',
@@ -24,9 +24,6 @@
 	let ready = $derived(data.nodes.filter((n) => n.online && !n.maintenance));
 	let chosen = $state('');
 	let node = $derived(ready.find((n) => n.id === chosen) ?? ready[0]);
-	let most = $derived(
-		Math.min(node?.info?.memory_mb ?? 4096, data.plan.limits.memory_per_server_mb ?? Infinity)
-	);
 	let port = $derived.by(() => {
 		let free = 25565;
 		while (node?.ports.includes(free)) free++;
@@ -73,29 +70,31 @@
 			<Notice>
 				<p>
 					Your {data.plan.name} plan allows {data.plan.limits.servers} servers, and you have that many. Delete one
-					first to make another.
+					first, or <a href="/settings/plan">choose a bigger plan</a>.
 				</p>
 			</Notice>
 		{/if}
 		<form class="stack" onsubmit={create}>
 			<section class="panel stack" aria-labelledby="what">
 				<h2 id="what">What it runs</h2>
-				<fieldset class="tiles">
-					<legend>Software</legend>
-					{#each data.choices as l (l.id)}
-						<label>
-							<input
-								type="radio"
-								name="loader"
-								value={l.id}
-								checked={l.id === data.software}
-								onchange={() => goto(`?loader=${l.id}`, { replaceState: true, reset: false })}
-							/>
-							<HostIcon loader={l.id} />
-							<span><strong>{l.name}</strong><span class="muted">{ABOUT[l.id]}</span></span>
-						</label>
-					{/each}
-				</fieldset>
+				{#each GROUPS as [takes, title] (takes)}
+					<fieldset class="tiles">
+						<legend>{title}</legend>
+						{#each data.choices.filter((c) => c.takes === takes) as l (l.id)}
+							<label>
+								<input
+									type="radio"
+									name="loader"
+									value={l.id}
+									checked={l.id === data.software}
+									onchange={() => goto(`?loader=${l.id}`, { replaceState: true, reset: false })}
+								/>
+								<HostIcon loader={l.id} />
+								<span><strong>{l.name}</strong><span class="muted">{l.about}</span></span>
+							</label>
+						{/each}
+					</fieldset>
+				{/each}
 				<div class="pair">
 					<Field label="Name">
 						{#snippet control(props)}
@@ -142,12 +141,7 @@
 					{/each}
 				</fieldset>
 				{#key node?.id}
-					<Memory
-						max={most}
-						hint={most < (node?.info?.memory_mb ?? 0)
-							? `Your ${data.plan.name} plan allows ${size(most * 2 ** 20)} for one server.`
-							: 'Leave some for the machine itself.'}
-					/>
+					<Memory max={node?.info?.memory_mb ?? 4096} hint="Leave some for the machine itself." />
 				{/key}
 			</section>
 
@@ -178,11 +172,13 @@
 						{#key node?.id}
 							<Field label="Kept apart by" hint="How the server is separated from the rest of the machine.">
 								{#snippet control(props)}
-									<select name="runtime" {...props}>
-										{#each node?.info?.runtimes ?? [] as r (r)}
-											<option value={r}>{RUNTIMES[r] ?? r}</option>
-										{/each}
-									</select>
+									<Select
+										name="runtime"
+										label="Kept apart by"
+										value={node?.info?.runtimes?.[0]}
+										options={(node?.info?.runtimes ?? []).map((r) => ({ value: r, label: RUNTIMES[r] ?? r }))}
+										{...props}
+									/>
 								{/snippet}
 							</Field>
 							<Field
@@ -232,7 +228,7 @@
 	}
 	.tiles {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
 		gap: 0.75rem;
 	}
 	legend {

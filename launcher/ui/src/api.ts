@@ -276,7 +276,9 @@ export const api = {
 	putServerFile: (server: string, query: string, file: ArrayBuffer) =>
 		invoke<void>('put_server_file', file, { headers: { server, query } }),
 	/** False if the person changed their mind. */
-	saveServerFile: ask<boolean, { server: string; query: string; name: string }>('save_server_file'),
+	saveServerFile: ask<boolean, { server: string; query: string; snapshot?: string; name: string }>(
+		'save_server_file'
+	),
 	skins: ask<Skin[]>('skins'),
 	addSkin: ask<void, { name: string; slim: boolean; edition: string; png: number[] }>('add_skin'),
 	/** What a player of Java Edition wears, from Mojang. */

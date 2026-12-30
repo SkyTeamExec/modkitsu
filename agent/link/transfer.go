@@ -15,6 +15,7 @@ import (
 // Files is where transfers read from and write to.
 type Files interface {
 	ReadFile(ctx context.Context, server uuid.UUID, path string, send func(int64, io.Reader) error) error
+	ReadSnapshot(ctx context.Context, server uuid.UUID, name string, send func(int64, io.Reader) error) error
 	WriteFile(ctx context.Context, server uuid.UUID, path string, r io.Reader) error
 }
 
@@ -44,8 +45,12 @@ func (c *Client) transfer(ctx context.Context, cmd nodeproto.Command) error {
 		}
 		return res, nil
 	}
-	if cmd.Kind == nodeproto.FileSend {
-		return c.Files.ReadFile(ctx, t.ID, t.Path, func(size int64, r io.Reader) error {
+	if cmd.Kind != nodeproto.FileReceive {
+		read := c.Files.ReadFile
+		if cmd.Kind == nodeproto.SnapshotSend {
+			read = c.Files.ReadSnapshot
+		}
+		return read(ctx, t.ID, t.Path, func(size int64, r io.Reader) error {
 			res, err := do(http.MethodPut, size, io.NopCloser(r))
 			if err != nil {
 				return err

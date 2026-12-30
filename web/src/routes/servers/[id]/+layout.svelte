@@ -3,6 +3,7 @@
 	import HostHead from '#lib/components/HostHead.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import { TAKES } from '#lib/content.ts';
 	import { change, software, watch } from '#lib/fleet.ts';
 
 	let { data, children } = $props();
@@ -16,7 +17,14 @@
 		const list: [string, string][] = [[at, 'Overview']];
 		if (may.has('console.read')) list.push([`${at}/console`, 'Console']);
 		if (may.has('file.read'))
-			list.push([`${at}/content`, s.loader === 'fabric' ? 'Mods' : 'Plugins'], [`${at}/files`, 'Files']);
+			list.push(
+				// A vanilla server takes neither.
+				...(TAKES[s.loader]
+					? [[`${at}/content`, TAKES[s.loader]!.type === 'mod' ? 'Mods' : 'Plugins'] as [string, string]]
+					: []),
+				[`${at}/files`, 'Files']
+			);
+		if (may.has('backup.create')) list.push([`${at}/snapshots`, 'Snapshots']);
 		if (may.has('members')) list.push([`${at}/members`, 'Members']);
 		return [...list, [`${at}/settings`, 'Settings'] as [string, string]];
 	});

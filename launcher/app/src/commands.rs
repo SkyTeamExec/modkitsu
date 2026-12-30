@@ -1001,13 +1001,14 @@ async fn put_server_file(launcher: Of<'_>, request: Request<'_>) -> Answer<()> {
         .await?)
 }
 
-/// Saves a file of a server where the person says; false if they changed their mind.
+/// Saves a file or a snapshot of a server where the person says; false if they changed their mind.
 #[tauri::command]
 async fn save_server_file(
     app: AppHandle,
     launcher: Of<'_>,
     server: String,
     query: String,
+    snapshot: Option<String>,
     name: String,
 ) -> Answer<bool> {
     let (tell, chosen) = tokio::sync::oneshot::channel();
@@ -1024,7 +1025,10 @@ async fn save_server_file(
     let progress = Arc::<Progress>::default();
     let work = async {
         progress.at("Downloading");
-        let mut answer = launcher.modkitsu.server_file(&server, &query).await?;
+        let mut answer = match &snapshot {
+            Some(snapshot) => launcher.modkitsu.snapshot(&server, snapshot).await?,
+            None => launcher.modkitsu.server_file(&server, &query).await?,
+        };
         progress
             .total
             .store(answer.content_length().unwrap_or_default(), Relaxed);

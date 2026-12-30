@@ -47,6 +47,12 @@ func (r *recorder) ReadFile(_ context.Context, _ uuid.UUID, path string, send fu
 	}
 	return send(int64(len(path)), strings.NewReader(path))
 }
+func (r *recorder) Snapshots(_ context.Context, op nodeproto.SnapshotOp) (any, error) {
+	return nodeproto.SnapshotList{Doing: op.Op}, nil
+}
+func (r *recorder) ReadSnapshot(_ context.Context, _ uuid.UUID, name string, send func(int64, io.Reader) error) error {
+	return send(1, strings.NewReader("s"))
+}
 func (r *recorder) WriteFile(_ context.Context, _ uuid.UUID, path string, body io.Reader) error {
 	b, err := io.ReadAll(body)
 	r.did = append(r.did, "wrote "+path+"="+string(b))

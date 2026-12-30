@@ -6,8 +6,9 @@
 		points: { at: string; value: number }[];
 		/** The top of the scale, if there is a natural one. */ limit?: number;
 		say: (value: number) => string;
+		/** What it comes to beside the line, such as a total. */ note?: string;
 	};
-	let { title, points, limit, say }: Props = $props();
+	let { title, points, limit, say, note }: Props = $props();
 	const W = 300;
 	const H = 80;
 	let at = $state<number | null>(null);
@@ -53,6 +54,7 @@
 		{:else}
 			<p class="muted">Nothing measured yet.</p>
 		{/if}
+		{#if note}<p class="muted note">{note}</p>{/if}
 	</figcaption>
 	{#if points.length > 1}
 		<svg
@@ -86,6 +88,9 @@
 	strong {
 		font-size: 1.5rem;
 		font-variant-numeric: tabular-nums;
+	}
+	.note {
+		font-size: var(--small);
 	}
 	svg {
 		width: 100%;

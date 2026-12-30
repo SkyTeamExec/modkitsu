@@ -26,6 +26,11 @@ const (
 	permStartupCustom  = "startup.custom"
 	permMembers        = "members"
 	permDelete         = "server.delete"
+
+	permSnapshot         = "backup.create" // and to see which there are
+	permSnapshotRestore  = "backup.restore"
+	permSnapshotDelete   = "backup.delete"
+	permSnapshotDownload = "backup.download"
 )
 
 const (
@@ -42,8 +47,9 @@ var rolePermissions = map[string][]string{
 	rolePlayer: {permJoin},
 	roleViewer: {permJoin, permConsoleRead},
 	// file.read opens files that hold plugin credentials, so viewers have not got it.
-	roleOperator: {permJoin, permConsoleRead, permConsoleCommand, permPower, permFileRead},
-	roleAdmin:    {permJoin, permConsoleRead, permConsoleCommand, permPower, permFileRead, permFileWrite, permStartup, permMembers},
+	roleOperator: {permJoin, permConsoleRead, permConsoleCommand, permPower, permFileRead, permSnapshot},
+	roleAdmin: {permJoin, permConsoleRead, permConsoleCommand, permPower, permFileRead, permFileWrite, permStartup, permMembers,
+		permSnapshot, permSnapshotRestore, permSnapshotDelete, permSnapshotDownload},
 }
 
 func ownerPermissions() []string {
@@ -193,10 +199,6 @@ func (a *api) addMember(kind string) func(http.ResponseWriter, *http.Request) er
 		if err := in.check(s, me); err != nil {
 			return err
 		}
-		p, err := planOf(r.Context(), a.pool, s.owner)
-		if err != nil {
-			return err
-		}
 		err = pgx.BeginFunc(r.Context(), a.pool, func(tx pgx.Tx) error {
 			if err := lockOwner(r.Context(), tx, s.owner); err != nil {
 				return err
@@ -205,7 +207,7 @@ func (a *api) addMember(kind string) func(http.ResponseWriter, *http.Request) er
 			if err := tx.QueryRow(r.Context(), "SELECT count(*) FROM members WHERE scope_id = $1", s.id).Scan(&have); err != nil {
 				return err
 			}
-			if err := within(p.Limits.Members, have, "members"); err != nil {
+			if err := atMost(mostMembers, have, "members"); err != nil {
 				return err
 			}
 			tag, err := tx.Exec(r.Context(), `INSERT INTO members (scope, scope_id, user_id, role, granted, revoked, invited_by)

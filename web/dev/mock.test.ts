@@ -301,6 +301,11 @@ test('the buttons of the server pages have an answer', async () => {
 		]),
 		['POST', '/v1/nodes/x/members'],
 		['POST', '/v1/me/server-invitations/x/accept'],
+		...['GET', 'POST'].map((m) => [m, '/v1/servers/x/snapshots']),
+		['POST', '/v1/servers/x/snapshots/y/restore'],
+		['DELETE', '/v1/servers/x/snapshots/y'],
+		...['POST', 'DELETE'].map((m) => [m, '/v1/me/subscription']),
+		...['pay', 'capture'].map((part) => ['POST', `/v1/me/invoices/x/${part}`]),
 		['DELETE', '/v1/me/server-invitations/x'],
 		['PUT', '/v1/admin/fleet/settings'],
 		['PUT', '/v1/admin/fleet/users/x/plan'],
@@ -338,4 +343,29 @@ test('servers take plugins, files and commands', async () => {
 	expect((await as('kitsune', 'GET', '/v1/admin/fleet/overview')).status).toBe(403);
 	const { income } = (await as('tanuki', 'GET', '/v1/admin/fleet/overview')).body;
 	expect(income).toHaveLength(12);
+});
+
+test('a plan is paid for, and snapshots come and go', async () => {
+	expect((await as('player', 'GET', '/v1/me/plan')).body).toMatchObject({
+		is_default: true,
+		expires_at: null
+	});
+	const { items } = (await as('kitsune', 'GET', '/v1/plans')).body;
+	const city = items.at(-1);
+	const made = (await as('kitsune', 'POST', '/v1/me/subscription', { plan_id: city.id })).body;
+	const at = `/v1/me/invoices/${made.id}`;
+	expect((await as('kitsune', 'POST', `${at}/pay`)).body.url).toContain(made.id);
+	expect((await as('kitsune', 'POST', `${at}/capture`)).body.status).toBe('paid');
+	expect((await as('kitsune', 'POST', `${at}/pay`)).status).toBe(409);
+	const open = (await as('kitsune', 'GET', '/v1/me/invoices')).body.items.filter(
+		(i: { status: string }) => i.status === 'open'
+	);
+	expect(open).toHaveLength(0);
+
+	const [server] = (await as('kitsune', 'GET', '/v1/servers?q=copper')).body.items;
+	expect(server.name).toBe('Copper Valley');
+	const shots = `/v1/servers/${server.id}/snapshots`;
+	const before = (await as('kitsune', 'GET', shots)).body.items;
+	expect((await as('kitsune', 'DELETE', `${shots}/${before[0].name}`)).status).toBe(204);
+	expect((await as('kitsune', 'GET', shots)).body.items).toHaveLength(before.length - 1);
 });

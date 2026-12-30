@@ -1,15 +1,35 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import Finder from '#lib/components/Finder.svelte';
 	import Head from '#lib/components/Head.svelte';
 	import HostCard from '#lib/components/HostCard.svelte';
 	import HostCards from '#lib/components/HostCards.svelte';
 	import HostsHead from '#lib/components/HostsHead.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Pages from '#lib/components/Pages.svelte';
 	import Pill from '#lib/components/Pill.svelte';
-	import { change, size, software, watch } from '#lib/fleet.ts';
+	import { change, size, software, STATUS_FILTER, watch } from '#lib/fleet.ts';
 
 	let { data } = $props();
 	let made = $derived(data.closed ? false : !!Object.keys(data.nodes).length);
+	/** A handful is found at a glance. */
+	let many = $derived(!data.closed && (!!data.next || data.servers.length > 6 || !!page.url.search));
+	let filters = $derived([
+		STATUS_FILTER,
+		...(!data.closed && Object.keys(data.nodes).length > 1
+			? [
+					{
+						name: 'node_id',
+						label: 'Node',
+						options: [
+							{ value: '', label: 'Any node' },
+							...Object.entries(data.nodes).map(([value, label]) => ({ value, label }))
+						]
+					}
+				]
+			: [])
+	]);
 </script>
 
 <Head title="Your servers" />
@@ -30,7 +50,10 @@
 				? `${data.plan.name} plan`
 				: `${data.plan.name} plan: ${data.plan.usage?.servers ?? 0} of ${limit} ${limit === 1 ? 'server' : 'servers'} in use`}
 		>
-			{#if made}<a class="button primary" href="/servers/new"><Icon name="plus" />New server</a>{/if}
+			<div class="row">
+				<a class="button" href="/settings/plan">Your plan</a>
+				{#if made}<a class="button primary" href="/servers/new"><Icon name="plus" />New server</a>{/if}
+			</div>
 		</HostsHead>
 
 		{#each data.invitations as i (i.id)}
@@ -50,6 +73,7 @@
 			</div>
 		{/each}
 
+		{#if many}<Finder label="Name of a server" {filters} />{/if}
 		{#if data.servers.length}
 			<HostCards>
 				{#each data.servers as s (s.id)}
@@ -97,9 +121,9 @@
 					</HostCard>
 				{/each}
 			</HostCards>
-			{#if data.next}<div class="row">
-					<a class="button" href="?cursor={data.next}">Older servers</a>
-				</div>{/if}
+			<Pages next={data.next} />
+		{:else if page.url.search}
+			<EmptyState title="No server like that"><p>Try less of the name, or another status.</p></EmptyState>
 		{:else if made}
 			<EmptyState title="No server yet">
 				<p>Your node is ready. Choose the software, the version and how much memory it may use.</p>

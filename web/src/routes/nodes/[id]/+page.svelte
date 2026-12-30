@@ -9,7 +9,9 @@
 	let { data } = $props();
 	let n = $derived(data.node);
 	const mb = (value: number | undefined) => size((value ?? 0) * 2 ** 20);
-	const of = (key: 'cpu_percent' | 'memory_mb' | 'received_bytes' | 'sent_bytes') =>
+	const since = (bytes: number | undefined) =>
+		bytes ? `${size(bytes)} since the machine started` : undefined;
+	const of = (key: Exclude<keyof (typeof data.samples)[number], 'at'>) =>
 		data.samples.map((s) => ({ at: s.at, value: s[key] }));
 </script>
 
@@ -24,8 +26,27 @@
 				limit={n.info?.memory_mb}
 				say={mb}
 			/>
-			<Graph title="Received" points={of('received_bytes')} say={(v) => `${size(v)}/s`} />
-			<Graph title="Sent" points={of('sent_bytes')} say={(v) => `${size(v)}/s`} />
+			<Graph
+				title="Disk, of {mb(n.usage?.disk_total_mb)}"
+				points={of('disk_mb')}
+				limit={n.usage?.disk_total_mb}
+				say={mb}
+				note={n.usage ? `${mb(n.usage.disk_free_mb)} free` : undefined}
+			/>
+			<Graph title="Read from disk" points={of('read_bytes')} say={(v) => `${size(v)}/s`} />
+			<Graph title="Written to disk" points={of('written_bytes')} say={(v) => `${size(v)}/s`} />
+			<Graph
+				title="Received from the network"
+				points={of('received_bytes')}
+				say={(v) => `${size(v)}/s`}
+				note={since(n.usage?.received_total)}
+			/>
+			<Graph
+				title="Sent to the network"
+				points={of('sent_bytes')}
+				say={(v) => `${size(v)}/s`}
+				note={since(n.usage?.sent_total)}
+			/>
 		</div>
 	</section>
 	<div class="stack">
@@ -51,7 +72,6 @@
 			facts={[
 				['System', `${n.info?.os ?? 'Not known'} ${n.info?.arch ?? ''}`],
 				['Can run servers with', (n.info?.runtimes ?? []).join(', ')],
-				...(n.usage ? ([['Disk free', mb(n.usage.disk_free_mb)]] as [string, string][]) : []),
 				['Agent', n.info?.version ?? 'Not known'],
 				...(n.location ? ([['Place', n.location]] as [string, string][]) : []),
 				...(!n.online && n.last_seen_at

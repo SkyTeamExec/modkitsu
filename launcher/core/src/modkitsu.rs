@@ -97,6 +97,9 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("me/invitations", &["GET"]),
     ("me/mfa/totp", &["POST", "DELETE"]),
     ("me/mfa/totp/confirm", &["POST"]),
+    ("me/invoices", &["GET"]),
+    ("me/invoices/*/capture", &["POST"]),
+    ("me/invoices/*/pay", &["POST"]),
     ("me/modrinth/projects", &["GET"]),
     ("me/modrinth/projects/*/copy", &["POST"]),
     ("me/notification-preferences", &["GET", "PUT"]),
@@ -115,6 +118,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("me/server-invitations/*/accept", &["POST"]),
     ("me/sessions", &["GET", "DELETE"]),
     ("me/sessions/*", &["DELETE"]),
+    ("me/subscription", &["POST", "DELETE"]),
     ("me/tokens", &["GET", "POST"]),
     ("me/tokens/*", &["DELETE"]),
     ("moderation/decisions/*/appeal", &["POST"]),
@@ -133,6 +137,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("organizations/*/members/accept", &["POST"]),
     ("organizations/*/projects/*", &["PUT", "DELETE"]),
     ("organizations/*/uploads", &["POST"]),
+    ("plans", &["GET"]),
     ("projects", &["GET", "POST"]),
     ("projects/*", &["GET", "PATCH", "DELETE"]),
     ("projects/*/comments", &["GET", "POST"]),
@@ -159,6 +164,9 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("servers/*/metrics", &["GET"]),
     ("servers/*/power", &["POST"]),
     ("servers/*/reinstall", &["POST"]),
+    ("servers/*/snapshots", &["GET", "POST"]),
+    ("servers/*/snapshots/*", &["DELETE"]),
+    ("servers/*/snapshots/*/restore", &["POST"]),
     ("tags", &["GET"]),
     ("uploads/*/complete", &["POST"]),
     ("users/*", &["GET"]),
@@ -335,6 +343,16 @@ impl ModKitsu {
         let request = self
             .of_server(Method::GET, server, "files/content", query)
             .await?;
+        well(request.send().await?).await
+    }
+
+    /// A snapshot of a server, which its node reads out as one archive.
+    pub async fn snapshot(&self, server: &str, snapshot: &str) -> Result<reqwest::Response> {
+        if !name(snapshot) {
+            return said("This is no snapshot.");
+        }
+        let part = format!("snapshots/{snapshot}/content");
+        let request = self.of_server(Method::GET, server, &part, "").await?;
         well(request.send().await?).await
     }
 

@@ -6,6 +6,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Memory from '#lib/components/Memory.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import Select from '#lib/components/Select.svelte';
 	import TwoFactor from '#lib/components/TwoFactor.svelte';
 	import { change, send, software } from '#lib/fleet.ts';
 	import { toast } from '#lib/toast.svelte.ts';
@@ -56,12 +57,16 @@
 {#snippet choice(key: string, label: string, options: [string, string][])}
 	<Field {label}>
 		{#snippet control(props)}
-			<select name={key} {...props}>
-				<option value="">The default of the game</option>
-				{#each options as [value, text] (value)}<option {value} selected={s.properties[key] === value}>
-						{text}
-					</option>{/each}
-			</select>
+			<Select
+				name={key}
+				{label}
+				value={s.properties[key] ?? ''}
+				options={[
+					{ value: '', label: 'The default of the game' },
+					...options.map(([value, text]) => ({ value, label: text }))
+				]}
+				{...props}
+			/>
 		{/snippet}
 	</Field>
 {/snippet}
@@ -200,7 +205,10 @@
 		<Danger
 			title="Delete this server"
 			lead="This cannot be undone."
-			points={['The world and every file are removed from the node', 'Members lose their access']}
+			points={[
+				'The world, every file and all snapshots are removed from the node',
+				'Members lose their access'
+			]}
 		>
 			<button class="destroy" onclick={() => (asked = 'delete')}>
 				<Icon name="trash" />Delete the server
@@ -216,15 +224,25 @@
 	>
 		<div class="stack">
 			{#if asked === 'delete'}
-				<p>The world and every file of this server are removed from the node. This cannot be undone.</p>
+				<p>
+					The world, every file and all snapshots of this server are removed from the node. This cannot be
+					undone.
+				</p>
 			{:else}
 				<Field label="Minecraft version" hint="The newest build for it is downloaded and put in place.">
 					{#snippet control(props)}
-						<select bind:value={() => version, (v) => (picked = v)} {...props}>
-							{#each data.versions as v (v)}
-								<option value={v}>{v}{v === s.game_version ? ' (now)' : ''}</option>
-							{/each}
-						</select>
+						<div onchange={(e) => (picked = (e.target as HTMLSelectElement).value)}>
+							<Select
+								name="version"
+								label="Minecraft version"
+								value={version}
+								options={data.versions.map((v) => ({
+									value: v,
+									label: v === s.game_version ? `${v} (now)` : v
+								}))}
+								{...props}
+							/>
+						</div>
 					{/snippet}
 				</Field>
 				{#if version !== s.game_version}
@@ -240,8 +258,8 @@
 					{:else}
 						<Notice>
 							<p>
-								The world is converted at the next start and cannot go back. Download a copy under Files
-								first, and check that your plugins or mods support {version}.
+								The world is converted at the next start and cannot go back. Make a snapshot first, and check
+								that your plugins or mods support {version}.
 							</p>
 						</Notice>
 					{/if}

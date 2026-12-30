@@ -37,6 +37,7 @@ type settings struct {
 	CatalogURL string                                                   // of the service; empty: through PublicURL
 	SearchURL  string                                                   // likewise
 	AgentDir   string                                                   // the agent builds that are handed out
+	PayPal     *paypal                                                  // nil: plans cannot be paid for here
 	// OfflineAfter is how long a node is silent before its owner is told; 0 for five minutes.
 	OfflineAfter time.Duration
 }
@@ -47,6 +48,13 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "serve" {
 		var err error
 		s.PublicURL, s.CatalogURL, s.SearchURL = os.Getenv("PUBLIC_URL"), os.Getenv("CATALOG_URL"), os.Getenv("SEARCH_URL")
+		if s.PayPal, err = paypalFromEnv(); err != nil {
+			slog.Error("exit", "error", err)
+			os.Exit(1)
+		}
+		if s.PayPal == nil {
+			slog.Warn("plans cannot be paid for: PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET and PAYPAL_WEBHOOK_ID are not set")
+		}
 		if s.Env, err = auth.LoadEnv(); err != nil {
 			slog.Error("exit", "error", err)
 			os.Exit(1)
@@ -84,7 +92,10 @@ func newService(s settings) (service.Service, error) {
 	a := &api{content: contentAPI{catalog: cmp.Or(s.CatalogURL, site), search: cmp.Or(s.SearchURL, site), site: site, http: &http.Client{Timeout: 20 * time.Second}},
 		lookupTXT: s.LookupTXT, dialable: s.Dialable, verifyRate: s.VerifyRate,
 		publicURL: site, hub: newHub(), metrics: newMetrics(), catalogue: newCatalogue(s.Sources),
-		agentDir: cmp.Or(s.AgentDir, "/agent"), offlineAfter: cmp.Or(s.OfflineAfter, 5*time.Minute)}
+		agentDir: cmp.Or(s.AgentDir, "/agent"), offlineAfter: cmp.Or(s.OfflineAfter, 5*time.Minute), paypal: s.PayPal}
+	if a.paypal != nil {
+		a.paypal.http = &http.Client{Timeout: 20 * time.Second}
+	}
 	return service.Service{
 		Name:       "fleet",
 		Migrations: migrations,
@@ -111,6 +122,8 @@ func eraseUser(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
 		"UPDATE commands SET actor_id = NULL WHERE actor_id = $1",
 		"DELETE FROM user_plans WHERE user_id = $1",
 		"UPDATE user_plans SET given_by = NULL WHERE given_by = $1",
+		// Open invoices go; paid ones stay in the books without the name.
+		"UPDATE invoices SET user_id = NULL, status = CASE status WHEN 'open' THEN 'void' ELSE status END WHERE user_id = $1",
 		"UPDATE plan_payments SET user_id = NULL WHERE user_id = $1",
 	} {
 		if _, err := tx.Exec(ctx, query, user); err != nil {

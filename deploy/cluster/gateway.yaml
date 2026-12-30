@@ -66,6 +66,10 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
       name: notification
+    # Files, snapshots and consoles of game servers.
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: fleet
   rateLimit:
     type: Local
     local:

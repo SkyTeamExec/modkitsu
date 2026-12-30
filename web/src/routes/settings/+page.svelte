@@ -163,7 +163,7 @@
 		'Your projects stay online. Make somebody else an owner first if they should be looked after.'
 	]}
 >
-	<form method="POST" action="?/delete" class="stack" {@attach enhance(submit('Account deleted'))}>
+	<form method="POST" action="?/delete" {@attach enhance(submit('Account deleted'))}>
 		<Field label="Write your user name to confirm" error={at(problem, 'invalid_confirm')}>
 			{#snippet control(attrs)}
 				<input name="confirm" autocomplete="off" autocapitalize="none" required {...attrs} />

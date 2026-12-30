@@ -11,15 +11,15 @@ gate=${GATEWAY_URL:-http://localhost:8080}
 machine=modkitsu-e2e-node
 trap 'rm -rf "$work"; docker rm -f -v $machine >/dev/null 2>&1 || true' EXIT
 
+# The gateway takes a moment to find containers that were just made. Signing in goes through it too.
+found() { [ "$(status "$gate/v1/nodes")$(status "$gate/v1/me")" = 401401 ]; }
+wait_for "the gateway" found
+
 step "sign in an administrator and a node owner, both with two-factor"
 signin
 secret=$(api creator POST "$identity/v1/me/mfa/totp" | jq -er .secret)
 api creator POST "$identity/v1/me/mfa/totp/confirm" "{\"code\":\"$(totp "$secret")\"}" | jq -er .csrf_token >"$work/creator.csrf.new"
 mv "$work/creator.csrf.new" "$work/creator.csrf"
-
-# The gateway takes a moment to find a container that was just made again.
-found() { [ "$(status "$gate/v1/nodes")" = 401 ]; }
-wait_for "the gateway" found
 
 step "open the platform"
 api admin PUT "$gate/v1/admin/fleet/settings" '{"open":true}' >/dev/null
@@ -71,19 +71,39 @@ curl -sSf -m 120 -b "$work/creator" -o "$work/down.bin" "$gate/v1/servers/$serve
 cmp "$work/up.bin" "$work/down.bin" || fail "the download differs"
 api creator POST "$gate/v1/servers/$server/files" '{"op":"delete","paths":["up.bin"]}' >/dev/null
 
+step "make a snapshot, download it and go back to it"
+snaps=$gate/v1/servers/$server/snapshots
+api creator POST "$snaps" '{"worlds_only":false}' >/dev/null
+made() { api creator GET "$snaps" | jq -e '.doing == "" and (.items | length) > 0' >/dev/null; }
+wait_for "the snapshot" made
+snap=$(api creator GET "$snaps" | jq -er '.items[0].name')
+curl -sSf -m 300 -b "$work/creator" -o "$work/snap.zip" "$snaps/$snap/content"
+python3 -m zipfile -l "$work/snap.zip" | grep -q '^server.properties' || fail "the snapshot has no server.properties"
+
+step "plans are listed, and cannot be bought without PayPal"
+[ "$(status "$gate/v1/plans")" = 200 ] || fail "/v1/plans"
+[ "$(status -b "$work/creator" "$gate/v1/me/invoices")" = 200 ] || fail "/v1/me/invoices"
+[ "$(api creator GET "$gate/v1/me/plan" | jq -r .payments)" = false ] || fail "payments are on"
+[ "$(status -X POST -d '{}' "$gate/v1/billing/paypal/webhook")" = 404 ] || fail "the webhook"
+
 step "the web pages show it"
-for path in /servers /servers/new "/servers/$server"{,/console,/content,/files,/settings,/members} "/nodes/$node"{,/people,/settings} /nodes; do
+for path in /servers /servers/new "/servers/$server"{,/console,/content,/files,/snapshots,/settings,/members} "/nodes/$node"{,/people,/settings} /settings/plan /nodes; do
   code=$(curl -sS -m 30 -b "$work/creator" -o "$work/page" -w '%{http_code}' "$gate$path")
   [ "$code" = 200 ] || fail "page $path = $code"
 done
 grep -q "Home\|e2e\|$machine" "$work/page" || fail "the nodes page shows no node"
-for path in /admin/fleet{,/machines,/plans,/relays}; do
+for path in /admin/fleet{,/nodes,/servers,/plans,/relays}; do
   [ "$(status -b "$work/admin" "$gate$path")" = 200 ] || fail "page $path"
 done
 
 step "stop and remove"
 api creator POST "$gate/v1/servers/$server/power" '{"action":"stop"}' >/dev/null
 wait_for "the server to stop" is stopped
+api creator PUT "$gate/v1/servers/$server/files/content?path=server.properties" 'motd=changed' >/dev/null
+api creator POST "$snaps/$snap/restore" >/dev/null
+back() { api creator GET "$gate/v1/servers/$server/files/content?path=server.properties" | grep -q view-distance; }
+wait_for "the snapshot to come back" back
+wait_for "the restore to end" made
 api creator DELETE "$gate/v1/servers/$server" >/dev/null
 gone() { [ "$(api creator GET "$gate/v1/servers" | jq '.items | length')" = 0 ]; }
 wait_for "the server to be gone" gone

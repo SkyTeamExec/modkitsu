@@ -19,30 +19,31 @@ import (
 // limits is what a plan allows. A missing number is unlimited. Every number an
 // admin can set is named here, so that a typing mistake is refused.
 type limits struct {
-	Nodes           *int `json:"nodes,omitempty"`
-	Servers         *int `json:"servers,omitempty"`
-	Listings        *int `json:"listings,omitempty"`
-	RelayPlayers    *int `json:"relay_players,omitempty"`
-	MemoryPerServer *int `json:"memory_per_server_mb,omitempty"`
-	MemoryTotal     *int `json:"memory_total_mb,omitempty"`
-	CPUPerServer    *int `json:"cpu_per_server_percent,omitempty"`
-	DiskPerServer   *int `json:"disk_per_server_mb,omitempty"`
-	Members         *int `json:"members_per_server,omitempty"`
-	Schedules       *int `json:"schedules_per_server,omitempty"`
-	Backups         *int `json:"backups_per_server,omitempty"`
-	Databases       *int `json:"databases_per_server,omitempty"`
-	ExtraPorts      *int `json:"extra_ports_per_server,omitempty"`
-	MetricDays      *int `json:"metric_retention_days,omitempty"`
+	Nodes        *int `json:"nodes,omitempty"`
+	Servers      *int `json:"servers,omitempty"`
+	RelayPlayers *int `json:"relay_players,omitempty"`
 }
 
 func (l limits) valid() bool {
-	for _, n := range []*int{l.Nodes, l.Servers, l.Listings, l.RelayPlayers, l.MemoryPerServer, l.MemoryTotal, l.CPUPerServer,
-		l.DiskPerServer, l.Members, l.Schedules, l.Backups, l.Databases, l.ExtraPorts, l.MetricDays} {
+	for _, n := range []*int{l.Nodes, l.Servers, l.RelayPlayers} {
 		if n != nil && (*n < 0 || *n > 1_000_000_000) {
 			return false
 		}
 	}
 	return true
+}
+
+// Nobody needs this many by hand, on any plan; it only holds back a script.
+const (
+	mostListings = 100
+	mostMembers  = 200
+)
+
+func atMost(most, have int, what string) error {
+	if have >= most {
+		return httpx.Conflict("too_many", "there can be no more "+what)
+	}
+	return nil
 }
 
 type plan struct {
@@ -52,7 +53,7 @@ type plan struct {
 	Limits      limits    `json:"limits"`
 	Default     bool      `json:"is_default"`
 	Active      bool      `json:"active"`
-	// PriceCents is in US dollars, for PeriodMonths. It is shown and written down, never charged.
+	// PriceCents is in US dollars, for PeriodMonths.
 	PriceCents   int `json:"price_cents"`
 	PeriodMonths int `json:"period_months"`
 }
@@ -63,12 +64,13 @@ type queryer interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
-// planOf is the plan in force for user: the one given, else the default.
+// planOf is the plan in force for user: the one given or paid, else the default. One
+// that renews goes on for a few days while its invoice is open.
 func planOf(ctx context.Context, q queryer, user uuid.UUID) (plan, error) {
 	rows, _ := q.Query(ctx, `SELECT `+planColumns+` FROM plans p
-		LEFT JOIN user_plans u ON u.plan_id = p.id AND u.user_id = $1 AND (u.expires_at IS NULL OR u.expires_at > now())
+		LEFT JOIN user_plans u ON u.plan_id = p.id AND u.user_id = $1 AND (u.expires_at IS NULL OR u.expires_at + CASE WHEN u.renews THEN $2::interval ELSE interval '0' END > now())
 		WHERE u.user_id IS NOT NULL OR p.is_default
-		ORDER BY u.user_id NULLS LAST LIMIT 1`, user)
+		ORDER BY u.user_id NULLS LAST LIMIT 1`, user, grace)
 	return pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[plan])
 }
 
@@ -109,10 +111,18 @@ func (a *api) myPlan(w http.ResponseWriter, r *http.Request) error {
 		(SELECT count(*) FROM servers WHERE owner_id = $1)`, user).Scan(&listings, &nodes, &servers); err != nil {
 		return err
 	}
-	httpx.WriteJSON(w, http.StatusOK, struct {
+	out := struct {
 		plan
-		Usage map[string]int `json:"usage"`
-	}{p, map[string]int{"listings": listings, "nodes": nodes, "servers": servers}})
+		Usage     map[string]int `json:"usage"`
+		ExpiresAt *time.Time     `json:"expires_at"`
+		Renews    bool           `json:"renews"`
+		Payments  bool           `json:"payments"` // whether plans can be paid for here
+	}{plan: p, Usage: map[string]int{"listings": listings, "nodes": nodes, "servers": servers}, Payments: a.paypal != nil}
+	err = a.pool.QueryRow(ctx, "SELECT expires_at, renews FROM user_plans WHERE user_id = $1 AND plan_id = $2", user, p.ID).Scan(&out.ExpiresAt, &out.Renews)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
 	return nil
 }
 
@@ -276,12 +286,17 @@ func (a *api) givePlan(w http.ResponseWriter, r *http.Request) error {
 		tag, err := tx.Exec(ctx, `INSERT INTO user_plans (user_id, plan_id, expires_at, given_by)
 			SELECT $1, id, $3, $4 FROM plans WHERE id = $2 AND active
 			ON CONFLICT (user_id) DO UPDATE SET plan_id = excluded.plan_id, expires_at = excluded.expires_at,
-				given_by = excluded.given_by, given_at = now()`, user, in.PlanID, in.ExpiresAt, caller(r).UserID)
+				given_by = excluded.given_by, given_at = now(), told = 0, renews = user_plans.renews AND excluded.expires_at IS NOT NULL
+					AND user_plans.plan_id = excluded.plan_id`, user, in.PlanID, in.ExpiresAt, caller(r).UserID)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
 			return httpx.Invalid("invalid_plan", "no such active plan")
+		}
+		// An invoice made before this is about something else now.
+		if _, err := tx.Exec(ctx, "UPDATE invoices SET status = 'void' WHERE user_id = $1 AND status = 'open'", user); err != nil {
+			return err
 		}
 		if in.PaidCents > 0 {
 			id, err := uuid.NewV7()

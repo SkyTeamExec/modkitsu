@@ -6,6 +6,18 @@ export const TYPES = {
 	datapack: { one: 'Data pack', many: 'Data packs' },
 	shader: { one: 'Shader', many: 'Shaders' }
 } as const;
+/** What a server with this loader takes from the sites, as services/fleet/content.go has it. */
+export const TAKES: Record<string, { type: 'plugin' | 'mod'; loaders: string[] }> = {
+	paper: { type: 'plugin', loaders: ['paper', 'spigot', 'bukkit'] },
+	purpur: { type: 'plugin', loaders: ['purpur', 'paper', 'spigot', 'bukkit'] },
+	leaves: { type: 'plugin', loaders: ['paper', 'spigot', 'bukkit'] },
+	folia: { type: 'plugin', loaders: ['folia'] },
+	fabric: { type: 'mod', loaders: ['fabric'] },
+	quilt: { type: 'mod', loaders: ['quilt', 'fabric'] },
+	neoforge: { type: 'mod', loaders: ['neoforge'] },
+	forge: { type: 'mod', loaders: ['forge'] }
+};
+
 export type ProjectType = keyof typeof TYPES;
 
 export const SIDES = { client: 'Client', server: 'Server', both: 'Client and server' } as const;

@@ -15,6 +15,7 @@ var umask = syscall.Umask
 var last struct {
 	busy, total    uint64
 	received, sent int64
+	read, written  int64
 	at             time.Time
 }
 
@@ -26,13 +27,25 @@ func usage() (u nodeproto.Usage) {
 		u.DiskFreeMB = int(fs.Bavail * uint64(fs.Bsize) >> 20)
 		u.DiskTotalMB = int(fs.Blocks * uint64(fs.Bsize) >> 20)
 	}
+	passed := time.Since(last.at).Seconds()
+	rate := func(now, before int64) int64 {
+		if last.at.IsZero() || passed <= 0 || now < before {
+			return 0
+		}
+		return int64(float64(now-before) / passed)
+	}
 	if b, err := os.ReadFile("/proc/net/dev"); err == nil {
 		received, sent := traffic(string(b))
-		if s := time.Since(last.at).Seconds(); !last.at.IsZero() && s > 0 && received >= last.received && sent >= last.sent {
-			u.ReceivedBytes, u.SentBytes = int64(float64(received-last.received)/s), int64(float64(sent-last.sent)/s)
-		}
-		last.received, last.sent, last.at = received, sent, time.Now()
+		u.ReceivedTotal, u.SentTotal = received, sent
+		u.ReceivedBytes, u.SentBytes = rate(received, last.received), rate(sent, last.sent)
+		last.received, last.sent = received, sent
 	}
+	if b, err := os.ReadFile("/proc/diskstats"); err == nil {
+		read, written := disks(string(b), hardware)
+		u.ReadBytes, u.WrittenBytes = rate(read, last.read), rate(written, last.written)
+		last.read, last.written = read, written
+	}
+	last.at = time.Now()
 	b, err := os.ReadFile("/proc/stat")
 	if err != nil {
 		return u

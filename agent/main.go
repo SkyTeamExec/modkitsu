@@ -151,8 +151,10 @@ func helper(ctx context.Context, socket string) error {
 	if err := os.Chmod(socket, 0o660); err != nil {
 		return err
 	}
+	machine := host.Host{Root: dataDir, Policy: policy}
+	go machine.KeepSnapshots(ctx)
 	mux := http.NewServeMux()
-	mux.Handle("/", host.Handler(host.Host{Root: dataDir, Policy: policy}))
+	mux.Handle("/", host.Handler(machine))
 	if policy.AutoUpdate {
 		updater := update.System(updateDir)
 		mux.Handle("/update", updater.Handler())

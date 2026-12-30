@@ -65,6 +65,35 @@ export const software = (s: { loader: string; game_version: string }) =>
 export const dollars = (cents: number) =>
 	new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
 
+export const STATUS_FILTER = {
+	name: 'status',
+	label: 'Status',
+	options: [
+		{ value: '', label: 'Any status' },
+		{ value: 'running', label: 'Running' },
+		{ value: 'installing,starting,stopping', label: 'Changing' },
+		{ value: 'stopped', label: 'Stopped' },
+		{ value: 'crashed,failed', label: 'In trouble' }
+	]
+};
+export const ONLINE_FILTER = {
+	name: 'online',
+	label: 'Connection',
+	options: [
+		{ value: '', label: 'Online or not' },
+		{ value: 'true', label: 'Online' },
+		{ value: 'false', label: 'Offline' }
+	]
+};
+
+/** Goes to a page of another site. As a link, which the launcher opens in the browser. */
+export function leaveFor(url: string) {
+	const link = Object.assign(document.createElement('a'), { href: url });
+	document.body.append(link);
+	link.click();
+	link.remove();
+}
+
 /** For `{@attach}`: loads again every few seconds while the page is in view. */
 export const watch = (seconds: number) => () => {
 	const timer = setInterval(() => {
@@ -74,7 +103,7 @@ export const watch = (seconds: number) => () => {
 };
 
 export const size = (bytes: number) => {
-	const units = ['B', 'KB', 'MB', 'GB'];
+	const units = ['B', 'KB', 'MB', 'GB', 'TB'];
 	const at = bytes < 1 ? 0 : Math.min(Math.floor(Math.log2(bytes) / 10), units.length - 1);
 	return `${(bytes / 1024 ** at).toFixed(at && 1)} ${units[at]}`;
 };

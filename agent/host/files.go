@@ -51,6 +51,9 @@ func (h Host) root(id uuid.UUID) (*os.Root, error) {
 	if _, err := h.read(id); err != nil {
 		return nil, errors.New("no such server on this node")
 	}
+	if err := settled(id); err != nil {
+		return nil, err
+	}
 	return os.OpenRoot(h.dir(id))
 }
 
@@ -204,7 +207,7 @@ func (h Host) Files(ctx context.Context, op nodeproto.FileOp) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := extract(root, from, to); err != nil {
+		if err := extract(ctx, root, from, to); err != nil {
 			_ = h.hand(ctx, op.ID)
 			return nil, err
 		}
@@ -266,13 +269,16 @@ func list(root *os.Root, name string) ([]nodeproto.FileEntry, error) {
 }
 
 // walk visits the regular files and folders below name; links are left out.
-func walk(root *os.Root, name string, visit func(p string, d fs.DirEntry) error) error {
+func walk(root *os.Root, name string, most int, visit func(p string, d fs.DirEntry) error) error {
 	n := 0
 	return fs.WalkDir(root.FS(), name, func(p string, d fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) && p != name {
+			return nil // a running server removed it meanwhile
+		}
 		if err != nil {
 			return err
 		}
-		if n++; n > maxFiles {
+		if n++; n > most {
 			return errors.New("too many files at once")
 		}
 		if !d.IsDir() && !d.Type().IsRegular() {
@@ -293,7 +299,7 @@ func copyTree(root *os.Root, from, to string) error {
 	if info.Mode()&fs.ModeSymlink != 0 {
 		return errors.New("links are not copied")
 	}
-	return walk(root, from, func(p string, d fs.DirEntry) error {
+	return walk(root, from, maxFiles, func(p string, d fs.DirEntry) error {
 		target := to + strings.TrimPrefix(p, from)
 		if d.IsDir() {
 			return root.MkdirAll(target, 0o750)
@@ -315,48 +321,57 @@ func compress(root *os.Root, paths []string, to string) error {
 		return errors.New(to + " exists already")
 	}
 	r, w := io.Pipe()
-	go func() {
-		z := zip.NewWriter(w)
-		err := func() error {
-			for _, p := range paths {
-				p, err := below(p)
-				if err != nil {
-					return err
-				}
-				base := path.Dir(p)
-				if err := walk(root, p, func(file string, d fs.DirEntry) error {
-					// The archive being written is not part of itself.
-					if d.IsDir() || file == to || strings.HasPrefix(path.Base(file), ".part-") {
-						return nil
-					}
-					f, _, err := open(root, file)
-					if err != nil {
-						return err
-					}
-					defer func() { _ = f.Close() }()
-					entry, err := z.Create(strings.TrimPrefix(file, base+"/"))
-					if err != nil {
-						return err
-					}
-					_, err = io.Copy(entry, f)
-					return err
-				}); err != nil {
-					return err
-				}
-			}
-			return z.Close()
-		}()
-		_ = w.CloseWithError(err)
-	}()
+	go func() { _ = w.CloseWithError(pack(root, w, paths, to, maxFiles)) }()
 	err := create(root, to, r)
 	_ = r.CloseWithError(errors.New("stopped"))
 	return err
 }
 
+// packed files would only cost time to compress again. Regions of a world are.
+var packed = []string{".mca", ".jar", ".zip", ".gz", ".png", ".ogg"}
+
+// pack writes the paths as a zip to w, but for the file self that it goes to.
+func pack(root *os.Root, w io.Writer, paths []string, self string, most int) error {
+	z := zip.NewWriter(w)
+	for _, p := range paths {
+		p, err := below(p)
+		if err != nil {
+			return err
+		}
+		base := path.Dir(p)
+		if err := walk(root, p, most, func(file string, d fs.DirEntry) error {
+			if d.IsDir() || file == self || strings.HasPrefix(path.Base(file), ".part-") {
+				return nil
+			}
+			f, info, err := open(root, file)
+			if errors.Is(err, fs.ErrNotExist) && file != p {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			defer func() { _ = f.Close() }()
+			about := &zip.FileHeader{Name: strings.TrimPrefix(file, base+"/"), Modified: info.ModTime(), Method: zip.Deflate}
+			if slices.Contains(packed, path.Ext(file)) {
+				about.Method = zip.Store
+			}
+			entry, err := z.CreateHeader(about)
+			if err != nil {
+				return err
+			}
+			_, err = io.Copy(entry, f)
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+	return z.Close()
+}
+
 // maxExtract holds back archives that unpack to more than a world; tests lower it.
 var maxExtract int64 = 8 << 30
 
-func extract(root *os.Root, from, to string) error {
+func extract(ctx context.Context, root *os.Root, from, to string) error {
 	f, info, err := open(root, from)
 	if err != nil {
 		return err
@@ -369,6 +384,11 @@ func extract(root *os.Root, from, to string) error {
 	if len(z.File) > maxFiles {
 		return errors.New("too many files in the archive")
 	}
+	return unzip(ctx, root, z, to, maxExtract)
+}
+
+// unzip writes at most so many bytes below to.
+func unzip(ctx context.Context, root *os.Root, z *zip.Reader, to string, most int64) error {
 	// Checked before anything is written. The sizes of a zip can lie, so what is
 	// read is counted again below.
 	var total uint64
@@ -376,12 +396,15 @@ func extract(root *os.Root, from, to string) error {
 		if !fs.ValidPath(strings.TrimSuffix(e.Name, "/")) {
 			return fmt.Errorf("unsafe name in the archive: %q", e.Name)
 		}
-		if total += e.UncompressedSize64; total > uint64(maxExtract) {
+		if total += e.UncompressedSize64; total > uint64(most) {
 			return errors.New("the archive unpacks to more than allowed")
 		}
 	}
-	left := maxExtract
+	left := most
 	for _, e := range z.File {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		target := path.Join(to, strings.TrimSuffix(e.Name, "/"))
 		if e.FileInfo().IsDir() {
 			if err := root.MkdirAll(target, 0o750); err != nil {

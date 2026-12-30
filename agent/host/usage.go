@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -69,4 +70,48 @@ func consumption(id uuid.UUID, group string) (memoryMB int, cpuPercent float64) 
 		}
 	}
 	return memoryMB, cpuPercent
+}
+
+type measured struct {
+	mb   int
+	next time.Time
+}
+
+var (
+	folders   sync.Map // server id -> measured
+	measuring sync.Map // server id, while its folder is walked
+)
+
+// folderMB is the size of a server's folder. Walking a world takes a while, so it
+// is done beside the heartbeat and at most a hundredth of the time.
+func (h Host) folderMB(id uuid.UUID) int {
+	v, _ := folders.Load(id)
+	have, _ := v.(measured)
+	if time.Now().Before(have.next) {
+		return have.mb
+	}
+	if _, running := measuring.LoadOrStore(id, true); !running {
+		go func() {
+			defer measuring.Delete(id)
+			start := time.Now()
+			n := folderSize(h.dir(id))
+			folders.Store(id, measured{int(n >> 20), time.Now().Add(max(time.Minute, 100*time.Since(start)))})
+		}()
+	}
+	return have.mb
+}
+
+// folderSize adds up the files below dir. Links are not followed, and what
+// disappears meanwhile does not count.
+func folderSize(dir string) (n int64) {
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if info, err := d.Info(); err == nil && info.Mode().IsRegular() {
+			n += info.Size()
+		}
+		return nil
+	})
+	return n
 }

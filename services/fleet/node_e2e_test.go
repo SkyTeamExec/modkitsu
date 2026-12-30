@@ -278,10 +278,10 @@ func TestRealNode(t *testing.T) {
 			t.Fatalf("java runs as %q", who)
 		}
 		// Measured where the server really runs, which for a container is not its unit.
-		until(t, 30*time.Second, "no memory or processor use is reported", func() bool {
+		until(t, 30*time.Second, "no memory, processor or storage use is reported", func() bool {
 			items, _ := a.want(t, one, "GET", "/v1/servers/"+id+"/metrics", "", 200, "").Body["items"].([]any)
 			for _, s := range items {
-				if s := s.(map[string]any); s["memory_mb"].(float64) > 200 && s["cpu_percent"].(float64) > 0 {
+				if s := s.(map[string]any); s["memory_mb"].(float64) > 200 && s["cpu_percent"].(float64) > 0 && s["disk_mb"].(float64) > 0 {
 					return true
 				}
 			}
@@ -337,6 +337,29 @@ func TestRealNode(t *testing.T) {
 		t.Fatalf("owned by %q", owner)
 	}
 
+	// A snapshot of a stopped server, and one of a running one, which goes on saving afterwards.
+	kept := a.snapshot(t, one, ids[0])
+	a.want(t, one, "PUT", files+"/content?path=server.properties", "motd=changed", 204, "")
+	a.want(t, one, "PUT", files+"/content?path=world/later.txt", "x", 204, "")
+	a.want(t, one, "POST", "/v1/servers/"+ids[0]+"/snapshots/"+kept+"/restore", "", 202, "")
+	a.settled(t, one, ids[0])
+	if got := a.want(t, one, "GET", files+"/content?path=server.properties", "", 200, "").Raw; !strings.Contains(got, "view-distance") {
+		t.Fatalf("after going back: %q", got)
+	}
+	a.want(t, one, "GET", files+"/content?path=world/later.txt", "", 422, "file_error")
+	if owner := command("docker", "exec", machine, "stat", "-c", "%U", "/var/lib/modkitsu/servers/"+ids[0]+"/world"); !strings.HasPrefix(owner, "mks-") {
+		t.Fatalf("what came back is owned by %q", owner)
+	}
+	a.want(t, one, "POST", "/v1/servers/"+ids[0]+"/power", `{"action":"start"}`, 202, "")
+	a.await(t, one, ids[0], "running", 5*time.Minute)
+	lines, _, leave := a.follow(t, one, ids[0])
+	a.snapshot(t, one, ids[0])
+	for !strings.Contains(next(t, lines), "Automatic saving is now enabled") {
+	}
+	leave()
+	a.want(t, one, "POST", "/v1/servers/"+ids[0]+"/power", `{"action":"stop"}`, 202, "")
+	a.await(t, one, ids[0], "stopped", 3*time.Minute)
+
 	// Servers go on without the control plane's agent.
 	a.want(t, one, "POST", "/v1/servers/"+ids[0]+"/power", `{"action":"start"}`, 202, "")
 	a.await(t, one, ids[0], "running", 5*time.Minute)
@@ -351,6 +374,64 @@ func TestRealNode(t *testing.T) {
 	until(t, time.Minute, "files were not removed", func() bool {
 		return strings.TrimSpace(command("docker", "exec", machine, "sh", "-c", "ls /var/lib/modkitsu/servers; getent passwd | grep mks- || true")) == ""
 	})
+}
+
+// Every other kind of server starts, also where it has an installer or needs an old Java.
+func TestRealNodeLoaders(t *testing.T) {
+	t.Parallel()
+	runtime := cmp.Or(os.Getenv("MODKITSU_NODE_RUNTIME"), "native")
+	m := boot(t, runtime, "1", "")
+	room := make(chan struct{}, 3) // for as many at once as a small machine holds
+	for i, of := range [][2]string{{"purpur", ""}, {"folia", ""}, {"leaves", ""}, {"quilt", ""}, {"neoforge", ""}, {"forge", ""}, {"forge", "1.17.1"}} {
+		version := of[1]
+		if version == "" {
+			version = m.latest(t, m.owner, of[0])
+		}
+		t.Run(of[0]+" "+version, func(t *testing.T) {
+			t.Parallel()
+			room <- struct{}{}
+			defer func() { <-room }()
+			port := strconv.Itoa(25570 + i)
+			id := m.want(t, m.owner, "POST", "/v1/servers", `{"node_id":"`+m.node+`","name":"`+of[0]+`","loader":"`+of[0]+
+				`","game_version":"`+version+`","runtime":"`+runtime+`","memory_mb":2048,"port":`+port+
+				`,"eula":true,"properties":{"view-distance":"3","simulation-distance":"3"}}`, 201, "").S("id")
+			m.await(t, m.owner, id, "stopped", 10*time.Minute)
+			m.want(t, m.owner, "POST", "/v1/servers/"+id+"/power", `{"action":"start"}`, 202, "")
+			m.await(t, m.owner, id, "running", 10*time.Minute)
+			until(t, 20*time.Second, "nothing listens on the port", func() bool {
+				return strings.Contains(m.run(t, "ss", "-ltn"), ":"+port)
+			})
+			m.snapshot(t, m.owner, id)
+			m.want(t, m.owner, "POST", "/v1/servers/"+id+"/power", `{"action":"stop"}`, 202, "")
+			m.await(t, m.owner, id, "stopped", 3*time.Minute)
+			m.want(t, m.owner, "DELETE", "/v1/servers/"+id, "", 204, "") // the disk does not hold them all
+		})
+	}
+}
+
+// settled waits until a server's snapshots are neither made nor put back.
+func (a app) settled(t *testing.T, c who, id string) (r svctest.Response) {
+	t.Helper()
+	until(t, 5*time.Minute, "the snapshot was never done", func() bool {
+		r = a.want(t, c, "GET", "/v1/servers/"+id+"/snapshots", "", 200, "")
+		return r.S("doing") == ""
+	})
+	if r.S("failed") != "" {
+		t.Fatalf("snapshot: %s", r.S("failed"))
+	}
+	return r
+}
+
+// snapshot makes one of the whole server and returns its name.
+func (a app) snapshot(t *testing.T, c who, id string) string {
+	t.Helper()
+	before, _ := a.settled(t, c, id).Body["items"].([]any)
+	a.want(t, c, "POST", "/v1/servers/"+id+"/snapshots", `{"worlds_only":false}`, 202, "")
+	items, _ := a.settled(t, c, id).Body["items"].([]any)
+	if len(items) != len(before)+1 {
+		t.Fatalf("%d snapshots, then %d", len(before), len(items))
+	}
+	return items[0].(map[string]any)["name"].(string)
 }
 
 // reachable forwards a port that the machine under test can dial to target.

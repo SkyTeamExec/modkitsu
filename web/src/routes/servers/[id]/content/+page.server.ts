@@ -1,16 +1,11 @@
 import type { components } from '#lib/api/schema.d.ts';
-import type { ProjectType } from '#lib/content.ts';
+import { TAKES, type ProjectType } from '#lib/content.ts';
 import { api } from '#lib/server/api.ts';
 import { ok } from '#lib/server/fleet.ts';
 import { picture, remote } from '#lib/server/images.ts';
 import type { Card } from '#lib/shapes.ts';
 
 type Source = components['schemas']['contentSource'];
-/** What a loader takes from the sites. A vanilla server takes nothing. */
-const TAKES: Record<string, { type: 'plugin' | 'mod'; loaders: string[] }> = {
-	paper: { type: 'plugin', loaders: ['paper', 'spigot', 'bukkit'] },
-	fabric: { type: 'mod', loaders: ['fabric'] }
-};
 const said = (error: unknown) => (error as { detail?: string } | undefined)?.detail;
 const iconOf = (source: string, icon: string) => (source === 'modkitsu' ? picture : remote)(icon, 'icon');
 

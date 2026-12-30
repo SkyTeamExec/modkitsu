@@ -16,11 +16,14 @@ const fileOf = (url: URL) => /^\/v1\/servers\/([^/]+)\/files\/content$/.exec(url
 /** Saves what a link of the site downloads. False if it is none that has to come through here. */
 export function save(link: HTMLAnchorElement): boolean {
 	const url = new URL(link.getAttribute('href') ?? '', location.origin);
-	const server = link.hasAttribute('download') && fileOf(url);
+	if (!link.hasAttribute('download')) return false;
+	const [, of, snapshot] = /^\/v1\/servers\/([^/]+)\/snapshots\/([^/]+)\/content$/.exec(url.pathname) ?? [];
+	const server = of ?? fileOf(url);
 	if (!server) return false;
 	void act('save', async () => {
 		const name = link.download || 'file';
-		if (await api.saveServerFile({ server, query: url.search.slice(1), name })) toast(`${name} saved`);
+		if (await api.saveServerFile({ server, query: url.search.slice(1), snapshot, name }))
+			toast(`${name} saved`);
 	});
 	return true;
 }

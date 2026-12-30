@@ -54,6 +54,9 @@ static_resources:
                         # Files stream through, however large.
                         - match: {safe_regex: {regex: "/v1/servers/[^/]+/files(/content)?"}}
                           route: {cluster: fleet, timeout: 0s}
+                        # A snapshot is as large as the server.
+                        - match: {safe_regex: {regex: "/v1/servers/[^/]+/snapshots/[^/]+/content"}}
+                          route: {cluster: fleet, timeout: 0s}
                         # The node downloads what is installed before this answers.
                         - match: {safe_regex: {regex: "/v1/servers/[^/]+/content(/updates)?"}}
                           route: {cluster: fleet, timeout: 0s}
@@ -67,6 +70,14 @@ static_resources:
                         - match: {path_separated_prefix: /v1/me/server-invitations}
                           route: {cluster: fleet, timeout: 30s}
                         - match: {path: /v1/me/plan}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path: /v1/me/subscription}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/me/invoices}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path: /v1/plans}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/billing}
                           route: {cluster: fleet, timeout: 30s}
                         - match: {path_separated_prefix: /v1/admin/fleet}
                           route: {cluster: fleet, timeout: 30s}

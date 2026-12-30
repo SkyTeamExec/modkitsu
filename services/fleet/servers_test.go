@@ -39,8 +39,38 @@ func fakeUpstream(t *testing.T) Sources {
 			body = `{"id":7,"channel":"STABLE","downloads":{"server:default":{"url":"https://example.net/paper-new.jar","checksums":{"sha256":"dd"}}}}`
 		case "/v2/versions/game", "/v2/versions/loader", "/v2/versions/installer":
 			body = `[{"version":"26.4.1","stable":true}]`
+		case "/v3/projects/folia":
+			body = `{"versions":{"26.4":["26.4.1"]}}`
+		case "/v3/projects/folia/versions/26.4.1/builds/latest":
+			body = `{"id":3,"channel":"ALPHA","downloads":{"server:default":{"url":"https://example.net/folia.jar","checksums":{"sha256":"f0"}}}}`
+		case "/v2/purpur":
+			body = `{"versions":["1.21.11","26.4.1"]}`
+		case "/v2/purpur/26.4.1/latest":
+			body = `{"build":"2500"}`
+		case "/v2/projects/leaves":
+			body = `{"versions":["1.21.11","26.4.1-rc-1","26.4.1"]}`
+		case "/v2/projects/leaves/versions/26.4.1/builds":
+			body = `{"builds":[{"build":1},{"build":9,"channel":"default","downloads":{"application":{"sha256":"1e"}}}]}`
+		case "/v3/versions/game":
+			body = `[{"version":"26.4.1","stable":true}]`
+		case "/v3/versions/loader":
+			body = `[{"version":"0.31.0-beta.1"},{"version":"0.30.0"}]`
+		case "/v3/versions/installer":
+			body = `[{"url":"https://example.net/quilt.jar","hashes":{"sha256":"9a"}}]`
+		case "/api/maven/versions/releases/net/neoforged/neoforge":
+			body = `{"versions":["26.4.1.5","26.4.1.6","26.4.1.7-beta","26.4.2.1-beta","26.4.2.2-beta"]}`
+		case "/releases/net/neoforged/neoforge/26.4.1.6/neoforge-26.4.1.6-installer.jar.sha256":
+			body = "ab12"
+		case "/net/minecraftforge/forge/promotions_slim.json":
+			body = `{"promos":{"26.4.1-latest":"70.1","26.4.1-recommended":"70.0","26.4.2-latest":"71.0"}}`
+		case "/net/minecraftforge/forge/26.4.1-70.0/forge-26.4.1-70.0-installer.jar.sha1":
+			body = "cd34\n"
 		case "/v3/assets/latest/25/hotspot":
 			body = `[{"binary":{"package":{"link":"https://example.net/jre.tar.gz","checksum":"cc"}}}]`
+		case "/v3/assets/latest/16/hotspot":
+			if body = `[]`; r.URL.Query().Get("image_type") == "jdk" {
+				body = `[{"binary":{"package":{"link":"https://example.net/jdk16.tar.gz","checksum":"16"}}}]`
+			}
 		default:
 			http.NotFound(w, r)
 			return
@@ -48,7 +78,7 @@ func fakeUpstream(t *testing.T) Sources {
 		_, _ = w.Write([]byte(body))
 	}))
 	t.Cleanup(s.Close)
-	return Sources{s.URL, s.URL, s.URL, s.URL}
+	return Sources{s.URL, s.URL, s.URL, s.URL, s.URL, s.URL, s.URL, s.URL, s.URL, s.URL}
 }
 
 // fakeNode is an agent that obeys: it remembers what it was told.
@@ -61,6 +91,7 @@ type fakeNode struct {
 	fail  string
 	typed []chan string // open console streams
 	files map[string][]byte
+	shots []nodeproto.Snapshot
 	jars  map[string]bool // what is in the folder of mods or plugins; nil: there is no such folder
 }
 
@@ -72,6 +103,10 @@ func (n *fakeNode) ReadFile(_ context.Context, _ uuid.UUID, path string, send fu
 		return errors.New("no such file")
 	}
 	return send(int64(len(b)), bytes.NewReader(b))
+}
+
+func (n *fakeNode) ReadSnapshot(ctx context.Context, id uuid.UUID, name string, send func(int64, io.Reader) error) error {
+	return n.ReadFile(ctx, id, "snapshot "+name, send)
 }
 
 func (n *fakeNode) WriteFile(_ context.Context, _ uuid.UUID, path string, r io.Reader) error {
@@ -178,6 +213,21 @@ func (n *fakeNode) handle(_ context.Context, c nodeproto.Command) (any, error) {
 		}
 		if op.Op == "list" {
 			return []nodeproto.FileEntry{{Name: "in " + op.Path}}, nil
+		}
+	case nodeproto.Snapshots:
+		var op nodeproto.SnapshotOp
+		_ = json.Unmarshal(c.Payload, &op)
+		switch op.Op {
+		case "list":
+			return nodeproto.SnapshotList{Items: n.shots, Free: 5 << 30, Folder: "/there"}, nil
+		case "make":
+			n.shots = append(n.shots, nodeproto.Snapshot{Name: "20261230-040000-hand", Size: 3, WorldsOnly: op.WorldsOnly})
+		case "restore":
+			if n.state[op.ID] == nodeproto.Running {
+				return nil, errors.New("stop the server first")
+			}
+		case "delete":
+			n.shots = nil
 		}
 	case nodeproto.ServerDelete:
 		var p nodeproto.Power

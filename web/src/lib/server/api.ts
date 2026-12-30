@@ -42,7 +42,11 @@ export function upstream(path: string): string {
 		return COMMUNITY_URL;
 	if (/^\/v1\/collections(\/|$)/.test(path)) return COMMUNITY_URL;
 	if (/^\/v1\/(me\/notification(s|-preferences)|live)(\/|$)/.test(path)) return NOTIFICATION_URL;
-	if (/^\/v1\/(nodes|servers|listings|loaders|me\/plan|me\/server-invitations|admin\/fleet)(\/|$)/.test(path))
+	if (
+		/^\/v1\/(nodes|servers|listings|loaders|plans|me\/(plan|subscription|invoices|server-invitations)|admin\/fleet)(\/|$)/.test(
+			path
+		)
+	)
 		return FLEET_URL;
 	// Under /v1/me, but about projects.
 	if (/^\/v1\/me\/(projects|modrinth\/.+|invitations|organizations)$/.test(path)) return CATALOG_URL;

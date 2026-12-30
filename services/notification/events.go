@@ -207,6 +207,12 @@ func (n *notifier) onAlert(ctx context.Context, tx pgx.Tx, e event.Envelope) err
 		what = "Your Minecraft server could not be installed"
 	case "node_offline":
 		what, link = "One of your nodes went offline", "/nodes"
+	case "plan_due":
+		what, link = "Your server plan ends in a week. Pay the next period to keep it", "/settings/plan"
+	case "plan_overdue":
+		what, link = "Your server plan has ended. It goes on for three more days, so that you can still pay", "/settings/plan"
+	case "plan_ended":
+		what, link = "Your server plan has ended and you are on the free one. Nothing was deleted", "/settings/plan"
 	default:
 		return nil // of a newer fleet
 	}

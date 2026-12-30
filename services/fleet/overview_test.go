@@ -52,6 +52,24 @@ func TestAdminSeesPlatformAndIncome(t *testing.T) {
 		a.want(t, owner, "GET", "/v1/admin/fleet/"+path, "", 403, "")
 	}
 	a.want(t, owner, "GET", "/v1/admin/fleet/overview", "", 403, "")
+	for path, want := range map[string]bool{
+		"/v1/admin/fleet/servers?q=KEB&status=running,starting&owner_id=" + owner.ID.String() + "&node_id=" + n.id.String(): true,
+		"/v1/admin/fleet/servers?q=nothing":                     false,
+		"/v1/admin/fleet/servers?status=stopped":                false,
+		"/v1/admin/fleet/servers?owner_id=" + admin.ID.String(): false,
+		"/v1/admin/fleet/nodes?online=true&q=node":              true,
+		"/v1/admin/fleet/nodes?online=false":                    false,
+	} {
+		if r := a.want(t, admin, "GET", path, "", 200, ""); (len(r.Body["items"].([]any)) == 1) != want {
+			t.Errorf("%s: %s", path, r.Raw)
+		}
+	}
+	for path, want := range map[string]int{"/v1/servers?q=kebun&node_id=" + n.id.String(): 1, "/v1/servers?status=stopped": 0, "/v1/nodes?online=true": 1, "/v1/nodes?q=zzz": 0} {
+		if r := a.want(t, owner, "GET", path, "", 200, ""); len(r.Body["items"].([]any)) != want {
+			t.Errorf("%s: %s", path, r.Raw)
+		}
+	}
+	a.want(t, admin, "GET", "/v1/admin/fleet/servers?owner_id=me", "", 422, "invalid_filter")
 
 	// The money stays in the books when the account goes, without the account.
 	a.Publish(t, event.UserDeleted, map[string]any{"user_id": owner.ID})

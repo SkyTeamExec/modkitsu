@@ -21,6 +21,10 @@ const (
 	alertInstalled = "installed"
 	alertNotDone   = "install_failed"
 	alertOffline   = "node_offline"
+
+	alertPlanDue     = "plan_due"
+	alertPlanOverdue = "plan_overdue"
+	alertPlanEnded   = "plan_ended"
 )
 
 // alert names nothing but ids: events are kept, and names are the owner's to delete.
@@ -83,6 +87,9 @@ func (a *api) watch(ctx context.Context) {
 		tick.Reset(min(a.offlineAfter, 30*time.Second))
 		if err := a.tellOffline(ctx, a.offlineAfter); err != nil && ctx.Err() == nil {
 			slog.ErrorContext(ctx, "offline nodes", "error", err)
+		}
+		if err := a.bill(ctx); err != nil && ctx.Err() == nil {
+			slog.ErrorContext(ctx, "invoices", "error", err)
 		}
 		a.metrics.prune(time.Now())
 	}

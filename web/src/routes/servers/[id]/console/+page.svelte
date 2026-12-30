@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
+	import { read, type Level } from '#lib/console.ts';
 	import { send } from '#lib/fleet.ts';
 
 	let { data } = $props();
 	const KEPT = 1000;
 	let id = $derived(data.server.id);
 	let may = $derived(new Set(data.server.permissions ?? []));
-	let lines = $state.raw<{ n: number; text: string }[]>([]);
+	type Line = { n: number; text: string; level: Level; tag: number };
+	let lines = $state.raw<Line[]>([]);
 	let link = $state<'connecting' | 'live' | 'gone'>('connecting');
 	let following = $state(true);
 	let command = $state('');
@@ -20,7 +22,8 @@
 		void attempt;
 		if (!may.has('console.read')) return;
 		const source = new EventSource(`/v1/servers/${id}/console`);
-		let pending: { n: number; text: string }[] = [];
+		let pending: Line[] = [];
+		let level: Level = '';
 		let frame = 0;
 		let fresh = true;
 		link = 'connecting';
@@ -30,7 +33,9 @@
 			link = 'live';
 		};
 		source.onmessage = (e) => {
-			pending.push({ n: ++count, text: e.data });
+			const seen = read(e.data, level);
+			level = seen.level;
+			pending.push({ n: ++count, text: e.data, ...seen });
 			frame ||= requestAnimationFrame(async () => {
 				frame = 0;
 				lines = (fresh ? pending : [...untrack(() => lines), ...pending]).slice(-KEPT);
@@ -80,7 +85,9 @@
 				bind:this={box}
 				onscroll={() => (following = box.scrollHeight - box.scrollTop - box.clientHeight < 40)}
 			>
-				{#each lines as line (line.n)}<div>{line.text}</div>{:else}<p>Nothing written yet.</p>{/each}
+				{#each lines as { n, text, level, tag } (n)}<div class={level}>
+						<b>{text.slice(0, tag)}</b>{text.slice(tag)}
+					</div>{:else}<p>Nothing written yet.</p>{/each}
 			</div>
 			{#if !following}
 				<button class="latest" onclick={() => ((following = true), bottom())}>Jump to latest</button>
@@ -128,6 +135,29 @@
 		font-size: var(--small);
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
+	}
+	/* The level stands in the line as well, so nothing is said by colour alone. */
+	b {
+		font-weight: inherit;
+	}
+	.info b {
+		color: var(--ok);
+	}
+	.debug {
+		color: var(--ink-2);
+	}
+	.warn,
+	.error {
+		margin-inline: -0.75rem;
+		padding-inline: 0.75rem;
+	}
+	.warn {
+		background: color-mix(in oklab, var(--warn) 9%, transparent);
+		color: var(--warn);
+	}
+	.error {
+		background: color-mix(in oklab, var(--bad) 11%, transparent);
+		color: var(--bad);
 	}
 	.latest {
 		position: absolute;

@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -378,7 +379,7 @@ func (c *Client) run(ctx context.Context, cmd nodeproto.Command) *nodeproto.Resu
 	defer cancel()
 	var data any
 	var err error
-	if (cmd.Kind == nodeproto.FileSend || cmd.Kind == nodeproto.FileReceive) && c.Files != nil {
+	if slices.Contains([]string{nodeproto.FileSend, nodeproto.FileReceive, nodeproto.SnapshotSend}, cmd.Kind) && c.Files != nil {
 		err = c.transfer(ctx, cmd)
 	} else {
 		data, err = c.Handle(ctx, cmd)

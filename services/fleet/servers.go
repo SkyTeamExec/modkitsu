@@ -44,12 +44,15 @@ type gameServer struct {
 	Status      string            `json:"status"`
 	Error       string            `json:"error"`
 	MemoryUsed  int               `json:"memory_used_mb" db:"memory_used_mb"`
-	CreatedAt   time.Time         `json:"created_at"`
-	Install     json.RawMessage   `json:"-"`
+	DiskUsed    int               `json:"disk_used_mb" db:"disk_used_mb"`
+	// Snapshots is when the node makes some by itself; null: never.
+	Snapshots *nodeproto.SnapshotRule `json:"snapshots"`
+	CreatedAt time.Time               `json:"created_at"`
+	Install   json.RawMessage         `json:"-"`
 }
 
 const serverColumns = `id, owner_id, node_id, name, loader, game_version, build, runtime, memory_mb, cpu_percent, port,
-	properties, auto_restart, relay, status, error, memory_used_mb, created_at, install`
+	properties, auto_restart, relay, status, error, memory_used_mb, disk_used_mb, snapshots, created_at, install`
 
 var propertyKey = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,63}$`)
 
@@ -72,7 +75,8 @@ func checkProperties(p map[string]string) error {
 
 func (s gameServer) spec(in install, java nodeproto.Download) nodeproto.Server {
 	return nodeproto.Server{ID: s.ID, Runtime: s.Runtime, MemoryMB: s.MemoryMB, CPUPercent: s.CPUPercent, Port: s.Port,
-		JavaMajor: in.JavaMajor, Java: java, Jar: in.Jar, Properties: s.Properties, EULA: true, AutoRestart: s.AutoRestart, Local: s.Relay}
+		JavaMajor: in.JavaMajor, Java: java, Jar: in.Jar, Properties: s.Properties, EULA: true, AutoRestart: s.AutoRestart, Local: s.Relay,
+		Setup: in.Setup, Software: strings.TrimSpace(s.Loader + " " + s.GameVersion), Snapshots: s.Snapshots}
 }
 
 // stored is what is kept of an install, to send the node the same again.
@@ -123,10 +127,12 @@ type resources struct {
 	Properties  *map[string]string `json:"properties"`
 	AutoRestart *bool              `json:"auto_restart"`
 	Relay       *bool              `json:"relay"`
+	// Snapshots with every_hours 0 turns them off.
+	Snapshots *nodeproto.SnapshotRule `json:"snapshots"`
 }
 
-// check holds a change to the machine and the plan.
-func (in *resources) check(p plan, machine nodeproto.Hello) error {
+// check holds a change to what the machine has.
+func (in *resources) check(machine nodeproto.Hello) error {
 	if in.Name != nil {
 		*in.Name = strings.TrimSpace(*in.Name)
 		if !text(*in.Name, 1, 60) {
@@ -137,17 +143,14 @@ func (in *resources) check(p plan, machine nodeproto.Hello) error {
 		if *m < 512 || *m > machine.MemoryMB {
 			return httpx.Invalid("invalid_memory", "memory must be at least 512 MB and at most what the node has")
 		}
-		if p.Limits.MemoryPerServer != nil && *m > *p.Limits.MemoryPerServer {
-			return httpx.Conflict("plan_limit", "your plan does not allow this much memory")
-		}
 	}
 	if c := in.CPUPercent; c != nil {
 		if *c < 0 || *c > 100*max(machine.CPUs, 1) {
 			return httpx.Invalid("invalid_cpu", "cpu_percent is 0 for no limit, up to 100 for each core of the node")
 		}
-		if p.Limits.CPUPerServer != nil && (*c == 0 || *c > *p.Limits.CPUPerServer) {
-			return httpx.Conflict("plan_limit", "your plan does not allow this much processor")
-		}
+	}
+	if err := checkSnapshots(in.Snapshots); err != nil {
+		return err
 	}
 	if in.Properties != nil {
 		return checkProperties(*in.Properties)
@@ -162,20 +165,6 @@ func (a *api) machine(ctx context.Context, id, owner uuid.UUID) (h nodeproto.Hel
 		return h, false, httpx.ErrNotFound
 	}
 	return h, maintenance, err
-}
-
-func memoryTotal(ctx context.Context, tx pgx.Tx, p plan, owner, except uuid.UUID, adding int) error {
-	if p.Limits.MemoryTotal == nil {
-		return nil
-	}
-	var used int
-	if err := tx.QueryRow(ctx, "SELECT coalesce(sum(memory_mb), 0) FROM servers WHERE owner_id = $1 AND id <> $2", owner, except).Scan(&used); err != nil {
-		return err
-	}
-	if used+adding > *p.Limits.MemoryTotal {
-		return httpx.Conflict("plan_limit", "your plan does not allow this much memory in total")
-	}
-	return nil
 }
 
 func (a *api) createServer(w http.ResponseWriter, r *http.Request) error {
@@ -216,7 +205,7 @@ func (a *api) createServer(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if err := in.check(p, machine); err != nil {
+	if err := in.check(machine); err != nil {
 		return err
 	}
 	installed, build, err := a.software(ctx, in.Loader, in.GameVersion, machine.Arch)
@@ -232,8 +221,9 @@ func (a *api) createServer(w http.ResponseWriter, r *http.Request) error {
 		Runtime: in.Runtime, MemoryMB: *in.MemoryMB, Port: in.Port, Properties: map[string]string{}, AutoRestart: true, Status: "installing"}
 	if in.CPUPercent != nil {
 		s.CPUPercent = *in.CPUPercent
-	} else if p.Limits.CPUPerServer != nil {
-		s.CPUPercent = *p.Limits.CPUPerServer
+	}
+	if in.Snapshots != nil && in.Snapshots.EveryHours > 0 {
+		s.Snapshots = in.Snapshots
 	}
 	if in.Properties != nil && *in.Properties != nil {
 		s.Properties = *in.Properties
@@ -256,14 +246,11 @@ func (a *api) createServer(w http.ResponseWriter, r *http.Request) error {
 		if err := within(p.Limits.Servers, have, "servers"); err != nil {
 			return err
 		}
-		if err := memoryTotal(ctx, tx, p, me, s.ID, s.MemoryMB); err != nil {
-			return err
-		}
 		err := tx.QueryRow(ctx, `INSERT INTO servers (id, node_id, owner_id, name, loader, game_version, build, runtime,
-			memory_mb, cpu_percent, port, properties, auto_restart, relay, install, eula_accepted_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $3) RETURNING created_at`,
+			memory_mb, cpu_percent, port, properties, auto_restart, relay, install, snapshots, eula_accepted_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $3) RETURNING created_at`,
 			s.ID, s.NodeID, me, s.Name, s.Loader, s.GameVersion, s.Build, s.Runtime, s.MemoryMB, s.CPUPercent, s.Port,
-			s.Properties, s.AutoRestart, s.Relay, s.Install).Scan(&s.CreatedAt)
+			s.Properties, s.AutoRestart, s.Relay, s.Install, s.Snapshots).Scan(&s.CreatedAt)
 		if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.Code == "23505" {
 			return httpx.Conflict("port_taken", "another server on this node uses this port")
 		}
@@ -328,10 +315,15 @@ func (a *api) listServers(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	f, err := a.filters(r)
+	if err != nil {
+		return err
+	}
 	// Your own, and those you have a role on.
 	rows, _ := a.pool.Query(r.Context(), "SELECT "+serverColumns+` FROM servers WHERE id < $2 AND (owner_id = $1 OR EXISTS (
 		SELECT 1 FROM members m WHERE m.user_id = $1 AND m.accepted_at IS NOT NULL AND m.scope_id IN (servers.id, servers.node_id)))
-		ORDER BY id DESC LIMIT $3`, caller(r).UserID, before, limit+1)
+		AND ($4 = '' OR strpos(lower(name), lower($4)) > 0) AND ($5 = '' OR status = ANY(string_to_array($5, ','))) AND ($6::uuid IS NULL OR node_id = $6)
+		ORDER BY id DESC LIMIT $3`, caller(r).UserID, before, limit+1, f.q, f.status, f.node)
 	items, err := pgx.CollectRows(rows, pgx.RowToStructByName[gameServer])
 	if err != nil {
 		return err
@@ -397,11 +389,7 @@ func (a *api) patchServer(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	p, err := planOf(ctx, a.pool, s.OwnerID)
-	if err != nil {
-		return err
-	}
-	if err := in.check(p, machine); err != nil {
+	if err := in.check(machine); err != nil {
 		return err
 	}
 	var properties map[string]string
@@ -409,15 +397,11 @@ func (a *api) patchServer(w http.ResponseWriter, r *http.Request) error {
 		properties = *in.Properties
 	}
 	err = a.change(r, s, "server.update", installTime, nodeproto.ServerApply, func(ctx context.Context, tx pgx.Tx) (any, error) {
-		if in.MemoryMB != nil {
-			if err := memoryTotal(ctx, tx, p, s.OwnerID, s.ID, *in.MemoryMB); err != nil {
-				return nil, err
-			}
-		}
 		rows, _ := tx.Query(ctx, `UPDATE servers SET name = coalesce($2, name), memory_mb = coalesce($3, memory_mb),
 			cpu_percent = coalesce($4, cpu_percent), properties = coalesce($5, properties), auto_restart = coalesce($6, auto_restart),
-			relay = coalesce($7, relay)
-			WHERE id = $1 RETURNING `+serverColumns, s.ID, in.Name, in.MemoryMB, in.CPUPercent, properties, in.AutoRestart, in.Relay)
+			relay = coalesce($7, relay), snapshots = CASE WHEN $8 THEN NULL ELSE coalesce($9, snapshots) END
+			WHERE id = $1 RETURNING `+serverColumns, s.ID, in.Name, in.MemoryMB, in.CPUPercent, properties, in.AutoRestart, in.Relay,
+			in.Snapshots != nil && in.Snapshots.EveryHours == 0, in.Snapshots)
 		may := s.Permissions
 		if s, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[gameServer]); err != nil {
 			return nil, err
@@ -620,17 +604,17 @@ func (a *api) states(ctx context.Context, node uuid.UUID, servers []nodeproto.Se
 			}
 		}
 		var told bool
-		err := a.pool.QueryRow(ctx, `UPDATE servers SET status = $3, memory_used_mb = $4, error = $5,
+		err := a.pool.QueryRow(ctx, `UPDATE servers SET status = $3, memory_used_mb = $4, error = $5, disk_used_mb = $6,
 			crash_told_at = CASE WHEN $3 = 'running' AND crash_told_at < now() - interval '10 minutes' THEN NULL ELSE crash_told_at END
 			WHERE id = $1 AND node_id = $2 AND status NOT IN ('installing', 'failed') RETURNING crash_told_at IS NOT NULL`,
-			s.ID, node, s.Status, max(s.MemoryMB, 0), why).Scan(&told)
+			s.ID, node, s.Status, max(s.MemoryMB, 0), why, max(s.DiskMB, 0)).Scan(&told)
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		a.metrics.add(s.ID, sample{At: time.Now(), CPU: s.CPUPercent, MemoryMB: max(s.MemoryMB, 0)})
+		a.metrics.add(s.ID, sample{At: time.Now(), CPU: s.CPUPercent, MemoryMB: max(s.MemoryMB, 0), DiskMB: max(s.DiskMB, 0)})
 		if s.Status == nodeproto.Crashed && !told {
 			if err := a.crashed(ctx, s.ID, s.Reason); err != nil {
 				return err

@@ -34,8 +34,9 @@ the pages of the site and those of the launcher are written and tested, not merg
 the work differs from the plan: [plans/stage-22-server-platform.md](plans/stage-22-server-platform.md).
 
 Deploying needs `FLEET_DB_PASSWORD` in the app stack's environment. The three `PAYPAL_` values let people pay
-([how](../deploy/docker/README.md#payments)); without them plans are only given by hand. No payment was made at PayPal yet,
-not even in its sandbox. The platform stays hidden until an administrator opens it at `/admin/fleet`. Relays run on
+([how](../deploy/docker/README.md#payments)); without them plans are only given by hand. In
+PayPal's sandbox a payment was approved, taken once and refunded; its signed webhook and a live account were not tried.
+The platform stays hidden until an administrator opens it at `/admin/fleet`. Relays run on
 machines of their own ([runbook](runbooks/relay.md)). Agents update themselves only once the owner made the key
 ([runbook](runbooks/agent-release.md)).
 

@@ -25,7 +25,7 @@ Belum dikerjakan: icon sendiri per server, uji keterjangkauan port, kuota disk p
 otomatis gagal (hanya tampil di halamannya), sisa Fase 2 (loader lain, pemain dan world, backup ke S3, jadwal
 umum, monitoring 30 hari) dan Fase 3.
 
-Belum diuji: pembayaran di akun PayPal sungguhan maupun sandbox (hanya tiruan yang mengikuti OpenAPI PayPal), game Minecraft sungguhan lewat relay, node arm64, node di balik CGNAT sungguhan, launcher di macOS.
+Belum diuji: webhook bertanda tangan asli dari PayPal dan akun live (di sandbox PayPal pembayaran sudah disetujui, ditangkap sekali, dan di-refund), game Minecraft sungguhan lewat relay, node arm64, node di balik CGNAT sungguhan, launcher di macOS.
 Pembaruan agent mati sampai pemilik membuat kuncinya ([panduan](../runbooks/agent-release.md)).
 
 Berbeda dari rencana di bawah:

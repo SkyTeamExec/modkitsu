@@ -104,6 +104,11 @@ func newFakePayPal(t *testing.T) *fakePayPal {
 		if json.NewDecoder(r.Body).Decode(&in) == nil && in.Sig == "good" && in.Hook == "HOOK" && len(in.Event) > 0 {
 			status = "SUCCESS"
 		}
+		if in.Sig == "" { // PayPal refuses to look at what cannot be a signature
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"name":"INVALID_REQUEST"}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"verification_status":"` + status + `"}`))
 	})
 	p.Server = httptest.NewServer(mux)
@@ -202,8 +207,10 @@ func TestPayingForAPlan(t *testing.T) {
 
 	// Money that went back takes its period along, and only PayPal can say so.
 	refund := `{"event_type":"PAYMENT.CAPTURE.REFUNDED","resource":{"id":"R1","links":[{"rel":"up","href":"https://api.paypal.com/v2/payments/captures/CAPORDER3"}]}}`
-	if got := a.webhook(t, "forged", refund); got != 403 {
-		t.Fatalf("forged webhook: %d", got)
+	for _, sig := range []string{"forged", ""} {
+		if got := a.webhook(t, sig, refund); got != 403 {
+			t.Fatalf("webhook signed %q: %d", sig, got)
+		}
 	}
 	if got := a.webhook(t, "good", refund); got != 204 || a.days(t, one) < "58" {
 		t.Fatalf("a partial refund took the plan: %d", got)

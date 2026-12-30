@@ -229,5 +229,8 @@ func (p *paypal) genuine(ctx context.Context, h http.Header, event []byte) (bool
 		Status string `json:"verification_status"`
 	}
 	err = p.call(ctx, http.MethodPost, "/v1/notifications/verify-webhook-signature", body, "", &out)
+	if e, ok := errors.AsType[*paypalError](err); ok && e.status == http.StatusBadRequest {
+		return false, nil // not even the form of a signature
+	}
 	return out.Status == "SUCCESS", err
 }

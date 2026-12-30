@@ -13,6 +13,8 @@ cat <<ENV
 # Three domains, all to this server.
 SITE_HOST=$site
 IMAGES_HOST=img.$site
+# Only after a move: the old host, so that launchers installed before it keep working (README.md).
+OLD_SITE_HOST=
 FILES_HOST=files.$site
 # Who the visitor is, for rate limits. The proxy in front must set this header itself:
 # Dokploy's Traefik does. Behind Cloudflare's proxy: CF-Connecting-IP, and then only

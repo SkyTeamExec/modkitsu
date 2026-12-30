@@ -469,12 +469,13 @@ services:
                           virtual_hosts:
                             # imgproxy answers on its own host only, never on the site's.
                             - name: images
-                              domains: ["${IMAGES_HOST:?see env.sh}"]
+                              domains: ["${IMAGES_HOST:?see env.sh}", "img.${OLD_SITE_HOST:-old.invalid}"]
                               routes:
                                 - match: {prefix: /}
                                   route: {cluster: imgproxy, timeout: 30s}
                             - name: modkitsu
-                              domains: ["${SITE_HOST:?see env.sh}"]
+                              # OLD_SITE_HOST: a name the site moved away from, which installed launchers still call.
+                              domains: ["${SITE_HOST:?see env.sh}", "${OLD_SITE_HOST:-old.invalid}"]
                               routes:
                                 - match: {safe_regex: {regex: "/v1/projects/[^/]+/similar"}}
                                   route: {cluster: search, timeout: 30s}

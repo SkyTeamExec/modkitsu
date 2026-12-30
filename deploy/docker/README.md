@@ -191,6 +191,14 @@ behind it use a name that is "DNS only", as in `https://live.example.com:4433`.
 "Production checklist" in the [k3s guide](../../docs/deploy-k3s.md) the buckets, keys and CORS rule. The
 scanner may then reach that one host, through its own proxy.
 
+## Moving to another domain
+
+Give the new host everywhere the old one stood (`SITE_HOST`, `IMAGES_HOST`, the engines, the
+sign-in callbacks at each provider) and set `OLD_SITE_HOST` to the old one. Envoy then answers on
+both, and the domains of the old name stay in Dokploy: installed launchers keep calling `/v1`
+there, and addresses of files were handed out with it. Send only its pages on, for example with a
+redirect rule in Cloudflare that leaves out `/v1/`. People sign in again: cookies belong to a host.
+
 ## Update
 
 Dokploy: **Deploy** on the app stack. Compose: `git pull && deploy/docker/up.sh storage`.

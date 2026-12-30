@@ -41,6 +41,8 @@ STEAM_API_KEY=
 # From https://console.curseforge.com, to offer its mods in the launcher. In single quotes: it has
 # dollar signs. Empty: the launcher offers ModKitsu and Modrinth.
 CURSEFORGE_API_KEY=
+# From https://account.mineskin.org, for the public skins. Empty works too, with a lower limit.
+MINESKIN_API_KEY=
 
 # Email, only with novu.yaml: set NOVU_URL=http://novu-api:3000 and a mail server that
 # speaks TLS, from docs/sign-in.md. SMTP_FROM is the address people see.

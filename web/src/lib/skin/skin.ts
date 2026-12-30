@@ -8,7 +8,7 @@ export type Texel = { x: number; y: number };
 type Vector = readonly [number, number, number];
 type Side = 'top' | 'bottom' | 'right' | 'front' | 'left' | 'back';
 /** `from` is the corner of its first pixel; `across` and `down` lead along the picture. */
-type Face = { side: Side; from: Vector; across: Vector; down: Vector } & Record<
+export type Face = { side: Side; from: Vector; across: Vector; down: Vector } & Record<
 	'u' | 'v' | 'w' | 'h',
 	number
 >;

@@ -11,7 +11,7 @@ use std::{
 
 use modkitsu_core::{
     self as core,
-    auth::{Account, Accounts},
+    auth::{Account, Accounts, Worn},
     content::{Found, Kind, Project, Query, Release, Source, Tag, Update},
     download::{self, File, Progress, small},
     instance::{Instance, Options, Pack, World, split},
@@ -81,6 +81,7 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         accounts,
         sign_in,
         choose_account,
+        refresh_account,
         forget_account,
         get_offline_lease_status,
         sync_offline_identity,
@@ -94,6 +95,8 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         send_file,
         skins,
         add_skin,
+        player_skin,
+        save_skin,
         wear,
         delete_skin
     ]
@@ -386,8 +389,8 @@ async fn play(window: WebviewWindow, launcher: Of<'_>, request: Request<'_>) -> 
             },
         );
         tauri::async_runtime::spawn(watch(window.app_handle().clone(), id.clone(), child, stop));
-        if lock(&launcher.settings).minimise {
-            let _ = window.minimize();
+        if lock(&launcher.settings).hide_in_game {
+            let _ = window.hide();
         }
         Ok(())
     };
@@ -405,13 +408,22 @@ async fn watch(app: AppHandle, id: String, mut child: tokio::process::Child, sto
         }
     };
     let launcher = app.state::<Launcher>();
-    lock(&launcher.games).remove(&id);
+    let last = {
+        let mut games = lock(&launcher.games);
+        games.remove(&id);
+        games.is_empty()
+    };
+    // Back once nothing is played any more, or to say what went wrong.
+    let crashed = ended.is_some_and(|e| !e.success());
+    if crashed || (last && lock(&launcher.settings).hide_in_game) {
+        crate::show(&app);
+    }
     let Ok(mut instance) = launcher.instances.get(&id) else {
         return;
     };
     instance.played_seconds += now().saturating_sub(started);
     let _ = launcher.instances.save(&instance);
-    if ended.is_some_and(|e| !e.success()) {
+    if crashed {
         let log = launcher
             .instances
             .log(&id, "logs/launcher.log")
@@ -421,9 +433,6 @@ async fn watch(app: AppHandle, id: String, mut child: tokio::process::Child, sto
             name: instance.name,
             words: explain(&log),
         });
-    }
-    if lock(&launcher.settings).minimise {
-        crate::show(&app);
     }
 }
 
@@ -819,6 +828,15 @@ fn choose_account(launcher: Of, uuid: Option<String>) -> Answer<Players> {
     Ok(players(&launcher))
 }
 
+/// Asks Xbox and Mojang again, for a new picture or a skin changed elsewhere. Without a connection all stays.
+#[tauri::command]
+async fn refresh_account(launcher: Of<'_>) -> Answer<Players> {
+    if launcher.auth.accounts().active.is_some() {
+        launcher.auth.player().await?;
+    }
+    Ok(players(&launcher))
+}
+
 #[tauri::command]
 async fn forget_account(launcher: Of<'_>, uuid: String) -> Answer<Players> {
     launcher.auth.forget(&uuid).await?;
@@ -915,8 +933,36 @@ async fn skins(launcher: Of<'_>) -> Answer<Vec<Skin>> {
 }
 
 #[tauri::command]
-async fn add_skin(launcher: Of<'_>, name: String, slim: bool, png: Vec<u8>) -> Answer<()> {
-    Ok(launcher.modkitsu.add_skin(&name, slim, png).await?)
+async fn add_skin(launcher: Of<'_>, name: String, slim: bool, edition: String, png: Vec<u8>) -> Answer<()> {
+    Ok(launcher.modkitsu.add_skin(&name, slim, &edition, png).await?)
+}
+
+#[tauri::command]
+async fn player_skin(launcher: Of<'_>, name: String) -> Answer<Worn> {
+    Ok(launcher.auth.player_skin(&name).await?)
+}
+
+/// For Bedrock Edition, which takes a skin from a file only. False if the person changed their mind.
+#[tauri::command]
+async fn save_skin(app: AppHandle, name: String, png: Vec<u8>) -> Answer<bool> {
+    let (tell, chosen) = tokio::sync::oneshot::channel();
+    // What the person named it may hold what no file name does.
+    let file: String = name
+        .chars()
+        .filter(|c| c.is_alphanumeric() || " -_".contains(*c))
+        .collect();
+    app.dialog()
+        .file()
+        .set_file_name(format!("{}.png", if file.is_empty() { "skin" } else { &file }))
+        .add_filter("PNG", &["png"])
+        .save_file(|path| {
+            let _ = tell.send(path);
+        });
+    let Some(path) = chosen.await? else {
+        return Ok(false);
+    };
+    std::fs::write(path.into_path()?, png)?;
+    Ok(true)
 }
 
 #[tauri::command]

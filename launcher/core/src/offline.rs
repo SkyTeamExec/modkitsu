@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Result, auth::Auth, launch::Session, loopback::random, modkitsu::ModKitsu, now, said};
 
-/// What <https://modkitsu.my.id> signs with, its public half: `identity` logs it when it starts. No secret.
+/// What <https://modkitsu.com> signs with, its public half: `identity` logs it when it starts. No secret.
 pub const KEY: &str = "hWEvjr0LaIKueMmfTe6ZErGgpEFfpk+H7LRu5x1Q+a8=";
 
 /// How far the clock here may be behind that of ModKitsu.

@@ -19,7 +19,7 @@ body:
     id: where
     attributes:
       label: Where?
-      options: [modkitsu.my.id, Docker Compose or Dokploy, k3s, Development]
+      options: [modkitsu.com, Docker Compose or Dokploy, k3s, Development]
     validations: {required: true}
   - type: input
     id: version

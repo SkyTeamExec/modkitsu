@@ -66,7 +66,7 @@ export default defineConfig({
 		// Only src/dev.ts asks here; the launcher itself asks from Rust.
 		proxy: {
 			'/v1': {
-				target: process.env.SITE ?? 'https://modkitsu.my.id',
+				target: process.env.SITE ?? 'https://modkitsu.com',
 				changeOrigin: true
 			}
 		}

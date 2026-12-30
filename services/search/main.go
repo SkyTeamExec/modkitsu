@@ -44,6 +44,7 @@ type settings struct {
 	QdrantURL, QdrantKey, EmbedURL, EmbedKey string
 	ModrinthURL, CurseforgeURL               string // base URLs of their APIs
 	CurseforgeKey                            string // without it, CurseForge is left out
+	MineskinURL, TexturesURL, MineskinKey    string // public skins; the key is not needed to read
 	TrustedHops, PerIP                       int
 }
 
@@ -72,6 +73,8 @@ func loadSettings() (settings, error) {
 		QdrantURL: os.Getenv("QDRANT_URL"), QdrantKey: os.Getenv("QDRANT_KEY"), EmbedURL: os.Getenv("EMBED_URL"), EmbedKey: os.Getenv("EMBED_KEY"),
 		ModrinthURL:   strings.TrimSuffix(cmp.Or(os.Getenv("MODRINTH_API_URL"), "https://api.modrinth.com"), "/"),
 		CurseforgeURL: strings.TrimSuffix(cmp.Or(os.Getenv("CURSEFORGE_API_URL"), "https://api.curseforge.com"), "/"), CurseforgeKey: os.Getenv("CURSEFORGE_API_KEY"),
+		MineskinURL: strings.TrimSuffix(cmp.Or(os.Getenv("MINESKIN_API_URL"), "https://api.mineskin.org"), "/"),
+		TexturesURL: "https://textures.minecraft.net", MineskinKey: os.Getenv("MINESKIN_API_KEY"),
 	}
 	var errs []error
 	for name, v := range map[string]string{"REDIS_URL": s.RedisURL, "CATALOG_ADDR": s.CatalogAddr} {
@@ -130,7 +133,7 @@ func newService(s settings) (service.Service, error) {
 		Migrations: migrations,
 		Consumes:   map[string]event.Handler{projectChanged: markStale, projectHidden: markStale, versionPublished: markStale},
 		Routes: func(mux *http.ServeMux, _ *pgxpool.Pool) {
-			(&api{ix, outside, sites}).register(mux, m)
+			(&api{ix, outside, sites, newGallery(s.MineskinURL, s.TexturesURL, s.MineskinKey)}).register(mux, m)
 		},
 		Background: func(ctx context.Context, pool *pgxpool.Pool, _ jetstream.JetStream) { ix.run(ctx, pool) },
 		Commands:   map[string]func(context.Context, *pgxpool.Pool, []string) error{"reindex": ix.reindex},

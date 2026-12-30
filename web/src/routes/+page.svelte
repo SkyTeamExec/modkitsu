@@ -83,6 +83,18 @@
 		<a class="button" href="/search">Explore mods</a>
 	</Hero>
 
+	<section class="launcher" aria-labelledby="launcher">
+		<div>
+			<h2 id="launcher">ModKitsu Launcher</h2>
+			<p>
+				Play what you find here. Free and open source, for <strong>Windows</strong>, <strong>macOS</strong>
+				and
+				<strong>Linux</strong>.
+			</p>
+		</div>
+		<a class="button primary" href="/launcher"><Icon name="download" />Download the launcher</a>
+	</section>
+
 	<section aria-labelledby="types">
 		<h2 id="types">What are you looking for?</h2>
 		<ul {@attach settle}>
@@ -218,6 +230,23 @@
 	h2 {
 		font-size: clamp(1.75rem, 1.2rem + 2vw, 2.75rem);
 		letter-spacing: -0.035em;
+	}
+	.launcher {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem 2rem;
+		padding: 1.5rem;
+		border: 1px solid var(--line);
+		border-radius: 1.25rem;
+		background: var(--panel);
+	}
+	.launcher h2 {
+		font-size: 1.5rem;
+	}
+	.launcher p {
+		margin: 0.25rem 0 0;
 	}
 	section {
 		display: grid;

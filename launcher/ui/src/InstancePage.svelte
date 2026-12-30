@@ -56,7 +56,7 @@
 				aria-label="Change the picture"
 				onclick={() => (tab = 'options')}
 			>
-				<Face src={instance.picture || instance.icon} size="big" />
+				<Face src={instance.picture || instance.icon} size="big" own />
 				<span><Icon name="edit" /></span>
 			</button>
 			<div class="about">

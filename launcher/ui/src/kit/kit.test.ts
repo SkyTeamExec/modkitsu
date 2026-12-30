@@ -19,7 +19,7 @@ test('an address finds its page, names before parameters', () => {
 });
 
 test('a form names its action', () => {
-	const at = (path: string) => actionOf(new URL(path, 'https://modkitsu.my.id'));
+	const at = (path: string) => actionOf(new URL(path, 'https://modkitsu.com'));
 	expect(at('/settings?/save')).toBe('save');
 	expect(at('/settings?type=mod&/save')).toBe('save');
 	expect(at('/settings?type=mod')).toBe('default');

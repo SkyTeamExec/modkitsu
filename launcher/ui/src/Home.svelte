@@ -3,7 +3,8 @@
 	import Loading from '#web/lib/components/Loading.svelte';
 	import Icon from '#web/lib/components/Icon.svelte';
 	import { formatAgo } from '#web/lib/content.ts';
-	import { api } from './api.ts';
+	import { api, type Instance } from './api.ts';
+	import Banner from './Banner.svelte';
 	import Create from './Create.svelte';
 	import Face from './Face.svelte';
 	import PlayButton from './PlayButton.svelte';
@@ -13,6 +14,17 @@
 	let creating = $state(false);
 	let edition = $state(localStorage.getItem('edition') === 'bedrock' ? 'bedrock' : 'java');
 
+	// What was played last stands first; what was never played by when it was made.
+	let recent = $derived(
+		[...(app.instances ?? [])].sort((a, b) => (b.played ?? b.created) - (a.played ?? a.created))
+	);
+	let last = $derived(recent[0]);
+	const when = (instance: Instance) =>
+		instance.id in app.games
+			? 'Running'
+			: instance.played
+				? `Played ${formatAgo(new Date(instance.played * 1000).toISOString())}`
+				: 'Not played yet';
 	const bring = () =>
 		act('import', async () => {
 			const made = await api.import();
@@ -96,31 +108,48 @@
 				<code>online-mode=false</code>. {aboutLease(app.lease).words}
 			</p>
 		{/if}
-		{#if app.instances?.length}
+		{#if last}
+			<section class="hero" aria-label="Jump back in">
+				<div class="land"><Banner seed={last.id} /></div>
+				<div class="bar">
+					<Face src={last.picture || last.icon} size="big" own />
+					<div>
+						<h1>{last.name}</h1>
+						<p class="muted">{what(last)}. {when(last)}.</p>
+					</div>
+					<div class="row">
+						<button type="button" onclick={() => go({ page: 'instance', id: last.id })}>
+							<Icon name="settings" />Manage
+						</button>
+						<PlayButton instance={last} />
+					</div>
+				</div>
+			</section>
 			<header class="row">
-				<h1>Your instances</h1>
+				<h2>Your instances</h2>
 				{@render ways()}
 			</header>
 			<ul>
-				{#each app.instances as instance (instance.id)}
+				{#each recent as instance (instance.id)}
 					<li>
 						<button type="button" class="open" onclick={() => go({ page: 'instance', id: instance.id })}>
-							<Face src={instance.picture || instance.icon} />
-							<span>
-								<strong>{instance.name}</strong>
-								<span class="muted">{what(instance)}</span>
-							</span>
+							<span class="land"><Banner seed={instance.id} /></span>
+							<Face src={instance.picture || instance.icon} size="large" own />
+							<strong>{instance.name}</strong>
+							<span class="muted">{what(instance)}</span>
 						</button>
 						<div class="line">
-							<span class="muted">
-								{#if instance.id in app.games}Running
-								{:else if instance.played}Played {formatAgo(new Date(instance.played * 1000).toISOString())}
-								{:else}Not played yet{/if}
-							</span>
+							<span class="muted">{when(instance)}</span>
 							<PlayButton {instance} />
 						</div>
 					</li>
 				{/each}
+				<li class="new">
+					<button type="button" onclick={() => (creating = true)}>
+						<Icon name="plus" /><strong>New instance</strong>
+						<span class="muted">Its own version, mods and worlds</span>
+					</button>
+				</li>
 			</ul>
 		{:else if app.instances}
 			<h1>Your instances</h1>
@@ -147,60 +176,132 @@
 		justify-content: space-between;
 		gap: 0.75rem 1.5rem;
 	}
+	header {
+		margin-top: 0.75rem;
+	}
+	.hero,
+	li:not(.new) {
+		overflow: hidden;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-lg);
+		background: var(--panel);
+	}
+	.hero .land {
+		height: clamp(9rem, 24vh, 15rem);
+	}
+	.bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.75rem 1rem;
+		padding: 0 1.1rem 1rem;
+	}
+	/* Its picture stands half on the landscape. */
+	.bar > :global(:first-child) {
+		position: relative;
+		margin-top: -1.75rem;
+		box-shadow: 0 0 0 3px var(--panel);
+	}
+	.bar > div:nth-child(2) {
+		flex: 1;
+		min-width: 12rem;
+		padding-top: 0.75rem;
+		overflow-wrap: anywhere;
+	}
+	.bar > .row {
+		padding-top: 0.75rem;
+	}
+	h1 {
+		font-size: 1.6rem;
+		line-height: 1.2;
+	}
 	ul {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(16.5rem, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
 		gap: 0.9rem;
 		padding: 0;
 		list-style: none;
 	}
 	li {
 		display: grid;
-		align-content: space-between;
-		gap: 0.75rem;
-		padding: 0.5rem;
-		border: 1px solid var(--line);
-		border-radius: var(--radius-lg);
-		background: var(--panel);
+		grid-template-rows: 1fr auto;
 	}
 	.open {
-		justify-content: start;
-		gap: 0.85rem;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		justify-items: start;
+		align-content: start;
+		gap: 0.15rem;
 		width: 100%;
 		min-width: 0;
-		padding: 0.5rem;
+		padding: 0 0 0.6rem;
 		border: 0;
-		border-radius: 0.7rem;
+		border-radius: 0;
 		background: none;
 		text-align: start;
 		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 	.open:hover {
 		background: var(--hover);
 	}
-	.open > span:last-child {
-		display: grid;
-		min-width: 0;
+	.open:focus-visible {
+		outline-offset: -3px;
+	}
+	.open .land {
+		width: 100%;
+		height: 6rem;
+	}
+	.open > :global(:nth-child(2)) {
+		position: relative;
+		margin: -2rem 0 0.35rem 0.85rem;
+		box-shadow: 0 0 0 3px var(--panel);
+	}
+	.open > strong,
+	.open > .muted {
+		padding-inline: 0.85rem;
 		font-weight: 400;
-		overflow-wrap: anywhere;
 	}
 	strong {
-		font-weight: 600;
+		font-size: 1.1rem;
 		line-height: 1.3;
+	}
+	.open > strong {
+		font-weight: 600;
 	}
 	.line {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem;
-		padding: 0 0.5rem 0.4rem;
+		padding: 0.5rem 0.75rem 0.75rem 0.85rem;
 		font-size: var(--small);
 	}
 	.line :global(button) {
 		min-height: 2.35rem;
 		font-size: 1rem;
 	}
+	.new button {
+		display: grid;
+		place-content: center;
+		justify-items: center;
+		gap: 0.25rem;
+		width: 100%;
+		height: 100%;
+		min-height: 12rem;
+		border: 2px dashed var(--line);
+		border-radius: var(--radius-lg);
+		background: var(--surface);
+		white-space: normal;
+	}
+	.new button:hover {
+		border-color: var(--accent);
+	}
+	.new span {
+		font-weight: 400;
+		font-size: var(--small);
+	}
 	h2 {
-		font-size: 1.125rem;
+		font-size: 1.25rem;
 	}
 </style>

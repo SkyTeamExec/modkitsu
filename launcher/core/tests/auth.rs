@@ -29,6 +29,16 @@ fn world(owned: &'static str, profile: bool) -> impl Fn(&Request) -> Answer {
             r#"{"id":"abc","name":"Kit","skins":[{"state":"ACTIVE","url":"http://textures.minecraft.net/a"}]}"#,
         ),
         "/mc/entitlements/mcstore" => ok(owned),
+        "/names/users/profiles/minecraft/Kit" => {
+            ok(r#"{"id":"0123456789abcdef0123456789abcdef","name":"Kit"}"#)
+        }
+        "/sessions/session/minecraft/profile/0123456789abcdef0123456789abcdef" => ok(
+            // {"textures":{"SKIN":{"url":"http://textures.minecraft.net/texture/1","metadata":{"model":"slim"}}}}
+            r#"{"properties":[{"name":"textures","value":"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMSIsIm1ldGFkYXRhIjp7Im1vZGVsIjoic2xpbSJ9fX19"}]}"#,
+        ),
+        path if path.starts_with("/profile/users/me/profile/settings") => ok(
+            r#"{"profileUsers":[{"settings":[{"id":"GameDisplayPicRaw","value":"http://images-eds-ssl.xboxlive.com/p"}]}]}"#,
+        ),
         _ => status(404),
     }
 }
@@ -39,6 +49,9 @@ fn servers(at: &str) -> Servers {
         xbox: format!("{at}/xbox"),
         xsts: format!("{at}/xsts"),
         minecraft: format!("{at}/mc"),
+        profile: format!("{at}/profile"),
+        names: format!("{at}/names"),
+        sessions: format!("{at}/sessions"),
     }
 }
 
@@ -78,6 +91,7 @@ async fn an_owner_signs_in_and_plays_later_without_a_connection() {
     let account = auth.sign_in(browser).await.unwrap();
     assert_eq!((account.name.as_str(), account.uuid.as_str()), ("Kit", "abc"));
     assert_eq!(account.skin, "https://textures.minecraft.net/a");
+    assert_eq!(account.picture, "https://images-eds-ssl.xboxlive.com/p");
     assert!(asked.lock().unwrap()[0].body.contains("code_verifier="));
     assert!(!auth.player().await.unwrap().unchecked);
 
@@ -235,4 +249,23 @@ async fn several_owners_are_kept_side_by_side() {
     second.store(false, Relaxed);
     auth.choose(Some("abc".into())).unwrap();
     assert_eq!(auth.player().await.unwrap().account.name, "Kit");
+}
+
+#[tokio::test]
+async fn the_skin_of_a_player_comes_from_their_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let (at, asked) = serve(world("", true)).await;
+    let auth = Auth::new(
+        reqwest::Client::new(),
+        "id",
+        servers(&at),
+        dir.path(),
+        Secrets::in_memory(),
+    );
+    let worn = auth.player_skin("Kit").await.unwrap();
+    assert!(worn.slim && worn.url == "https://textures.minecraft.net/texture/1");
+    let before = asked.lock().unwrap().len();
+    assert!(auth.player_skin("../x").await.is_err());
+    assert_eq!(asked.lock().unwrap().len(), before);
+    assert!(auth.player_skin("Nobody").await.is_err());
 }

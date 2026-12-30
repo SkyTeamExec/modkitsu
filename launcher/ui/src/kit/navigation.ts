@@ -12,3 +12,6 @@ export const afterNavigate = (then: (navigation: From) => void) =>
 		arrivals.add(arrived);
 		return () => arrivals.delete(arrived);
 	});
+
+/** The quick search closes on the click that chooses; there is nothing else to wait for here. */
+export const onNavigate = (_: () => void) => {};

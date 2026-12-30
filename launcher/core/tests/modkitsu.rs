@@ -200,7 +200,9 @@ async fn signs_in_keeps_a_skin_and_signs_out() {
     assert_eq!(site.me().await.unwrap().unwrap().id, me.id);
 
     let png = fs::read(env::var("SKIN").unwrap()).unwrap();
-    site.add_skin("From the launcher", true, png).await.unwrap();
+    site.add_skin("From the launcher", true, "java", png)
+        .await
+        .unwrap();
     let skins = site.skins().await.unwrap();
     assert_eq!((skins.len(), skins[0].slim, skins[0].active), (1, true, false));
     site.wear(&skins[0].id).await.unwrap();
@@ -209,7 +211,9 @@ async fn signs_in_keeps_a_skin_and_signs_out() {
     site.delete_skin(&skins[0].id).await.unwrap();
     assert!(site.skins().await.unwrap().is_empty());
 
-    let refused = site.add_skin("Not a picture", false, b"no".to_vec()).await;
+    let refused = site
+        .add_skin("Not a picture", false, "java", b"no".to_vec())
+        .await;
     assert!(refused.unwrap_err().to_string().starts_with("ModKitsu refused: "));
 
     let tell = async |method: &str, path: String, body: Value| -> Value {

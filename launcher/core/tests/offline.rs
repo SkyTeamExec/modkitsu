@@ -81,6 +81,9 @@ fn computer(url: &str) -> Computer {
         xbox: nowhere.into(),
         xsts: nowhere.into(),
         minecraft: nowhere.into(),
+        profile: nowhere.into(),
+        names: nowhere.into(),
+        sessions: nowhere.into(),
     };
     let secrets = Secrets::in_memory();
     secrets.set("abc", "microsoft-secret");

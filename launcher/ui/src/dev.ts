@@ -81,6 +81,8 @@ let players: Players = {
 					uuid: 'a',
 					name: 'KitsuneFox',
 					skin: '',
+					slim: false,
+					picture: '',
 					capes: [{ id: 'c', name: 'Sample', url: 'cape', active: false }]
 				}
 			]
@@ -179,7 +181,8 @@ mockIPC(async (command, args: any) => {
 				site: location.origin,
 				settings: {
 					theme: 'system',
-					minimise: false,
+					tray: true,
+					hide_in_game: true,
 					renew: !address.has('by-hand')
 				}
 			};
@@ -192,6 +195,8 @@ mockIPC(async (command, args: any) => {
 			return { job, games, crash: null, link: null };
 		case 'accounts':
 			return players;
+		case 'refresh_account':
+			return players;
 		case 'sign_in':
 			await wait(1500);
 			return (players = {
@@ -203,6 +208,8 @@ mockIPC(async (command, args: any) => {
 						uuid: players.all.length ? 'b' : 'a',
 						name: 'KitsuneFox',
 						skin: '',
+						slim: false,
+						picture: '',
 						capes: []
 					}
 				]
@@ -354,7 +361,15 @@ mockIPC(async (command, args: any) => {
 		case 'add_skin': {
 			const id = String(++count);
 			pictures.set(id, new Uint8Array(args.png).buffer);
-			skins = [{ id, name: args.name, slim: args.slim, active: false, url: id }, ...skins];
+			const made = {
+				id,
+				name: args.name,
+				slim: args.slim,
+				edition: args.edition,
+				active: false,
+				url: id
+			};
+			skins = [made, ...skins];
 			return;
 		}
 		case 'wear':
@@ -365,6 +380,11 @@ mockIPC(async (command, args: any) => {
 		case 'cape_in_game':
 			for (const cape of players.all[0]!.capes) cape.active = cape.id === args.id;
 			return players;
+		case 'player_skin':
+			await wait(500);
+			return { name: args.name, slim: false, url: 'player' };
+		case 'save_skin':
+			return true;
 		case 'delete_skin':
 			skins = skins.filter((s) => s.id !== args.id);
 			return;

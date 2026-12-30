@@ -1,3 +1,24 @@
+## 2026-12-30
+
+### Added
+
+- ModKitsu has a new address: modkitsu.com. The old one leads there.
+- Skins: see yours move (walk, run, wave, jump, dance, sit), search skins that people made public at MineSkin, and share one of yours with a link.
+- The skin of an account and of any player by name, in 3D, for Java and Bedrock Edition.
+- Documentation on the website, and where to download the launcher.
+- The launcher stays in the tray when its window is closed, steps aside while you play, and never runs twice.
+- Ctrl+K finds pages and projects in the launcher too.
+
+### Changed
+
+- Discover puts no site first by itself: ModKitsu, Modrinth and CurseForge are ranked by the same rule.
+- Home and the instances of the launcher have a new look, with a picture of their own for each instance.
+
+### Fixed
+
+- The photo of a Microsoft account shows in the launcher.
+- A right click in the launcher no longer opens the menu of a browser.
+
 ## 2026-12-29
 
 ### Added

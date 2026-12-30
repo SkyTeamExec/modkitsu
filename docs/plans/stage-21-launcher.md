@@ -3,7 +3,7 @@
 Status: **semua tahap sudah dibuat** di `launcher/`, belum dirilis. Yang berbeda dari rencana dan yang belum diuji ada di
 bagian 12. Lisensi tetap diperiksa (bagian 3), dan Luanti tidak ikut rilis pertama.
 
-Launcher desktop untuk Minecraft: Java Edition yang terhubung dengan modkitsu.my.id, ditulis dengan Rust,
+Launcher desktop untuk Minecraft: Java Edition yang terhubung dengan modkitsu.com, ditulis dengan Rust,
 untuk Windows, macOS, dan Linux. Ini "ModKitsu App" di roadmap [design.md](../design.md).
 
 ## 1. Ringkasan permintaan

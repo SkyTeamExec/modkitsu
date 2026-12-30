@@ -7,7 +7,7 @@ regexPaths: ["/v1/projects/[^/]+/similar"]
 tls: true
 externalHTTPS: true # Modrinth and CurseForge
 env:
-  # The Secret "search-env" adds CURSEFORGE_API_KEY.
+  # The Secret "search-env" adds CURSEFORGE_API_KEY and MINESKIN_API_KEY.
   # The migration Job logs in as the owner, from the Secret "search-migrate-env".
   DATABASE_RUNTIME_ROLE: search_app
   OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318

@@ -39,9 +39,16 @@ pub struct Skin {
     pub id: String,
     pub name: String,
     pub slim: bool,
+    /// "java" or "bedrock". A site that does not know yet has only the first.
+    #[serde(default = "java")]
+    pub edition: String,
     pub active: bool,
     /// The address of its PNG on the site.
     pub url: String,
+}
+
+fn java() -> String {
+    "java".into()
 }
 
 /// What a page asks of the API, as the site itself would.
@@ -402,11 +409,12 @@ impl ModKitsu {
         Ok(list.items.into_iter().map(whole).collect())
     }
 
-    pub async fn add_skin(&self, name: &str, slim: bool, png: Vec<u8>) -> Result<()> {
-        let request = self
-            .client
-            .post(self.url("/v1/me/skins"))
-            .query(&[("name", name), ("slim", if slim { "true" } else { "false" })]);
+    pub async fn add_skin(&self, name: &str, slim: bool, edition: &str, png: Vec<u8>) -> Result<()> {
+        let request = self.client.post(self.url("/v1/me/skins")).query(&[
+            ("name", name),
+            ("slim", if slim { "true" } else { "false" }),
+            ("edition", edition),
+        ]);
         self.send(request.header("content-type", "image/png").body(png))
             .await
             .map(drop)

@@ -304,6 +304,7 @@ services:
       EMBED_URL: ${EMBED_URL:-http://embedding:8080}
       EMBED_KEY: ${EMBED_KEY:?see env.sh}
       CURSEFORGE_API_KEY: ${CURSEFORGE_API_KEY:-}
+      MINESKIN_API_KEY: ${MINESKIN_API_KEY:-}
     volumes: [{type: volume, source: certs, target: /tls, read_only: true, volume: {subpath: search}}]
     depends_on:
       certs: {condition: service_completed_successfully}

@@ -6,16 +6,53 @@ mod setup;
 mod state;
 
 use modkitsu_core::settings::{Settings, Theme};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, Wry, webview::PageLoadEvent};
+use tauri::{
+    AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry,
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    webview::PageLoadEvent,
+};
 use tauri_plugin_deep_link::DeepLinkExt;
 
 use state::{Launcher, lock};
 
 fn show(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
+}
+
+/// The icon beside the clock: the way back to a window that is away, and the way to really leave.
+/// Linux tells of no clicks on it, so the menu has both.
+fn tray(app: &tauri::App) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Open ModKitsu Launcher", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let mut icon = TrayIconBuilder::new()
+        .tooltip("ModKitsu Launcher")
+        .menu(&Menu::with_items(app, &[&open, &quit])?)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => show(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show(tray.app_handle());
+            }
+        });
+    if let Some(picture) = app.default_window_icon() {
+        icon = icon.icon(picture.clone());
+    }
+    icon.build(app)?;
+    Ok(())
 }
 
 /// Whether it is a page of this program.
@@ -80,6 +117,7 @@ fn main() {
             }
             app.deep_link().on_open_url(move |event| keep(event.urls()));
             let handle = app.handle();
+            tray(app)?;
             frame(WebviewWindowBuilder::new(
                 handle,
                 "main",
@@ -102,6 +140,21 @@ fn main() {
             .build()?;
             Ok(())
         })
-        .run(context())
-        .expect("the launcher could not start");
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && lock(&window.state::<Launcher>().settings).tray
+            {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
+        .build(context())
+        .expect("the launcher could not start")
+        .run(|_app, _event| {
+            // A click on the icon in the Dock.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                show(_app);
+            }
+        });
 }

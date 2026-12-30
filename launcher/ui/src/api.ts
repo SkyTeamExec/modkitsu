@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { remember } from './remember.ts';
 
 // What app/src/commands.rs answers.
 export type Source = 'modkitsu' | 'modrinth' | 'curseforge';
@@ -6,7 +7,7 @@ export type At = { source: Source; id: string };
 export type Kind = 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader';
 export type Loader = 'vanilla' | 'fabric' | 'quilt' | 'neoforge' | 'forge';
 export type Theme = 'system' | 'light' | 'dark';
-export type Settings = { theme: Theme; minimise: boolean; renew: boolean };
+export type Settings = { theme: Theme; tray: boolean; hide_in_game: boolean; renew: boolean };
 export type About = {
 	version: string;
 	os: 'windows' | 'osx' | 'linux';
@@ -115,7 +116,12 @@ export type Release = {
 	changelog: string;
 	games: string[];
 	loaders: string[];
-	needs: { project: string; version: string | null; required: boolean; incompatible: boolean }[];
+	needs: {
+		project: string;
+		version: string | null;
+		required: boolean;
+		incompatible: boolean;
+	}[];
 };
 export type Tag = {
 	kind: string;
@@ -143,6 +149,9 @@ export type Account = {
 	uuid: string;
 	name: string;
 	skin: string;
+	slim: boolean;
+	/** Of the Xbox profile, empty if there is none to see. */
+	picture: string;
 	capes: { id: string; name: string; url: string; active: boolean }[];
 };
 /** The word of ModKitsu for the offline name, as in core/src/offline.rs. No state means there is none yet. */
@@ -154,7 +163,12 @@ export type Lease = {
 };
 /** Online with Microsoft, offline with the name of ModKitsu, or the demo in builds for trying. */
 export type AuthMode = 'microsoft' | 'offline' | 'demo';
-export type Players = { ready: boolean; demo: boolean; active: string | null; all: Account[] };
+export type Players = {
+	ready: boolean;
+	demo: boolean;
+	active: string | null;
+	all: Account[];
+};
 export type Me = {
 	id: string;
 	username: string;
@@ -164,13 +178,20 @@ export type Me = {
 	rename_after: string | null;
 };
 /** What the pages of the site ask of its API, as in core/src/modkitsu.rs. */
-export type Asked = { method: string; path: string; query: string; kind: string; body: number[] };
+export type Asked = {
+	method: string;
+	path: string;
+	query: string;
+	kind: string;
+	body: number[];
+};
 export type Setup = { version: string; folder: string; there: boolean };
 export type Newer = { version: string; installs: boolean };
 export type Skin = {
 	id: string;
 	name: string;
 	slim: boolean;
+	edition: 'java' | 'bedrock';
 	active: boolean;
 	url: string;
 };
@@ -212,11 +233,11 @@ export const api = {
 	addFiles: ask<Instance | null, One & { kind: Kind }>('add_files'),
 	updates: ask<Update[], One>('updates'),
 	update: ask<Instance, One & { files?: string[] }>('update'),
-	search: ask<Found, { query: Query }>('search'),
-	project: ask<Project, One & { source: Source }>('project'),
-	brief: ask<Project, One & { source: Source }>('brief'),
+	search: remember(ask<Found, { query: Query }>('search')),
+	project: remember(ask<Project, One & { source: Source }>('project')),
+	brief: remember(ask<Project, One & { source: Source }>('brief')),
 	tags: ask<Tag[]>('tags'),
-	releases: ask<Release[], { source: Source; project: string }>('releases'),
+	releases: remember(ask<Release[], { source: Source; project: string }>('releases')),
 	installPack: ask<Instance, OfProject>('install_pack'),
 	/** Saves the file of a release and says where; null if the person changed their mind. */
 	saveRelease: ask<string | null, { source: Source; release: string }>('save_release'),
@@ -229,6 +250,7 @@ export const api = {
 	openFolder: ask<void, One & { folder: string }>('open_folder'),
 	accounts: ask<Players>('accounts'),
 	signIn: ask<Players>('sign_in'),
+	refreshAccount: ask<Players>('refresh_account'),
 	/** Without one it is the account of ModKitsu. */
 	chooseAccount: ask<Players, { uuid: string | null }>('choose_account'),
 	forgetAccount: ask<Players, { uuid: string }>('forget_account'),
@@ -245,7 +267,11 @@ export const api = {
 	/** Sends a file of a project to the address the site gave for it. */
 	sendFile: (to: string, file: ArrayBuffer) => invoke<void>('send_file', file, { headers: { to } }),
 	skins: ask<Skin[]>('skins'),
-	addSkin: ask<void, { name: string; slim: boolean; png: number[] }>('add_skin'),
+	addSkin: ask<void, { name: string; slim: boolean; edition: string; png: number[] }>('add_skin'),
+	/** What a player of Java Edition wears, from Mojang. */
+	playerSkin: ask<{ name: string; slim: boolean; url: string }, { name: string }>('player_skin'),
+	/** Writes it where the person says; false if they changed their mind. */
+	saveSkin: ask<boolean, { name: string; png: number[] }>('save_skin'),
 	wear: ask<void, One>('wear'),
 	deleteSkin: ask<void, One>('delete_skin')
 };

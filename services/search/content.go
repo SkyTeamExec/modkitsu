@@ -203,10 +203,32 @@ func same(a, b []string) bool {
 	return slices.ContainsFunc(a, func(m string) bool { return slices.Contains(b, m) })
 }
 
-// merge takes the best of each site in turn. What a site has twice under one name, such as a
-// project for each loader, stays apart. What comes after a page only completes it.
-func merge(lists ...[]content) []content {
+// match is how much a title is what was asked for: the less, the more.
+func match(q, title string) int {
+	q, title = strings.ToLower(q), strings.ToLower(title)
+	switch {
+	case q == "" || title == q:
+		return 0
+	case strings.HasPrefix(title, q):
+		return 1
+	case !slices.ContainsFunc(strings.Fields(q), func(word string) bool { return !strings.Contains(title, word) }):
+		return 2
+	}
+	return 3
+}
+
+// merge puts what the sites found into one list in which none comes first by itself: by date or
+// downloads if that is asked for, and else what is named as asked, then each site in turn, the one
+// taken by more people first. What a site has twice under one name, such as a project for each
+// loader, stays apart. What comes after a page only completes it.
+func merge(q, order string, lists ...[]content) []content {
 	out := []content{}
+	// Of each in out: the turn in which its first site had it, and the most downloads any site counts.
+	type place struct {
+		turn      int
+		downloads int64
+	}
+	placed := []place{}
 	longest := 0
 	for _, l := range lists {
 		longest = max(longest, len(l))
@@ -230,15 +252,35 @@ func merge(lists ...[]content) []content {
 				}
 				slices.SortFunc(sources, func(a, b at) int { return rank(a) - rank(b) })
 				slices.Sort(all)
+				placed[j].downloads = max(placed[j].downloads, c.Downloads)
 				have.Sources, have.Marks = sources, slices.Compact(all)
 				continue next
 			}
 			if i < contentPage {
 				out = append(out, c)
+				placed = append(placed, place{i, c.Downloads})
 			}
 		}
 	}
-	return out
+	by := make([]int, len(out))
+	for i := range by {
+		by[i] = i
+	}
+	slices.SortStableFunc(by, func(x, y int) int {
+		more := cmp.Compare(placed[y].downloads, placed[x].downloads)
+		switch order {
+		case "downloads":
+			return more
+		case "updated":
+			return out[y].UpdatedAt.Compare(out[x].UpdatedAt)
+		}
+		return cmp.Or(cmp.Compare(match(q, out[x].Title), match(q, out[y].Title)), cmp.Compare(placed[x].turn, placed[y].turn), more)
+	})
+	sorted := make([]content, len(out))
+	for i, j := range by {
+		sorted[i] = out[j]
+	}
+	return sorted
 }
 
 func (a *api) registerContent(mux *http.ServeMux, m *auth.Middleware) {
@@ -246,6 +288,7 @@ func (a *api) registerContent(mux *http.ServeMux, m *auth.Middleware) {
 		mux.Handle(pattern, m.Public(perContentIP, httpx.Handle(h)))
 	}
 	route("GET /v1/content/search", a.searchContent)
+	route("GET /v1/content/skins", a.publicSkins)
 	route("GET /v1/content/{source}/projects/{id}", a.contentProject)
 	route("GET /v1/content/{source}/projects/{id}/versions", a.contentVersions)
 	route("GET /v1/content/{source}/versions/{id}", a.contentVersion)
@@ -355,7 +398,7 @@ func (a *api) searchContent(w http.ResponseWriter, r *http.Request) error {
 		lists[i] = got.items
 		more = more || (ask.page < maxContentPage && len(got.items) > 0 && got.total > ask.page*contentPage)
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": merge(lists...), "more": more, "away": away})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": merge(ask.q, ask.sort, lists...), "more": more, "away": away})
 	return nil
 }
 

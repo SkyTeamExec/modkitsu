@@ -15,8 +15,10 @@ pub enum Theme {
 #[serde(default)]
 pub struct Settings {
     pub theme: Theme,
-    /// Whether the window goes away while the game is on.
-    pub minimise: bool,
+    /// Whether closing the window leaves the launcher in the tray.
+    pub tray: bool,
+    /// Whether the window goes to the tray while the game is on.
+    pub hide_in_game: bool,
     /// Whether a newer launcher is installed without asking, when this one starts.
     pub renew: bool,
 }
@@ -25,7 +27,8 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: Theme::default(),
-            minimise: false,
+            tray: true,
+            hide_in_game: true,
             renew: true,
         }
     }

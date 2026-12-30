@@ -596,6 +596,7 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 			id: string;
 			name: string;
 			slim: boolean;
+			edition?: 'java' | 'bedrock';
 			cape: boolean;
 			active: boolean;
 			created_at: string;

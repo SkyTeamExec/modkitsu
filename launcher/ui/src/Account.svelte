@@ -23,7 +23,7 @@
 	);
 	let now = $derived(
 		player
-			? { name: player.name, src: '', about: 'Plays Minecraft' }
+			? { name: player.name, src: player.picture, about: 'Plays Minecraft' }
 			: ours
 				? { ...ours, about: playsOffline() ? 'Plays offline' : 'ModKitsu' }
 				: { name: 'No account', src: '', about: 'Sign in' }
@@ -78,7 +78,7 @@
 				{@render one(ours.name, ours.src, about, !player, () => choose(null))}
 			{/if}
 			{#each all as a (a.uuid)}
-				{@render one(a.name, '', 'Microsoft, plays Minecraft', a === player, () => choose(a.uuid))}
+				{@render one(a.name, a.picture, 'Microsoft, plays Minecraft', a === player, () => choose(a.uuid))}
 			{/each}
 		</div>
 		<hr />
@@ -129,7 +129,9 @@
 			</p>
 			{#each all as a (a.uuid)}
 				<button type="button" class="one" disabled={app.busy.account} onclick={() => start(a.uuid)}>
-					<Avatar name={a.name} /><span class="words"><b>Play as {a.name}</b></span><Icon name="play" />
+					<Avatar name={a.name} src={a.picture} /><span class="words"><b>Play as {a.name}</b></span><Icon
+						name="play"
+					/>
 				</button>
 			{/each}
 			{#if app.players?.ready}

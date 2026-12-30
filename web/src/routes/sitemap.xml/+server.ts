@@ -1,4 +1,5 @@
 import { TYPES } from '#lib/content.ts';
+import { DOCS } from '#lib/docs.ts';
 import { sitemap, type Entry } from '#lib/seo.ts';
 import { api, ok } from '#lib/server/api.ts';
 import { kept } from '#lib/server/kept.ts';
@@ -13,6 +14,7 @@ const pages = [
 	'/creators',
 	'/developers',
 	'/help',
+	'/docs',
 	'/news',
 	'/changelog'
 ];
@@ -37,6 +39,7 @@ export async function GET(event) {
 	const entries: Entry[] = [
 		...pages.map((path) => ({ path })),
 		...Object.keys(TYPES).map((type) => ({ path: `/search?type=${type}` })),
+		...Object.keys(DOCS).map((doc) => ({ path: `/docs/${doc}` })),
 		...posts.map(({ slug, date }) => ({ path: `/news/${slug}`, changed: date })),
 		...(await projects.get(event))
 	];

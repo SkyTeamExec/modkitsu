@@ -7,6 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use base64::Engine;
 use reqwest::{Client, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -23,6 +24,10 @@ pub struct Servers {
     pub xbox: String,
     pub xsts: String,
     pub minecraft: String,
+    pub profile: String,
+    /// Where Mojang looks up names, and what somebody of that name wears.
+    pub names: String,
+    pub sessions: String,
 }
 
 impl Default for Servers {
@@ -32,6 +37,9 @@ impl Default for Servers {
             xbox: "https://user.auth.xboxlive.com/user/authenticate".into(),
             xsts: "https://xsts.auth.xboxlive.com/xsts/authorize".into(),
             minecraft: "https://api.minecraftservices.com".into(),
+            profile: "https://profile.xboxlive.com".into(),
+            names: "https://api.mojang.com".into(),
+            sessions: "https://sessionserver.mojang.com".into(),
         }
     }
 }
@@ -44,11 +52,26 @@ pub struct Account {
     pub name: String,
     #[serde(default)]
     pub skin: String,
+    /// Whether that skin has the thin arms.
+    #[serde(default)]
+    pub slim: bool,
+    /// The picture of the Xbox profile, empty if there is none to see.
+    #[serde(default)]
+    pub picture: String,
     /// Those that Mojang gave it.
     #[serde(default)]
     pub capes: Vec<Cape>,
     /// When its licence was last seen.
     pub checked: u64,
+}
+
+/// What a player wears.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Worn {
+    pub name: String,
+    pub slim: bool,
+    /// Of the picture.
+    pub url: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -111,6 +134,8 @@ struct Profile {
 struct Skin {
     state: String,
     url: String,
+    #[serde(default)]
+    variant: String,
 }
 #[derive(Debug, Deserialize)]
 struct GivenCape {
@@ -125,15 +150,14 @@ impl Profile {
     fn account(self) -> Account {
         // Mojang still writes http.
         let safe = |url: String| url.replacen("http://", "https://", 1);
-        let skin = self
-            .skins
-            .into_iter()
-            .find(|s| s.state == "ACTIVE")
-            .map(|s| s.url);
+        let skin = self.skins.into_iter().find(|s| s.state == "ACTIVE");
+        let slim = skin.as_ref().is_some_and(|s| s.variant == "SLIM");
         Account {
             uuid: self.id,
             name: self.name,
-            skin: safe(skin.unwrap_or_default()),
+            skin: safe(skin.map(|s| s.url).unwrap_or_default()),
+            slim,
+            picture: String::new(),
             capes: self
                 .capes
                 .into_iter()
@@ -283,7 +307,7 @@ impl Auth {
         .await?;
         let answer = post(
             &self.servers.xsts,
-            json!({"Properties": {"SandboxId": "RETAIL", "UserTokens": [xbox.token]},
+            json!({"Properties": {"SandboxId": "RETAIL", "UserTokens": [&xbox.token]},
                 "RelyingParty": "rp://api.minecraftservices.com/", "TokenType": "JWT"}),
         )
         .await?;
@@ -315,7 +339,8 @@ impl Auth {
             return said("Mojang has not allowed this launcher to sign people in yet.");
         }
         let minecraft: Minecraft = answer.error_for_status()?.json().await?;
-        let account = self.profile(&minecraft.access_token).await?.account();
+        let mut account = self.profile(&minecraft.access_token).await?.account();
+        account.picture = self.gamerpic(&xbox.token).await.unwrap_or_default();
         if let Some(refresh) = tokens.refresh_token {
             self.secrets.set(&account.uuid, &refresh);
         }
@@ -328,10 +353,48 @@ impl Auth {
         Ok((account, minecraft.access_token))
     }
 
+    /// Only for show, so whatever goes wrong here does not stop anybody from signing in.
+    async fn gamerpic(&self, user: &str) -> Option<String> {
+        let answer = self
+            .client
+            .post(&self.servers.xsts)
+            .json(
+                &json!({"Properties": {"SandboxId": "RETAIL", "UserTokens": [user]},
+                "RelyingParty": "http://xboxlive.com", "TokenType": "JWT"}),
+            )
+            .send()
+            .await
+            .ok()?;
+        let xsts: Xbox = answer.error_for_status().ok()?.json().await.ok()?;
+        let hash = xsts.display_claims.xui.first()?.get("uhs")?;
+        let url = format!(
+            "{}/users/me/profile/settings?settings=GameDisplayPicRaw",
+            self.servers.profile
+        );
+        let answer = self
+            .client
+            .get(url)
+            .header("authorization", format!("XBL3.0 x={hash};{}", xsts.token))
+            .header("x-xbl-contract-version", "2")
+            .send()
+            .await
+            .ok()?;
+        let found: Value = answer.error_for_status().ok()?.json().await.ok()?;
+        let picture = found["profileUsers"][0]["settings"][0]["value"].as_str()?;
+        Some(picture.replacen("http://", "https://", 1))
+    }
+
     fn keep(&self, account: &Account) -> Result<()> {
         let mut accounts = self.accounts();
         match accounts.all.iter_mut().find(|a| a.uuid == account.uuid) {
-            Some(known) => known.clone_from(account),
+            Some(known) => {
+                // Changing a skin or cape does not ask Xbox again.
+                let picture = std::mem::take(&mut known.picture);
+                known.clone_from(account);
+                if known.picture.is_empty() {
+                    known.picture = picture;
+                }
+            }
             None => {
                 accounts.active = Some(account.uuid.clone());
                 accounts.all.push(account.clone());
@@ -419,6 +482,55 @@ impl Auth {
             }),
             Err(problem) => Err(problem),
         }
+    }
+
+    /// The skin that a player of Java Edition wears, from Mojang. Nobody needs to be signed in for it.
+    pub async fn player_skin(&self, name: &str) -> Result<Worn> {
+        const UNKNOWN: &str = "No player of Java Edition has that name.";
+        // It becomes part of an address.
+        let plain = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        if name.is_empty() || name.len() > 16 || !name.chars().all(plain) {
+            return said(UNKNOWN);
+        }
+        let url = format!("{}/users/profiles/minecraft/{name}", self.servers.names);
+        let answer = self.client.get(url).send().await?;
+        if matches!(answer.status(), StatusCode::NOT_FOUND | StatusCode::NO_CONTENT) {
+            return said(UNKNOWN);
+        }
+        let who: Value = answer.error_for_status()?.json().await?;
+        let (Some(id), Some(name)) = (who["id"].as_str(), who["name"].as_str()) else {
+            return said(UNKNOWN);
+        };
+        if id.len() != 32 || !id.chars().all(|c| c.is_ascii_hexdigit()) {
+            return said(UNKNOWN);
+        }
+        let url = format!("{}/session/minecraft/profile/{id}", self.servers.sessions);
+        let profile: Value = self
+            .client
+            .get(url)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        let textures = profile["properties"]
+            .as_array()
+            .and_then(|all| all.iter().find(|p| p["name"] == "textures"))
+            .and_then(|p| p["value"].as_str())
+            .and_then(|value| base64::engine::general_purpose::STANDARD.decode(value).ok())
+            .and_then(|json| serde_json::from_slice::<Value>(&json).ok());
+        let skin = textures.as_ref().map(|t| &t["textures"]["SKIN"]);
+        let url = skin
+            .and_then(|s| s["url"].as_str())
+            .map(|url| url.replacen("http://", "https://", 1));
+        let Some(url) = url else {
+            return said(format!("{name} wears a default skin."));
+        };
+        Ok(Worn {
+            name: name.into(),
+            slim: skin.is_some_and(|s| s["metadata"]["model"] == "slim"),
+            url,
+        })
     }
 
     /// Wears one of the account's capes in the game, everywhere, or none.

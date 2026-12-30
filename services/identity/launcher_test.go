@@ -148,6 +148,14 @@ func TestSkins(t *testing.T) {
 	}
 	c.want(t, "POST", "/v1/me/skins?name=x&slim=false", strings.Repeat("x", maxSkinBytes+1), 413, "body_too_large")
 	c.want(t, "POST", "/v1/me/skins?name=&slim=false", skinFile(t, 64, 64), 422, "invalid_name")
+	c.want(t, "POST", "/v1/me/skins?name=x&slim=false&edition=pocket", skinFile(t, 64, 64), 422, "invalid_edition")
+	// A skin for Bedrock is kept and never worn here.
+	stone := c.want(t, "POST", "/v1/me/skins?name=stone&slim=false&edition=bedrock", skinFile(t, 64, 64), 201, "")
+	if stone.s("edition") != "bedrock" {
+		t.Errorf("edition = %q", stone.s("edition"))
+	}
+	c.want(t, "PUT", "/v1/me/skins/active", `{"id":"`+stone.s("id")+`"}`, 404, "not_found")
+	c.want(t, "DELETE", "/v1/me/skins/"+stone.s("id"), "", 204, "")
 	c.want(t, "POST", "/v1/me/skins?name=a%0Ab&slim=false", skinFile(t, 64, 64), 422, "invalid_name")
 	c.want(t, "POST", "/v1/me/skins?name=x&slim=maybe", skinFile(t, 64, 64), 422, "invalid_model")
 

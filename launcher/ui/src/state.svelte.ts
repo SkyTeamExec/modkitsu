@@ -20,7 +20,7 @@ import { aboutLease, linked, type Sample } from './words.ts';
 
 export type View =
 	| { page: 'home' | 'skins' | 'settings' }
-	| { page: 'discover'; kind?: Kind | null; into?: string }
+	| { page: 'discover'; kind?: Kind | null; into?: string; words?: string | undefined }
 	| {
 			page: 'project';
 			source: Source;
@@ -34,7 +34,7 @@ export type View =
 
 export const app = $state({
 	views: [{ page: 'home' }] as View[],
-	settings: { theme: 'system', minimise: false, renew: true } as Settings,
+	settings: { theme: 'system', tray: true, hide_in_game: true, renew: true } as Settings,
 	version: '',
 	os: '',
 	site: '',
@@ -109,12 +109,17 @@ export async function act<T>(name: string, work: () => Promise<T>): Promise<T | 
 /** Replaces the launcher by the newer one. A build without a key for this can only say where it is. */
 export const renew = () =>
 	act('renew', () =>
-		app.newer?.installs ? api.renew() : api.openPage({ url: 'https://modkitsu.my.id/launcher' })
+		app.newer?.installs ? api.renew() : api.openPage({ url: 'https://modkitsu.com/launcher' })
 	);
 
 /** Signs in with Microsoft, in the browser. The new account is the one that plays. */
 export const microsoft = () => act('sign in', async () => (app.players = await api.signIn()));
 /** Uses this account from now on; null is the one of ModKitsu, which only plays offline. */
+export const refresh = () =>
+	api.refreshAccount().then(
+		(players) => (app.players = players),
+		(cause) => console.warn(cause)
+	);
 export const choose = (uuid: string | null) =>
 	act('account', async () => (app.players = await api.chooseAccount({ uuid })));
 
@@ -186,7 +191,11 @@ export async function start() {
 	);
 	await Promise.all([
 		reload(),
-		api.accounts().then((players) => (app.players = players)),
+		api.accounts().then((players) => {
+			app.players = players;
+			// Its picture or skin may be new. Without a connection all stays.
+			if (players.active) refresh();
+		}),
 		lookAtLease(),
 		// Without a connection nobody is signed in to the site, and all else works.
 		api.me().then(

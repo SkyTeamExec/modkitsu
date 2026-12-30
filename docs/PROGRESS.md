@@ -12,7 +12,7 @@
 | 8. Analytics and revenue | stage-08-analytics-revenue | done in the sandbox (compose, real ClickHouse, `deploy/e2e/revenue.sh`); no ad network |
 | 9. Landing page | stage-09-landing | done in the sandbox (compose, Playwright, Lighthouse); GSAP's licence next to AGPL-3.0 needs a lawyer |
 | 10. Hardening | stage-10-hardening | done in the sandbox: every service runs on real k3s, load targets met; no VPS, domain or real accounts yet |
-| 11. New look, Compose and Dokploy | stage-11-look-and-compose | done in the sandbox (Playwright; the stacks as Dokploy rewrites them, behind Traefik); runs on a real Dokploy at modkitsu.my.id since 2026-12-26 (v0.1.0); the owner signed in there, uploads untested |
+| 11. New look, Compose and Dokploy | stage-11-look-and-compose | done in the sandbox (Playwright; the stacks as Dokploy rewrites them, behind Traefik); runs on a real Dokploy since 2026-12-26 (v0.1.0), at modkitsu.my.id until 2026-12-30 and at modkitsu.com since then (the old name redirects its pages and still answers /v1 for older launchers); the owner signed in there, uploads untested |
 | 12. Side navigation, themes, own controls, the fox | stage-12-fox-and-controls | done in the sandbox (Go tests, Playwright with axe in light and dark); the new sign-in providers only against a stand-in |
 | 13. Managed lists, tags, relations, organizations | stage-13-tags-and-organizations | done in the sandbox (Go tests, Playwright with axe in light and dark) |
 | 14. Copy projects from Modrinth | main | done in the sandbox against a stand-in for Modrinth (Go tests, Playwright); its real API was only read, never with a real account |

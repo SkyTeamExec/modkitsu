@@ -331,6 +331,8 @@ mod tests {
                 name: "Kit".into(),
                 skin: String::new(),
                 capes: vec![],
+                slim: false,
+                picture: String::new(),
                 checked: 0,
             },
             token: "token".into(),

@@ -38,7 +38,7 @@
 	const before = seen.get(from);
 	let query = $state<Omit<Query, 'page'>>(
 		before?.query ?? {
-			words: '',
+			words: from.words ?? '',
 			source: (localStorage.getItem('source') as Source | null) || null,
 			kind: from.kind ?? (from.into ? 'mod' : null),
 			game: null,
@@ -94,7 +94,15 @@
 			page: next
 		};
 		let problem = '';
-		const found = await api.search({ query: asked }).catch((cause) => void (problem = String(cause)));
+		// A newer answer to what was shown from before takes its place, unless more was loaded under it.
+		const found = await api
+			.search({ query: asked }, (newer) => {
+				if (mine !== run || next !== 1) return;
+				items = newer.items;
+				more = newer.more;
+				away = newer.away;
+			})
+			.catch((cause) => void (problem = String(cause)));
 		// Somebody typed on meanwhile.
 		if (mine !== run) return;
 		waiting = false;

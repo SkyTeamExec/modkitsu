@@ -37,7 +37,7 @@ jobs:
         with:
           bun-version: 1.5.0
       - if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q libwebkit2gtk-4.1-dev librsvg2-dev libssl-dev
+        run: sudo apt-get update -q && sudo apt-get install -y -q libwebkit2gtk-4.1-dev librsvg2-dev libssl-dev libayatana-appindicator3-dev
       # rust-toolchain.toml says which.
       - run: rustup toolchain install
       - if: runner.os == 'macOS' # "universal" is Tauri's name for both of them

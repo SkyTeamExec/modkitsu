@@ -48,7 +48,7 @@ test('only links to a project mean something', () => {
 });
 
 test('addresses on ModKitsu open in the launcher where it has a page of its own for them', () => {
-	const at = (path: string) => inside(new URL(path, 'https://modkitsu.my.id'));
+	const at = (path: string) => inside(new URL(path, 'https://modkitsu.com'));
 	expect(at('/projects/sodium?loader=fabric')).toEqual({
 		page: 'project',
 		source: 'modkitsu',
@@ -57,6 +57,9 @@ test('addresses on ModKitsu open in the launcher where it has a page of its own 
 	expect(at('/search?type=plugin')).toEqual({ page: 'discover', kind: 'plugin' });
 	expect(at('/search?type=toString')).toEqual({ page: 'discover', kind: null });
 	expect(at('/settings/skins')).toEqual({ page: 'skins' });
+	// From the quick search: what was typed, and projects of the other sites.
+	expect(at('/search?q=fabric%20api')).toEqual({ page: 'discover', kind: null, words: 'fabric api' });
+	expect(at('/projects/modrinth:AANobbMI')).toEqual({ page: 'project', source: 'modrinth', id: 'AANobbMI' });
 	for (const other of ['/projects/sodium/versions', '/projects/', '/projects/a%2Fb', '/users/kit', '/help'])
 		expect(at(other)).toBeUndefined();
 });

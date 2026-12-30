@@ -64,12 +64,15 @@
 		problem = '';
 		const mine = at;
 		try {
-			const found = await api.project(mine);
+			const found = await api.project(mine, (newer) => mine === at && (project = newer));
 			// Another site was chosen meanwhile.
 			if (mine !== at) return;
 			project = found;
 			releases = undefined;
-			const all = await api.releases({ source: mine.source, project: found.id });
+			const all = await api.releases(
+				{ source: mine.source, project: found.id },
+				(newer) => mine === at && (releases = newer)
+			);
 			if (mine === at) releases = all;
 		} catch (cause) {
 			if (mine !== at) return;
@@ -438,7 +441,7 @@
 									add(instance, project!, chosen);
 								}}
 							>
-								<Face src={instance.picture || instance.icon} size="small" />
+								<Face src={instance.picture || instance.icon} size="small" own />
 								<span>
 									<strong>{instance.name}</strong>
 									<span class="muted">

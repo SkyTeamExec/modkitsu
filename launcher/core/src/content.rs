@@ -282,7 +282,7 @@ impl Sites {
     pub fn new(client: Client) -> Self {
         Self {
             client,
-            modkitsu: "https://modkitsu.my.id".into(),
+            modkitsu: "https://modkitsu.com".into(),
         }
     }
 

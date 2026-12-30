@@ -12,7 +12,19 @@
 	const store: Store = {
 		list: async () => ((await (await get('/v1/me/skins')).json()) as { items: Kept[] }).items,
 		picture: async ({ url }) => (await get(url)).blob(),
-		add: (name, slim, png) => action('add', { name, slim: String(slim), png }),
+		add: (name, slim, png, edition) => action('add', { name, slim: String(slim), edition, png }),
+		player: async (name) => {
+			const answer = await fetch(`/settings/skins/player?${new URLSearchParams({ name })}`).catch(() => null);
+			if (!answer?.ok) {
+				const { message } = (await answer?.json().catch(() => null)) ?? {};
+				throw new Error(message ?? 'The skin did not arrive. Try again soon.');
+			}
+			return {
+				name: answer.headers.get('x-skin-name') ?? name,
+				slim: answer.headers.get('x-skin-slim') === 'true',
+				png: await answer.blob()
+			};
+		},
 		wear: ({ id }) => action('wear', { id }),
 		remove: (id) => action('remove', { id }),
 		classic: async (url) => (await get(url)).blob(),
@@ -39,8 +51,7 @@
 </div>
 <p class="muted">
 	Everybody can see the skin you wear on your profile. To wear one in Minecraft: Java Edition, choose it in
-	<a href="/launcher">the launcher</a>. For Bedrock Edition, download it and import the PNG in the game.
-	Minecraft itself only shows capes that Mojang gave to an account.
+	<a href="/launcher">the launcher</a>. Minecraft itself only shows capes that Mojang gave to an account.
 </p>
 <noscript><p>Skins need JavaScript: they are drawn in your browser.</p></noscript>
 

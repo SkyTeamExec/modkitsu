@@ -122,10 +122,11 @@ export function inside({ pathname, searchParams }: URL): View | undefined {
 	if (pathname === '/settings/skins') return { page: 'skins' };
 	if (pathname === '/search') {
 		const kind = searchParams.get('type') ?? '';
-		return { page: 'discover', kind: Object.hasOwn(CONTENT, kind) ? (kind as Kind) : null };
+		const words = searchParams.get('q') ?? undefined;
+		return { page: 'discover', kind: Object.hasOwn(CONTENT, kind) ? (kind as Kind) : null, words };
 	}
-	const id = /^\/projects\/([\w-]{1,64})\/?$/.exec(pathname)?.[1];
-	return id ? { page: 'project', source: 'modkitsu', id } : undefined;
+	const [, site, id] = /^\/projects\/(?:(modrinth|curseforge):)?([\w-]{1,64})\/?$/.exec(pathname) ?? [];
+	return id ? { page: 'project', source: (site as Source | undefined) ?? 'modkitsu', id } : undefined;
 }
 
 /** The project a `modkitsu://project/<name>` link means. A link only ever opens a page. */

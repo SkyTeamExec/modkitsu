@@ -1337,6 +1337,8 @@ export interface paths {
 					name: string;
 					/** @description arms of three pixels instead of four */
 					slim: boolean;
+					/** @description which game it is for */
+					edition?: 'java' | 'bedrock';
 				};
 				header: {
 					'X-CSRF-Token': components['parameters']['csrf'];
@@ -3016,6 +3018,69 @@ export interface paths {
 				};
 				/** @description invalid parameter */
 				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/content/skins': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Skins that people made public at MineSkin */
+		get: {
+			parameters: {
+				query?: {
+					/** @description part of a name */
+					q?: string;
+					/** @description the next of the page before */
+					after?: string;
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description items: name and png; next is empty on the last page */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: {
+								name: string;
+								/** Format: byte */
+								png: string;
+							}[];
+							next: string;
+						};
+					};
+				};
+				/** @description invalid q or after */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description MineSkin does not answer */
+				502: {
 					headers: {
 						[name: string]: unknown;
 					};
@@ -7080,6 +7145,11 @@ export interface components {
 			id: string;
 			name: string;
 			slim: boolean;
+			/**
+			 * @description which game it is for
+			 * @enum {string}
+			 */
+			edition: 'java' | 'bedrock';
 			active: boolean;
 			/** Format: date-time */
 			created_at: string;

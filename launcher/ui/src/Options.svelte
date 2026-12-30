@@ -75,7 +75,7 @@
 
 <form class="panel stack" onsubmit={save}>
 	<div class="look" role="group" aria-label="Picture">
-		<Face src={picture || first.icon} size="big" />
+		<Face src={picture || first.icon} size="big" own />
 		<div>
 			<div class="row">
 				<button type="button" onclick={() => input.click()}><Icon name="upload" />Choose a picture</button>

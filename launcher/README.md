@@ -31,7 +31,7 @@ Needs [Rust](https://rustup.rs), [Bun](https://bun.sh) and what
     cd ui && bun run check && bun run lint && bun run test
 
     http://localhost:5174/dev.html            # after `bun run dev`: the pages in a browser, with pretended data;
-                                              # Discover asks modkitsu.my.id, or SITE=http://localhost:8080;
+                                              # Discover asks modkitsu.com, or SITE=http://localhost:8080;
                                               # `?as=kitsune.mfa` owes a code, `?empty` is signed out,
                                               # `?lease=valid`, `soon`, `expired`, `account_mismatch` or
                                               # `invalid_signature` is the state of the offline name
@@ -43,6 +43,15 @@ On Windows without Rust, WSL (Ubuntu) builds the Windows installer into `launche
 
 A page can only call the commands named in `app/build.rs` and allowed in `app/capabilities/main.json`. A page of the site
 that asks the API for something new needs it in `ALLOWED` in `core/src/modkitsu.rs` too.
+
+## In the tray
+
+Closing the window leaves the launcher running as an icon beside the clock, and it goes there by itself
+while a game is on, coming back when the game ends. Both can be switched off in Settings. The icon opens
+the window and has **Quit**. Starting the launcher again only shows the one that runs.
+
+On Linux this needs `libayatana-appindicator` (the `.deb` asks for it). A desktop that shows no tray icons
+(GNOME without an extension) gets the window back by starting the launcher again.
 
 ## Playing offline
 
@@ -93,7 +102,7 @@ old one end with it.
 ## Releasing it
 
 `.github/workflows/launcher.yml` builds the installers for each release on GitHub and puts them beside it, with
-`launcher.json`: <https://modkitsu.my.id/launcher> offers what it names, and launchers see there that they are old.
+`launcher.json`: <https://modkitsu.com/launcher> offers what it names, and launchers see there that they are old.
 Names below are variables (V) and secrets (S) of the GitHub repository, under Settings, Secrets and variables, Actions.
 All are optional.
 

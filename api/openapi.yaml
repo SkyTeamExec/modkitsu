@@ -455,6 +455,7 @@ paths:
         - $ref: "#/components/parameters/csrf"
         - {name: name, in: query, required: true, schema: {type: string, maxLength: 64}}
         - {name: slim, in: query, required: true, schema: {type: boolean}, description: arms of three pixels instead of four}
+        - {name: edition, in: query, schema: {type: string, enum: [java, bedrock], default: java}, description: which game it is for}
       requestBody:
         required: true
         content:
@@ -974,6 +975,34 @@ paths:
                   more: {type: boolean}
                   away: {type: array, items: {$ref: "#/components/schemas/contentSource"}}
         "422": {description: invalid parameter}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/content/skins:
+    get:
+      summary: Skins that people made public at MineSkin
+      security: []
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 32}, description: part of a name}
+        - {name: after, in: query, schema: {type: string, pattern: "^[0-9a-f]{32}$"}, description: the next of the page before}
+      responses:
+        "200":
+          description: "items: name and png; next is empty on the last page"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, png]
+                      properties:
+                        name: {type: string}
+                        png: {type: string, format: byte}
+                  next: {type: string}
+        "422": {description: invalid q or after}
+        "502": {description: MineSkin does not answer}
         default: {$ref: "#/components/responses/problem"}
   /v1/content/{source}/projects/{id}:
     parameters:
@@ -2204,11 +2233,12 @@ components:
           items: {type: object, required: [source, id], properties: {source: {$ref: "#/components/schemas/contentSource"}, id: {type: string}}}
     skin:
       type: object
-      required: [id, name, slim, active, created_at, url]
+      required: [id, name, slim, edition, active, created_at, url]
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
         slim: {type: boolean}
+        edition: {type: string, enum: [java, bedrock], description: which game it is for}
         active: {type: boolean}
         created_at: {type: string, format: date-time}
         url: {type: string, description: path of its PNG}

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/UnknowUser0/modkitsu/platform/auth"
 )
@@ -116,14 +117,14 @@ func TestContentOfThreeSites(t *testing.T) {
 	api := contentAPI(t, o)
 	var got cards
 	call(t, api, "GET", "search?q=a%26b&type=mod&game_version=1.21.1&loader=fabric&sort=downloads", "", 200, &got)
-	want := []string{"Fox modkitsu:u1 modrinth:f1", "Sodium modrinth:s1 curseforge:39",
-		"Chalk curseforge:32", // of other people than the one at Modrinth
-		"Chalk modrinth:c1", "Sodium (Forge) curseforge:40"}
+	// Most downloads first, whichever site has it.
+	want := []string{"Chalk curseforge:32", // of other people than the one at Modrinth
+		"Sodium modrinth:s1 curseforge:39", "Fox modkitsu:u1 modrinth:f1", "Chalk modrinth:c1", "Sodium (Forge) curseforge:40"}
 	if !slices.Equal(got.names(), want) || !got.More || len(got.Away) != 0 {
 		t.Errorf("got %q, more %v, away %v", got.names(), got.More, got.Away)
 	}
-	if got.Items[2].Downloads != 120_000_000 {
-		t.Errorf("downloads = %d", got.Items[2].Downloads)
+	if got.Items[0].Downloads != 120_000_000 {
+		t.Errorf("downloads = %d", got.Items[0].Downloads)
 	}
 	asked := strings.Join(o.asked, "\n")
 	for _, part := range []string{"query=a%26b", "searchFilter=a%26b", "gameVersion=1.21.1", "modLoaderTypes=%5B4%5D", "gameId=432"} {
@@ -239,10 +240,41 @@ func TestLaterResultsOnlyCompleteAPage(t *testing.T) {
 		}
 		return out
 	}
-	got := merge(nil, list("modrinth", 0, 50), list("curseforge", 30, 50))
+	got := merge("", "relevance", nil, list("modrinth", 0, 50), list("curseforge", 30, 50))
 	both := slices.DeleteFunc(slices.Clone(got), func(c content) bool { return len(c.Sources) < 2 })
 	if len(got) != 40 || len(both) != 20 {
 		t.Errorf("%d results, %d of both, want 40 and 20", len(got), len(both))
+	}
+}
+
+func TestNoSiteComesFirstByItself(t *testing.T) {
+	one := func(source, title string, downloads int64, day int) content {
+		return content{Title: title, Downloads: downloads, UpdatedAt: time.Unix(int64(day)*86400, 0), Marks: []string{source + title}, Sources: []at{{source, title}}}
+	}
+	lists := [][]content{
+		{one("modkitsu", "Force Nether", 0, 3), one("modkitsu", "Tiny", 2, 1)},
+		{one("modrinth", "Fabric API", 300, 2), one("modrinth", "Sodium", 200, 9)},
+		{one("curseforge", "Nether Netherite", 30, 0)},
+	}
+	for _, c := range []struct {
+		q, sort string
+		want    []string
+	}{
+		// Each site gets a turn, and within a turn the one more people took comes first.
+		{"", "relevance", []string{"Fabric API", "Nether Netherite", "Force Nether", "Sodium", "Tiny"}},
+		{"", "downloads", []string{"Fabric API", "Sodium", "Nether Netherite", "Tiny", "Force Nether"}},
+		{"", "updated", []string{"Sodium", "Force Nether", "Fabric API", "Tiny", "Nether Netherite"}},
+		// What was asked for by name leads, wherever it is.
+		{"sodium", "relevance", []string{"Sodium", "Fabric API", "Nether Netherite", "Force Nether", "Tiny"}},
+		{"force nether", "relevance", []string{"Force Nether", "Fabric API", "Nether Netherite", "Sodium", "Tiny"}},
+	} {
+		var got []string
+		for _, found := range merge(c.q, c.sort, lists...) {
+			got = append(got, found.Title)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%q by %s: %v, want %v", c.q, c.sort, got, c.want)
+		}
 	}
 }
 

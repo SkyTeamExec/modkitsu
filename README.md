@@ -15,7 +15,7 @@
 **An open source home for Minecraft: Java Edition content.**<br>
 Find, publish and download mods, plugins, modpacks, resource packs and data packs.
 
-[Website](https://modkitsu.my.id) · [Documentation](docs/README.md) · [Host it yourself](deploy/docker/README.md) · [API](api/openapi.yaml) · [Contribute](CONTRIBUTING.md) · [Discord](https://discord.gg/uwvSB4zKtS)
+[Website](https://modkitsu.com) · [Documentation](docs/README.md) · [Host it yourself](deploy/docker/README.md) · [API](api/openapi.yaml) · [Contribute](CONTRIBUTING.md) · [Discord](https://discord.gg/uwvSB4zKtS)
 
 </div>
 

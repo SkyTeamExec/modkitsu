@@ -32,12 +32,13 @@ type skin struct {
 	ID        uuid.UUID `json:"id"`
 	Name      string    `json:"name"`
 	Slim      bool      `json:"slim"`
+	Edition   string    `json:"edition"`
 	Active    bool      `json:"active"`
 	CreatedAt time.Time `json:"created_at"`
 	URL       string    `json:"url"`
 }
 
-const skinColumns = "id, name, slim, active, created_at, '/v1/users/' || user_id || '/skins/' || id"
+const skinColumns = "id, name, slim, edition, active, created_at, '/v1/users/' || user_id || '/skins/' || id"
 
 // makeSkin accepts what the game does. Coding it anew drops everything else a file can carry.
 func makeSkin(raw []byte, heights ...int) ([]byte, error) {
@@ -91,12 +92,21 @@ func (a *api) addSkin(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "invalid_model", "slim must be true or false")
 		return
 	}
-	a.keepSkin(w, r, slim, false)
+	edition := r.URL.Query().Get("edition")
+	switch edition {
+	case "":
+		edition = "java"
+	case "java", "bedrock":
+	default:
+		invalid(w, "invalid_edition", "edition must be java or bedrock")
+		return
+	}
+	a.keepSkin(w, r, edition, slim, false)
 }
 
-func (a *api) addCape(w http.ResponseWriter, r *http.Request) { a.keepSkin(w, r, false, true) }
+func (a *api) addCape(w http.ResponseWriter, r *http.Request) { a.keepSkin(w, r, "java", false, true) }
 
-func (a *api) keepSkin(w http.ResponseWriter, r *http.Request, slim, cape bool) {
+func (a *api) keepSkin(w http.ResponseWriter, r *http.Request, edition string, slim, cape bool) {
 	name := strings.TrimSpace(r.URL.Query().Get("name"))
 	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 64 || strings.ContainsFunc(name, unsafeInName) {
 		invalid(w, "invalid_name", "name must be 1 to 64 characters on one line")
@@ -142,8 +152,8 @@ func (a *api) keepSkin(w http.ResponseWriter, r *http.Request, slim, cape bool) 
 				return err
 			}
 		}
-		rows, _ := tx.Query(ctx, `INSERT INTO user_skins (id, user_id, name, slim, png, cape) SELECT $1, $2, $3, $4, $5, $7
-			WHERE (SELECT count(*) FROM user_skins WHERE user_id = $2 AND cape = $7) < $6 RETURNING `+skinColumns, id, user, name, slim, picture, maxSkins, cape)
+		rows, _ := tx.Query(ctx, `INSERT INTO user_skins (id, user_id, name, slim, png, cape, edition) SELECT $1, $2, $3, $4, $5, $7, $8
+			WHERE (SELECT count(*) FROM user_skins WHERE user_id = $2 AND cape = $7) < $6 RETURNING `+skinColumns, id, user, name, slim, picture, maxSkins, cape, edition)
 		made, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[skin])
 		return err
 	})
@@ -170,10 +180,11 @@ func (a *api) wearSkin(cape bool) http.HandlerFunc {
 			if err := lockUser(ctx, tx, user); err != nil {
 				return err
 			}
+			// Bedrock takes its skin from a file, so none of those is ever worn here.
 			if _, err := tx.Exec(ctx, "UPDATE user_skins SET active = false WHERE user_id = $1 AND cape = $2 AND active", user, cape); err != nil {
 				return err
 			}
-			tag, err := tx.Exec(ctx, "UPDATE user_skins SET active = true WHERE user_id = $1 AND cape = $2 AND id = $3", user, cape, in.ID)
+			tag, err := tx.Exec(ctx, "UPDATE user_skins SET active = true WHERE user_id = $1 AND cape = $2 AND id = $3 AND edition = 'java'", user, cape, in.ID)
 			if err == nil && tag.RowsAffected() == 0 {
 				return pgx.ErrNoRows
 			}

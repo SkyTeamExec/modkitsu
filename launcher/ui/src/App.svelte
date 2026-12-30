@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
 	import Icon, { type IconName } from '#web/lib/components/Icon.svelte';
-	import Logo from '#web/lib/components/Logo.svelte';
+	import Quick from '#web/lib/components/Quick.svelte';
 	import Sky from '#web/lib/components/Sky.svelte';
 	import Toaster from '#web/lib/components/Toaster.svelte';
 	import Agree from '#web/lib/components/overlays/Confirm.svelte';
@@ -17,6 +17,7 @@
 	import Bar from './Bar.svelte';
 	import Confirm from './Confirm.svelte';
 	import Discover from './Discover.svelte';
+	import { find } from './find.ts';
 	import Home from './Home.svelte';
 	import InstancePage from './InstancePage.svelte';
 	import Jobs from './Jobs.svelte';
@@ -40,6 +41,13 @@
 		['/organizations', 'Organizations', 'organization'],
 		['settings', 'Settings', 'settings']
 	] as const satisfies [string, string, IconName][];
+	// The same, by the addresses that lead there.
+	const quick = pages.map(([to, label, icon]) => ({
+		href:
+			{ home: '/', discover: '/search', skins: '/settings/skins', settings: '#settings' }[to as string] ?? to,
+		label,
+		icon
+	}));
 	// Only the icons are seen then, as in the styles below.
 	const narrow = new MediaQuery('(max-width: 52rem)');
 	let main: HTMLElement;
@@ -78,6 +86,7 @@
 		const to = link.getAttribute('href') ?? '';
 		const project = linked(to);
 		if (project) go({ page: 'project', source: 'modkitsu', id: project });
+		else if (to === '#settings') go({ page: 'settings' });
 		else if (to.startsWith('#')) document.getElementById(to.slice(1))?.scrollIntoView();
 		else open(to, { replace: !!link.closest('[data-sveltekit-reset="false"]') });
 	}
@@ -104,10 +113,12 @@
 <Agree />
 {#if waiting() || loads.now}<Waits />{/if}
 <Walker />
-<Bar />
+<Bar>
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div class="quick" onclick={leave}><Quick pages={quick} {find} /></div>
+</Bar>
 <div class="window">
 	<nav id="nav" aria-label="Main">
-		<div class="brand"><Logo /><span>ModKitsu</span></div>
 		<ul>
 			{#each pages as [to, name, icon] (to)}
 				<li>
@@ -182,6 +193,9 @@
 	:global(:root) {
 		--bar: 2.25rem;
 	}
+	.quick {
+		width: 100%;
+	}
 	.window {
 		display: grid;
 		grid-template-columns: 14rem minmax(0, 1fr);
@@ -189,7 +203,8 @@
 	}
 	nav {
 		display: grid;
-		grid-template: auto 1fr / minmax(0, 1fr);
+		grid-template-rows: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.75rem;
 		min-height: 0;
 		margin: 0 0 0.75rem 0.75rem;
@@ -198,16 +213,6 @@
 		border: 1px solid var(--line);
 		border-radius: 1.1rem;
 		background: var(--panel);
-	}
-	.brand {
-		display: flex;
-		align-items: center;
-		gap: 0.7rem;
-		min-height: 2.75rem;
-		padding-inline: 0.7rem;
-		font-size: 1.25rem;
-		font-weight: 600;
-		letter-spacing: -0.03em;
 	}
 	ul {
 		display: grid;
@@ -304,10 +309,6 @@
 		nav {
 			padding-inline: 0.5rem;
 		}
-		.brand {
-			justify-content: center;
-			padding: 0;
-		}
 		li button,
 		.newer {
 			justify-content: center;
@@ -318,7 +319,6 @@
 			right: 0;
 		}
 		/* Still read aloud. */
-		.brand > span,
 		li button > span,
 		.newer span {
 			position: absolute;

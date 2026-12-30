@@ -7,13 +7,16 @@ export const actions = {
 	add: async (event) => {
 		const { csrf } = await signedIn(event);
 		const form = await event.request.formData();
-		const { name, slim } = read(form, 'name', 'slim');
+		const { name, slim, edition } = read(form, 'name', 'slim', 'edition');
 		const png = form.get('png');
 		if (!(png instanceof File))
 			return fail(422, { problem: { status: 422, code: 'invalid_skin', detail: 'Choose a picture first.' } });
 		const { problem } = await attempt(
 			api(event).POST('/v1/me/skins', {
-				params: { header: csrf, query: { name, slim: slim === 'true' } },
+				params: {
+					header: csrf,
+					query: { name, slim: slim === 'true', edition: edition === 'bedrock' ? 'bedrock' : 'java' }
+				},
 				body: png as unknown as string,
 				bodySerializer: (body) => body as unknown as string,
 				headers: { 'content-type': 'image/png' }

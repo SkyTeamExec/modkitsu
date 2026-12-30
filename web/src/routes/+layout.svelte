@@ -29,7 +29,8 @@
 	const browse: Entry[] = [
 		{ href: '/', label: 'Home', icon: 'home' },
 		{ href: '/search', label: 'Explore', icon: 'search' },
-		{ href: '/charts', label: 'Charts', icon: 'charts' }
+		{ href: '/charts', label: 'Charts', icon: 'charts' },
+		{ href: '/launcher', label: 'Launcher', icon: 'download' }
 	];
 	const types: Entry[] = Object.entries(TYPES).map(([type, { many }]) => ({
 		href: `/search?type=${type}`,
@@ -71,12 +72,12 @@
 			: []
 	);
 	const more: Entry[] = [
-		{ href: '/launcher', label: 'Launcher', icon: 'play' },
 		{ href: '/about', label: 'About', icon: 'fox' },
 		{ href: '/news', label: 'News', icon: 'flag' },
 		{ href: '/changelog', label: 'Changelog', icon: 'calendar' },
 		{ href: '/creators', label: 'For creators', icon: 'upload' },
 		{ href: '/help', label: 'Help', icon: 'help' },
+		{ href: '/docs', label: 'Documentation', icon: 'library' },
 		{ href: '/developers', label: 'Developers', icon: 'code' },
 		{ href: '/legal', label: 'Legal', icon: 'moderation' }
 	];
@@ -89,6 +90,7 @@
 				['/news', 'News'],
 				['/changelog', 'Changelog'],
 				['/help', 'Help'],
+				['/docs', 'Documentation'],
 				['https://discord.gg/uwvSB4zKtS', 'Discord']
 			]
 		],
@@ -298,7 +300,7 @@
 </div>
 
 <div class="dock" role="navigation" aria-label="Shortcuts">
-	{#each [...browse, ...personal.slice(0, 1)] as { href, label, icon } (href)}
+	{#each [...browse.slice(0, 3), ...personal.slice(0, 1)] as { href, label, icon } (href)}
 		<a {href} aria-current={current(href)}>
 			{#if current(href)}<span class="marker" {@attach slideDock}></span>{/if}
 			<Icon name={icon} />{label}

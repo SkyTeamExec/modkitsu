@@ -38,7 +38,8 @@ fn settings_survive_a_restart_and_a_broken_file() {
 
     let dark = Settings {
         theme: Theme::Dark,
-        minimise: true,
+        tray: false,
+        hide_in_game: false,
         renew: false,
     };
     dark.save(&inside).unwrap();
@@ -47,6 +48,10 @@ fn settings_survive_a_restart_and_a_broken_file() {
     // Those of launchers that did not renew themselves yet.
     std::fs::write(inside.join("settings.json"), r#"{"theme":"dark"}"#).unwrap();
     assert!(Settings::load(&inside).renew);
+    // Staying in the tray is how it comes, also for whoever had the old switch off.
+    std::fs::write(inside.join("settings.json"), r#"{"minimise":false}"#).unwrap();
+    let kept = Settings::load(&inside);
+    assert!(kept.tray && kept.hide_in_game);
     assert_eq!(
         fs::read_dir(&inside).unwrap().count(),
         1,

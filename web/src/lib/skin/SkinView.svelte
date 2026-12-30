@@ -1,5 +1,8 @@
 <script lang="ts">
-	import { boxes, CAPE, cape as cloth, pick, rotation, SIZE, type Pixels, type Texel } from './skin.ts';
+	import { untrack } from 'svelte';
+	import { cornersOf, HALF, painter } from './gl.ts';
+	import { posed, type Motion } from './poses.ts';
+	import { boxes, cape as cloth, pick, rotation, type Pixels, type Texel } from './skin.ts';
 	// A player in 3D. It draws only when something changed, so that it costs nothing to look at.
 	type Props = {
 		pixels: Pixels;
@@ -9,6 +12,8 @@
 		/** Parts that are not shown. */
 		hidden?: ReadonlySet<string>;
 		outer?: boolean;
+		/** It moves, over and over. Not while painting: a pixel is found on the player as built. */
+		motion?: Motion;
 		/** Shows where pixels begin and lets them be painted. */
 		layer?: 0 | 1;
 		onpaint?: (where: Texel, first: boolean) => void;
@@ -22,81 +27,30 @@
 		label,
 		hidden = nothing,
 		outer = true,
+		motion = 'stand',
 		layer = 0,
 		onpaint,
 		ondone
 	}: Props = $props();
 
-	const HALF = 18; // of the height that is seen, in pixels of the model
-	const light = { top: 1, front: 0.96, back: 0.9, right: 0.84, left: 0.84, bottom: 0.66 };
 	let canvas: HTMLCanvasElement;
 	let yaw = $state(-0.5);
 	let pitch = $state(0.18);
 	let size = $state({ width: 0, height: 0 });
 	let failed = $state(false);
-	let gl = $state.raw<WebGLRenderingContext | null>(null);
-	let turn: WebGLUniformLocation | null;
-	let scale: WebGLUniformLocation | null;
-	let grid: WebGLUniformLocation | null;
+	let draw = $state.raw<ReturnType<typeof painter>>(null);
 
 	function prepare() {
-		const made = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: false });
-		if (!made) return void (failed = true);
-		const program = made.createProgram();
-		for (const [type, code] of [
-			[
-				made.VERTEX_SHADER,
-				`attribute vec3 place; attribute vec3 look; attribute vec4 edge;
-				uniform mat3 turn; uniform vec2 scale; varying vec3 at; varying vec4 within;
-				void main() { vec3 p = place * turn; gl_Position = vec4(p.xy * scale, -p.z / 60.0, 1.0); at = look; within = edge; }`
-			],
-			[
-				made.FRAGMENT_SHADER,
-				`precision mediump float; uniform sampler2D skin; uniform float grid; varying vec3 at; varying vec4 within;
-				void main() { vec2 spot = clamp(at.xy, within.xy, within.zw);
-				vec4 c = texture2D(skin, spot / vec2(64.0, 96.0)); if (c.a < 0.02) discard;
-				float odd = mod(floor(spot.x) + floor(spot.y), 2.0);
-				gl_FragColor = vec4(mix(c.rgb, vec3(0.5), odd * grid) * at.z, c.a); }`
-			]
-		] as const) {
-			const shader = made.createShader(type)!;
-			made.shaderSource(shader, code);
-			made.compileShader(shader);
-			made.attachShader(program, shader);
-		}
-		made.linkProgram(program);
-		if (!made.getProgramParameter(program, made.LINK_STATUS)) return void (failed = !made.isContextLost());
-		made.useProgram(program);
-		made.bindBuffer(made.ARRAY_BUFFER, made.createBuffer());
-		for (const [name, many, start] of [
-			['place', 3, 0],
-			['look', 3, 12],
-			['edge', 4, 24]
-		] as const) {
-			const where = made.getAttribLocation(program, name);
-			made.enableVertexAttribArray(where);
-			made.vertexAttribPointer(where, many, made.FLOAT, false, 40, start);
-		}
-		made.bindTexture(made.TEXTURE_2D, made.createTexture());
-		for (const [name, value] of [
-			[made.TEXTURE_MIN_FILTER, made.NEAREST],
-			[made.TEXTURE_MAG_FILTER, made.NEAREST],
-			[made.TEXTURE_WRAP_S, made.CLAMP_TO_EDGE],
-			[made.TEXTURE_WRAP_T, made.CLAMP_TO_EDGE]
-		] as const)
-			made.texParameteri(made.TEXTURE_2D, name, value);
-		made.enable(made.DEPTH_TEST);
-		made.enable(made.BLEND);
-		made.blendFuncSeparate(made.SRC_ALPHA, made.ONE_MINUS_SRC_ALPHA, made.ONE, made.ONE_MINUS_SRC_ALPHA);
-		turn = made.getUniformLocation(program, 'turn');
-		scale = made.getUniformLocation(program, 'scale');
-		grid = made.getUniformLocation(program, 'grid');
-		gl = made;
+		// An effect calls this, which may not read what it writes: it would run again and drop the context.
+		const made = painter(canvas);
+		draw = made;
+		// Lost for the moment is not the same as never able.
+		failed = !made && !canvas.getContext('webgl')?.isContextLost();
 	}
 	$effect(() => {
 		prepare();
 		// Graphics drivers restart now and then.
-		const lost = (e: Event) => (e.preventDefault(), (gl = null));
+		const lost = (e: Event) => (e.preventDefault(), (draw = null));
 		canvas.addEventListener('webglcontextlost', lost);
 		canvas.addEventListener('webglcontextrestored', prepare);
 		const watch = new ResizeObserver(([entry]) => {
@@ -109,52 +63,35 @@
 			watch.disconnect();
 			old.removeEventListener('webglcontextlost', lost);
 			old.removeEventListener('webglcontextrestored', prepare);
-			// A page may only have a few of these, and they are not given back by themselves.
-			gl?.getExtension('WEBGL_lose_context')?.loseContext();
+			untrack(() => draw)?.drop();
 		};
 	});
 
+	/** Seconds into the motion; a hidden page asks for no frames, so then it rests. */
+	let time = $state(0);
+	$effect(() => {
+		if (motion === 'stand') return;
+		const from = performance.now();
+		let frame = requestAnimationFrame(function step(now) {
+			time = Math.max(0, now - from) / 1000;
+			frame = requestAnimationFrame(step);
+		});
+		return () => cancelAnimationFrame(frame);
+	});
+
 	let corners = $derived(
-		boxes(slim)
-			.filter((b) => !hidden.has(b.part) && (outer || !b.layer))
-			.flatMap(({ faces }) => faces)
-			.concat(cape ? cloth : [])
-			.flatMap(({ from, across, down, u, v, w, h, side }) =>
-				(
-					[
-						[0, 0],
-						[1, 0],
-						[0, 1],
-						[0, 1],
-						[1, 0],
-						[1, 1]
-					] as const
-				).flatMap(([a, b]) => [
-					...from.map((n, i) => n + a * across[i]! + b * down[i]!),
-					...[u + a * w, v + b * h, light[side]],
-					// Smoothed edges ask a little beyond the face, where the picture shows something else.
-					...[u + 0.1, v + 0.1, u + w - 0.1, v + h - 0.1]
-				])
-			)
+		cornersOf(
+			posed(
+				boxes(slim).filter((b) => !hidden.has(b.part) && (outer || !b.layer)),
+				motion,
+				motion === 'stand' ? 0 : time
+			).concat(cape ? cloth : [])
+		)
 	);
 	$effect(() => {
-		if (!gl || !size.width) return;
+		if (!draw || !size.width) return;
 		const dense = Math.min(devicePixelRatio, 2);
-		canvas.width = size.width * dense;
-		canvas.height = size.height * dense;
-		gl.viewport(0, 0, canvas.width, canvas.height);
-		gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(corners), gl.DYNAMIC_DRAW);
-		const [kind, bytes] = [gl.RGBA, gl.UNSIGNED_BYTE];
-		gl.texImage2D(gl.TEXTURE_2D, 0, kind, SIZE, SIZE + CAPE, 0, kind, bytes, null);
-		gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIZE, SIZE, kind, bytes, new Uint8Array(pixels));
-		if (cape) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, SIZE, SIZE, CAPE, kind, bytes, new Uint8Array(cape));
-		// Columns of its transpose, which `place * turn` undoes.
-		gl.uniformMatrix3fv(turn, false, rotation(yaw, pitch).flat());
-		gl.uniform2f(scale, size.height / size.width / HALF, 1 / HALF);
-		gl.uniform1f(grid, onpaint ? 0.07 : 0);
-		gl.clearColor(0, 0, 0, 0);
-		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-		gl.drawArrays(gl.TRIANGLES, 0, corners.length / 10);
+		draw({ corners, pixels, cape, yaw, pitch, grid: !!onpaint }, size.width * dense, size.height * dense);
 	});
 
 	let action: 'paint' | 'turn' | null = null;
@@ -199,6 +136,11 @@
 	/** Shows its back, where a cape is. */
 	export function behind() {
 		yaw = Math.PI - 0.5;
+	}
+	/** Faces the person again. */
+	export function facing() {
+		yaw = -0.5;
+		pitch = 0.18;
 	}
 	/** Shows its other side. */
 	export function around() {

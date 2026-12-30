@@ -11,7 +11,20 @@
 	import { play } from '#lib/motion.ts';
 	import Icon from './Icon.svelte';
 	// Goes anywhere from the keyboard: pages by name, projects through the search service.
-	let { pages }: { pages: Entry[] } = $props();
+	type Hit = Entry & { note: string };
+	/** `find` says which projects a name stands for; the launcher looks on more sites. */
+	let {
+		pages,
+		find = ours
+	}: { pages: Entry[]; find?: (text: string, signal: AbortSignal) => Promise<Hit[]> } = $props();
+	async function ours(text: string, signal: AbortSignal): Promise<Hit[]> {
+		return (await search(text, signal)).map(({ slug, title, type }) => ({
+			href: `/projects/${slug}`,
+			label: title,
+			icon: type as ProjectType,
+			note: TYPES[type as ProjectType].one
+		}));
+	}
 	let dialog: HTMLDialogElement;
 	let input: HTMLInputElement;
 	let list: HTMLElement;
@@ -64,17 +77,8 @@
 		const stop = new AbortController();
 		const timer = setTimeout(async () => {
 			// If this fails, the last entry still leads to the search page, which says what is wrong.
-			const found = await search(to, stop.signal);
-			if (stop.signal.aborted) return;
-			answer = {
-				to,
-				items: found.map(({ slug, title, type }) => ({
-					href: `/projects/${slug}`,
-					label: title,
-					icon: type as ProjectType,
-					note: TYPES[type as ProjectType].one
-				}))
-			};
+			const items = await find(to, stop.signal);
+			if (!stop.signal.aborted) answer = { to, items };
 		}, 150);
 		return () => {
 			clearTimeout(timer);

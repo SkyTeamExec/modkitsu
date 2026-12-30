@@ -51,6 +51,7 @@ type api struct {
 	ix       *indexer
 	modrinth modrinth
 	sites    map[string]site // outside of ModKitsu, by source
+	gallery  *gallery        // public skins
 }
 
 type item struct {

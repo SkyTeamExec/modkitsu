@@ -8,7 +8,7 @@ import { agree, inspectBoth, main, open, signIn, test, unique } from './helpers.
 test('a skin is drawn, worn, seen by others and deleted', async ({ page, browser }, info) => {
 	const name = `skin-${unique()}`;
 	await signIn(page, name, '/settings/skins');
-	await expect(page.getByRole('heading', { name: 'Free skins' })).toBeVisible();
+	await expect(page.getByRole('radio', { name: 'Free skins' })).toBeVisible();
 	await page.getByRole('button', { name: 'Draw a skin' }).click();
 	const model = page.getByLabel('Your skin on a player, to paint on');
 	await expect(model).toBeVisible();
@@ -31,7 +31,8 @@ test('a skin is drawn, worn, seen by others and deleted', async ({ page, browser
 	await expect(page.getByText('You wear this')).toBeVisible();
 	await inspectBoth(page, info, `skins-${info.project.name}`);
 
-	const capes = page.getByRole('radiogroup', { name: 'Cape' });
+	await page.getByText('Capes', { exact: true }).click();
+	const capes = page.getByRole('radiogroup', { name: 'Cape', exact: true });
 	const ours = capes.getByRole('radio', { name: 'ModKitsu' });
 	await ours.focus();
 	await page.keyboard.press('Space');
@@ -59,6 +60,7 @@ test('a skin is drawn, worn, seen by others and deleted', async ({ page, browser
 	await agree(page, 'Delete');
 	await expect(page.getByRole('button', { name: 'Forest fox' })).toBeHidden();
 	// One of the free ones becomes one's own when it is worn.
+	await page.getByText('Free skins', { exact: true }).click();
 	await page.getByRole('button', { name: 'Knight', exact: true }).click();
 	await page.getByRole('button', { name: 'Wear it' }).click();
 	await expect(page.getByText('You wear this')).toBeVisible();
@@ -95,13 +97,15 @@ test('drawing is left as it was found, and the default skins are there', async (
 	await page.getByRole('button', { name: 'Wear it' }).click();
 	await expect(page.getByText('You wear this')).toBeVisible();
 
-	const capes = page.getByRole('radiogroup', { name: 'Cape' });
+	await page.getByText('Capes', { exact: true }).click();
+	const capes = page.getByRole('radiogroup', { name: 'Cape', exact: true });
 	for (const name of ['ModKitsu', 'No cape', 'ModKitsu']) {
 		await capes.getByText(name).click();
 		await expect(capes.getByRole('radio', { name })).toBeChecked();
 	}
 	await expect(capes.getByRole('radio')).toHaveCount(2);
 
+	await page.getByText('Free skins', { exact: true }).click();
 	await page.getByRole('button', { name: 'Steve Default' }).click();
 	await page.getByRole('button', { name: 'Alex Default' }).click();
 	await expect(page.getByText('Slim arms')).toBeVisible();
@@ -115,6 +119,23 @@ test('drawing is left as it was found, and the default skins are there', async (
 	await page.getByRole('button', { name: 'Cancel' }).first().click();
 	await expect(page.getByRole('heading', { name: 'Viking' })).toBeVisible();
 	await expect(picked('Viking')).toBeVisible();
+});
+
+test('a skin for Bedrock is saved as a file, and never worn', async ({ page }) => {
+	await signIn(page, `stone-${unique()}`, '/settings/skins');
+	await page.getByText('Bedrock Edition', { exact: true }).click();
+	await expect(page.getByRole('radio', { name: 'Capes' })).toBeHidden();
+	await page.getByRole('button', { name: 'Draw a skin' }).click();
+	await page.getByLabel('Name', { exact: true }).fill('Stone fox');
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Stone fox' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Wear it' })).toBeHidden();
+	const file = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Save for Bedrock' }).click();
+	expect((await file).suggestedFilename()).toBe('Stone fox.png');
+	// It is not one of Java's.
+	await page.getByText('Java Edition', { exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Stone fox', exact: true })).toBeHidden();
 });
 
 test('the launcher is signed in only by who is asked, and gets a token that works', async ({

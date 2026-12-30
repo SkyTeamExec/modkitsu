@@ -143,14 +143,30 @@
 		</label>
 		<label class="line">
 			<span>
-				<strong>Get out of the way</strong>
-				<span class="muted">The window goes to the taskbar while you play, and comes back afterwards.</span>
+				<strong>Keep running when closed</strong>
+				<span class="muted">
+					Closing the window leaves the launcher beside the clock. Quit from its icon there.
+				</span>
 			</span>
 			<input
 				type="checkbox"
 				role="switch"
-				checked={app.settings.minimise}
-				onchange={(e) => save({ minimise: e.currentTarget.checked })}
+				checked={app.settings.tray}
+				onchange={(e) => save({ tray: e.currentTarget.checked })}
+			/>
+		</label>
+		<label class="line">
+			<span>
+				<strong>Hide while you play</strong>
+				<span class="muted">
+					The window goes to that icon when the game starts, and comes back when you leave it.
+				</span>
+			</span>
+			<input
+				type="checkbox"
+				role="switch"
+				checked={app.settings.hide_in_game}
+				onchange={(e) => save({ hide_in_game: e.currentTarget.checked })}
 			/>
 		</label>
 		<label class="line">
@@ -175,7 +191,7 @@
 			Mojang or Microsoft. Free software under the GNU AGPL 3.0.
 		</p>
 		<div class="row">
-			<button type="button" onclick={() => open('https://modkitsu.my.id')}>Open ModKitsu</button>
+			<button type="button" onclick={() => open('https://modkitsu.com')}>Open ModKitsu</button>
 			<button type="button" onclick={() => show('/help')}>Help</button>
 			<button type="button" onclick={() => show('/news')}>News</button>
 			<button type="button" onclick={() => show('/charts')}>Charts</button>

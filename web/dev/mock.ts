@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Readable } from 'node:stream';
 import type { components, paths } from '../src/lib/api/schema.d.ts';
+import free from '../src/lib/skin/free.json';
 import { fee } from '../src/lib/payouts.ts';
 import { hash, newId, sampleData, type Data } from './data.ts';
 
@@ -244,8 +245,8 @@ on('POST', '/v1/auth/launcher', (call) => {
 
 // Skins
 
-const skin = ({ user_id, id, name, slim, active, created_at }: Data['skins'][number]) => ({
-	...{ id, name, slim, active, created_at },
+const skin = ({ user_id, id, name, slim, edition = 'java', active, created_at }: Data['skins'][number]) => ({
+	...{ id, name, slim, edition, active, created_at },
 	url: `/v1/users/${user_id}/skins/${id}`
 });
 const skinsOf = (id: string, cape: boolean) => db.skins.filter((s) => s.user_id === id && s.cape === cape);
@@ -267,7 +268,8 @@ for (const [kind, cape] of [
 		check(fits, cape ? 'invalid_cape' : 'invalid_skin');
 		const made = {
 			...{ user_id, id: newId(), name: call.query.get('name') ?? '', cape },
-			...{ slim: call.query.get('slim') === 'true', active: false, created_at: now() }
+			...{ slim: call.query.get('slim') === 'true', active: false, created_at: now() },
+			edition: call.query.get('edition') === 'bedrock' ? ('bedrock' as const) : ('java' as const)
 		};
 		db.blobs.set(made.id, data);
 		db.skins.unshift(made);
@@ -275,7 +277,7 @@ for (const [kind, cape] of [
 	});
 	on('PUT', `/v1/me/${kind}/active`, (call) => {
 		const mine = skinsOf(call.user().id, cape);
-		if (!mine.some((s) => s.id === call.body.id)) throw missing();
+		if (!mine.some((s) => s.id === call.body.id && s.edition !== 'bedrock')) throw missing();
 		for (const s of mine) s.active = s.id === call.body.id;
 		return undefined as never;
 	});
@@ -477,6 +479,13 @@ const atModrinth = [
 	},
 	...{ downloads: 48_213 - i * 41_002, followers: 312 - i * 268, updated_at: now() }
 }));
+// Skins that are at MineSkin in production; here a few of the free ones stand for them.
+on('GET', '/v1/content/skins', (call) => {
+	const q = (call.query.get('q') ?? '').toLowerCase();
+	const items = free.filter((s) => s.name.toLowerCase().includes(q)).slice(0, 12);
+	return { items: items.map(({ name, png }) => ({ name, png })), next: '' };
+});
+
 // Only the launcher asks for projects of other sites, and this data has none.
 on('GET', '/v1/content/{source}/projects/{id}', () => {
 	throw new Refusal(404, 'not_found');

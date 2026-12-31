@@ -203,6 +203,9 @@
 		);
 		skins = [...own, ...given.flat()];
 	}
+	// Somewhere else one was added, or another is worn. What fails here is seen at the next visit.
+	const again = () =>
+		Promise.all([load(), !locked && loadCapes()]).catch((cause) => console.warn('skins', cause));
 	async function loadCapes() {
 		const known = new Map(capes.map((c) => [c.id, c.pixels]));
 		const mine = await Promise.all(
@@ -267,6 +270,10 @@
 				})
 		)
 	);
+	$effect(() => {
+		window.addEventListener('news', again);
+		return () => window.removeEventListener('news', again);
+	});
 
 	/** Adds one and looks at it. */
 	async function add(name: string, slim: boolean, pixels: Pixels, into: Edition = edition) {

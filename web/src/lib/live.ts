@@ -79,7 +79,10 @@ export function follow(query: string, fast: boolean) {
 		for (const form of begun) if (!form.isConnected) begun.delete(form);
 		const busy = begun.size || document.querySelector('form [aria-invalid]');
 		due = busy ? setTimeout(renew, 3000) : undefined;
-		if (!busy) void refresh();
+		if (busy) return;
+		void refresh();
+		// For what is not among the data of a page.
+		window.dispatchEvent(new Event('news'));
 	}
 	// Several changes come together. Everybody who looks at a project hears of it at once.
 	const heard = (name: string) => {

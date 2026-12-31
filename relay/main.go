@@ -4,7 +4,7 @@
 //
 //	RELAY_TOKEN=<token> modkitsu-relay --url https://modkitsu.com --listen :25560
 //
-// The token is needed once; an admin gets it from the admin page.
+// The code is needed once; an admin gets it from the admin page. Another one registers it anew.
 package main
 
 import (
@@ -14,6 +14,7 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -46,6 +47,8 @@ type state struct {
 	Sign ed25519.PrivateKey `json:"sign_key"`
 	Cert []byte             `json:"certificate"`
 	Key  []byte             `json:"certificate_key"`
+	// Used is the hash of the last code it was started with, which stays in the environment.
+	Used []byte `json:"used,omitempty"`
 }
 
 func main() {
@@ -72,21 +75,50 @@ func run(ctx context.Context) error {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if s.ID == uuid.Nil { // new, or its registration did not succeed
-		token := os.Getenv("RELAY_TOKEN")
-		if token == "" {
-			return errors.New("not registered yet: set RELAY_TOKEN to the token from the admin page")
-		}
-		if s, err = enroll(ctx, *url, token, func(s state) error { return save(*path, s) }); err != nil {
+	token := os.Getenv("RELAY_TOKEN")
+	used := sha256.Sum256([]byte(token))
+	switch {
+	case token != "" && !bytes.Equal(used[:], s.Used): // new, or registered anew after it was removed
+		fresh, err := enroll(ctx, *url, token, func(s state) error { return save(*path+".try", s) })
+		switch {
+		case err == nil:
+			s = fresh
+		case errors.Is(err, errRefused) && s.ID != uuid.Nil:
+			// Relays of before remember no code: this is the one they are registered with.
+			slog.WarnContext(ctx, "the code was not taken, going on as the relay it is", "error", err)
+		case errors.Is(err, errRefused):
+			return wait(ctx, err)
+		default:
 			return err
 		}
+		s.Used = used[:]
+		if err := save(*path, s); err != nil {
+			return err
+		}
+		_ = os.Remove(*path + ".try")
+	case s.ID == uuid.Nil:
+		return wait(ctx, errors.New("not registered yet: set RELAY_TOKEN to the code from the admin page"))
 	}
 	r, err := newRelay(s)
 	if err != nil {
 		return err
 	}
-	return r.serve(ctx, *listen)
+	if err := r.serve(ctx, *listen); errors.Is(err, errRemoved) {
+		return wait(ctx, err)
+	} else if err != nil {
+		return err
+	}
+	return nil
 }
+
+// wait is for what only a person can change. To exit would make Docker start it again and again.
+func wait(ctx context.Context, reason error) error {
+	slog.ErrorContext(ctx, "waiting: make a new code on the admin page and start this relay with it", "reason", reason)
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+var errRefused = errors.New("the code was refused")
 
 func save(path string, s state) error {
 	b, err := json.Marshal(s)
@@ -147,11 +179,15 @@ func enroll(ctx context.Context, base, token string, keep func(state) error) (s 
 		ID     uuid.UUID `json:"relay_id"`
 		Detail string    `json:"detail"`
 	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(&out); err != nil || res.StatusCode != http.StatusCreated {
+	err = json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(&out)
+	if err == nil && res.StatusCode == http.StatusUnauthorized {
+		return s, fmt.Errorf("%w: %s", errRefused, out.Detail)
+	}
+	if err != nil || res.StatusCode != http.StatusCreated {
 		return s, fmt.Errorf("register: %s: %s", res.Status, out.Detail)
 	}
 	s.ID = out.ID
-	return s, keep(s)
+	return s, nil
 }
 
 func (s state) certificate() (tls.Certificate, error) {

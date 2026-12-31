@@ -246,6 +246,9 @@ mockIPC(async (command, args: any) => {
 			args.lines.onmessage([]);
 			args.lines.onmessage(['[Server thread/INFO]: Starting', '[Server thread/INFO]: Done (2.1s)!']);
 			return new Promise(() => {});
+		case 'live':
+			if (args.on) args.lines.onmessage([]);
+			return args.on && new Promise(() => {});
 		case 'server_file':
 			return new TextEncoder().encode('motd=Hello\n').buffer;
 		case 'put_server_file':
@@ -317,8 +320,8 @@ mockIPC(async (command, args: any) => {
 				{ version: '0.20.1', stable: true }
 			];
 		case 'search': {
-			const { words, source, kind, game, loaders, categories, sort, page } = args.query;
-			const asked = new URLSearchParams({ q: words, sort, page });
+			const { words, source, kind, game, loaders, categories, sort, page, after } = args.query;
+			const asked = new URLSearchParams({ q: words, sort, page, ...(sort !== 'relevance' && { after }) });
 			if (kind) asked.set('type', kind);
 			if (source) asked.set('source', source);
 			if (game) asked.set('game_version', game);

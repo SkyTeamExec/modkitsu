@@ -48,9 +48,10 @@ func Memory(name string) int {
 	return 0
 }
 
-// Traffic is what the network cards carried since the machine started.
-func Traffic() (received, sent int64) {
-	b, _ := os.ReadFile("/proc/net/dev")
+// Traffic is what the network cards carried since the machine started, or since the container that a
+// process runs in did: "self" is the one that asks.
+func Traffic(pid string) (received, sent int64) {
+	b, _ := os.ReadFile("/proc/" + pid + "/net/dev")
 	return traffic(string(b))
 }
 

@@ -184,14 +184,18 @@ export async function start() {
 	({ version: app.version, os: app.os, site: app.site, settings: app.settings } = about);
 	wake();
 	// Without a connection, or while GitHub is down, this one goes on.
-	api.newer().then(
-		(newer) => {
-			app.newer = newer;
-			// Only now, when nothing was begun yet: it starts the launcher again.
-			if (newer?.installs && app.settings.renew && !app.job && !Object.keys(app.busy).length) renew();
-		},
-		(cause) => console.warn(cause)
-	);
+	const newer = () =>
+		api
+			.newer()
+			.then((found) => (app.newer = found ?? app.newer))
+			.catch(console.warn);
+	void newer().then(() => {
+		// Only now, when nothing was begun yet: it starts the launcher again. One that somebody built is theirs.
+		const idle = !app.job && !Object.keys(app.busy).length;
+		if (app.newer?.installs && app.settings.renew && about.version !== '0.1.0' && idle) void renew();
+	});
+	// It may stay in the tray for days. Then the button says so.
+	setInterval(newer, 3 * 3600_000);
 	await Promise.all([
 		reload(),
 		api.accounts().then((players) => {

@@ -180,9 +180,9 @@ func newService(s settings) (service.Service, error) {
 			n.pool = pool // Routes runs before any event is consumed.
 			(&api{pool: pool, live: news}).register(mux, m)
 		},
-		Background: func(ctx context.Context, pool *pgxpool.Pool, _ jetstream.JetStream) {
+		Background: func(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream) {
 			var wg sync.WaitGroup
-			wg.Go(func() { news.run(ctx, pool) })
+			wg.Go(func() { news.run(ctx, pool, js.Conn()) })
 			n.send(ctx, pool)
 			wg.Wait()
 		},

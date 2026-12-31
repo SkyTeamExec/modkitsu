@@ -39,7 +39,7 @@
 <style>
 	ul {
 		display: flex;
-		overflow-x: auto;
+		overflow: auto hidden;
 		padding: 0;
 		border-bottom: 1px solid var(--line);
 		list-style: none;

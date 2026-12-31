@@ -165,7 +165,7 @@ func (c curseforge) search(ctx context.Context, w wish) ([]content, int, error) 
 		return nil, 0, nil // its modpacks have a form of their own
 	}
 	query := url.Values{"gameId": {strconv.Itoa(curseMinecraft)}, "sortField": {curseSorts[w.sort]}, "sortOrder": {"desc"},
-		"pageSize": {strconv.Itoa(contentWindow)}, "index": {strconv.Itoa((w.page - 1) * contentPage)}}
+		"pageSize": {strconv.Itoa(contentWindow)}, "index": {strconv.Itoa(w.offset)}}
 	if class != 0 {
 		query.Set("classId", strconv.Itoa(class))
 	}
@@ -201,13 +201,28 @@ func (c curseforge) search(ctx context.Context, w wish) ([]content, int, error) 
 		return nil, 0, err
 	}
 	out := make([]content, 0, len(found.Data))
-	for _, m := range found.Data {
+	for i, m := range found.Data {
 		// Among everything are modpacks, worlds and more that has no place here.
 		if c := m.content(); c.Type != "" {
+			c.seat = i
 			out = append(out, c)
 		}
 	}
 	return out, found.Pagination.TotalCount, nil
+}
+
+// named are the projects with a slug: one for each class at most.
+func (c curseforge) named(ctx context.Context, slug string) ([]content, error) {
+	var found struct{ Data []curseMod }
+	query := url.Values{"gameId": {strconv.Itoa(curseMinecraft)}, "slug": {slug}}
+	err := c.do(ctx, http.MethodGet, "/v1/mods/search?"+query.Encode(), nil, &found)
+	out := []content{}
+	for _, m := range found.Data {
+		if c := m.content(); c.Type != "" {
+			out = append(out, c)
+		}
+	}
+	return out, err
 }
 
 func (c curseforge) project(ctx context.Context, id string) (content, error) {

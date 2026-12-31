@@ -1702,7 +1702,15 @@ function fleet(): Fleet {
 		].map(([name, country, players], i, all) => ({
 			...{ id: relayIds[i]!, name: String(name), country: String(country), country_fixed: i === 3 },
 			...{ address: `${String(country).toLowerCase()}.relay.example.net:25560`, version: '1' },
-			...{ draining: false, enrolled: true, online: i < 3, nodes: i < 3 ? 1 : 0, players: Number(players) },
+			...{
+				draining: false,
+				enrolled: true,
+				token: null,
+				token_until: null,
+				online: i < 3,
+				nodes: i < 3 ? 1 : 0,
+				players: Number(players)
+			},
 			figures:
 				i < 3
 					? { cpu_percent: 7 + i * 4, memory_mb: 310 + i * 60, memory_total_mb: 960, latency_ms: 14 + i * 71 }
@@ -1939,6 +1947,8 @@ const hour = (call: Call<never>) => {
 			memory_mb: 900 + i,
 			received_bytes: 20_000 + 9_000 * Math.sin(i / 9),
 			sent_bytes: 90_000 + 40_000 * Math.sin(i / 15),
+			received_total: 7_200_000 + 20_000 * i,
+			sent_total: 31_000_000 + 90_000 * i,
 			disk_mb: 1380 + i / 5,
 			read_bytes: 400_000 + 390_000 * Math.sin(i / 11),
 			written_bytes: 900_000 + 700_000 * Math.sin(i / 23)
@@ -2099,6 +2109,7 @@ on('GET', '/v1/content/search', (call) => {
 			...{ followers: 0, loaders: FITS[type], marks: [], sources: [{ source: siteOf(p), id: p.id }] }
 		})),
 		more: found.length > from + 8,
+		next: '',
 		away: []
 	};
 });
@@ -2253,12 +2264,19 @@ on('POST', '/v1/admin/fleet/relays', (call) => {
 			...call.body,
 			version: '',
 			draining: false,
-			enrolled: false
+			enrolled: false,
+			token: 'sample',
+			token_until: days(7)
 		},
 		...{ online: false, nodes: 0, players: 0, last_seen_at: null, created_at: now() }
 	} as Items<'/v1/admin/fleet/relays'>;
 	run(call).relays.push(made);
 	return { ...made, token: 'sample' } as unknown as Answer<'/v1/admin/fleet/relays', 'POST'>;
+});
+on('POST', '/v1/admin/fleet/relays/{id}/token', (call) => {
+	const relay = one((f) => f.relays, call);
+	Object.assign(relay, { token: `sample-${newId().slice(0, 8)}`, token_until: days(7) });
+	return { id: relay.id, token: relay.token! };
 });
 on('PATCH', '/v1/admin/fleet/relays/{id}', (call) => {
 	run(call);

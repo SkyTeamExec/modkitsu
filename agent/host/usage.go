@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -15,23 +16,46 @@ import (
 	"github.com/UnknowUser0/modkitsu/platform/nodeproto"
 )
 
-// containerGroup is the control group a server's container runs in, "" if unknown.
-func containerGroup(ctx context.Context, s nodeproto.Server) string {
+// containerPID is the first process of a server's container, "" if unknown.
+func containerPID(ctx context.Context, s nodeproto.Server) string {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	pid, err := run(ctx, "/usr/bin/"+s.Runtime, "inspect", "--format", "{{.State.Pid}}", unit(s.ID))
 	if err != nil {
 		return ""
 	}
-	if n, err := strconv.Atoi(strings.TrimSpace(pid)); err != nil || n < 1 {
+	pid = strings.TrimSpace(pid)
+	if n, err := strconv.Atoi(pid); err != nil || n < 1 {
 		return ""
 	}
-	b, err := os.ReadFile(filepath.Join("/proc", strings.TrimSpace(pid), "cgroup"))
+	return pid
+}
+
+// groupOf is the control group a process runs in, "" if unknown.
+func groupOf(pid string) string {
+	b, err := os.ReadFile(filepath.Join("/proc", pid, "cgroup"))
 	if err != nil {
 		return ""
 	}
 	_, group, _ := strings.Cut(strings.TrimSpace(string(b)), "0::")
 	return group
+}
+
+var counted sync.Map // start of a server -> true, once systemd was asked to count its traffic
+
+// traffic is what systemd counted for a unit, nil if it does not. Then it is asked to, once for each start.
+func (h Host) traffic(ctx context.Context, name string, property map[string]string) *nodeproto.Traffic {
+	received, err := strconv.ParseInt(property["IPIngressBytes"], 10, 64) // "[not set]", or the most there is
+	sent, err2 := strconv.ParseInt(property["IPEgressBytes"], 10, 64)
+	if err == nil && err2 == nil {
+		return &nodeproto.Traffic{Received: received, Sent: sent}
+	}
+	if _, asked := counted.LoadOrStore(property["InvocationID"], true); !asked {
+		if _, err := h.systemctl(ctx, "set-property", "--runtime", name, "IPAccounting=yes"); err != nil {
+			slog.WarnContext(ctx, "traffic of a server is not counted", "unit", name, "error", err)
+		}
+	}
+	return nil
 }
 
 type spent struct {

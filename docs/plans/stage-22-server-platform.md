@@ -40,7 +40,7 @@ Berbeda dari rencana di bawah:
 6. Relay: tidak ada jalur WebSocket untuk node yang UDP-nya ditutup, tidak ada PROXY protocol (server tidak melihat
    IP pemain), dan tidak ada batas bandwidth. Hanya ada satu batas bersama (512) untuk koneksi yang belum
    menunjukkan tiket. Relay saling terhubung: pemain masuk lewat relay tercepat, bisa diteruskan lewat relay kedua di
-   dekat node, dan pindah ke relay lain tanpa keluar dari game saat satu relay mati (belum dirilis). Selama game berjalan, program lain di komputer pemain bisa memakai pintu lokal launcher.
+   dekat node, dan pindah ke relay lain tanpa keluar dari game saat satu relay mati (dirilis di v0.12.0). Selama game berjalan, program lain di komputer pemain bisa memakai pintu lokal launcher.
 7. Unggahan file lewat launcher ditampung di memori.
 8. Plan hanya membatasi node, server dan pemain relay (keputusan pemilik): RAM, disk dan snapshot adalah milik mesin user.
 9. Langganan tidak punya tabel sendiri: `user_plans` ditambah `renews`, dan `invoices` menyimpan order PayPal. Kejadian

@@ -278,6 +278,93 @@ func TestNoSiteComesFirstByItself(t *testing.T) {
 	}
 }
 
+// What one site shows far down, or not at all, still belongs to the card: "Force Nether" was only of
+// ModKitsu until somebody typed its name.
+func TestCardsKnowEverySite(t *testing.T) {
+	o := &outside{answers: map[string]string{
+		"POST /indexes/projects/search": `{"hits":[{"id":"u1","slug":"force-nether","title":"Force Nether","type":"mod","downloads":3},{"id":"u2","slug":"ours","title":"Ours","type":"mod"}],"estimatedTotalHits":2}`,
+		"GET /v2/search":                `{"total_hits":0,"hits":[]}`,
+		"GET /v2/projects": `[{"id":"m1","slug":"force-nether","title":"Force Nether","project_type":"mod","downloads":40,"team":"t1","updated":"2026-12-01T00:00:00Z"},
+			{"id":"m2","slug":"chalk","title":"Chalk","project_type":"mod","team":"t2","downloads":70}]`,
+		"GET /v2/teams": `[[{"team_id":"t1","user":{"username":"kitsune"}}],[{"team_id":"t2","user":{"username":"DaFuqs"}}]]`,
+		"GET /v1/mods/search": `{"pagination":{"totalCount":0},"data":[{"id":7,"gameId":432,"classId":6,"name":"Force Nether","slug":"force-nether","authors":[{"name":"Kitsune"}],"downloadCount":900},
+			{"id":8,"gameId":432,"classId":6,"name":"Chalk","slug":"chalk","authors":[{"name":"mortuusars"}],"downloadCount":5}]}`,
+	}}
+	api := contentAPI(t, o)
+	var got cards
+	call(t, api, "GET", "search?type=mod&source=", "", 200, &got)
+	want := []string{"Force Nether modkitsu:u1 modrinth:m1 curseforge:7", "Chalk curseforge:8", "Ours modkitsu:u2"}
+	slices.Sort(want)
+	names := got.names()
+	if slices.Sort(names); !slices.Equal(names, want) {
+		t.Errorf("got %q", names)
+	}
+	for _, c := range got.Items {
+		if c.ID == "u1" && (c.Downloads != 900 || c.UpdatedAt.Year() != 2026) {
+			t.Errorf("%d downloads, updated %s: want the most and the latest of all sites", c.Downloads, c.UpdatedAt)
+		}
+	}
+	// Without the others it is still there.
+	delete(o.answers, "GET /v2/projects")
+	delete(o.answers, "GET /v1/mods/search")
+	if call(t, api, "GET", "search?type=mod", "", 200, &got); len(got.Items) != 2 {
+		t.Errorf("got %q", got.names())
+	}
+}
+
+// The next page goes on where the one before ended, instead of beginning with each site's best again.
+func TestSortedPagesGoOn(t *testing.T) {
+	list := func(source string, from, count, step int) (out []content) {
+		for i := range count {
+			id := strconv.Itoa(i)
+			out = append(out, content{Title: source + id, Downloads: int64(from - i*step), Marks: []string{source + id}, Sources: []at{{source, id}}, seat: i})
+		}
+		return out
+	}
+	many, few := list("modrinth", 1000, 60, 1), list("curseforge", 990, 60, 20)
+	few[1].Marks = many[40].Marks // one project, of which Modrinth counts fewer
+	var all []int64
+	var after [2]int
+	for range 3 {
+		window := func(l []content, from int) []content {
+			part := slices.Clone(l[min(from, len(l)):min(from+contentWindow, len(l))])
+			for i := range part {
+				part[i].seat = i
+			}
+			return part
+		}
+		a, b := window(many, after[0]), window(few, after[1])
+		got, used := sorted("downloads", [][]content{a, b}, []bool{after[0]+contentWindow >= 60, after[1]+contentWindow >= 60})
+		if len(got) != contentPage {
+			t.Fatalf("%d results", len(got))
+		}
+		after[0], after[1] = after[0]+used[0], after[1]+used[1]
+		for _, c := range got {
+			all = append(all, c.Downloads)
+		}
+	}
+	if !slices.IsSortedFunc(all, func(a, b int64) int { return int(b - a) }) {
+		t.Errorf("not in order: %v", all)
+	}
+
+	o := &outside{answers: map[string]string{
+		"POST /indexes/projects/search": `{"hits":[],"estimatedTotalHits":0}`, "GET /v2/projects": `[]`,
+		"GET /v2/search": `{"total_hits":70,"hits":[{"project_id":"a","slug":"a","title":"A","project_type":"mod","downloads":9},{"project_id":"b","slug":"b","title":"B","project_type":"mod","downloads":8}]}`,
+	}}
+	api := contentAPI(t, o)
+	var got struct {
+		cards
+		Next string
+	}
+	call(t, api, "GET", "search?type=mod&sort=downloads&after=0.10.0", "", 200, &got)
+	if !strings.Contains(strings.Join(o.asked, " "), "offset=10") || got.Next != "0.60.0" || !got.More {
+		t.Errorf("asked %v, next %q, more %v", o.asked, got.Next, got.More)
+	}
+	for _, bad := range []string{"after=1.2", "after=-1.0.0", "after=0.0.10001", "after=a.b.c"} {
+		call(t, api, "GET", "search?type=mod&sort=downloads&"+bad, "", 422, nil)
+	}
+}
+
 func TestContentOfCurseforge(t *testing.T) {
 	file := func(id, kind, url, more string) string {
 		return `{"id":` + id + `,"modId":39,"isAvailable":true,"fileStatus":4,"releaseType":` + kind + `,"displayName":"V` + id + `","fileName":"a.jar","downloadUrl":` + url +

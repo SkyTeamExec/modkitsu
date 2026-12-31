@@ -117,12 +117,13 @@ All are optional.
 | --- | --- | --- |
 | `MODKITSU_MS_CLIENT_ID` (V) | Signing in with Microsoft | Nobody can play, so a release gets no installers |
 | `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (S) | Signs updates | The launcher says that there is a new version and opens the download page |
-| `MODKITSU_UPDATE_PUBKEY` (V) | The launcher installs only updates of this key | The same |
+| `MODKITSU_UPDATE_PUBKEY` (V) | The launcher installs only updates of this key; `app/update.pub` holds the same for who builds it at home | The same |
 
 - **Microsoft:** register an application in Microsoft Entra for personal accounts only, with the redirect address
   `http://localhost` of the platform "Mobile and desktop applications"; the one for signing in to the site will do. Then
   ask for the Minecraft API at <https://aka.ms/mce-reviewappid>; until that is granted, Mojang answers 403.
 - **Updates:** `scripts/update-key.ps1` (run it yourself, once) makes both keys and stores all three names. Keep the private one safe: launchers that are
   out there accept no other. With them a launcher renews itself when it is opened, or by a button where that is
-  switched off in its settings.
+  switched off in its settings. It asks again every three hours, and then only shows the button. One that somebody
+  built (version 0.1.0) never replaces itself unasked. A new key belongs in `app/update.pub` too.
 - Windows and macOS warn before they open an installer without a certificate, which costs money at both.

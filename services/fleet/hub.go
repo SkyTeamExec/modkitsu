@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/UnknowUser0/modkitsu/platform/event"
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
 	"github.com/UnknowUser0/modkitsu/platform/nodeproto"
 )
@@ -105,7 +106,11 @@ func (a *api) agent(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	a.hub.join(node, c)
-	defer a.hub.leave(node, c)
+	event.Changed(ctx, a.viewers(ctx, node)...)
+	defer func() {
+		a.hub.leave(node, c)
+		event.Changed(ctx, a.viewers(ctx, node)...)
+	}()
 	a.deliverQueued(ctx, node, c)
 	a.tellRelayed(ctx, node)
 

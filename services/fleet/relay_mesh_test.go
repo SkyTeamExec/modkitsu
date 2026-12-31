@@ -493,10 +493,13 @@ func TestRelayMesh(t *testing.T) {
 	a.want(t, owner, "GET", "/v1/admin/fleet/relays/"+near.id+"/metrics", "", 403, "")
 	a.want(t, admin, "GET", "/v1/admin/fleet/relays/"+near.id+"/metrics?range=2y", "", 422, "invalid_range")
 	a.want(t, admin, "GET", "/v1/admin/fleet/relays/"+uuid.NewString()+"/metrics", "", 404, "")
+	// What the relays carry here stays inside the machine, which they do not count.
+	a.Exec(t, `UPDATE relay_samples SET received_bytes = received_bytes + 7000, sent_bytes = sent_bytes + 3000
+		WHERE relay_id = $1 AND at = (SELECT min(at) FROM relay_samples WHERE relay_id = $1)`, near.id)
 	for _, span := range []string{"1h", "24h", "7d", "30d"} {
 		m := a.want(t, admin, "GET", "/v1/admin/fleet/relays/"+near.id+"/metrics?range="+span, "", 200, "")
 		items := m.Body["items"].([]any)
-		if len(items) == 0 || m.Body["received_total"].(float64) <= 0 {
+		if len(items) == 0 || m.Body["received_total"].(float64) < 7000 || m.Body["sent_total"].(float64) < 3000 {
 			t.Fatalf("%s: %v", span, m.Body)
 		}
 		if i := items[0].(map[string]any); i["memory_mb"].(float64) <= 0 || i["latency_ms"].(float64) <= 0 {

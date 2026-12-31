@@ -105,7 +105,7 @@ export type Project = {
 	/** Everywhere it is, this one first. */
 	sources: At[];
 };
-export type Found = { items: Project[]; more: boolean; away: Source[] };
+export type Found = { items: Project[]; more: boolean; next: string; away: Source[] };
 export type Release = {
 	source: Source;
 	id: string;
@@ -142,6 +142,8 @@ export type Query = {
 	categories: string[];
 	sort: 'relevance' | 'downloads' | 'updated';
 	page: number;
+	/** Where the page before ended, for an order all sites share. */
+	after: string;
 };
 export type World = { folder: string; played: number };
 /** One of Microsoft that owns the game. */
@@ -271,6 +273,11 @@ export const api = {
 		const lines = new Channel<string[]>();
 		lines.onmessage = tell;
 		return invoke<void>('console', { turn, server, lines });
+	},
+	live: (turn: number, on: boolean, tell: (lines: string[]) => void) => {
+		const lines = new Channel<string[]>();
+		lines.onmessage = tell;
+		return invoke<void>('live', { turn, on, lines });
 	},
 	serverFile: ask<ArrayBuffer, { server: string; query: string }>('server_file'),
 	putServerFile: (server: string, query: string, file: ArrayBuffer) =>

@@ -29,8 +29,8 @@ export function save(link: HTMLAnchorElement): boolean {
 }
 
 let turn = Date.now();
-/** The console of a server, as lib of web/ opens it. There is one at a time. */
-class Console {
+/** The console of a server or the news of changes, as lib of web/ opens them. There is one of each at a time. */
+class Stream {
 	static readonly [Symbol.toStringTag] = 'EventSource';
 	static readonly CLOSED = 2;
 	readyState = 0;
@@ -38,45 +38,47 @@ class Console {
 	onmessage?: (e: { data: string }) => void;
 	onerror?: () => void;
 	#turn = 0;
-	#server: string;
+	#server?: string;
 	#again?: ReturnType<typeof setTimeout>;
 	constructor(path: string) {
-		this.#server = /^\/v1\/servers\/([^/]+)\/console$/.exec(path)![1]!;
+		// None for /v1/live.
+		this.#server = /^\/v1\/servers\/([^/]+)\/console$/.exec(path)?.[1];
 		// Whoever makes it says what to call only afterwards.
 		this.#again = setTimeout(() => void this.#read());
 	}
 	async #read() {
 		const mine = (this.#turn = ++turn);
 		const over = (state: number) => {
-			if (this.readyState === Console.CLOSED || this.#turn !== mine) return;
+			if (this.readyState === Stream.CLOSED || this.#turn !== mine) return;
 			this.readyState = state;
-			this.onerror?.();
+			// Before it is told, as whoever hears it may close this.
 			if (state === 0) this.#again = setTimeout(() => void this.#read(), 3000);
+			this.onerror?.();
 		};
 		let opened = false;
-		await api
-			.console(mine, this.#server, (lines) => {
-				if (this.readyState === Console.CLOSED) return;
-				if (!opened) {
-					opened = true;
-					this.readyState = 1;
-					this.onopen?.();
-				}
-				for (const data of lines) this.onmessage?.({ data });
-			})
+		const tell = (lines: string[]) => {
+			if (this.readyState === Stream.CLOSED) return;
+			if (!opened) {
+				opened = true;
+				this.readyState = 1;
+				this.onopen?.();
+			}
+			for (const data of lines) this.onmessage?.({ data });
+		};
+		await (this.#server ? api.console(mine, this.#server, tell) : api.live(mine, true, tell))
 			// What the site refused is not tried again; a connection that broke is.
 			.then(
 				() => over(0),
-				() => over(opened ? 0 : Console.CLOSED)
+				() => over(opened ? 0 : Stream.CLOSED)
 			);
 	}
 	close() {
-		this.readyState = Console.CLOSED;
+		this.readyState = Stream.CLOSED;
 		clearTimeout(this.#again);
-		void api.console(++turn, null, () => {});
+		void (this.#server ? api.console(++turn, null, () => {}) : api.live(++turn, false, () => {}));
 	}
 }
-window.EventSource = Console as unknown as typeof EventSource;
+window.EventSource = Stream as unknown as typeof EventSource;
 
 window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 	// An action of the open page, from lib/upload.ts.

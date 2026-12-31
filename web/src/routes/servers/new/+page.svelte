@@ -57,7 +57,7 @@
 
 <div class="stack page">
 	<div class="stack top">
-		<div class="row"><a class="button back" href="/servers"><Icon name="left" />Back</a></div>
+		<div class="row"><a class="button back" data-back href="/servers"><Icon name="left" />Back</a></div>
 		<h1>New server</h1>
 	</div>
 	{#if !ready.length}

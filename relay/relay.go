@@ -113,6 +113,8 @@ func (r *relay) run(ctx context.Context, tcp net.Listener, udp *quic.Listener) e
 	return r.keep(ctx)
 }
 
+var errRemoved = errors.New("this relay was removed from ModKitsu, or registered anew on another machine")
+
 // keep holds the connection to ModKitsu. Players who are in stay in without it.
 func (r *relay) keep(ctx context.Context) error {
 	for attempt := 0; ; attempt++ {
@@ -122,7 +124,7 @@ func (r *relay) keep(ctx context.Context) error {
 			return ctx.Err()
 		}
 		if websocket.CloseStatus(err) == nodeproto.RevokedStatus {
-			return errors.New("this relay was removed from ModKitsu")
+			return errRemoved
 		}
 		slog.WarnContext(ctx, "connection to ModKitsu lost", "error", err)
 		if time.Since(started) > time.Minute {

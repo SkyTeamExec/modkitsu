@@ -83,6 +83,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("collections/*/projects/*", &["PUT", "DELETE"]),
     ("comments/*", &["DELETE"]),
     ("content/search", &["GET"]),
+    ("content/skins", &["GET"]),
     ("followers", &["GET"]),
     ("me", &["GET", "PATCH", "DELETE"]),
     ("loaders", &["GET"]),
@@ -336,6 +337,12 @@ impl ModKitsu {
                 .await?,
         )
         .await
+    }
+
+    /// Says each time that something of whoever is signed in changed, but not what.
+    pub async fn live(&self) -> Result<reqwest::Response> {
+        let url = Url::parse(&self.url("/v1/live")).map_err(|e| Error::Said(e.to_string()))?;
+        well(self.as_page(Method::GET, url).await?.send().await?).await
     }
 
     /// A file on a server. `query` names it, as `path=`.

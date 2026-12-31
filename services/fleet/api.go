@@ -42,6 +42,7 @@ type route struct {
 // an API token.
 func (a *api) routes() []route {
 	user := &auth.Rule{Role: auth.RoleUser}
+	quiet := &auth.Rule{Role: auth.RoleUser, Quiet: true}
 	admin := &auth.Rule{Role: auth.RoleAdmin}
 	return []route{
 		{"GET /v1/listings", nil, a.listListings},
@@ -92,8 +93,8 @@ func (a *api) routes() []route {
 		{"GET /v1/agent/transfers/{token}", nil, a.agentFetch},
 		{"PUT /v1/agent/transfers/{token}", nil, a.agentSend},
 		{"GET /v1/servers/{id}/console", user, a.readConsole},
-		{"POST /v1/servers/{id}/console", user, a.typeConsole},
-		{"POST /v1/servers/{id}/relay-ticket", user, a.joinServer},
+		{"POST /v1/servers/{id}/console", quiet, a.typeConsole},
+		{"POST /v1/servers/{id}/relay-ticket", quiet, a.joinServer},
 		{"POST /v1/relay/enroll", nil, a.enrollRelay},
 		{"GET /v1/relay", nil, a.serveRelay},
 		{"GET /v1/admin/fleet/relays", admin, a.listRelays},
@@ -101,6 +102,7 @@ func (a *api) routes() []route {
 		{"GET /v1/admin/fleet/relays/{id}", admin, a.getRelay},
 		{"GET /v1/admin/fleet/relays/{id}/metrics", admin, a.relayMetrics},
 		{"PATCH /v1/admin/fleet/relays/{id}", admin, a.patchRelay},
+		{"POST /v1/admin/fleet/relays/{id}/token", admin, a.recodeRelay},
 		{"DELETE /v1/admin/fleet/relays/{id}", admin, a.deleteRelay},
 		{"GET /agent.sh", nil, a.getInstaller},
 		{"GET /agent/{file}", nil, a.getAgent},

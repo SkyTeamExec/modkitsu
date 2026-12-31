@@ -196,11 +196,12 @@ async fn breaking(most: usize) -> (String, String, Arc<Mutex<Node>>) {
                 let (mut at, mut passed) = (received, 0);
                 loop {
                     let again = node.lock().unwrap().heard[at..].to_vec();
-                    if !again.is_empty() {
+                    // No frame of a node is larger, and the launcher takes none that is.
+                    for data in again.chunks(32 << 10) {
                         way.write_u8(0).await.ok()?;
-                        way.write_u32(again.len() as u32).await.ok()?;
-                        way.write_all(&again).await.ok()?;
-                        at += again.len();
+                        way.write_u32(data.len() as u32).await.ok()?;
+                        way.write_all(data).await.ok()?;
+                        at += data.len();
                     }
                     let kind = way.read_u8().await.ok()?;
                     let mut data = vec![0; way.read_u32().await.ok()? as usize];

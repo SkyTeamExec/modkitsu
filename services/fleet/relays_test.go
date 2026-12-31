@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -338,11 +339,57 @@ func TestRelay(t *testing.T) {
 	a.want(t, owner, "PATCH", path, `{"relay":false}`, 200, "")
 	within10s(t, "the node stays at the relays without need", func() bool { nodes, _, _ := online(); return nodes == 0 })
 	a.want(t, admin, "DELETE", "/v1/admin/fleet/relays/"+first.id, "", 204, "")
-	gone := make(chan struct{})
-	go func() { _ = first.process.Wait(); close(gone) }()
-	select {
-	case <-gone:
-	case <-time.After(10 * time.Second):
-		t.Fatal("a removed relay goes on")
+	listens := func(r *running) bool {
+		c, err := net.Dial("tcp", r.address)
+		if err == nil {
+			_ = c.Close()
+		}
+		return err == nil
 	}
+	within10s(t, "a removed relay goes on", func() bool { return !listens(first) })
+	// It waits for a person instead of being started again and again.
+	if err := first.process.Process.Signal(syscall.Signal(0)); err != nil {
+		t.Fatalf("a removed relay exits: %v", err)
+	}
+
+	// Its machine still has the old keys. With the code of another relay it is that one.
+	again := a.want(t, admin, "POST", "/v1/admin/fleet/relays", `{"name":"again","address":"`+first.address+`"}`, 201, "")
+	relays := "/v1/admin/fleet/relays/" + again.S("id")
+	a.want(t, owner, "GET", relays, "", 403, "")
+	if got := a.want(t, admin, "GET", relays, "", 200, "").S("token"); got != again.S("token") {
+		t.Fatalf("the code to copy is %q", got)
+	}
+	a.want(t, owner, "POST", relays+"/token", "", 403, "")
+	a.want(t, admin, "POST", "/v1/admin/fleet/relays/"+first.id+"/token", "", 404, "")
+	fresh := a.want(t, admin, "POST", relays+"/token", "", 201, "").S("token")
+	enroll := `","sign_key":"` + strings.Repeat("A", 43) + `=","pin":"` + strings.Repeat("a", 64) + `"}`
+	a.want(t, nil, "POST", "/v1/relay/enroll", `{"token":"`+again.S("token")+enroll, 401, "invalid_token")
+	_ = first.process.Process.Kill()
+	_ = first.process.Wait()
+	first.process = first.start(fresh)
+	on := func() bool {
+		is := a.want(t, admin, "GET", relays, "", 200, "")
+		return is.Body["online"] == true && is.Body["token"] == nil
+	}
+	within10s(t, "a relay with a new code did not come online", on)
+
+	// Started again with a code that is used by now, it is still the same relay.
+	_ = first.process.Process.Kill()
+	_ = first.process.Wait()
+	within10s(t, "a stopped relay stays online", func() bool { return !on() })
+	first.process = first.start(fresh)
+	within10s(t, "a relay did not come back with its keys", on)
+	_ = first.process.Process.Kill()
+	_ = first.process.Wait()
+	within10s(t, "a stopped relay stays online", func() bool { return !on() })
+	first.process = first.start("made-up")
+	within10s(t, "a wrong code cost a relay its keys", on)
+
+	// Another machine takes its place.
+	other := a.want(t, admin, "POST", relays+"/token", "", 201, "").S("token")
+	if a.want(t, admin, "GET", relays, "", 200, "").Body["online"] != true {
+		t.Fatal("a new code cut off a relay")
+	}
+	a.want(t, nil, "POST", "/v1/relay/enroll", `{"token":"`+other+enroll, 201, "")
+	within10s(t, "the machine before goes on", func() bool { return !listens(first) })
 }

@@ -57,8 +57,9 @@
 	.way {
 		margin-bottom: 0.75rem;
 	}
-	/* The launcher has a way back on every page. */
-	.site :global(a.back) {
+	/* The launcher has a way back on every page. What has a list of its own leads there instead. */
+	.site :global(a.back:not([data-back])),
+	.site:has(:global([data-back])) .way {
 		display: none;
 	}
 </style>

@@ -2,10 +2,11 @@
 	import type { Kind, Project, Query, Source } from './api.ts';
 	import type { View } from './state.svelte.ts';
 	type Seen = {
-		query: Omit<Query, 'page'>;
+		query: Omit<Query, 'page' | 'after'>;
 		items: Project[];
 		more: boolean;
 		page: number;
+		after: string;
 	};
 	/** Whoever comes back from a project finds the search as they left it. */
 	const seen = new WeakMap<View, Seen>();
@@ -36,7 +37,7 @@
 	const from = untrack(() => view);
 	const { into } = from;
 	const before = seen.get(from);
-	let query = $state<Omit<Query, 'page'>>(
+	let query = $state<Omit<Query, 'page' | 'after'>>(
 		before?.query ?? {
 			words: from.words ?? '',
 			source: (localStorage.getItem('source') as Source | null) || null,
@@ -69,12 +70,13 @@
 	let items = $state<Project[]>(before?.items ?? []);
 	let more = $state(before?.more ?? false);
 	let page = $state(before?.page ?? 1);
+	let after = before?.after ?? '';
 	let waiting = $state(!before);
 	let away = $state<Source[]>([]);
 	let failed = $state('');
 	let run = 0;
 	$effect(() => () => {
-		if (items.length) seen.set(from, { query: $state.snapshot(query), items, more, page });
+		if (items.length) seen.set(from, { query: $state.snapshot(query), items, more, page, after });
 	});
 
 	async function look(next: number) {
@@ -91,7 +93,8 @@
 				: query.kind === 'mod' && target.loader !== 'vanilla'
 					? [target.loader]
 					: [],
-			page: next
+			page: next,
+			after: next === 1 ? '' : after
 		};
 		let problem = '';
 		// A newer answer to what was shown from before takes its place, unless more was loaded under it.
@@ -100,6 +103,7 @@
 				if (mine !== run || next !== 1) return;
 				items = newer.items;
 				more = newer.more;
+				after = newer.next;
 				away = newer.away;
 			})
 			.catch((cause) => void (problem = String(cause)));
@@ -111,6 +115,7 @@
 		if (!found) return;
 		items = join(next === 1 ? [] : items, found.items);
 		more = found.more;
+		after = found.next;
 		page = next;
 	}
 	let timer: ReturnType<typeof setTimeout>;

@@ -173,6 +173,11 @@ func TestNativeServerLifecycle(t *testing.T) {
 	if states, _ := h.States(t.Context()); len(states) != 1 || states[0].Reason != nodeproto.CrashError {
 		t.Fatalf("states after a crash: %+v", states)
 	}
+	// One that ended by itself is not told to stop: its next start would read that.
+	power("start")
+	wait(nodeproto.Running)
+	time.Sleep(3 * time.Second)
+	wait(nodeproto.Running)
 
 	if err := h.Delete(ctx, spec.ID); err != nil {
 		t.Fatal(err)

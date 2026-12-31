@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/quic-go/webtransport-go"
 
 	"github.com/UnknowUser0/modkitsu/platform/auth"
+	"github.com/UnknowUser0/modkitsu/platform/event"
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
 	"github.com/UnknowUser0/modkitsu/platform/testkit/svctest"
 )
@@ -96,6 +98,22 @@ func TestLiveEvents(t *testing.T) {
 	next(t, own, "notifications")
 	a.want(t, user, "POST", "/v1/me/notifications/read", `{"ids":[]}`, 204, "")
 	next(t, own, "notifications")
+	// Another service told that something of theirs changed; it may take a moment until this one listens.
+	nc, _, err := event.Connect(a.NATSURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer nc.Close()
+	tell := event.Live(nc, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { event.Changed(r.Context(), user.ID, user.ID) }))
+	svctest.Eventually(t, "news of a change", func() bool {
+		tell.ServeHTTP(nil, httptest.NewRequest("POST", "/", nil))
+		select {
+		case got := <-own:
+			return got == "notifications"
+		case <-time.After(300 * time.Millisecond):
+			return false
+		}
+	})
 	select {
 	case got := <-staff:
 		t.Errorf("a moderator heard %q, which is not theirs", got)

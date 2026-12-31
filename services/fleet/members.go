@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/UnknowUser0/modkitsu/platform/event"
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
 )
 
@@ -223,6 +224,7 @@ func (a *api) addMember(kind string) func(http.ResponseWriter, *http.Request) er
 		if err != nil {
 			return err
 		}
+		event.Changed(r.Context(), append(a.viewers(r.Context(), s.id), in.UserID)...)
 		w.WriteHeader(http.StatusCreated)
 		return nil
 	}
@@ -265,6 +267,7 @@ func (a *api) changeMember(kind string) func(http.ResponseWriter, *http.Request)
 		if slices.Contains(in.Revoked, permJoin) {
 			a.hub.kick(func(p slot) bool { return p.User == in.UserID && (p.Server == s.id || p.node == s.id) })
 		}
+		event.Changed(r.Context(), append(a.viewers(r.Context(), s.id), in.UserID)...)
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
@@ -313,6 +316,7 @@ func (a *api) removeMember(kind string) func(http.ResponseWriter, *http.Request)
 		}
 		a.hub.shut(user)
 		a.hub.kick(func(p slot) bool { return p.User == user && (p.Server == s.id || p.node == s.id) })
+		event.Changed(r.Context(), append(a.viewers(r.Context(), s.id), user)...)
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}

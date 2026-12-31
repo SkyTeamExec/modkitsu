@@ -83,6 +83,8 @@ pub struct Launcher {
     pub link: Mutex<Option<String>>,
     /// Which console is read: a page counts its wishes, and only the last one goes on.
     pub console: watch::Sender<u64>,
+    /// The same for the news of changes.
+    pub live: watch::Sender<u64>,
     /// Two jobs could write the same file, so they wait for each other.
     turn: tokio::sync::Mutex<()>,
     now: Mutex<Option<Now>>,
@@ -124,6 +126,7 @@ impl Launcher {
             crash: Mutex::default(),
             link: Mutex::default(),
             console: watch::Sender::default(),
+            live: watch::Sender::default(),
             turn: tokio::sync::Mutex::default(),
             now: Mutex::default(),
         })

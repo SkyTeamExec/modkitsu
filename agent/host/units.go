@@ -14,8 +14,18 @@ import (
 
 func mapsKeys(m map[string]string) func(func(string) bool) { return maps.Keys(m) }
 
-// heap leaves room beside the heap for what else a Java process needs.
-func heap(memoryMB int) int { return memoryMB - max(256, memoryMB/5) }
+// heap leaves room beside the heap for what else a Java process needs. The loaders with an installer
+// need more: Forge 1.17.1 took 400 MB beside a full heap, and was killed for it in 2 GB.
+func heap(s nodeproto.Server) int {
+	beside := max(256, s.MemoryMB/5)
+	if s.Setup != nil {
+		beside = max(beside, min(640, s.MemoryMB/3))
+	}
+	return s.MemoryMB - beside
+}
+
+// fewArenas keeps the C library from holding hundreds of MB for threads that gave them back.
+const fewArenas = "MALLOC_ARENA_MAX=2"
 
 // java arguments; the agent writes them itself.
 func (h Host) javaArgs(s nodeproto.Server) []string {
@@ -24,7 +34,7 @@ func (h Host) javaArgs(s nodeproto.Server) []string {
 		start = cmp.Or(launcher(root, s.Setup), start)
 		_ = root.Close()
 	}
-	args := []string{"-Xms256M", "-Xmx" + strconv.Itoa(heap(s.MemoryMB)) + "M"}
+	args := []string{"-Xms256M", "-Xmx" + strconv.Itoa(heap(s)) + "M"}
 	if !strings.HasPrefix(start, "@") {
 		args = append(args, "-jar")
 	}
@@ -36,7 +46,7 @@ func (h Host) javaArgs(s nodeproto.Server) []string {
 func (h Host) container(s nodeproto.Server, name, runAs string, ports, java []string) []string {
 	args := []string{"/usr/bin/" + s.Runtime, "run", "--rm", "-i", "--name", name, "--user", runAs,
 		"--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only", "--tmpfs", "/tmp",
-		"--memory", strconv.Itoa(s.MemoryMB) + "m", "--pids-limit", "1024",
+		"--memory", strconv.Itoa(s.MemoryMB) + "m", "--pids-limit", "1024", "-e", fewArenas,
 		"-v", h.dir(s.ID) + ":/data", "-w", "/data"}
 	for _, p := range ports {
 		args = append(args, "-p", p)
@@ -44,7 +54,11 @@ func (h Host) container(s nodeproto.Server, name, runAs string, ports, java []st
 	if s.CPUPercent > 0 {
 		args = append(args, "--cpus", strconv.FormatFloat(float64(s.CPUPercent)/100, 'f', 2, 64))
 	}
-	args = append(args, "docker.io/library/eclipse-temurin:"+strconv.Itoa(s.JavaMajor)+"-jre", "java")
+	kind := "-jre"
+	if s.JavaMajor == 16 { // which 1.17 needs, only comes with the compiler
+		kind = "-jdk"
+	}
+	args = append(args, "docker.io/library/eclipse-temurin:"+strconv.Itoa(s.JavaMajor)+kind, "java")
 	return append(args, java...)
 }
 
@@ -73,7 +87,7 @@ func (h Host) contained(s nodeproto.Server, name string, ports, java []string) s
 
 // sandbox is what holds a native server back, as lines of its unit.
 func (h Host) sandbox(s nodeproto.Server) string {
-	sandbox := fmt.Sprintf("MemoryMax=%dM\nTasksMax=1024\nNoNewPrivileges=yes\n", s.MemoryMB)
+	sandbox := fmt.Sprintf("MemoryMax=%dM\nTasksMax=1024\nNoNewPrivileges=yes\nEnvironment=%s\n", s.MemoryMB, fewArenas)
 	if s.CPUPercent > 0 {
 		sandbox += fmt.Sprintf("CPUQuota=%d%%\n", s.CPUPercent)
 	}
@@ -94,6 +108,13 @@ IPAddressDeny=169.254.169.254
 `, account(s.ID), h.dir(s.ID))
 	}
 	return sandbox
+}
+
+// stopScript says "stop" on the console, which saves the world; systemd only insists after a while.
+// It also runs after a server ended by itself. Nothing may be left in the pipe then: that would start
+// the unit through its socket, only to stop it at once.
+func stopScript(pipe string) string {
+	return "if kill -0 $MAINPID 2>/dev/null; then echo stop > '" + pipe + "'; fi; while kill -0 $MAINPID 2>/dev/null; do sleep 0.5; done"
 }
 
 // units are the socket that holds the console's input open and the service.
@@ -133,8 +154,7 @@ RemoveOnStop=yes
 	if s.AutoRestart {
 		restart = "on-failure"
 	}
-	// "stop" on the console saves the world; systemd only insists after a while.
-	stop := "/bin/sh -c " + quote("echo stop > '"+pipe+"'; while kill -0 $MAINPID 2>/dev/null; do sleep 0.5; done")
+	stop := "/bin/sh -c " + quote(stopScript(pipe))
 	// $MAINPID is for systemd to fill in.
 	stop = strings.ReplaceAll(stop, "$$MAINPID", "$MAINPID")
 	wanted := "multi-user.target"

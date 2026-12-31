@@ -35,6 +35,19 @@ type alert struct {
 	UserIDs  []uuid.UUID `json:"user_ids"`
 }
 
+// viewers are all who may see a server, or a node with what runs on it.
+func (a *api) viewers(ctx context.Context, id uuid.UUID) []uuid.UUID {
+	rows, _ := a.pool.Query(ctx, `WITH on_it AS (SELECT id, node_id, owner_id FROM servers WHERE $1 IN (id, node_id))
+		SELECT owner_id FROM on_it UNION SELECT owner_id FROM nodes WHERE id = $1 OR id IN (SELECT node_id FROM on_it)
+		UNION SELECT user_id FROM members WHERE accepted_at IS NOT NULL
+			AND (scope_id = $1 OR scope_id IN (SELECT id FROM on_it UNION SELECT node_id FROM on_it))`, id)
+	people, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		slog.WarnContext(ctx, "open pages are not told of a change", "error", err)
+	}
+	return people
+}
+
 // crashed tells the owner and those who can start the server again, once.
 func (a *api) crashed(ctx context.Context, server uuid.UUID, reason string) error {
 	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {

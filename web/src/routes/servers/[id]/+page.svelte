@@ -10,6 +10,7 @@
 	const RUNTIMES: Record<string, string> = { native: 'systemd', podman: 'Podman', docker: 'Docker' };
 	/** Known to whoever may see the node. */
 	let disk = $derived(data.node?.usage);
+	let last = $derived(data.samples?.at(-1));
 	let set = $derived(s.properties);
 </script>
 
@@ -17,24 +18,40 @@
 	{#if data.samples}
 		<section class="stack" aria-labelledby="usage">
 			<h2 id="usage">The last hour</h2>
-			<Graph
-				title="Processor, where 100% is one core"
-				points={data.samples.map((x) => ({ at: x.at, value: x.cpu_percent }))}
-				limit={s.cpu_percent || 100}
-				say={(v) => `${Math.round(v)}%`}
-			/>
-			<Graph
-				title="Memory, of {size(s.memory_mb * 2 ** 20)}"
-				points={data.samples.map((x) => ({ at: x.at, value: x.memory_mb }))}
-				limit={s.memory_mb}
-				say={(v) => size(v * 2 ** 20)}
-			/>
-			<Graph
-				title="Storage, with worlds and every file"
-				points={data.samples.map((x) => ({ at: x.at, value: x.disk_mb }))}
-				say={(v) => size(v * 2 ** 20)}
-				note={disk ? `${size((disk.disk_free_mb ?? 0) * 2 ** 20)} free on the machine` : undefined}
-			/>
+			<div class="graphs">
+				<Graph
+					title="Processor, where 100% is one core"
+					points={data.samples.map((x) => ({ at: x.at, value: x.cpu_percent }))}
+					limit={s.cpu_percent || 100}
+					say={(v) => `${Math.round(v)}%`}
+				/>
+				<Graph
+					title="Memory, of {size(s.memory_mb * 2 ** 20)}"
+					points={data.samples.map((x) => ({ at: x.at, value: x.memory_mb }))}
+					limit={s.memory_mb}
+					say={(v) => size(v * 2 ** 20)}
+				/>
+				<Graph
+					title="Storage, with worlds and every file"
+					points={data.samples.map((x) => ({ at: x.at, value: x.disk_mb }))}
+					say={(v) => size(v * 2 ** 20)}
+					note={disk ? `${size((disk.disk_free_mb ?? 0) * 2 ** 20)} free on the machine` : undefined}
+				/>
+				{#if last?.received_total !== undefined}
+					<Graph
+						title="Received from the network"
+						points={data.samples.map((x) => ({ at: x.at, value: x.received_bytes }))}
+						say={(v) => `${size(v)}/s`}
+						note="{size(last.received_total)} since it started"
+					/>
+					<Graph
+						title="Sent to the network"
+						points={data.samples.map((x) => ({ at: x.at, value: x.sent_bytes }))}
+						say={(v) => `${size(v)}/s`}
+						note="{size(last.sent_total ?? 0)} since it started"
+					/>
+				{/if}
+			</div>
 		</section>
 	{/if}
 	<div class="stack">
@@ -72,6 +89,11 @@
 </div>
 
 <style>
+	.graphs {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+		gap: 1rem;
+	}
 	h2 {
 		font-size: 1.125rem;
 	}

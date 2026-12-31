@@ -53,6 +53,10 @@
 		"longDescription": "ModKitsu Launcher is not an official Minecraft product. It is not approved by or associated with Mojang or Microsoft.",
 		"windows": {
 			"nsis": {
+				"installerIcon": "icons/icon.ico",
+				"uninstallerIcon": "icons/icon.ico",
+				"headerImage": "icons/installer-header.bmp",
+				"sidebarImage": "icons/installer-side.bmp",
 				"installerHooks": "./installer.nsh"
 			}
 		}

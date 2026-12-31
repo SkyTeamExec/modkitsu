@@ -108,17 +108,21 @@ jobs:
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$RUNNER_TEMP/trivy:/root/.cache" \
               -v "$PWD/sbom:/sbom" "$TRIVY" image "$@"
           }
+          # The registry and the signature log fail now and then, and are fine a moment later.
+          again() {
+            "$@" || { sleep 10 && "$@"; } || { sleep 30 && "$@"; }
+          }
           # publish <name> <image>: nothing with a known, fixable hole is pushed.
           # Chained with &&, because set -e is off in a function called before ||.
           publish() {
             trivy --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$2" &&
               trivy --format cyclonedx --output "/sbom/$1.cdx.json" "$2" &&
-              docker push "$2" &&
+              again docker push "$2" &&
               digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$2") &&
-              cosign sign --yes "$digest" &&
-              cosign attest --yes --type cyclonedx --predicate "sbom/$1.cdx.json" "$digest" &&
+              again cosign sign --yes "$digest" &&
+              again cosign attest --yes --type cyclonedx --predicate "sbom/$1.cdx.json" "$digest" &&
               # What deploy/docker runs unless TAG is set; unchanged services keep theirs.
-              docker tag "$2" "${2%:*}:latest" && docker push "${2%:*}:latest"
+              docker tag "$2" "${2%:*}:latest" && again docker push "${2%:*}:latest"
           }
           # One bad image does not keep the others from being published.
           failed=

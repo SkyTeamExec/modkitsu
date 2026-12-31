@@ -1,9 +1,11 @@
 package main
 
 // Two real relays that are connected to each other, one of them far from the node, and
-// a player who stays in the game while they die.
+// a player who stays in the game while they die. The launcher is played by this test, or
+// is the real one: DOOR names the program that `cargo build --example door` makes.
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -174,6 +176,39 @@ func (r *resumable) stay(tickets func() []way) {
 	}
 }
 
+// throughDoor joins as the game does, at the address that the launcher gave it.
+func throughDoor(t *testing.T, door, site, server, session string) *net.TCPConn {
+	t.Helper()
+	c := exec.Command(door, site, server)
+	c.Env, c.Stderr = append(os.Environ(), "SESSION="+session), t.Output()
+	out, err := c.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Process.Kill(); _ = c.Wait() })
+	address, err := bufio.NewReader(out).ReadString('\n')
+	if err != nil {
+		t.Fatalf("no address: %v", err)
+	}
+	game, err := net.Dial("tcp", strings.TrimSpace(address))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = game.Close() })
+	_ = game.SetDeadline(time.Now().Add(20 * time.Second))
+	got := make([]byte, len(intent(2)))
+	if _, err := game.Write(intent(2)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(game, got); err != nil || !bytes.Equal(got, intent(2)) {
+		t.Fatalf("handshake came back as %q: %v", got, err)
+	}
+	return game.(*net.TCPConn)
+}
+
 func TestRelayMesh(t *testing.T) {
 	a := start(t)
 	a.open(t)
@@ -186,7 +221,17 @@ func TestRelayMesh(t *testing.T) {
 	// Cloudflare says where somebody connects from.
 	edge := &http.Server{Handler: &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
 		r.SetURL(base)
+		if r.In.URL.Path == "/v1/me" {
+			r.Out.URL.Path = "/healthz"
+		}
 		r.Out.Header.Set("CF-IPCountry", "SG")
+	}, ModifyResponse: func(r *http.Response) error {
+		if r.Request.URL.Path == "/healthz" { // of identity, for the launcher
+			body := `{"csrf_token":"test-csrf"}`
+			r.StatusCode, r.ContentLength, r.Body = 200, int64(len(body)), io.NopCloser(strings.NewReader(body))
+			r.Header = http.Header{"Content-Type": {"application/json"}}
+		}
+		return nil
 	}}, ReadHeaderTimeout: time.Second}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -335,16 +380,21 @@ func TestRelayMesh(t *testing.T) {
 	player := newResumable(t, uuid.New())
 	first := at(friend, far)
 	went := make(chan struct{})
-	go func() { // the first way is chosen here, the later ones as a launcher does
-		defer close(went)
-		c, err := dial(first)
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		_, _, _ = player.enter(first, c)
-		player.stay(func() []way { return tickets(friend) })
-	}()
+	if door := os.Getenv("DOOR"); door != "" {
+		player.game = throughDoor(t, door, "http://"+ln.Addr().String(), made, string(friend.Role)+"."+friend.ID.String()+".mfa")
+		close(went)
+	} else {
+		go func() { // the first way is chosen here, the later ones as a launcher does
+			defer close(went)
+			c, err := dial(first)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			_, _, _ = player.enter(first, c)
+			player.stay(func() []way { return tickets(friend) })
+		}()
+	}
 	echo(player)
 	if took := echo(player); took > 150*time.Millisecond {
 		t.Errorf("an echo takes %v: that is the long way", took)

@@ -104,6 +104,7 @@ export function join(shown: Project[], more: Project[]): Project[] {
 			const fresh = p.sources.filter((a) => !sources.some((b) => b.source === a.source));
 			all[at] = {
 				...all[at]!,
+				downloads: Math.max(all[at]!.downloads, p.downloads),
 				sources: [...sources, ...fresh],
 				marks: [...new Set([...marks, ...p.marks])]
 			};

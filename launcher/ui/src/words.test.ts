@@ -98,6 +98,14 @@ test('a project of several sites is shown once', () => {
 		card('modrinth', 'm2', 'chalk/bob')
 	]);
 	expect(all.map((p) => p.sources.map((s) => s.id).join())).toEqual(['m1,1', 'm2', '2', '3']);
+	// Its downloads are the most that one of its sites counts, whichever came first.
+	const counted = (source: 'modrinth' | 'curseforge', downloads: number) => ({
+		...card(source, source, 'sodium/ann'),
+		downloads
+	});
+	const [few, many] = [counted('modrinth', 5), counted('curseforge', 9)];
+	expect(join([few], [many])[0]!.downloads).toBe(9);
+	expect(join([many], [few])[0]!.downloads).toBe(9);
 
 	const item = (project: string, ...marks: string[]) => ({ project, marks }) as unknown as Item;
 	expect(there([item('1')], all[0]!)).toBeDefined();

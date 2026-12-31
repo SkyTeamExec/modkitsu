@@ -207,7 +207,7 @@ func Serve(ctx context.Context, cfg config.Config, ln net.Listener, s Service) e
 		report(event.RunRelay(loops, pool, js))
 	})
 
-	err = httpx.Run(ctx, ln, httpx.Problems(mux), cfg.ShutdownTimeout)
+	err = httpx.Run(ctx, ln, event.Live(nc, httpx.Problems(mux)), cfg.ShutdownTimeout)
 	err = errors.Join(err, stopGRPC())
 	stopLoops()
 	wg.Wait()

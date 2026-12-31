@@ -25,6 +25,19 @@ const has = (path: string) => {
 	return !!dir && `${base}${dir}/+page.svelte` in files;
 };
 
+/** What somebody stays at while they go from one part to another: a server with its tabs, the settings. */
+export function placeOf(path: string) {
+	const found = match(path);
+	if (!found) return path;
+	const kept = above(found.dir)
+		.slice(1)
+		.find((dir) => `${base}${dir}/+layout.svelte` in files);
+	return path
+		.split('/')
+		.slice(0, (kept ?? found.dir).split('/').length)
+		.join('/');
+}
+
 export type Shown = {
 	/** Where it is on the site. */
 	url: string;
@@ -40,7 +53,10 @@ export class SiteView {
 	readonly page = 'site';
 	/** What it shows, as it came: nothing in it is watched. */
 	shown = $state.raw<Shown>();
-	constructor(readonly url: string) {}
+	url = $state('');
+	constructor(url: string) {
+		this.url = url;
+	}
 }
 
 const kit = $state({ waiting: 0 });
@@ -139,15 +155,20 @@ const failed = (url: string, status: number): Shown => ({
 export const arrivals = new Set<() => void>();
 /** Loads what a view shows. A page that is there already stays if that fails. */
 export async function fill(now: SiteView, form?: unknown) {
-	const first = !now.shown;
+	const { url } = now;
+	const first = now.shown?.url !== new URL(url, app.site).href;
 	kit.waiting++;
 	try {
-		now.shown = { ...(await run(new URL(now.url, app.site))), form };
+		const next = await run(new URL(url, app.site));
+		// Somebody went on before it came.
+		if (now.url !== url) return;
+		now.shown = { ...next, form };
 	} catch (cause) {
+		if (now.url !== url) return;
 		if (cause instanceof Redirect) return void lead(cause.location, now);
 		if (!(cause instanceof HttpError)) console.error(cause);
 		const status = statusOf(cause);
-		if (!now.shown?.parts.length || status < 500) now.shown = failed(now.url, status);
+		if (first || !now.shown?.parts.length || status < 500) now.shown = failed(now.url, status);
 	} finally {
 		kit.waiting--;
 		if (now.shown && view() === now) last = now.shown;
@@ -166,16 +187,29 @@ function lead(to: string, from?: SiteView) {
 }
 
 /** Shows what an address means: a page here, or else one in the browser. */
-export function open(to: string, { replace = false, fresh = false } = {}) {
+export async function open(to: string, { replace = false, fresh = false, reset = true } = {}) {
 	const url = new URL(to, page.url);
 	const ours = url.origin === new URL(app.site).origin;
 	const own = ours ? inside(url) : undefined;
 	if (!own && (!ours || !has(url.pathname))) return void act('page', () => api.openPage({ url: url.href }));
-	const next = own ?? new SiteView(url.pathname + url.search);
-	// Whoever goes from part to part does not want to go back through each.
+	if (own) return go(own);
+	const now = view();
+	const address = url.pathname + url.search;
+	// The page stays and only what is new in it changes. Whoever goes from part to part does not want to
+	// go back through each.
+	if (now.page === 'site' && placeOf(new URL(now.url, app.site).pathname) === placeOf(url.pathname)) {
+		if (fresh) app.views = [now];
+		now.url = address;
+		await fill(now);
+		if (reset) document.querySelector('main')?.scrollTo(0, 0);
+		return;
+	}
+	// Where somebody came from is where they go back to.
+	const before = app.views.findIndex((v) => v.page === 'site' && v.url === address);
 	if (fresh) app.views = [];
-	else if (replace && view().page === 'site') app.views.pop();
-	go(next);
+	else if (before >= 0) return void app.views.splice(before + 1);
+	else if (replace && now.page === 'site') app.views.pop();
+	go(new SiteView(address));
 }
 
 const watched = new Set<() => Promise<void>>();

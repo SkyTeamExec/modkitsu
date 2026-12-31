@@ -25,6 +25,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/UnknowUser0/modkitsu/platform/event"
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
 	"github.com/UnknowUser0/modkitsu/platform/ratelimit"
 )
@@ -98,6 +99,8 @@ type Rule struct {
 	Scope           string
 	AllowMFAPending bool
 	PerIP           int // extra, stricter per minute limit for this route
+	// Quiet is for what changes nothing that a page shows; else open pages of the caller hear of it.
+	Quiet bool
 }
 
 // Default limits per minute.
@@ -188,9 +191,34 @@ func (m *Middleware) Protect(rule Rule, next http.HandlerFunc) http.Handler {
 			forbidden(w, "forbidden", "your role does not allow this")
 			return
 		}
-		next(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, p)))
+		r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, p))
+		if rule.Quiet || safe(r.Method) {
+			next(w, r)
+			return
+		}
+		s := &watched{ResponseWriter: w}
+		next(s, r)
+		if s.status < http.StatusBadRequest {
+			event.Changed(r.Context(), p.UserID)
+		}
 	})
 }
+
+// watched remembers how a request ended; 0 is as good as 200.
+type watched struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *watched) WriteHeader(status int) {
+	if w.status < http.StatusOK { // 1xx may come before
+		w.status = status
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+// Unwrap is for http.ResponseController.
+func (w *watched) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // credential never falls back to the cookie when an Authorization header is present.
 func credential(r *http.Request) (Credential, bool) {

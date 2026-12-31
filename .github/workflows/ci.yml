@@ -140,7 +140,7 @@ jobs:
             image=ghcr.io/${GITHUB_REPOSITORY,,}/$s:$GITHUB_SHA
             file=Dockerfile
             [ ! -f "services/$s/Dockerfile" ] || file=services/$s/Dockerfile
-            { docker build -f "$file" --build-arg SERVICE="$s" -t "$image" . && publish "$s" "$image"; } || failed="$failed $s"
+            { docker build -f "$file" --build-arg SERVICE="$s" --build-arg VERSION="${GITHUB_SHA::7}" -t "$image" . && publish "$s" "$image"; } || failed="$failed $s"
           done
           if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null || ! git diff --quiet "$BEFORE" HEAD -- web .github/workflows/ci.yml; then
             image=ghcr.io/${GITHUB_REPOSITORY,,}/web:$GITHUB_SHA

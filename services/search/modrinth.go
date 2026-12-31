@@ -14,7 +14,7 @@ import (
 )
 
 // modrinth reads the public API of Modrinth.
-// shortcut: it allows 300 requests a minute for all of our users together, and a search is two; keep
+// shortcut: it allows 300 requests a minute for all of our users together, and a search is up to four; keep
 // answers in Redis for a minute, or ask for a higher limit, once "content left out" shows status 429.
 type modrinth struct{ client }
 
@@ -227,7 +227,7 @@ func (m modrinth) search(ctx context.Context, w wish) ([]content, int, error) {
 		Total int `json:"total_hits"`
 	}
 	err := m.get(ctx, "search", url.Values{"query": {w.q}, "limit": {strconv.Itoa(contentWindow)}, "index": {w.sort},
-		"offset": {strconv.Itoa((w.page - 1) * contentPage)}, "facets": {facets + "]"}}, &found)
+		"offset": {strconv.Itoa(w.offset)}, "facets": {facets + "]"}}, &found)
 	if err != nil || len(found.Hits) == 0 {
 		return nil, 0, err
 	}
@@ -250,6 +250,7 @@ func (m modrinth) search(ctx context.Context, w wish) ([]content, int, error) {
 		out[i] = h.content([]string{h.Author})
 		// One that is several things is what was searched for.
 		out[i].Type = cmp.Or(w.kind, out[i].Type)
+		out[i].seat = i
 	}
 	return out, found.Total, nil
 }

@@ -21,7 +21,7 @@
 
 <header>
 	<div class="band"><Banner seed={id} /></div>
-	<a class="button back" href={back}><Icon name="left" />Back</a>
+	<a class="button back" data-back href={back}><Icon name="left" />Back</a>
 	<div class="head">
 		<HostIcon {loader} />
 		<div class="what">

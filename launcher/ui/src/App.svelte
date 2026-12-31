@@ -11,6 +11,7 @@
 	import { veil } from '#web/lib/popup.ts';
 	import Waits from '#web/lib/components/Waits.svelte';
 	import Walker from '#web/lib/fox/Walker.svelte';
+	import { follow } from '#web/lib/live.ts';
 	import { loads } from '#web/lib/loads.svelte.ts';
 	import Account from './Account.svelte';
 	import { arrive } from './arrive.ts';
@@ -26,7 +27,7 @@
 	import Site from './Site.svelte';
 	import Skins from './Skins.svelte';
 	import { save } from './kit/bridge.ts';
-	import { open, page, reloadRoot, shown, waiting } from './kit/pages.svelte.ts';
+	import { open, page, placeOf, reloadRoot, shown, waiting } from './kit/pages.svelte.ts';
 	import { app, go, renew, start, view, type View } from './state.svelte.ts';
 	import { linked } from './words.ts';
 
@@ -82,6 +83,10 @@
 			window.removeEventListener('focus', look);
 		};
 	});
+	// What they change elsewhere, such as in the browser, is seen here at once.
+	$effect(() => {
+		if (who) return follow('', false);
+	});
 
 	/** No link may replace the launcher: it leads to a page of ours, or out through the browser. */
 	function leave(e: MouseEvent) {
@@ -94,14 +99,19 @@
 		if (project) go({ page: 'project', source: 'modkitsu', id: project });
 		else if (to === '#settings') go({ page: 'settings' });
 		else if (to.startsWith('#')) document.getElementById(to.slice(1))?.scrollIntoView();
-		else open(to, { replace: !!link.closest('[data-sveltekit-reset="false"]') });
+		else {
+			const reset = !link.closest('[data-sveltekit-reset="false"]');
+			void open(to, { replace: !reset || 'back' in link.dataset, reset });
+		}
 	}
 
 	/** How far each was read, for whoever comes back to it. */
 	const tops = new WeakMap<View, number>();
 	$effect(() => main.scrollTo(0, tops.get(now) ?? 0));
-	// Also from one page of the site to another, which is the same view here.
-	let where = $derived(now.page === 'site' ? (shown()?.url ?? '') : now);
+	// Also from one page of the site to another, which is the same view here. Not from one tab to the next.
+	let where = $derived(
+		now.page === 'site' ? placeOf(new URL(shown()?.url ?? '/', location.origin).pathname) : now
+	);
 	$effect(() => {
 		if (where) return arrive(main);
 	});
@@ -303,6 +313,8 @@
 		}
 	}
 	main {
+		/* What is only read aloud is placed in here, or the window would scroll as well. */
+		position: relative;
 		overflow-y: auto;
 		padding: 0.5rem 1.5rem 1.75rem;
 		outline: 0;

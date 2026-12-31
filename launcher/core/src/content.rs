@@ -105,9 +105,11 @@ pub struct Query {
     pub sort: Sort,
     /// Counted from 1.
     pub page: u32,
+    /// Where the page before ended, for an order all sites share.
+    pub after: String,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Sort {
     #[default]
@@ -197,6 +199,8 @@ pub struct Tag {
 pub struct Found {
     pub items: Vec<Project>,
     pub more: bool,
+    /// What `after` is for the next page.
+    pub next: String,
     /// Sites that did not answer.
     pub away: Vec<Source>,
 }
@@ -351,6 +355,9 @@ impl Sites {
                         Sort::Updated => "updated",
                     },
                 );
+            if query.sort != Sort::Relevance {
+                pairs.append_pair("after", &query.after);
+            }
             if let Some(source) = query.source {
                 pairs.append_pair("source", source.name());
             }
@@ -374,6 +381,7 @@ impl Sites {
                 })
                 .collect(),
             more: answer["more"] == true,
+            next: text(&answer, "next"),
             away: texts(&answer["away"])
                 .iter()
                 .filter_map(|s| Source::of(s))

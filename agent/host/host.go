@@ -21,6 +21,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/UnknowUser0/modkitsu/platform/machine"
 	"github.com/UnknowUser0/modkitsu/platform/nodeproto"
 )
 
@@ -199,6 +200,17 @@ func (h Host) Apply(ctx context.Context, a nodeproto.Apply) error {
 			return err
 		}
 	}
+	b, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(h.spec(s.ID), b, 0o600); err != nil {
+		return err
+	}
+	return h.writeUnits(ctx, s)
+}
+
+func (h Host) writeUnits(ctx context.Context, s nodeproto.Server) error {
 	units, err := h.unitDir()
 	if err != nil {
 		return err
@@ -211,13 +223,6 @@ func (h Host) Apply(ctx context.Context, a nodeproto.Apply) error {
 		if err := os.WriteFile(filepath.Join(units, name), []byte(content), 0o644); err != nil {
 			return err
 		}
-	}
-	b, err := json.Marshal(s)
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(h.spec(s.ID), b, 0o600); err != nil {
-		return err
 	}
 	_, err = h.systemctl(ctx, "daemon-reload")
 	return err
@@ -295,8 +300,15 @@ func (h Host) Power(ctx context.Context, p nodeproto.Power) error {
 		if err := settled(p.ID); err != nil {
 			return err
 		}
+		s, err := h.read(p.ID)
+		if err != nil {
+			return err
+		}
+		if err := h.writeUnits(ctx, s); err != nil { // those of an older agent may lack what this one knows
+			return err
+		}
 		_, _ = h.systemctl(ctx, "reset-failed", service)
-		_, err := h.systemctl(ctx, "start", service)
+		_, err = h.systemctl(ctx, "start", service)
 		return err
 	}
 	switch p.Action {
@@ -427,7 +439,8 @@ func (h Host) States(ctx context.Context) ([]nodeproto.ServerState, error) {
 
 func (h Host) state(ctx context.Context, id uuid.UUID) (nodeproto.ServerState, error) {
 	out := nodeproto.ServerState{ID: id, Status: nodeproto.Stopped}
-	shown, err := h.systemctl(ctx, "show", unit(id)+".service", "-p", "ActiveState", "-p", "Result", "-p", "ExecMainStatus", "-p", "ControlGroup", "-p", "InvocationID")
+	shown, err := h.systemctl(ctx, "show", unit(id)+".service", "-p", "ActiveState", "-p", "Result", "-p", "ExecMainStatus", "-p", "ControlGroup", "-p", "InvocationID",
+		"-p", "IPIngressBytes", "-p", "IPEgressBytes")
 	if err != nil {
 		return out, err
 	}
@@ -441,7 +454,14 @@ func (h Host) state(ctx context.Context, id uuid.UUID) (nodeproto.ServerState, e
 	if property["ActiveState"] == "active" {
 		group := property["ControlGroup"]
 		if err == nil && s.Runtime != "native" {
-			group = containerGroup(ctx, s) // the unit itself holds only the engine's client
+			group = "" // the unit itself holds only the engine's client
+			if pid := containerPID(ctx, s); pid != "" {
+				group = groupOf(pid)
+				received, sent := machine.Traffic(pid)
+				out.Traffic = &nodeproto.Traffic{Received: received, Sent: sent}
+			}
+		} else {
+			out.Traffic = h.traffic(ctx, unit(id)+".service", property)
 		}
 		out.MemoryMB, out.CPUPercent = consumption(id, group)
 	}

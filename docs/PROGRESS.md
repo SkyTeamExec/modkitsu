@@ -31,8 +31,11 @@ Since stage 10 every service, the web app and their engines also run on a real k
 
 Fleet service, node agent, servers, console, files, snapshots, plugins and mods, members, relays, plans paid with PayPal,
 the pages of the site and those of the launcher are released since v0.11.0. Relays that connect to each other, take over
-from one another, choose the fastest way, and show their figures and place on a globe are written and tested, not merged
-or deployed. What is left and where the work differs from the plan: [plans/stage-22-server-platform.md](plans/stage-22-server-platform.md).
+from one another, choose the fastest way, and show their figures and place on a globe are in v0.12.0. Relays that update
+themselves, codes that can be copied and made again, the traffic of each server, and changes that every open page and the
+launcher show at once are in v0.13.0. With them comes a repair for the agent: a server that
+crashed, or was ended by typing `stop`, was started and stopped again until systemd gave up; Forge servers in Docker or
+Podman with Minecraft 1.17 could not be made at all. Nodes get it when their agent is updated, a server at its next start. What is left and where the work differs from the plan: [plans/stage-22-server-platform.md](plans/stage-22-server-platform.md).
 
 Deploying needs `FLEET_DB_PASSWORD` in the app stack's environment. The three `PAYPAL_` values let people pay
 ([how](../deploy/docker/README.md#payments)); without them plans are only given by hand. In

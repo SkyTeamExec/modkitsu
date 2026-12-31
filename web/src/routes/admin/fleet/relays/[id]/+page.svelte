@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Facts from '#lib/components/Facts.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Graph from '#lib/components/Graph.svelte';
 	import Head from '#lib/components/Head.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import RelaySetup from '#lib/components/RelaySetup.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import Switch from '#lib/components/Switch.svelte';
@@ -19,6 +20,7 @@
 	let m = $derived(data.metrics);
 	let path = $derived(`/v1/admin/fleet/relays/${r.id}`);
 	let leaving = $state(false);
+	let moving = $state(false);
 
 	type Sample = (typeof m.items)[number];
 	const of = (key: Exclude<keyof Sample, 'at'>) =>
@@ -28,6 +30,12 @@
 	let span = $derived(`in ${RANGES[data.range]}`);
 	const players = (n: number) => `${Number(n.toFixed(1))} ${n === 1 ? 'player' : 'players'}`;
 
+	async function renew() {
+		if (!(await send(data.csrf, 'POST', `${path}/token`)).ok) return;
+		moving = false;
+		await refreshAll();
+		toast('There is a new code');
+	}
 	async function remove() {
 		if ((await send(data.csrf, 'DELETE', path)).ok) await goto('/admin/fleet/relays');
 	}
@@ -46,6 +54,19 @@
 		options={Object.entries(RANGES).map(([range, text]) => [`?range=${range}`, text, data.range === range])}
 	/>
 </div>
+
+{#if r.token}
+	<section class="panel" aria-labelledby="connect">
+		<h2 id="connect">{r.enrolled ? 'Move it to another machine' : 'Connect it'}</h2>
+		<RelaySetup site={data.site} address={r.address} code={r.token} until={r.token_until} {renew} />
+	</section>
+{:else if !r.enrolled}
+	<section class="panel" aria-labelledby="connect">
+		<h2 id="connect">Connect it</h2>
+		<p>The code of this relay is too old. Make a new one to connect it.</p>
+		<div><button class="primary" onclick={renew}>Make a new code</button></div>
+	</section>
+{/if}
 
 <div class="split">
 	<section class="graphs" aria-label="What it used and carried">
@@ -144,12 +165,27 @@
 					{/snippet}
 				</Field>
 			</form>
+			{#if r.enrolled && !r.token}
+				<button onclick={() => (moving = true)}>Move it to another machine</button>
+			{/if}
 			<button onclick={() => (leaving = true)}>Remove the relay</button>
 		</section>
 	</div>
 </div>
 
 <div class="small">
+	<Dialog bind:open={moving} title="Move {r.name} to another machine?">
+		<div class="stack">
+			<p>
+				You get a command with a new code. When a machine starts with it, that one is {r.name} and the one before
+				stops. It also helps when a relay has lost its keys.
+			</p>
+			<div class="answers">
+				<button onclick={() => (moving = false)}>Cancel</button>
+				<button class="primary" onclick={renew}>Make a new code</button>
+			</div>
+		</div>
+	</Dialog>
 	<Dialog bind:open={leaving} title="Remove {r.name}?">
 		<div class="stack">
 			<p>Players who came through it go on over another relay if there is one, and are thrown out if not.</p>

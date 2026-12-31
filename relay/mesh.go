@@ -269,13 +269,13 @@ type gauge struct {
 func (g *gauge) start() {
 	g.at = time.Now()
 	g.cpu.Percent()
-	g.received, g.sent = machine.Traffic()
+	g.received, g.sent = machine.Traffic("self")
 }
 
 // read returns the figures; done is called once they were sent.
 func (g *gauge) read() (f nodeproto.Figures, done func()) {
 	now := time.Now()
-	received, sent := machine.Traffic()
+	received, sent := machine.Traffic("self")
 	total := machine.Memory("MemTotal:")
 	f = nodeproto.Figures{Seconds: now.Sub(g.at).Seconds(), CPUPercent: g.cpu.Percent(),
 		MemoryMB: total - machine.Memory("MemAvailable:"), MemoryTotalMB: total,

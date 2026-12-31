@@ -58,6 +58,7 @@
 		"allow-ask",
 		"allow-send-file",
 		"allow-console",
+		"allow-live",
 		"allow-server-file",
 		"allow-put-server-file",
 		"allow-save-server-file",

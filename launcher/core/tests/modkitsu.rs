@@ -104,6 +104,7 @@ async fn the_pages_of_servers_can_do_all_they_offer() {
     let site = signed_in(url, true).await;
     let mut wanted = vec![
         ("GET", "content/search"),
+        ("GET", "content/skins"),
         ("GET", "me/plan"),
         ("POST", "me/server-invitations/i/accept"),
         ("DELETE", "me/server-invitations/i"),
@@ -179,6 +180,7 @@ async fn servers_are_run_like_from_the_site() {
         ("GET", "/v1/servers/s-1/files/content?path=a%2F%C3%A9%3Fb%26c") => ok(vec![0, 255]),
         ("PUT", "/v1/servers/s-1/files/content?path=a") => status(204),
         ("GET", "/v1/servers/s-1/console") => ok(": connected\n\ndata: one\n\n"),
+        ("GET", "/v1/live") => ok(": still here\n\n"),
         _ => Answer {
             status: 403,
             ..ok(r#"{"detail":"you may not do this"}"#)
@@ -196,6 +198,7 @@ async fn servers_are_run_like_from_the_site() {
         .await
         .unwrap();
     assert!(site.console("s-1").await.is_ok());
+    assert!(site.live().await.is_ok());
     let refused = site.console("s-2").await.unwrap_err().to_string();
     assert_eq!(refused, "ModKitsu refused: you may not do this.");
     let before = heard.lock().unwrap().len();

@@ -32,6 +32,8 @@ on over a third when one of them is gone (`platform/tunnel/session.go`).
   one that migrates and one that serves, which cannot change the schema or rewrite an audit log.
 - **Questions go over gRPC** with mutual TLS. **News goes over NATS JetStream**: a service writes an
   event in the same transaction as its data (an outbox), so neither exists without the other.
+- **What only makes open pages look again is no event.** After each change that somebody made, `platform/auth` says on
+  plain NATS that something of theirs changed (`event.Changed`); nothing is kept, and what is lost shows at the next look.
 - **An event may arrive twice.** Whoever listens remembers what it has seen.
 - **Search is allowed to fail in part.** If meaning takes longer than 150 ms, the words alone answer.
 

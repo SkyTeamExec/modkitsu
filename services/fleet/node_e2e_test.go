@@ -278,10 +278,11 @@ func TestRealNode(t *testing.T) {
 			t.Fatalf("java runs as %q", who)
 		}
 		// Measured where the server really runs, which for a container is not its unit.
-		until(t, 30*time.Second, "no memory, processor or storage use is reported", func() bool {
+		until(t, 30*time.Second, "no memory, processor, storage or network use is reported", func() bool {
 			items, _ := a.want(t, one, "GET", "/v1/servers/"+id+"/metrics", "", 200, "").Body["items"].([]any)
 			for _, s := range items {
-				if s := s.(map[string]any); s["memory_mb"].(float64) > 200 && s["cpu_percent"].(float64) > 0 && s["disk_mb"].(float64) > 0 {
+				if s := s.(map[string]any); s["memory_mb"].(float64) > 200 && s["cpu_percent"].(float64) > 0 && s["disk_mb"].(float64) > 0 &&
+					(!relayed || s["received_total"] != nil && s["received_total"].(float64) > 0 && s["sent_total"].(float64) > 0) {
 					return true
 				}
 			}
@@ -359,6 +360,14 @@ func TestRealNode(t *testing.T) {
 	leave()
 	a.want(t, one, "POST", "/v1/servers/"+ids[0]+"/power", `{"action":"stop"}`, 202, "")
 	a.await(t, one, ids[0], "stopped", 3*time.Minute)
+
+	// "stop" on the console ends it as the button does: it does not come back, and starts again.
+	a.want(t, one, "POST", "/v1/servers/"+ids[0]+"/power", `{"action":"start"}`, 202, "")
+	a.await(t, one, ids[0], "running", 5*time.Minute)
+	a.want(t, one, "POST", "/v1/servers/"+ids[0]+"/console", `{"line":"stop"}`, 202, "")
+	a.await(t, one, ids[0], "stopped", 3*time.Minute)
+	time.Sleep(5 * time.Second)
+	a.await(t, one, ids[0], "stopped", time.Second)
 
 	// Servers go on without the control plane's agent.
 	a.want(t, one, "POST", "/v1/servers/"+ids[0]+"/power", `{"action":"start"}`, 202, "")

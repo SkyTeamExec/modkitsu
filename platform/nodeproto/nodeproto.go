@@ -113,8 +113,16 @@ type ServerState struct {
 	CPUPercent float64 `json:"cpu_percent"`
 	// DiskMB is the size of its folder, measured now and then; 0 until it is known.
 	DiskMB int `json:"disk_mb"`
+	// Traffic is what it received and sent since it started; nil if that is not known.
+	Traffic *Traffic `json:"traffic,omitempty"`
 	// Reason is why it crashed: CrashMemory or CrashError, else empty.
 	Reason string `json:"reason,omitempty"`
+}
+
+// Traffic counts bytes.
+type Traffic struct {
+	Received int64 `json:"received"`
+	Sent     int64 `json:"sent"`
 }
 
 // Why a server crashed.

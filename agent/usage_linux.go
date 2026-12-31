@@ -33,7 +33,7 @@ func usage() (u nodeproto.Usage) {
 		}
 		return int64(float64(now-before) / passed)
 	}
-	received, sent := machine.Traffic()
+	received, sent := machine.Traffic("self")
 	u.ReceivedTotal, u.SentTotal = received, sent
 	u.ReceivedBytes, u.SentBytes = rate(received, last.received), rate(sent, last.sent)
 	last.received, last.sent = received, sent

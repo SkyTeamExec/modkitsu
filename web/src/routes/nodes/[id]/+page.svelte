@@ -11,7 +11,7 @@
 	const mb = (value: number | undefined) => size((value ?? 0) * 2 ** 20);
 	const since = (bytes: number | undefined) =>
 		bytes ? `${size(bytes)} since the machine started` : undefined;
-	const of = (key: Exclude<keyof (typeof data.samples)[number], 'at'>) =>
+	const of = (key: Exclude<keyof (typeof data.samples)[number], 'at' | `${string}_total`>) =>
 		data.samples.map((s) => ({ at: s.at, value: s[key] }));
 </script>
 

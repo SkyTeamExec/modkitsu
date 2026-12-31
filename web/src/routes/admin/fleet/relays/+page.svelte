@@ -6,17 +6,21 @@
 	import Field from '#lib/components/Field.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Loading from '#lib/components/Loading.svelte';
+	import RelaySetup from '#lib/components/RelaySetup.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import Switch from '#lib/components/Switch.svelte';
 	import Table from '#lib/components/Table.svelte';
-	import { millis, send, size, watch, whereabouts } from '#lib/fleet.ts';
+	import { millis, send, watch, whereabouts } from '#lib/fleet.ts';
 	import { COUNTRIES } from '#lib/payouts.ts';
+	import { setup } from '#lib/relay.ts';
+	import { toast } from '#lib/toast.svelte.ts';
 
 	let { data } = $props();
 	let adding = $state(false);
-	let command = $state('');
-	let run = $state('');
+	/** The relay that was just added. */
+	let added = $state('');
+	let fresh = $derived(data.relays.find((r) => r.id === added));
 	let chosen = $state<string | null>(null);
 	/** One mark for each country, however many relays are there. */
 	let places = $derived(
@@ -42,40 +46,20 @@
 		e.preventDefault();
 		const form = new FormData(e.currentTarget as HTMLFormElement);
 		const body = Object.fromEntries(form);
-		const answer = await send<{ token: string }>(data.csrf, 'POST', '/v1/admin/fleet/relays', body);
+		const answer = await send<{ id: string }>(data.csrf, 'POST', '/v1/admin/fleet/relays', body);
 		if (!answer.ok) return;
-		const port = String(form.get('address')).split(':').at(-1);
-		command = `mkdir -p modkitsu-relay && cd modkitsu-relay
-cat > compose.yaml <<'EOF'
-services:
-  relay:
-    image: ghcr.io/skyteamexec/modkitsu/relay:latest
-    container_name: modkitsu-relay
-    restart: unless-stopped
-    command: --url ${data.site} --state /data/state.json
-    environment:
-      RELAY_TOKEN: \${RELAY_TOKEN:-}
-    ports:
-      - "${port}:25560/tcp"
-      - "${port}:25560/udp"
-    volumes:
-      - relay:/data
-volumes:
-  relay:
-    name: modkitsu-relay
-EOF
-RELAY_TOKEN=${answer.data.token} docker compose up -d`;
-		run = [
-			`docker run -d --name modkitsu-relay --restart unless-stopped -p ${port}:25560/tcp -p ${port}:25560/udp`,
-			`-v modkitsu-relay:/data -e RELAY_TOKEN=${answer.data.token}`,
-			`ghcr.io/skyteamexec/modkitsu/relay:latest --url ${data.site} --state /data/state.json`
-		].join(' ');
 		await refreshAll();
+		added = answer.data.id;
 	}
-	const close = () => ((adding = false), (command = ''));
+	async function renew(id: string) {
+		if (!(await send(data.csrf, 'POST', `/v1/admin/fleet/relays/${id}/token`)).ok) return;
+		await refreshAll();
+		toast('There is a new code');
+	}
+	const close = () => ((adding = false), (added = ''));
 </script>
 
-<div class="row top" {@attach watch(command ? 5 : 15)}>
+<div class="row top" {@attach watch(fresh ? 5 : 15)}>
 	<p class="muted">
 		A relay carries players to servers that no port was opened for. Relays stay connected to each other, so
 		players go the fastest way and another one takes over when one is gone.
@@ -148,12 +132,23 @@ RELAY_TOKEN=${answer.data.token} docker compose up -d`;
 			</td>
 			<td data-label="Status">
 				{#if r.enrolled}<Status status={r.online ? 'online' : 'offline'} />{:else}Waiting for its first start{/if}
+				{#if r.token}
+					<Copy
+						text={setup(data.site, r.address, r.token).compose}
+						what="Command"
+						of="that starts {r.name}"
+					/>
+				{:else if !r.enrolled}
+					<button type="button" onclick={() => renew(r.id)}>
+						Make a new code<span class="visually-hidden"> for {r.name}</span>
+					</button>
+				{/if}
 				{#if r.draining}<span class="muted region">No new players</span>{/if}
 			</td>
 			<td data-label="Processor">{r.figures ? `${Math.round(r.figures.cpu_percent)}%` : '–'}</td>
 			<td data-label="Memory">
-				{r.figures
-					? `${size(r.figures.memory_mb * 2 ** 20)} of ${size(r.figures.memory_total_mb * 2 ** 20)}`
+				{r.figures?.memory_total_mb
+					? `${Math.round((r.figures.memory_mb / r.figures.memory_total_mb) * 100)}%`
 					: '–'}
 			</td>
 			<td data-label="Latency">{r.figures ? millis(r.figures.latency_ms) : '–'}</td>
@@ -170,27 +165,21 @@ RELAY_TOKEN=${answer.data.token} docker compose up -d`;
 
 <div class="wide">
 	<Dialog bind:open={() => adding, (v) => !v && close()} title="Add a relay">
-		{#if command}
+		{#if fresh?.token}
 			<div class="stack">
-				<p>
-					Paste this into the terminal of the relay’s machine within an hour. It needs Docker, and the token
-					works once.
-				</p>
-				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-				<pre tabindex="0">{command}</pre>
-				<details>
-					<summary>Update it later<Icon name="down" /></summary>
-					<p>In the same folder. Players go on over another relay meanwhile, if there is one.</p>
-					<pre>docker compose pull && docker compose up -d</pre>
-				</details>
-				<details>
-					<summary>Without Docker Compose<Icon name="down" /></summary>
-					<pre>{run}</pre>
-				</details>
-				<div class="answers">
-					<button onclick={close}>Close</button>
-					<Copy text={command} what="Command" label="Copy the command" />
-				</div>
+				<RelaySetup
+					site={data.site}
+					address={fresh.address}
+					code={fresh.token}
+					until={fresh.token_until}
+					renew={() => renew(added)}
+				/>
+				<div class="answers"><button onclick={close}>Close</button></div>
+			</div>
+		{:else if fresh}
+			<div class="stack">
+				<p>{fresh.name} is registered and connects now.</p>
+				<div class="answers"><button class="primary" onclick={close}>Done</button></div>
 			</div>
 		{:else if adding}
 			<form class="stack" onsubmit={add}>
@@ -261,31 +250,10 @@ RELAY_TOKEN=${answer.data.token} docker compose up -d`;
 		padding: 0 0.5rem;
 		font-weight: 400;
 	}
-	summary {
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
-	}
-	[open] > summary > :global(svg) {
-		transform: rotate(180deg);
-	}
-	details > :global(* + *) {
-		margin-top: 0.5rem;
-	}
 	.region {
 		display: block;
 		font-size: var(--small);
 		font-weight: 400;
-	}
-	pre {
-		padding: 1rem;
-		border: 1px solid var(--line);
-		border-radius: var(--radius);
-		background: var(--ground);
-		white-space: pre-wrap;
-		word-break: break-word;
-		max-height: 24rem;
-		overflow-y: auto;
 	}
 	.wide {
 		--dialog: 44rem;

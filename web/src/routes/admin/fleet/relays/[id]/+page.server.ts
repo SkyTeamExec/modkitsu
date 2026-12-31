@@ -14,5 +14,5 @@ export async function load(event) {
 		ok(call.GET('/v1/admin/fleet/relays'))
 	]);
 	const names = Object.fromEntries(all.items.map((r) => [r.id, r.name]));
-	return { relay, metrics, names, range };
+	return { relay, metrics, names, range, site: event.url.origin };
 }

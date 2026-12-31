@@ -355,6 +355,7 @@ func (a *api) getServer(w http.ResponseWriter, r *http.Request) error {
 func (a *api) change(r *http.Request, s gameServer, action string, ttl time.Duration, kind string, write func(ctx context.Context, tx pgx.Tx) (any, error)) error {
 	ctx, me := r.Context(), caller(r).UserID
 	var cmd nodeproto.Command
+	people := a.viewers(ctx, s.ID) // now, as it may be removed
 	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		if err := lockOwner(ctx, tx, s.OwnerID); err != nil {
 			return err
@@ -370,6 +371,9 @@ func (a *api) change(r *http.Request, s gameServer, action string, ttl time.Dura
 	})
 	if err != nil {
 		return err
+	}
+	if kind != nodeproto.ServerConsole { // which no page shows, except in the console
+		event.Changed(ctx, people...)
 	}
 	a.deliver(ctx, s.NodeID, cmd)
 	return nil
@@ -566,8 +570,13 @@ func (a *api) deleteServer(w http.ResponseWriter, r *http.Request) error {
 
 // installed records how an install ended.
 func (a *api) installed(ctx context.Context, r nodeproto.Result) error {
+	var server uuid.UUID
+	defer func() {
+		if server != uuid.Nil {
+			event.Changed(ctx, a.viewers(ctx, server)...)
+		}
+	}()
 	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
-		var server uuid.UUID
 		var actor *uuid.UUID
 		var before string
 		err := tx.QueryRow(ctx, `UPDATE servers s SET error = $2, status = CASE
@@ -603,18 +612,25 @@ func (a *api) states(ctx context.Context, node uuid.UUID, servers []nodeproto.Se
 				why = "It ran out of memory. Give it more memory, or use fewer mods or plugins."
 			}
 		}
-		var told bool
+		var told, news bool
 		err := a.pool.QueryRow(ctx, `UPDATE servers SET status = $3, memory_used_mb = $4, error = $5, disk_used_mb = $6,
 			crash_told_at = CASE WHEN $3 = 'running' AND crash_told_at < now() - interval '10 minutes' THEN NULL ELSE crash_told_at END
-			WHERE id = $1 AND node_id = $2 AND status NOT IN ('installing', 'failed') RETURNING crash_told_at IS NOT NULL`,
-			s.ID, node, s.Status, max(s.MemoryMB, 0), why, max(s.DiskMB, 0)).Scan(&told)
+			WHERE id = $1 AND node_id = $2 AND status NOT IN ('installing', 'failed') RETURNING crash_told_at IS NOT NULL, old.status <> new.status`,
+			s.ID, node, s.Status, max(s.MemoryMB, 0), why, max(s.DiskMB, 0)).Scan(&told, &news)
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		a.metrics.add(s.ID, sample{At: time.Now(), CPU: s.CPUPercent, MemoryMB: max(s.MemoryMB, 0), DiskMB: max(s.DiskMB, 0)})
+		if news {
+			event.Changed(ctx, a.viewers(ctx, s.ID)...)
+		}
+		now := sample{At: time.Now(), CPU: s.CPUPercent, MemoryMB: max(s.MemoryMB, 0), DiskMB: max(s.DiskMB, 0)}
+		if s.Traffic != nil {
+			now.ReceivedTotal, now.SentTotal = new(max(s.Traffic.Received, 0)), new(max(s.Traffic.Sent, 0))
+		}
+		a.metrics.add(s.ID, now)
 		if s.Status == nodeproto.Crashed && !told {
 			if err := a.crashed(ctx, s.ID, s.Reason); err != nil {
 				return err

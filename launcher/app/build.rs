@@ -54,6 +54,7 @@ fn main() {
         "ask",
         "send_file",
         "console",
+        "live",
         "server_file",
         "put_server_file",
         "save_server_file",

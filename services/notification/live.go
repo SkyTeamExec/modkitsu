@@ -18,6 +18,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nats-io/nats.go"
 	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
 	"github.com/quic-go/webtransport-go"
@@ -158,9 +160,18 @@ func (l *live) tell(topic string) {
 }
 
 // run passes the news on until ctx ends, and serves WebTransport if there is an address for it.
-func (l *live) run(ctx context.Context, pool *pgxpool.Pool) {
+func (l *live) run(ctx context.Context, pool *pgxpool.Pool, nc *nats.Conn) {
 	var wg sync.WaitGroup
 	defer wg.Wait()
+	// Changes that a service tells of straight away, to every replica.
+	changes, err := nc.Subscribe(event.LiveSubject+"*", func(m *nats.Msg) {
+		l.tell("user:" + strings.TrimPrefix(m.Subject, event.LiveSubject))
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "changes are not heard", "error", err)
+	} else {
+		defer func() { _ = changes.Unsubscribe() }()
+	}
 	if l.addr != "" {
 		wg.Go(func() {
 			if err := l.serve(ctx); err != nil && ctx.Err() == nil {

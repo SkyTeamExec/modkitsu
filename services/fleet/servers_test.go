@@ -15,8 +15,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/nats-io/nats.go"
 
 	"github.com/UnknowUser0/modkitsu/agent/link"
+	"github.com/UnknowUser0/modkitsu/platform/event"
 	"github.com/UnknowUser0/modkitsu/platform/nodeproto"
 )
 
@@ -459,4 +461,73 @@ func TestPeopleAreToldOnce(t *testing.T) {
 	if got := a.alerts(t, owner); got != "installed,crashed,node_offline" {
 		t.Fatalf("told again: %s", got)
 	}
+}
+
+// Open pages of everybody who may see a server hear that it changed, and nobody else's.
+func TestChangesAreTold(t *testing.T) {
+	a := start(t)
+	a.open(t)
+	owner, viewer, stranger := mfaUser(), mfaUser(), mfaUser()
+	n := a.node(t, owner)
+	id := a.want(t, owner, "POST", "/v1/servers", server(n.id, ""), 201, "").S("id")
+	a.waitStatus(t, owner, id, "stopped")
+	nc, _, err := event.Connect(a.NATSURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer nc.Close()
+	told := map[string]int{}
+	var mu sync.Mutex
+	if _, err := nc.Subscribe(event.LiveSubject+"*", func(m *nats.Msg) {
+		mu.Lock()
+		defer mu.Unlock()
+		told[strings.TrimPrefix(m.Subject, event.LiveSubject)]++
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := nc.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	hears := func(what string, people ...who) {
+		t.Helper()
+		within10s(t, "hears of "+what, func() bool {
+			mu.Lock()
+			defer mu.Unlock()
+			for _, p := range people {
+				if told[p.ID.String()] == 0 {
+					return false
+				}
+			}
+			if told[stranger.ID.String()] != 0 {
+				t.Errorf("a stranger was told of %s", what)
+			}
+			clear(told)
+			return true
+		})
+	}
+	a.invite(t, owner, viewer, "server", id, "viewer")
+	hears("the invitation", viewer)
+	a.want(t, owner, "PATCH", "/v1/servers/"+id, `{"memory_mb":1500}`, 200, "")
+	hears("the settings", owner, viewer)
+	n.mu.Lock()
+	n.state[uuid.MustParse(id)] = nodeproto.Running
+	n.mu.Unlock()
+	a.waitStatus(t, owner, id, "running") // the settings are told of once more when the node has them
+	hears("the start", owner, viewer)
+	// What was refused, only read or typed into the console changes no page.
+	time.Sleep(500 * time.Millisecond)
+	mu.Lock()
+	clear(told)
+	mu.Unlock()
+	a.want(t, owner, "PATCH", "/v1/servers/"+id, `{"memory_mb":1}`, 422, "")
+	a.want(t, owner, "GET", "/v1/servers/"+id, "", 200, "")
+	a.want(t, owner, "POST", "/v1/servers/"+id+"/console", `{"line":"list"}`, 202, "")
+	time.Sleep(500 * time.Millisecond)
+	mu.Lock()
+	if len(told) != 0 {
+		t.Errorf("told for nothing: %v", told)
+	}
+	mu.Unlock()
+	a.want(t, owner, "DELETE", "/v1/servers/"+id, "", 204, "")
+	hears("the end", owner, viewer)
 }

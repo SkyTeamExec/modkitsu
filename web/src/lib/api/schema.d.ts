@@ -2996,6 +2996,8 @@ export interface paths {
 					category?: string[];
 					sort?: 'relevance' | 'downloads' | 'updated';
 					page?: number;
+					/** @description for downloads and updated, in place of page: empty at first, then next of the page before. All sites are in one order then, 20 at a time */
+					after?: string;
 				};
 				header?: never;
 				path?: never;
@@ -3003,7 +3005,7 @@ export interface paths {
 			};
 			requestBody?: never;
 			responses: {
-				/** @description up to 20 of each site */
+				/** @description up to 20 of each site, or 20 with after */
 				200: {
 					headers: {
 						[name: string]: unknown;
@@ -3011,6 +3013,8 @@ export interface paths {
 					content: {
 						'application/json': {
 							items: components['schemas']['contentProject'][];
+							/** @description where to go on with after; empty at the end and without it */
+							next: string;
 							more: boolean;
 							away: components['schemas']['contentSource'][];
 						};
@@ -8350,7 +8354,7 @@ export interface paths {
 			};
 		};
 		put?: never;
-		/** Add a relay; the token registers it once, within an hour */
+		/** Add a relay; the token registers it once, within a week */
 		post: {
 			parameters: {
 				query?: never;
@@ -8492,6 +8496,51 @@ export interface paths {
 				default: components['responses']['problem'];
 			};
 		};
+		trace?: never;
+	};
+	'/v1/admin/fleet/relays/{id}/token': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Make a new token for a relay; the one before it stops working */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description created */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							/** Format: uuid */
+							id: string;
+							token: string;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 	'/v1/admin/fleet/relays/{id}/metrics': {
@@ -10568,6 +10617,10 @@ export interface components {
 			created_at: string;
 		};
 		relay: {
+			/** @description registers the relay once; null when it is used or too old */
+			token: string | null;
+			/** Format: date-time */
+			token_until: string | null;
 			/** Format: uuid */
 			id: string;
 			name: string;
@@ -10655,10 +10708,14 @@ export interface components {
 			/** @description 100 is one core for a server and the whole machine for a node */
 			cpu_percent: number;
 			memory_mb: number;
-			/** @description per second; 0 for a server */
+			/** @description per second */
 			received_bytes: number;
-			/** @description per second; 0 for a server */
+			/** @description per second */
 			sent_bytes: number;
+			/** @description of a server since it started, if its machine counts that */
+			received_total?: number;
+			/** @description of a server since it started, if its machine counts that */
+			sent_total?: number;
 			/** @description used, by the server or on the whole disk */
 			disk_mb: number;
 			/** @description per second; 0 for a server */
@@ -10904,7 +10961,7 @@ export interface components {
 			summary: string;
 			/** @description an address, or for ModKitsu a hash */
 			icon: string;
-			/** @description at the first of its sources */
+			/** @description the most that one of its sources counts */
 			downloads: number;
 			/** Format: date-time */
 			updated_at: string;

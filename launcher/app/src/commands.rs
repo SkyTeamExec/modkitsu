@@ -33,7 +33,7 @@ use tauri::{
 };
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 
 use crate::state::{Answer, Crash, Game, Job, Launcher, Problem, lock};
 
@@ -96,6 +96,7 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         ask,
         send_file,
         console,
+        live,
         server_file,
         put_server_file,
         save_server_file,
@@ -144,10 +145,11 @@ fn about(app: AppHandle, launcher: Of) -> About {
     }
 }
 
-/// The key that releases are signed with, given when the launcher is built: see launcher/README.md.
+/// The key that releases are signed with: see launcher/README.md. One that somebody builds for themselves
+/// has the one of ModKitsu, so its button installs a release too.
 const UPDATE_KEY: &str = match option_env!("MODKITSU_UPDATE_PUBKEY") {
     Some(key) => key,
-    None => "",
+    None => include_str!("../update.pub").trim_ascii(),
 };
 
 #[derive(Serialize)]
@@ -954,14 +956,31 @@ async fn console(
     server: Option<String>,
     lines: Channel<Vec<String>>,
 ) -> Answer<()> {
-    launcher.console.send_modify(|now| *now = turn.max(*now));
-    let Some(server) = server else { return Ok(()) };
-    let mut turns = launcher.console.subscribe();
+    let site = &launcher.modkitsu;
+    let asked = server.map(|server| async move { site.console(&server).await });
+    follow(&launcher.console, turn, asked, lines).await
+}
+
+/// The same for the news that something of whoever is signed in changed.
+#[tauri::command]
+async fn live(launcher: Of<'_>, turn: u64, on: bool, lines: Channel<Vec<String>>) -> Answer<()> {
+    follow(&launcher.live, turn, on.then(|| launcher.modkitsu.live()), lines).await
+}
+
+async fn follow(
+    now: &watch::Sender<u64>,
+    turn: u64,
+    asked: Option<impl Future<Output = modkitsu_core::Result<reqwest::Response>>>,
+    lines: Channel<Vec<String>>,
+) -> Answer<()> {
+    now.send_modify(|now| *now = turn.max(*now));
+    let Some(asked) = asked else { return Ok(()) };
+    let mut turns = now.subscribe();
     let read = async {
-        let mut answer = launcher.modkitsu.console(&server).await?;
+        let mut answer = asked.await?;
         lines.send(Vec::new())?;
         let mut parts = Lines::default();
-        // The site says every 15 seconds that it is still there.
+        // The site says at least every 25 seconds that it is still there.
         while let Some(piece) = tokio::time::timeout(Duration::from_secs(60), answer.chunk()).await?? {
             let new = parts.take(&piece);
             if !new.is_empty() {

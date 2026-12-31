@@ -69,7 +69,7 @@ func (a *api) routes() []route {
 		{"PUT /v1/me/capes/active", skins, a.wearSkin(true)},
 		{"DELETE /v1/me/capes/active", skins, a.takeOffCape},
 		{"DELETE /v1/me/capes/{id}", skins, a.deleteSkin(true)},
-		{"POST /v1/me/offline-lease", player, a.leaseOffline},
+		{"POST /v1/me/offline-lease", &auth.Rule{Role: player.Role, Scope: player.Scope, Quiet: true}, a.leaseOffline},
 		{"GET /v1/users/{user}/skin", nil, a.getWornSkin},
 		{"GET /v1/users/{user}/skins/{id}", nil, a.getSkin},
 		{"GET /v1/users", &auth.Rule{Role: auth.RoleAdmin}, a.listUsers},

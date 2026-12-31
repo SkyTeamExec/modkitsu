@@ -962,16 +962,18 @@ paths:
         - {name: category, in: query, schema: {type: array, maxItems: 5, items: {type: string}}, description: "all of these, as in GET /v1/tags; a site without one of them has no results"}
         - {name: sort, in: query, schema: {type: string, enum: [relevance, downloads, updated], default: relevance}}
         - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 50}}
+        - {name: after, in: query, schema: {type: string}, description: "for downloads and updated, in place of page: empty at first, then next of the page before. All sites are in one order then, 20 at a time"}
       responses:
         "200":
-          description: up to 20 of each site
+          description: up to 20 of each site, or 20 with after
           content:
             application/json:
               schema:
                 type: object
-                required: [items, more, away]
+                required: [items, more, next, away]
                 properties:
                   items: {type: array, items: {$ref: "#/components/schemas/contentProject"}}
+                  next: {type: string, description: where to go on with after; empty at the end and without it}
                   more: {type: boolean}
                   away: {type: array, items: {$ref: "#/components/schemas/contentSource"}}
         "422": {description: invalid parameter}
@@ -2527,7 +2529,7 @@ paths:
           content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/relay"}}, next_cursor: {type: "null"}}}}}
         default: {$ref: "#/components/responses/problem"}
     post:
-      summary: Add a relay; the token registers it once, within an hour
+      summary: Add a relay; the token registers it once, within a week
       security: [{session: []}]
       requestBody:
         required: true
@@ -2567,6 +2569,17 @@ paths:
       security: [{session: []}]
       responses:
         "204": {description: removed}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/fleet/relays/{id}/token:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Make a new token for a relay; the one before it stops working
+      security: [{session: []}]
+      responses:
+        "201":
+          description: created
+          content: {application/json: {schema: {type: object, required: [id, token], properties: {id: {type: string, format: uuid}, token: {type: string}}}}}
         default: {$ref: "#/components/responses/problem"}
   /v1/admin/fleet/relays/{id}/metrics:
     parameters:
@@ -3075,8 +3088,10 @@ components:
         created_at: {type: string, format: date-time}
     relay:
       type: object
-      required: [id, name, country, country_fixed, figures, peers, address, version, draining, enrolled, last_seen_at, created_at, online, nodes, players]
+      required: [id, name, country, country_fixed, figures, peers, address, version, draining, enrolled, token, token_until, last_seen_at, created_at, online, nodes, players]
       properties:
+        token: {type: [string, "null"], description: registers the relay once; null when it is used or too old}
+        token_until: {type: [string, "null"], format: date-time}
         id: {type: string, format: uuid}
         name: {type: string}
         country: {type: string, description: two letters; empty while it is not known}
@@ -3129,8 +3144,10 @@ components:
         at: {type: string, format: date-time}
         cpu_percent: {type: number, description: 100 is one core for a server and the whole machine for a node}
         memory_mb: {type: integer}
-        received_bytes: {type: integer, description: per second; 0 for a server}
-        sent_bytes: {type: integer, description: per second; 0 for a server}
+        received_bytes: {type: integer, description: per second}
+        sent_bytes: {type: integer, description: per second}
+        received_total: {type: integer, description: "of a server since it started, if its machine counts that"}
+        sent_total: {type: integer, description: "of a server since it started, if its machine counts that"}
         disk_mb: {type: integer, description: "used, by the server or on the whole disk"}
         read_bytes: {type: integer, description: per second; 0 for a server}
         written_bytes: {type: integer, description: per second; 0 for a server}
@@ -3323,7 +3340,7 @@ components:
         title: {type: string}
         summary: {type: string}
         icon: {type: string, description: "an address, or for ModKitsu a hash"}
-        downloads: {type: integer, description: "at the first of its sources"}
+        downloads: {type: integer, description: "the most that one of its sources counts"}
         updated_at: {type: string, format: date-time}
         page: {type: string}
         body_md: {type: string}

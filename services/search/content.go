@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -24,7 +25,13 @@ import (
 const (
 	contentPage = 20
 	// So far each site is searched for what another one has on this page. CurseForge gives no more at once.
-	contentWindow  = 50
+	contentWindow = 50
+	// What is still missing then is asked for by its name in addresses, as long as this. CurseForge answers
+	// for one project at a time and does not let its answers be kept, so that is for so many of a page.
+	completeBudget = 2 * time.Second
+	curseLookups   = 20
+	// CurseForge goes no further.
+	maxAfter       = 10_000
 	maxContentPage = 50
 	// A site that takes longer is left out of the results.
 	contentBudget = 5 * time.Second
@@ -70,6 +77,8 @@ type content struct {
 	// Two projects are the same if they share one of these; see marks.
 	Marks   []string `json:"marks"`
 	Sources []at     `json:"sources"`
+	// Which one it was in what its site answered; some of an answer are left out.
+	seat int
 }
 
 // The names are those of catalog's versions, so that the launcher reads one form.
@@ -124,7 +133,7 @@ type contentFile struct {
 type wish struct {
 	q, kind, game, sort string   // without a kind, all of them
 	loaders, categories []string // any of the loaders, all of the categories
-	page                int
+	offset              int
 }
 
 // held is a file in somebody's instance.
@@ -151,6 +160,8 @@ type site interface {
 	updates(ctx context.Context, items []held, game string, loaders []string) ([]newer, error)
 	validID(id string) bool
 }
+
+var afterPattern = regexp.MustCompile(`^\d{1,5}\.\d{1,5}\.\d{1,5}$`)
 
 var aside = regexp.MustCompile(`\([^)]*\)|\[[^\]]*\]`)
 
@@ -217,23 +228,186 @@ func match(q, title string) int {
 	return 3
 }
 
+func rank(a at) int { return slices.Index(contentSources, a.Source) }
+
+func (c content) lacks(source string) bool {
+	return !slices.ContainsFunc(c.Sources, func(a at) bool { return a.Source == source })
+}
+
+// take adds what another site has of the same project. The first of its sites speaks for it, but
+// the most downloads and the latest change count, whichever site says so.
+func (c *content) take(other content) {
+	sources, all := append(slices.Clone(c.Sources), other.Sources...), append(slices.Clone(c.Marks), other.Marks...)
+	downloads, updated := max(c.Downloads, other.Downloads), c.UpdatedAt
+	if other.UpdatedAt.After(updated) {
+		updated = other.UpdatedAt
+	}
+	if rank(other.Sources[0]) < rank(c.Sources[0]) {
+		*c = other
+	}
+	slices.SortFunc(sources, func(a, b at) int { return rank(a) - rank(b) })
+	slices.Sort(all)
+	c.Sources, c.Marks, c.Downloads, c.UpdatedAt = sources, slices.Compact(all), downloads, updated
+}
+
+// sorted takes a page from the lists, each of which is in order already, so that the whole is in
+// order. used is how far it got in each; where a list ends but its site has more, the page ends too.
+func sorted(order string, lists [][]content, ended []bool) (out []content, used []int) {
+	out, used = []content{}, make([]int, len(lists))
+	gone := make([]map[int]bool, len(lists))
+	at := make([]int, len(lists))
+	for i := range gone {
+		gone[i] = map[int]bool{}
+	}
+	before := func(a, b content) bool {
+		if order == "updated" {
+			return a.UpdatedAt.After(b.UpdatedAt)
+		}
+		return a.Downloads > b.Downloads
+	}
+	for len(out) < contentPage {
+		best := -1
+		for i, l := range lists {
+			for at[i] < len(l) && gone[i][at[i]] {
+				at[i]++
+			}
+			if at[i] == len(l) {
+				if !ended[i] {
+					best = -1
+					break
+				}
+				continue
+			}
+			if best < 0 || before(l[at[i]], lists[best][at[best]]) {
+				best = i
+			}
+		}
+		if best < 0 {
+			break
+		}
+		c := lists[best][at[best]]
+		gone[best][at[best]] = true
+		for i, l := range lists {
+			for j := range l {
+				if !gone[i][j] && c.lacks(l[j].Sources[0].Source) && same(c.Marks, l[j].Marks) {
+					c.take(l[j])
+					gone[i][j] = true
+				}
+			}
+		}
+		out = append(out, c)
+	}
+	for i, l := range lists {
+		for at[i] < len(l) && gone[i][at[i]] {
+			at[i]++
+		}
+		used[i] = contentWindow
+		if at[i] < len(l) {
+			used[i] = l[at[i]].seat
+		}
+	}
+	return out, used
+}
+
+// complete asks the sites for what they have of the projects on a page and did not say, since it is
+// far down in their own order. What does not answer in time is left out.
+func (a *api) complete(ctx context.Context, items []content, away []string) []content {
+	ctx, cancel := context.WithTimeout(ctx, completeBudget)
+	defer cancel()
+	// add gives what was found to the card it belongs to, unless one on the page has it already. That
+	// may show that two cards are one, such as ours and the one of CurseForge.
+	add := func(found content) {
+		theirs := found.Sources[0]
+		if slices.ContainsFunc(items, func(c content) bool { return slices.Contains(c.Sources, theirs) }) {
+			return
+		}
+		for i := range items {
+			if !items[i].lacks(theirs.Source) || !same(items[i].Marks, found.Marks) {
+				continue
+			}
+			items[i].take(found)
+			for j := len(items) - 1; j > i; j-- {
+				other := items[j]
+				if same(items[i].Marks, other.Marks) && !slices.ContainsFunc(other.Sources, func(a at) bool { return !items[i].lacks(a.Source) }) {
+					items[i].take(other)
+					items = slices.Delete(items, j, j+1)
+				}
+			}
+			return
+		}
+	}
+	slugs := func(lacking string) (out []string) {
+		for _, c := range items {
+			if c.lacks(lacking) && c.Slug != "" && modrinthID.MatchString(c.Slug) {
+				out = append(out, c.Slug)
+			}
+		}
+		return out
+	}
+	if m, ok := a.sites["modrinth"].(modrinth); ok && !slices.Contains(away, "modrinth") {
+		if ask := slugs("modrinth"); len(ask) > 0 {
+			about, err := m.about(ctx, ask)
+			if err != nil {
+				slog.WarnContext(ctx, "cards not completed", "source", "modrinth", "error", err)
+			} else if len(about) > 0 {
+				for _, c := range m.contents(ctx, about) {
+					add(c)
+				}
+			}
+		}
+	}
+	var ours []content
+	var theirs [curseLookups][]content
+	var wg sync.WaitGroup
+	if ask := slugs("modkitsu"); len(ask) > 0 {
+		wg.Go(func() {
+			found, _, err := a.ix.meili.search(ctx, "", meiliFilter([]condition{{field: "slug", values: ask}}), nil, 0, len(ask))
+			if err != nil {
+				slog.WarnContext(ctx, "cards not completed", "source", "modkitsu", "error", err)
+			}
+			ours = asContent(found)
+		})
+	}
+	if c, ok := a.sites["curseforge"].(curseforge); ok && !slices.Contains(away, "curseforge") {
+		ask := []string{}
+		for _, own := range []bool{true, false} { // ours first
+			for _, i := range items {
+				// Only by its slug nobody knows whose it is there.
+				if i.lacks("modkitsu") != own && !i.lacks("modrinth") && i.lacks("curseforge") && i.Slug != "" {
+					ask = append(ask, i.Slug)
+				}
+			}
+		}
+		for i, slug := range ask[:min(len(ask), curseLookups)] {
+			wg.Go(func() {
+				found, err := c.named(ctx, slug)
+				if err != nil {
+					slog.WarnContext(ctx, "cards not completed", "source", "curseforge", "error", err)
+				}
+				theirs[i] = found
+			})
+		}
+	}
+	wg.Wait()
+	for _, found := range append(theirs[:], ours) {
+		for _, c := range found {
+			add(c)
+		}
+	}
+	return items
+}
+
 // merge puts what the sites found into one list in which none comes first by itself: by date or
 // downloads if that is asked for, and else what is named as asked, then each site in turn, the one
 // taken by more people first. What a site has twice under one name, such as a project for each
 // loader, stays apart. What comes after a page only completes it.
 func merge(q, order string, lists ...[]content) []content {
 	out := []content{}
-	// Of each in out: the turn in which its first site had it, and the most downloads any site counts.
-	type place struct {
-		turn      int
-		downloads int64
-	}
-	placed := []place{}
+	turns := []int{} // in which the first site of each had it
 	longest := 0
 	for _, l := range lists {
 		longest = max(longest, len(l))
 	}
-	rank := func(a at) int { return slices.Index(contentSources, a.Source) }
 	for i := range longest {
 	next:
 		for _, l := range lists {
@@ -243,22 +417,15 @@ func merge(q, order string, lists ...[]content) []content {
 			c := l[i]
 			for j := range out {
 				have := &out[j]
-				if !same(have.Marks, c.Marks) || slices.ContainsFunc(have.Sources, func(a at) bool { return a.Source == c.Sources[0].Source }) {
+				if !have.lacks(c.Sources[0].Source) || !same(have.Marks, c.Marks) {
 					continue
 				}
-				sources, all := append(have.Sources, c.Sources...), append(have.Marks, c.Marks...)
-				if rank(c.Sources[0]) < rank(have.Sources[0]) {
-					*have = c
-				}
-				slices.SortFunc(sources, func(a, b at) int { return rank(a) - rank(b) })
-				slices.Sort(all)
-				placed[j].downloads = max(placed[j].downloads, c.Downloads)
-				have.Sources, have.Marks = sources, slices.Compact(all)
+				have.take(c)
 				continue next
 			}
 			if i < contentPage {
 				out = append(out, c)
-				placed = append(placed, place{i, c.Downloads})
+				turns = append(turns, i)
 			}
 		}
 	}
@@ -267,14 +434,14 @@ func merge(q, order string, lists ...[]content) []content {
 		by[i] = i
 	}
 	slices.SortStableFunc(by, func(x, y int) int {
-		more := cmp.Compare(placed[y].downloads, placed[x].downloads)
+		more := cmp.Compare(out[y].Downloads, out[x].Downloads)
 		switch order {
 		case "downloads":
 			return more
 		case "updated":
 			return out[y].UpdatedAt.Compare(out[x].UpdatedAt)
 		}
-		return cmp.Or(cmp.Compare(match(q, out[x].Title), match(q, out[y].Title)), cmp.Compare(placed[x].turn, placed[y].turn), more)
+		return cmp.Or(cmp.Compare(match(q, out[x].Title), match(q, out[y].Title)), cmp.Compare(turns[x], turns[y]), more)
 	})
 	sorted := make([]content, len(out))
 	for i, j := range by {
@@ -311,33 +478,46 @@ func (a *api) own(ctx context.Context, w wish) ([]content, int, error) {
 	var found []document
 	var total int
 	var err error
-	offset := (w.page - 1) * contentPage
 	if w.sort == "relevance" && w.q != "" {
 		found, _, err = a.hybrid(ctx, w.q, c.conditions(), false)
 		total = len(found)
-		found = found[min(offset, total):min(offset+contentPage, total)]
+		found = found[min(w.offset, total):min(w.offset+contentWindow, total)]
 	} else {
 		order := sorts[w.sort]
 		if order == nil {
 			order = sorts["downloads"]
 		}
-		found, total, err = a.ix.meili.search(ctx, w.q, meiliFilter(c.conditions()), order, offset, contentPage)
+		found, total, err = a.ix.meili.search(ctx, w.q, meiliFilter(c.conditions()), order, w.offset, contentWindow)
 	}
+	return asContent(found), total, err
+}
+
+func asContent(found []document) []content {
 	out := make([]content, len(found))
 	for i, d := range found {
 		out[i] = content{ID: d.ID, Slug: d.Slug, Type: d.Type, Title: d.Title, Summary: d.Summary, Icon: d.Icon, Downloads: d.Downloads,
-			UpdatedAt: time.Unix(d.UpdatedAt, 0).UTC(), Authors: []string{}, Categories: append([]string{}, d.Categories...), Loaders: append([]string{}, d.Loaders...), Marks: []string{atModrinth(d.Slug)}, Sources: []at{{"modkitsu", d.ID}}}
+			UpdatedAt: time.Unix(d.UpdatedAt, 0).UTC(), Authors: []string{}, Categories: append([]string{}, d.Categories...), Loaders: append([]string{}, d.Loaders...), Marks: []string{atModrinth(d.Slug)}, Sources: []at{{"modkitsu", d.ID}}, seat: i}
 	}
-	return out, total, err
+	return out
 }
 
 func (a *api) searchContent(w http.ResponseWriter, r *http.Request) error {
 	params := r.URL.Query()
 	ask := wish{q: strings.TrimSpace(params.Get("q")), kind: params.Get("type"), game: params.Get("game_version"),
 		sort: cmp.Or(params.Get("sort"), "relevance"), loaders: params["loader"], categories: params["category"]}
-	var ok bool
-	ask.page, ok = number(params.Get("page"), 1, 1, maxContentPage)
+	page, ok := number(params.Get("page"), 1, 1, maxContentPage)
 	source := params.Get("source")
+	// How far each site was read, for a list in order. Without it each page has some of each site.
+	after, going := make([]int, len(contentSources)), params.Has("after") && ask.sort != "relevance"
+	if part := params.Get("after"); part != "" {
+		ok = ok && afterPattern.MatchString(part)
+		for i, n := range strings.Split(part, ".") {
+			if ok {
+				after[i], _ = strconv.Atoi(n)
+				ok = after[i] <= maxAfter
+			}
+		}
+	}
 	switch {
 	case !utf8.ValidString(ask.q) || utf8.RuneCountInString(ask.q) > maxQuery:
 		return httpx.Invalid("invalid_query", "q must be at most 200 characters")
@@ -352,7 +532,7 @@ func (a *api) searchContent(w http.ResponseWriter, r *http.Request) error {
 	case ask.sort != "relevance" && sorts[ask.sort] == nil:
 		return httpx.Invalid("invalid_sort", "sort must be relevance, downloads or updated")
 	case !ok:
-		return httpx.Invalid("invalid_page", "page must be 1 to 50")
+		return httpx.Invalid("invalid_page", "page must be 1 to 50, and after what the page before said is next")
 	case source != "" && !slices.Contains(contentSources, source):
 		return httpx.Invalid("invalid_source", "source must be modkitsu, modrinth or curseforge")
 	}
@@ -380,6 +560,11 @@ func (a *api) searchContent(w http.ResponseWriter, r *http.Request) error {
 				}
 				return
 			}
+			ask := ask
+			ask.offset = (page - 1) * contentPage
+			if going {
+				ask.offset = after[i]
+			}
 			found, total, err := search(ctx, ask)
 			if err != nil {
 				slog.WarnContext(ctx, "content left out", "source", name, "error", err)
@@ -389,16 +574,41 @@ func (a *api) searchContent(w http.ResponseWriter, r *http.Request) error {
 	}
 	wg.Wait()
 	away, more := []string{}, false
-	lists := make([][]content, len(answers))
+	lists, ended := make([][]content, len(answers)), make([]bool, len(answers))
 	for i, got := range answers {
+		ended[i] = got.err != nil || got.total <= after[i]+contentWindow
 		if got.err != nil {
 			away = append(away, contentSources[i])
 			continue
 		}
 		lists[i] = got.items
-		more = more || (ask.page < maxContentPage && len(got.items) > 0 && got.total > ask.page*contentPage)
+		more = more || (page < maxContentPage && len(got.items) > 0 && got.total > page*contentPage)
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": merge(ask.q, ask.sort, lists...), "more": more, "away": away})
+	var items []content
+	next := ""
+	if going {
+		var used []int
+		items, used = sorted(ask.sort, lists, ended)
+		more = false
+		parts := make([]string, len(used))
+		for i, n := range used {
+			if answers[i].err != nil {
+				n = 0
+			}
+			n = min(after[i]+n, answers[i].total)
+			more = more || n < min(answers[i].total, maxAfter)
+			parts[i] = strconv.Itoa(max(n, after[i]))
+		}
+		if more {
+			next = strings.Join(parts, ".")
+		}
+	} else {
+		items = merge(ask.q, ask.sort, lists...)
+	}
+	if source == "" {
+		items = a.complete(r.Context(), items, away)
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": items, "more": more, "next": next, "away": away})
 	return nil
 }
 

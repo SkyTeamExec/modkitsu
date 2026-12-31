@@ -38,6 +38,8 @@ type relay struct {
 	Version  string        `json:"version"`
 	Draining bool          `json:"draining"`
 	Enrolled bool          `json:"enrolled"`
+	Token    *string       `json:"token"` // what registers it, until it is used or too old
+	Until    *time.Time    `json:"token_until" db:"token_until"`
 	LastSeen *time.Time    `json:"last_seen_at" db:"last_seen_at"`
 	Created  time.Time     `json:"created_at" db:"created_at"`
 	Online   bool          `json:"online" db:"-"`
@@ -59,7 +61,19 @@ type distance struct {
 	LatencyMS float64   `json:"latency_ms"`
 }
 
-const relayColumns = "id, name, country, country_fixed, address, version, draining, sign_key IS NOT NULL AS enrolled, last_seen_at, created_at"
+// codeLife is long enough to set up a machine first.
+const codeLife = 7 * 24 * time.Hour
+
+// relayCode is a new code for a relay to register with, and what it is looked up by.
+func relayCode() (code string, hash []byte) {
+	raw := make([]byte, 24)
+	_, _ = rand.Read(raw)
+	code = base64.RawURLEncoding.EncodeToString(raw)
+	sum := sha256.Sum256([]byte(code))
+	return code, sum[:]
+}
+
+const relayColumns = "id, name, country, country_fixed, address, version, draining, sign_key IS NOT NULL AS enrolled, CASE WHEN token_until > now() THEN token END AS token, token_until, last_seen_at, created_at"
 
 type ticket struct {
 	server, user uuid.UUID
@@ -575,7 +589,7 @@ func (a *api) enrollRelay(w http.ResponseWriter, r *http.Request) error {
 	}
 	hash := sha256.Sum256([]byte(in.Token))
 	var id uuid.UUID
-	err := a.pool.QueryRow(r.Context(), `UPDATE relays SET sign_key = $2, pin = $3, token_hash = NULL, token_until = NULL
+	err := a.pool.QueryRow(r.Context(), `UPDATE relays SET sign_key = $2, pin = $3, token = NULL, token_hash = NULL, token_until = NULL
 		WHERE token_hash = $1 AND token_until > now() RETURNING id`, hash[:], in.SignKey, in.Pin).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return &httpx.Error{Status: http.StatusUnauthorized, Code: "invalid_token", Detail: "this token is used, expired or unknown; make a new one"}
@@ -583,6 +597,7 @@ func (a *api) enrollRelay(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	a.hangUp(id) // the keys it had before are worth nothing now
 	a.tellRelayed(r.Context())
 	a.tellPeers(r.Context())
 	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"relay_id": id})
@@ -648,14 +663,11 @@ func (a *api) createRelay(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	raw := make([]byte, 24)
-	_, _ = rand.Read(raw)
-	token := base64.RawURLEncoding.EncodeToString(raw)
-	hash := sha256.Sum256([]byte(token))
+	token, hash := relayCode()
 	ctx := r.Context()
 	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO relays (id, name, country, country_fixed, address, token_hash, token_until)
-			VALUES ($1, $2, coalesce($3, ''), coalesce($3, '') <> '', $4, $5, now() + interval '1 hour')`, id, in.Name, in.Country, in.Address, hash[:]); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO relays (id, name, country, country_fixed, address, token, token_hash, token_until)
+			VALUES ($1, $2, coalesce($3, ''), coalesce($3, '') <> '', $4, $5, $6, now() + $7::interval)`, id, in.Name, in.Country, in.Address, token, hash, codeLife); err != nil {
 			return err
 		}
 		return audit(ctx, tx, caller(r).UserID, "relay.create", id, nil)
@@ -665,6 +677,43 @@ func (a *api) createRelay(w http.ResponseWriter, r *http.Request) error {
 	}
 	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"id": id, "token": token})
 	return nil
+}
+
+// recodeRelay makes a new code; the one before it no longer works. A relay that is
+// connected stays so until the code is used, such as by another machine.
+func (a *api) recodeRelay(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	token, hash := relayCode()
+	ctx := r.Context()
+	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, "UPDATE relays SET token = $2, token_hash = $3, token_until = now() + $4::interval WHERE id = $1", id, token, hash, codeLife)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return httpx.ErrNotFound
+		}
+		return audit(ctx, tx, caller(r).UserID, "relay.code", id, nil)
+	})
+	if err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"id": id, "token": token})
+	return nil
+}
+
+// hangUp ends the connection of a relay that is removed or registered anew.
+func (a *api) hangUp(id uuid.UUID) {
+	a.hub.mu.Lock()
+	l := a.hub.relays.links[id]
+	a.hub.forgetRelay(id)
+	a.hub.mu.Unlock()
+	if l != nil {
+		go func() { _ = l.conn.Close(nodeproto.RevokedStatus, "removed") }()
+	}
 }
 
 func (a *api) patchRelay(w http.ResponseWriter, r *http.Request) error {
@@ -728,13 +777,7 @@ func (a *api) deleteRelay(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	a.hub.mu.Lock()
-	l := a.hub.relays.links[id]
-	a.hub.forgetRelay(id)
-	a.hub.mu.Unlock()
-	if l != nil {
-		go func() { _ = l.conn.Close(nodeproto.RevokedStatus, "removed") }()
-	}
+	a.hangUp(id)
 	a.tellRelayed(ctx)
 	a.tellPeers(ctx)
 	w.WriteHeader(http.StatusNoContent)

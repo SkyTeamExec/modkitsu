@@ -205,6 +205,20 @@ func (a *api) callback(w http.ResponseWriter, r *http.Request) {
 		a.finishLink(w, r, f, prof)
 		return
 	}
+	with, err := a.sameAddress(r.Context(), name, prof)
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	if len(with) > 0 {
+		a.askFirst(w, r, f, prof)
+		return
+	}
+	a.enter(w, r, name, prof, f.Redirect)
+}
+
+// enter signs somebody in as who the provider confirmed, with a new account if they have none.
+func (a *api) enter(w http.ResponseWriter, r *http.Request, name string, prof profile, to string) {
 	userID, created, err := a.findOrCreate(r.Context(), name, prof)
 	if err != nil {
 		internalError(w, r, err)
@@ -224,8 +238,7 @@ func (a *api) callback(w http.ResponseWriter, r *http.Request) {
 		internalError(w, r, err)
 		return
 	}
-	a.importAvatar(r.Context(), userID, p, prof.avatar)
-	to := f.Redirect
+	a.importAvatar(r.Context(), userID, a.Providers[name], prof.avatar)
 	if created && providerDefaults[name].realNames {
 		// They have a made up name; the page lets them choose their own.
 		to = "/settings?" + url.Values{"welcome": {"1"}, "next": {to}}.Encode()

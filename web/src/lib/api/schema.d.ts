@@ -120,6 +120,86 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/auth/pending': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Who a provider just confirmed, while they choose between a new account and one they have
+		 * @description Somebody who signs in with a provider for the first time, and whose confirmed address an account has
+		 *     already, is sent to /signin/link of the web app with a cookie. The address alone opens nothing.
+		 */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description what to ask */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							provider: components['schemas']['provider'];
+							/** @description as the provider confirmed it */
+							email: string;
+							/** @description the ways into the accounts with this address */
+							with: components['schemas']['provider'][];
+						};
+					};
+				};
+				/** @description nobody is waiting */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		/** Make a new account all the same and sign in; the form of a browser */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description signed in */
+				303: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description nobody is waiting */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/auth/{provider}/start': {
 		parameters: {
 			query?: never;
@@ -947,6 +1027,62 @@ export interface paths {
 		};
 		put?: never;
 		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/accounts/pending': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Link the provider that waits (GET /v1/auth/pending) to the account that is signed in */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description linked */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							/** @description path on the web app where they wanted to go */
+							redirect: string;
+						};
+					};
+				};
+				/** @description nobody is waiting */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description account_taken or second_account */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
 		delete?: never;
 		options?: never;
 		head?: never;

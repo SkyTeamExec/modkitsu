@@ -35,10 +35,7 @@ func TestEmail(t *testing.T) {
 		t.Errorf("an unconfirmed address was kept: %q", got)
 	}
 
-	// The same address elsewhere is another person until they link it themselves.
-	if a.login(t, "gitlab", "alice").s(t, "id") == c.s(t, "id") {
-		t.Fatal("an address signed somebody in")
-	}
+	// The same address elsewhere signs nobody in: see TestSameAddress.
 	c.lands(t, c.link(t, "discord", "alice-d"), "linked=discord")
 	if got := c.email(t); got != "alice@example.test" {
 		t.Errorf("linking changed the address to %q", got)

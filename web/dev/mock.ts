@@ -146,6 +146,16 @@ on('GET', '/v1/me', (call) => {
 on('GET', '/v1/auth/providers', () => ({
 	items: [...(['github', 'discord', 'google', 'gitlab', 'microsoft', 'modrinth', 'steam'] as const)]
 }));
+// As if somebody came from Discord for the first time, with the address of an account: /signin/link.
+on('GET', '/v1/auth/pending', () => ({
+	provider: 'discord' as const,
+	email: 'kitsune@example.com',
+	with: ['github' as const, 'google' as const]
+}));
+on('POST', '/v1/me/accounts/pending', (call) => {
+	call.user();
+	return { redirect: '/settings/accounts' };
+});
 on('PATCH', '/v1/me', (call) => {
 	const me = call.user();
 	const { username = me.username, display_name = me.display_name } = call.body;
@@ -1475,6 +1485,8 @@ async function other(
 			}
 		});
 	}
+	if (pathname === '/v1/auth/pending' && request.method === 'POST')
+		return new Response(null, { status: 303, headers: { location: '/', 'set-cookie': cookie('player') } });
 	const upload = /^\/uploads\/([^/]+)$/.exec(pathname);
 	if (upload) {
 		if (request.method === 'OPTIONS')

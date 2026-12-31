@@ -35,6 +35,37 @@ paths:
             application/json:
               schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/provider"}}}}
         default: {$ref: "#/components/responses/problem"}
+  /v1/auth/pending:
+    get:
+      summary: Who a provider just confirmed, while they choose between a new account and one they have
+      description: |
+        Somebody who signs in with a provider for the first time, and whose confirmed address an account has
+        already, is sent to /signin/link of the web app with a cookie. The address alone opens nothing.
+      security: []
+      responses:
+        "200":
+          description: what to ask
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [provider, email, with]
+                properties:
+                  provider: {$ref: "#/components/schemas/provider"}
+                  email: {type: string, description: as the provider confirmed it}
+                  with:
+                    type: array
+                    items: {$ref: "#/components/schemas/provider"}
+                    description: the ways into the accounts with this address
+        "404": {description: nobody is waiting, or not any more}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: Make a new account all the same and sign in; the form of a browser
+      security: []
+      responses:
+        "303": {description: signed in, or back at the sign-in page if it took too long}
+        "404": {description: nobody is waiting, or not any more}
+        default: {$ref: "#/components/responses/problem"}
   /v1/auth/{provider}/start:
     parameters:
       - $ref: "#/components/parameters/provider"
@@ -314,6 +345,21 @@ paths:
                 required: [items]
                 properties:
                   items: {type: array, items: {$ref: "#/components/schemas/provider"}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/accounts/pending:
+    post:
+      summary: Link the provider that waits (GET /v1/auth/pending) to the account that is signed in
+      security: [{session: []}]
+      parameters:
+        - $ref: "#/components/parameters/csrf"
+      responses:
+        "200":
+          description: linked
+          content:
+            application/json:
+              schema: {type: object, required: [redirect], properties: {redirect: {type: string, description: path on the web app where they wanted to go}}}
+        "404": {description: nobody is waiting, or not any more}
+        "409": {description: account_taken or second_account}
         default: {$ref: "#/components/responses/problem"}
   /v1/me/accounts/{provider}:
     parameters:

@@ -2,7 +2,7 @@
 
 When you sign in we store the number of your account at the provider you chose. From GitHub, Discord, GitLab, Modrinth and Steam we also take your user name, display name and a copy of your picture as they are at that time. From Google and Microsoft we take no name or picture, because they know your real name. If you link more providers to your account, we store the number of your account at each of them. You can unlink them, and change your name and picture, in the settings at any time. Your name, your picture, the skin and cape you wear, the day you joined and the public projects you work on are visible to everybody. We never see your password.
 
-From every provider except Steam we also store your email address if it is confirmed there; from Microsoft only for personal accounts. We use it to send you notifications and for nothing else, and show it to nobody. You choose which ones you get in the [settings](/settings/notifications). At first that is only the warning that a file you downloaded turned out to be malicious.
+From every provider except Steam we also store your email address if it is confirmed there; from Microsoft only for personal accounts. We use it to send you notifications and, when you sign in at another provider for the first time with the same address, to ask whether you want to link the two. Nothing else, and we show it to nobody else. You choose which ones you get in the [settings](/settings/notifications). At first that is only the warning that a file you downloaded turned out to be malicious.
 
 When you open the page for copying projects from Modrinth, we ask Modrinth which projects belong to the account you linked. What you copy is stored here like anything you upload.
 

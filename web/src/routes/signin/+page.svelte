@@ -36,8 +36,13 @@
 			<Notice><p>Signing in does not work right now. Try again in a few minutes.</p></Notice>
 		{/if}
 		<p class="muted">
-			The first sign-in creates your account. We never receive your password. Your email address is only for
-			notifications and shown to nobody. See the <a href="/legal/terms">terms</a> and
+			The first sign-in creates your account. We never receive your password. Your email address is for
+			notifications and for finding your own account again; nobody else sees it. See the <a
+				href="/legal/terms"
+			>
+				terms
+			</a>
+			and
 			<a href="/legal/privacy">privacy</a> drafts.
 		</p>
 	</div>

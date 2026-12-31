@@ -24,6 +24,8 @@ export type SearchItem = components['schemas']['searchResults']['items'][number]
 
 export const SESSION_COOKIE = '__Host-session';
 const FLOW_COOKIE = '__Host-oauth';
+/** Who a provider confirmed, while they choose between a new account and one they have. */
+const PENDING_COOKIE = '__Host-pending';
 
 /** The service behind a path, as the gateway routes it (deploy/values, deploy/dev/envoy.yaml). */
 export function upstream(path: string): string {
@@ -66,7 +68,12 @@ export function api(event: Pick<RequestEvent, 'cookies' | 'getClientAddress'>) {
 			const headers = new Headers(request.headers);
 			headers.set('x-forwarded-for', event.getClientAddress());
 			const session = event.cookies.get(SESSION_COOKIE);
-			if (session) headers.set('cookie', `${SESSION_COOKIE}=${session}`);
+			const pending = pathname.endsWith('/pending') && event.cookies.get(PENDING_COOKIE);
+			const sends = [
+				...(session ? [`${SESSION_COOKIE}=${session}`] : []),
+				...(pending ? [`${PENDING_COOKIE}=${pending}`] : [])
+			];
+			if (sends.length) headers.set('cookie', sends.join('; '));
 			const sent = new Request(upstream(pathname) + pathname + search, {
 				method: request.method,
 				headers,
@@ -113,6 +120,8 @@ const details: Record<string, string> = {
 	not_uploaded: 'The file did not arrive. Upload it again.',
 	too_many_collections: 'You have 100 collections already. Delete one first.',
 	collection_full: 'This collection holds 500 projects already.',
+	account_taken: 'This belongs to another account of ModKitsu.',
+	second_account: 'Your account is linked to another one of this site already. Unlink that one first.',
 	own_role: 'You cannot change your own role.',
 	username_taken: 'Somebody already has this user name.',
 	slug_taken: 'This address is already in use.',
@@ -154,7 +163,8 @@ export async function attempt<T>(
 export function forwardSession(response: Response, cookies: Cookies) {
 	for (const line of response.headers.getSetCookie()) {
 		const [, name, value] = /^([^=]+)=([^;]*)/.exec(line) ?? [];
-		if (name !== SESSION_COOKIE && name !== FLOW_COOKIE) continue;
+		if (!name || value === undefined || ![SESSION_COOKIE, FLOW_COOKIE, PENDING_COOKIE].includes(name))
+			continue;
 		const maxAge = Number(/;\s*max-age=(-?\d+)/i.exec(line)?.[1] ?? 0);
 		cookies.set(name, value, {
 			path: '/',

@@ -236,9 +236,14 @@ func (h Host) writeUnits(s nodeproto.Server) error {
 	if err := os.MkdirAll(units, 0o755); err != nil {
 		return err
 	}
+	root, err := os.OpenRoot(units) // nothing is written beside it
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
 	socket, service := h.units(s)
 	for name, content := range map[string]string{unit(s.ID) + ".socket": socket, unit(s.ID) + ".service": service} {
-		if err := os.WriteFile(filepath.Join(units, name), []byte(content), 0o644); err != nil {
+		if err := root.WriteFile(name, []byte(content), 0o644); err != nil {
 			return err
 		}
 	}

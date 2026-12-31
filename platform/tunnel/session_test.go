@@ -48,6 +48,12 @@ func (e *ends) cut() {
 	e.ways = nil
 }
 
+func (e *ends) used() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.n
+}
+
 func (e *ends) carry(t *testing.T, launcher, node *Session) <-chan error {
 	done := make(chan error, 1)
 	go func() {
@@ -135,8 +141,8 @@ func TestSessionLosesNothing(t *testing.T) {
 	case <-time.After(15 * time.Second):
 		t.Error("the session does not end")
 	}
-	if e.n < 5 {
-		t.Errorf("only %d ways were used", e.n)
+	if n := e.used(); n < 5 {
+		t.Errorf("only %d ways were used", n)
 	}
 }
 
@@ -179,8 +185,8 @@ func TestSessionWaitsForASlowGame(t *testing.T) {
 	if _, err := io.ReadFull(game, got); err != nil || !bytes.Equal(got, data) {
 		t.Fatalf("not the same: %v", err)
 	}
-	if e.n != 1 {
-		t.Errorf("%d ways were used", e.n)
+	if n := e.used(); n != 1 {
+		t.Errorf("%d ways were used", n)
 	}
 }
 

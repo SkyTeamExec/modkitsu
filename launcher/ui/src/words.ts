@@ -136,6 +136,12 @@ export function invited(link: string): string | undefined {
 	return code && `/play/${code}`;
 }
 
+/** The instance and key of a `modkitsu://play/<instance>/<key>` link, as a shortcut on the desktop has it. */
+export function playing(link: string): { id: string; key: string } | undefined {
+	const [, id, key] = /^modkitsu:\/\/play\/([\w-]{1,64})\/([\w-]{1,64})\/?$/i.exec(link) ?? [];
+	return id && key ? { id, key } : undefined;
+}
+
 /** The project a `modkitsu://project/<name>` link means. A link only ever opens a page. */
 export function linked(link: string): string | undefined {
 	return /^modkitsu:\/\/project\/([\w-]{1,64})\/?$/i.exec(link)?.[1];

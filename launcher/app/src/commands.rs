@@ -37,6 +37,10 @@ use tauri_plugin_opener::OpenerExt;
 use tokio::sync::{Notify, watch};
 
 use crate::state::{Answer, Crash, Game, Job, Launcher, Problem, lock};
+use crate::{
+    discord,
+    local::{self as here},
+};
 
 type Of<'a> = State<'a, Launcher>;
 
@@ -53,6 +57,20 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         versions_of_game,
         builds,
         instances,
+        here::pin,
+        here::duplicate,
+        here::bring,
+        here::restore_points,
+        here::restore,
+        here::bisect,
+        here::bisect_start,
+        here::bisect_answer,
+        here::bisect_stop,
+        here::screenshots,
+        here::screenshot,
+        here::remove_screenshot,
+        here::shortcut,
+        here::may_play,
         instance,
         create,
         change,
@@ -140,6 +158,8 @@ struct About {
     /// Where ModKitsu is.
     site: String,
     settings: Settings,
+    /// Whether this build can tell Discord what is played.
+    discord: bool,
 }
 
 #[tauri::command]
@@ -149,6 +169,7 @@ fn about(app: AppHandle, launcher: Of) -> About {
         os: Platform::here().os,
         site: launcher.modkitsu.site.clone(),
         settings: lock(&launcher.settings).clone(),
+        discord: discord::possible(),
     }
 }
 
@@ -337,6 +358,7 @@ async fn move_to(
     let progress = Arc::<Progress>::default();
     let title = format!("Changing the version of {}", launcher.instances.get(&id)?.name);
     let work = async {
+        launcher.instances.restore_point(&id)?;
         launcher.instances.move_to(&id, game, loader, build)?;
         Ok(launcher.installer(&progress).install(&id, false).await?)
     };
@@ -468,6 +490,20 @@ enum To {
     Server(String, Option<Door>),
 }
 
+/// What Linux can put before the game.
+fn through(instance: &Instance) -> Vec<&'static str> {
+    if !cfg!(target_os = "linux") {
+        return Vec::new();
+    }
+    [
+        (instance.gamemode, "gamemoderun"),
+        (instance.mangohud, "mangohud"),
+    ]
+    .into_iter()
+    .filter_map(|(on, program)| on.then_some(program))
+    .collect()
+}
+
 async fn begin(
     window: &WebviewWindow,
     launcher: &Launcher,
@@ -501,6 +537,7 @@ async fn begin(
         size: instance.size,
         world: world.as_deref(),
         server: server.as_deref(),
+        through: &through(&instance),
     }
     .start(&who.session()?, log)?;
     instance.played = Some(now());
@@ -536,6 +573,15 @@ async fn watch(
 ) {
     let started = now();
     let launcher = app.state::<Launcher>();
+    let shown = if lock(&launcher.settings).discord {
+        launcher
+            .instances
+            .get(&id)
+            .ok()
+            .and_then(|i| discord::show(format!("Minecraft {} — {}", i.game, i.name), started))
+    } else {
+        None
+    };
     let way = async {
         match door {
             Some(door) => door.keep(&launcher.modkitsu).await,
@@ -550,6 +596,7 @@ async fn watch(
         }
         never = way => match never {},
     };
+    drop(shown);
     let last = {
         let mut games = lock(&launcher.games);
         games.remove(&id);
@@ -727,6 +774,9 @@ async fn update(launcher: Of<'_>, id: String, files: Option<Vec<String>>) -> Ans
                 plan.into_iter()
                     .filter(|w| seen.insert(w.release.project.clone())),
             );
+        }
+        if !wanted.is_empty() {
+            launcher.instances.restore_point(&id)?;
         }
         Ok(launcher
             .instances

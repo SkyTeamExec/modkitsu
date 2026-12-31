@@ -51,6 +51,8 @@ export type Finding = {
 	/** Where it stands, counted from 1, and what stands there. */
 	line: number;
 	said: string;
+	/** A mod that is not there at all, to look for. */
+	add?: string;
 };
 type Known = [
 	id: string,
@@ -177,6 +179,10 @@ const KNOWN: Known[] = [
 		(m) => `Update it, or switch it off to see if the game starts. It names: ${m[1]}`
 	]
 ];
+/** The name of the mod that a line says is not there. */
+const missing = (line: string) =>
+	/ of (?:mod )?'?([^',]+?)'?(?: \([\w-]+\))?, which is missing/.exec(line)?.[1] ??
+	/Mod ID: '([^']+)',.*Actual version: '\[MISSING\]'/.exec(line)?.[1];
 const THROWN = /^(?:Caused by: )?(?:[\w$]+\.)+[\w$]*(?:Exception|Error)\b/;
 
 /** What went wrong and what helps, each once. Empty if there is nothing that this knows. */
@@ -190,7 +196,9 @@ export function check(log: string): Finding[] {
 			const m = pattern.exec(text);
 			if (!m) continue;
 			const say = (words: typeof title) => (typeof words === 'string' ? words : words(m));
-			const one = { id, title: say(title), help: say(help), line: n, said: text.trim() };
+			const one: Finding = { id, title: say(title), help: say(help), line: n, said: text.trim() };
+			const add = id === 'missing' ? missing(text) : undefined;
+			if (add) one.add = add;
 			// Fabric and Forge say some of it twice, in general and by name.
 			const known = found.findIndex(
 				(f) => f.id === id && (f.title === one.title || f.title === 'A mod is there twice')

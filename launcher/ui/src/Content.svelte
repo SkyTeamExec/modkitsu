@@ -57,6 +57,12 @@
 		act(`item ${item.file}`, async () =>
 			keep(await api.switch({ id, kind: item.kind, file: item.file, on: !item.on }))
 		);
+	const pin = (item: Item) =>
+		act(`item ${item.file}`, async () => {
+			keep(await api.pin({ id, kind: item.kind, file: item.file, pinned: !item.pinned }));
+			await look();
+			toast(item.pinned ? `${item.title} is updated again` : `${item.title} stays at this version`);
+		});
 	const remove = (item: Item) =>
 		act(`item ${item.file}`, async () => {
 			keep(await api.remove({ id, kind: item.kind, file: item.file }));
@@ -132,7 +138,9 @@
 						</button>
 					{:else}<span class="title">{item.title}</span>{/if}
 					<span class="muted">
-						{item.source ? `${item.number}, from ${SITES[item.source]}` : 'Your own file'}
+						{item.source ? `${item.number}, from ${SITES[item.source]}` : 'Your own file'}{item.pinned
+							? ', kept at this version'
+							: ''}
 					</span>
 				</div>
 				{#if next}
@@ -144,6 +152,19 @@
 						aria-label="Update {item.title} to {next.release.number}"
 					>
 						Update
+					</button>
+				{/if}
+				{#if item.source}
+					<button
+						type="button"
+						class={['quiet', { pinned: item.pinned }]}
+						disabled={waits}
+						aria-pressed={item.pinned}
+						title={item.pinned ? 'Kept at this version' : 'Keep at this version'}
+						aria-label="Keep {item.title} at this version"
+						onclick={() => pin(item)}
+					>
+						<Icon name="lock" />
 					</button>
 				{/if}
 				<input
@@ -210,9 +231,12 @@
 	li + li {
 		border-top: 1px solid var(--line);
 	}
-	.off :global(img),
-	.off .name {
+	.off :global(img) {
 		opacity: 0.6;
+	}
+	/* Quieter by colour, not by fading: faded words are too faint to read. */
+	.off .title {
+		color: var(--ink-2);
 	}
 	.name {
 		display: grid;
@@ -235,5 +259,9 @@
 	}
 	li > button {
 		min-height: 2.35rem;
+	}
+	.pinned {
+		background: var(--accent);
+		color: var(--on-accent);
 	}
 </style>

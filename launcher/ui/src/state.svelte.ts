@@ -19,7 +19,7 @@ import { untrack } from 'svelte';
 import { hear } from '#web/lib/live.ts';
 import { toast } from '#web/lib/toast.svelte.ts';
 import { open, type SiteView } from './kit/pages.svelte.ts';
-import { aboutLease, invited, linked, type Sample } from './words.ts';
+import { aboutLease, invited, linked, playing, type Sample } from './words.ts';
 
 export type View =
 	| { page: 'home' | 'skins' | 'settings' }
@@ -47,7 +47,8 @@ export type To = { id: string; world?: string } | ToServer;
 
 export const app = $state({
 	views: [{ page: 'home' }] as View[],
-	settings: { theme: 'system', tray: true, hide_in_game: true, renew: true } as Settings,
+	settings: { theme: 'system', tray: true, hide_in_game: true, renew: true, discord: true } as Settings,
+	discord: false,
 	version: '',
 	os: '',
 	site: '',
@@ -200,6 +201,13 @@ async function look() {
 		if (now.crash) app.crash = now.crash;
 		const server = now.link && invited(now.link);
 		if (server) void open(server);
+		const shortcut = now.link && playing(now.link);
+		// Only a shortcut that the launcher made knows the key: a page of the web cannot start a game.
+		if (shortcut && (await api.mayPlay(shortcut))) {
+			await reload();
+			go({ page: 'instance', id: shortcut.id });
+			if (!(shortcut.id in app.games)) void play(shortcut.id);
+		}
 		const project = now.link && linked(now.link);
 		if (project) go({ page: 'project', source: 'modkitsu', id: project });
 		if (ended) await reload();
@@ -218,7 +226,13 @@ export function wake() {
 export async function start() {
 	document.addEventListener('visibilitychange', () => document.hidden || wake());
 	const about = await api.about();
-	({ version: app.version, os: app.os, site: app.site, settings: app.settings } = about);
+	({
+		version: app.version,
+		os: app.os,
+		site: app.site,
+		settings: app.settings,
+		discord: app.discord
+	} = about);
 	wake();
 	// Without a connection, or while GitHub is down, this one goes on.
 	let looked = 0;

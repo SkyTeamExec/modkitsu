@@ -145,6 +145,7 @@ fn words(who: &LaunchAuth) -> modkitsu_core::Result<Vec<String>> {
         size: None,
         world: None,
         server: None,
+        through: &[],
     };
     launch.command(&who.session()?)
 }

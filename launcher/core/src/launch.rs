@@ -38,6 +38,8 @@ pub struct Launch<'a> {
     pub world: Option<&'a str>,
     /// A server to join at once, as `address:port`.
     pub server: Option<&'a str>,
+    /// Programs that start the game for us, such as GameMode, in this order.
+    pub through: &'a [&'a str],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -245,18 +247,20 @@ impl Launch<'_> {
             fs::create_dir_all(dir)?;
         }
         let out = fs::File::create(log)?;
-        let mut command = tokio::process::Command::new(&words[0]);
+        let mut words = self.through.iter().map(|w| (*w).to_owned()).chain(words);
+        let mut command = tokio::process::Command::new(words.next().unwrap_or_default());
         command
-            .args(&words[1..])
+            .args(words)
             .current_dir(self.game)
             .stdin(Stdio::null())
             .stdout(out.try_clone()?)
             .stderr(out);
         #[cfg(windows)]
         command.creation_flags(NO_CONSOLE);
-        command
-            .spawn()
-            .or_else(|e| said(format!("Java could not be started: {e}")))
+        command.spawn().or_else(|e| match self.through.first() {
+            Some(first) => said(format!("{first} could not be started: {e}. Is it installed?")),
+            None => said(format!("Java could not be started: {e}")),
+        })
     }
 }
 

@@ -5,7 +5,19 @@
 	import Icon from './Icon.svelte';
 	// A log of the game with the colours of the console, which can be searched, filtered and checked.
 	// `text` is what the game wrote; `actions` stand beside the button that checks it.
-	let { text, name, actions }: { text: string; name: string; actions?: Snippet } = $props();
+	type Fix = { label: string; run: () => void };
+	let {
+		text,
+		name,
+		actions,
+		fix
+	}: {
+		text: string;
+		name: string;
+		actions?: Snippet;
+		/** What can be done about a finding here, if anything. */
+		fix?: (found: Finding) => Fix | undefined;
+	} = $props();
 
 	const LEVELS = [
 		['error', 'Errors'],
@@ -130,7 +142,13 @@
 								<strong>{one.title}</strong>
 								<p>{one.help}</p>
 								<code>{one.said}</code>
-								<button type="button" onclick={() => show(one.line)}>Show line {one.line}</button>
+								{const done = $derived(fix?.(one))}
+								<div class="row">
+									{#if done}<button type="button" class="primary" onclick={done.run}>
+											{done.label}
+										</button>{/if}
+									<button type="button" onclick={() => show(one.line)}>Show line {one.line}</button>
+								</div>
 							</li>
 						{/each}
 					</ul>

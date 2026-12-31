@@ -24,6 +24,10 @@
 	let height = $state<number | null>(first.size?.[1] ?? null);
 	let usual = $derived(instance.loader === 'vanilla' ? 2048 : 4096);
 
+	let group = $state(first.group);
+	let groups = $derived([...new Set((app.instances ?? []).map((i) => i.group).filter(Boolean))].sort());
+	let gamemode = $state(first.gamemode);
+	let mangohud = $state(first.mangohud);
 	let picture = $state(first.picture);
 	let input = $state<HTMLInputElement>()!;
 	const SIDE = 160;
@@ -52,7 +56,10 @@
 			keep(
 				await api.change({
 					id,
-					options: { name, memory, java_args: javaArgs, java: java.trim() || null, size, picture }
+					options: {
+						...{ name, memory, java_args: javaArgs, java: java.trim() || null, size, picture },
+						...{ group, gamemode, mangohud }
+					}
 				})
 			);
 			toast('Options saved');
@@ -112,6 +119,14 @@
 	<Field label="Name">
 		{#snippet control(own)}<input bind:value={name} maxlength="80" required {...own} />{/snippet}
 	</Field>
+	<Field label="Group" hint="Instances of one group stand together on Home. Empty for none.">
+		{#snippet control(own)}
+			<input bind:value={group} maxlength="40" list="groups" {...own} />
+			<datalist id="groups">
+				{#each groups as one (one)}<option value={one}></option>{/each}
+			</datalist>
+		{/snippet}
+	</Field>
 	<Field
 		label="Memory in MB"
 		hint="Empty for {usual}. More than half of what your computer has makes everything slower."
@@ -132,6 +147,17 @@
 			{/snippet}
 		</Field>
 	</div>
+	{#if app.os === 'linux'}
+		<fieldset>
+			<legend>While playing</legend>
+			<label class="row">
+				<input type="checkbox" role="switch" bind:checked={gamemode} />Use GameMode, if it is installed
+			</label>
+			<label class="row">
+				<input type="checkbox" role="switch" bind:checked={mangohud} />Show MangoHud, if it is installed
+			</label>
+		</fieldset>
+	{/if}
 	<details>
 		<summary>Java</summary>
 		<div class="stack">

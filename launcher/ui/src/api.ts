@@ -7,13 +7,21 @@ export type At = { source: Source; id: string };
 export type Kind = 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader';
 export type Loader = 'vanilla' | 'fabric' | 'quilt' | 'neoforge' | 'forge';
 export type Theme = 'system' | 'light' | 'dark';
-export type Settings = { theme: Theme; tray: boolean; hide_in_game: boolean; renew: boolean };
+export type Settings = {
+	theme: Theme;
+	tray: boolean;
+	hide_in_game: boolean;
+	renew: boolean;
+	discord: boolean;
+};
 export type About = {
 	version: string;
 	os: 'windows' | 'osx' | 'linux';
 	/** Where ModKitsu is. */
 	site: string;
 	settings: Settings;
+	/** Whether this build can tell Discord what is played. */
+	discord: boolean;
 };
 export type Job = {
 	title: string;
@@ -48,7 +56,12 @@ export type Item = {
 	project: string | null;
 	release: string | null;
 	marks: string[];
+	/** Left out of updates. */
+	pinned: boolean;
 };
+/** A search for the mod that breaks the game, as in core/src/local.rs. */
+export type Bisect = { suspects: string[]; trying: string[]; found: string | null };
+export type Screenshot = { name: string; taken: number };
 export type Instance = {
 	id: string;
 	name: string;
@@ -67,6 +80,9 @@ export type Instance = {
 	played: number | null;
 	played_seconds: number;
 	items: Item[];
+	group: string;
+	gamemode: boolean;
+	mangohud: boolean;
 	pack: {
 		source: Source;
 		project: string;
@@ -214,7 +230,10 @@ type One = { id: string };
 type OfFile = One & { kind: Kind; file: string };
 type OfProject = { source: Source; project: string; release?: string };
 type OfVersion = { game: string; loader: Loader; build: string | null };
-export type Options = Pick<Instance, 'name' | 'memory' | 'java_args' | 'java' | 'size' | 'picture'>;
+export type Options = Pick<
+	Instance,
+	'name' | 'memory' | 'java_args' | 'java' | 'size' | 'picture' | 'group' | 'gamemode' | 'mangohud'
+>;
 
 export const api = {
 	about: ask<About>('about'),
@@ -250,6 +269,23 @@ export const api = {
 		}),
 	/** Makes an instance out of a modpack. */
 	dropPack: (file: ArrayBuffer) => invoke<Instance>('drop_pack', file),
+	pin: ask<Instance, OfFile & { pinned: boolean }>('pin'),
+	duplicate: ask<Instance, One>('duplicate'),
+	/** Asks for the folder of an instance of another launcher. */
+	bring: ask<Instance | null>('bring'),
+	restorePoints: ask<number[], One>('restore_points'),
+	restore: ask<Instance, One & { at: number }>('restore'),
+	bisect: ask<Bisect | null, One>('bisect'),
+	bisectStart: ask<Bisect, One>('bisect_start'),
+	bisectAnswer: ask<Bisect, One & { breaks: boolean }>('bisect_answer'),
+	bisectStop: ask<void, One>('bisect_stop'),
+	screenshots: ask<Screenshot[], One>('screenshots'),
+	screenshot: ask<ArrayBuffer, One & { name: string }>('screenshot'),
+	removeScreenshot: ask<void, One & { name: string }>('remove_screenshot'),
+	/** Puts a shortcut on the desktop, and says where. */
+	shortcut: ask<string, One>('shortcut'),
+	/** Whether the key of a link to play is that of the instance. */
+	mayPlay: ask<boolean, One & { key: string }>('may_play'),
 	updates: ask<Update[], One>('updates'),
 	update: ask<Instance, One & { files?: string[] }>('update'),
 	search: remember(ask<Found, { query: Query }>('search')),

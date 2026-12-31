@@ -17,6 +17,7 @@ pub mod java;
 pub mod keys;
 pub mod launch;
 pub mod loader;
+pub mod local;
 pub mod loopback;
 pub mod meta;
 pub mod modkitsu;

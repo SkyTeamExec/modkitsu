@@ -45,6 +45,9 @@ pub struct Item {
     /// By these it is found again at another site; see `content::same`.
     #[serde(default)]
     pub marks: Vec<String>,
+    /// Stays at this version: it is left out of updates.
+    #[serde(default)]
+    pub pinned: bool,
 }
 
 impl Item {
@@ -92,6 +95,11 @@ pub struct Instance {
     pub played: Option<u64>,
     pub played_seconds: u64,
     pub items: Vec<Item>,
+    /// Started through GameMode or shown with MangoHud, on Linux.
+    pub gamemode: bool,
+    pub mangohud: bool,
+    /// Instances of one group stand together on Home; empty for none.
+    pub group: String,
     pub pack: Option<Pack>,
     /// The server that it is for.
     pub server: Option<Home>,
@@ -122,6 +130,12 @@ pub struct Options {
     pub java: Option<PathBuf>,
     pub size: Option<(u32, u32)>,
     pub picture: String,
+    #[serde(default)]
+    pub group: String,
+    #[serde(default)]
+    pub gamemode: bool,
+    #[serde(default)]
+    pub mangohud: bool,
 }
 
 /// What a dropped file was.
@@ -249,6 +263,12 @@ impl Instances {
         {
             return said("This picture cannot be used.");
         }
+        if options.group.chars().count() > 40 || options.group.contains(char::is_control) {
+            return said("The name of a group has at most 40 characters.");
+        }
+        options.group.trim().clone_into(&mut instance.group);
+        instance.gamemode = options.gamemode;
+        instance.mangohud = options.mangohud;
         instance.picture = options.picture;
         instance.name = name(&options.name)?;
         instance.memory = options.memory;
@@ -299,6 +319,7 @@ impl Instances {
                         project: None,
                         release: None,
                         marks: Vec::new(),
+                        pinned: false,
                     },
                 });
             }
@@ -329,6 +350,19 @@ impl Instances {
             fs::rename(from, to)?;
         }
         self.look(id)
+    }
+
+    pub fn pin(&self, id: &str, kind: Kind, file: &str, pinned: bool) -> Result<Instance> {
+        let mut instance = self.look(id)?;
+        for item in instance
+            .items
+            .iter_mut()
+            .filter(|i| i.kind == kind && i.file == file)
+        {
+            item.pinned = pinned;
+        }
+        self.save(&instance)?;
+        Ok(instance)
     }
 
     pub fn remove(&self, id: &str, kind: Kind, file: &str) -> Result<Instance> {
@@ -523,6 +557,7 @@ impl Instances {
                 project: Some(project),
                 release: Some(release),
                 marks,
+                pinned: false,
             });
         }
         self.save(&instance)

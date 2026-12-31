@@ -41,6 +41,7 @@ fn settings_survive_a_restart_and_a_broken_file() {
         tray: false,
         hide_in_game: false,
         renew: false,
+        discord: false,
     };
     dark.save(&inside).unwrap();
     dark.save(&inside).unwrap();

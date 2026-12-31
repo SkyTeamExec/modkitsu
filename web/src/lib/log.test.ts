@@ -103,3 +103,16 @@ test('a log says what went wrong and what helps', () => {
 	// What players write is no finding.
 	expect(found('[12:00:00] [Render thread/INFO]: [CHAT] <Kit> java.lang.OutOfMemoryError: haha')).toEqual([]);
 });
+
+test('a mod that is only missing can be looked for by its name', () => {
+	const [fabric] = check("Mod 'Iris' (iris) 1.8 requires any version of sodium, which is missing!");
+	expect(fabric!.add).toBe('sodium');
+	const [forge] = check(
+		"Mod ID: 'create', Requested by: 'addon', Expected range: '[6,)', Actual version: '[MISSING]'"
+	);
+	expect(forge!.add).toBe('create');
+	const [old] = check(
+		"Mod ID: 'create', Requested by: 'addon', Expected range: '[6,)', Actual version: '5.0'"
+	);
+	expect(old!.add).toBeUndefined();
+});

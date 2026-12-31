@@ -169,6 +169,20 @@
 				onchange={(e) => save({ hide_in_game: e.currentTarget.checked })}
 			/>
 		</label>
+		{#if app.discord}
+			<label class="line">
+				<span>
+					<strong>Show what I play on Discord</strong>
+					<span class="muted">The name of the instance and its version, while the game is on.</span>
+				</span>
+				<input
+					type="checkbox"
+					role="switch"
+					checked={app.settings.discord}
+					onchange={(e) => save({ discord: e.currentTarget.checked })}
+				/>
+			</label>
+		{/if}
 		<label class="line">
 			<span>
 				<strong>Update by itself</strong>

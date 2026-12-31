@@ -3,6 +3,7 @@ package testkit
 
 import (
 	"context"
+	"math/rand/v2"
 	"net"
 	"net/netip"
 	"strconv"
@@ -46,13 +47,16 @@ func Postgres(t *testing.T) string {
 // NATS returns a JetStream server whose URL stays the same across stop and start.
 func NATS(t *testing.T) (url string, stop, start func()) {
 	t.Helper()
-	// Docker picks a new random port on restart, so bind a fixed one.
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	// Docker picks a new random port on restart, so bind a fixed one. It is below those that the
+	// system and Docker give out (from 32768): one of these may be taken before the container starts.
+	port := 0
+	for port == 0 {
+		p := 20000 + rand.IntN(12000)
+		if ln, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(p)); err == nil {
+			_ = ln.Close()
+			port = p
+		}
 	}
-	port := ln.Addr().(*net.TCPAddr).AddrPort().Port()
-	_ = ln.Close()
 
 	c := run(t, "nats:2.15-alpine",
 		testcontainers.WithExposedPorts("4222/tcp"),
@@ -60,7 +64,7 @@ func NATS(t *testing.T) (url string, stop, start func()) {
 		testcontainers.WithHostConfigModifier(func(h *container.HostConfig) {
 			h.PortBindings = network.PortMap{network.MustParsePort("4222/tcp"): {{
 				HostIP:   netip.MustParseAddr("127.0.0.1"),
-				HostPort: strconv.Itoa(int(port)),
+				HostPort: strconv.Itoa(port),
 			}}}
 		}),
 		testcontainers.WithWaitStrategy(wait.ForListeningPort("4222/tcp")),
@@ -77,7 +81,7 @@ func NATS(t *testing.T) (url string, stop, start func()) {
 			t.Fatalf("start nats: %v", err)
 		}
 	}
-	return "nats://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(int(port))), stop, start
+	return "nats://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), stop, start
 }
 
 // Redis returns the URL of a fresh server and a function that stops it.

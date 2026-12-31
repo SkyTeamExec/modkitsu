@@ -200,6 +200,9 @@ func (h Host) Apply(ctx context.Context, a nodeproto.Apply) error {
 			return err
 		}
 	}
+	if err := h.writeUnits(s); err != nil {
+		return err
+	}
 	b, err := json.Marshal(s)
 	if err != nil {
 		return err
@@ -207,10 +210,11 @@ func (h Host) Apply(ctx context.Context, a nodeproto.Apply) error {
 	if err := os.WriteFile(h.spec(s.ID), b, 0o600); err != nil {
 		return err
 	}
-	return h.writeUnits(ctx, s)
+	_, err = h.systemctl(ctx, "daemon-reload")
+	return err
 }
 
-func (h Host) writeUnits(ctx context.Context, s nodeproto.Server) error {
+func (h Host) writeUnits(s nodeproto.Server) error {
 	units, err := h.unitDir()
 	if err != nil {
 		return err
@@ -224,8 +228,7 @@ func (h Host) writeUnits(ctx context.Context, s nodeproto.Server) error {
 			return err
 		}
 	}
-	_, err = h.systemctl(ctx, "daemon-reload")
-	return err
+	return nil
 }
 
 // own gives the server's directory to its own user.
@@ -304,7 +307,10 @@ func (h Host) Power(ctx context.Context, p nodeproto.Power) error {
 		if err != nil {
 			return err
 		}
-		if err := h.writeUnits(ctx, s); err != nil { // those of an older agent may lack what this one knows
+		if err := h.writeUnits(s); err != nil { // those of an older agent may lack what this one knows
+			return err
+		}
+		if _, err := h.systemctl(ctx, "daemon-reload"); err != nil {
 			return err
 		}
 		_, _ = h.systemctl(ctx, "reset-failed", service)

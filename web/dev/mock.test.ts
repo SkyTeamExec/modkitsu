@@ -393,3 +393,17 @@ test('a relay has a page and figures for every range', async () => {
 		expect(body.sent_total).toBeGreaterThan(0);
 	}
 });
+
+test('somebody asks to join a private server and is let in', async () => {
+	const { items } = (await as('kitsune', 'GET', '/v1/servers')).body;
+	const server = items.find((s: { public: boolean; owner_id: string }) => !s.public);
+	const page = `/v1/play/${server.code}`;
+	const { id } = (await as('tanuki', 'GET', '/v1/me')).body;
+	expect((await as('tanuki', 'GET', page)).body).toMatchObject({ may_join: false, asked: '' });
+	expect((await as('tanuki', 'POST', `${page}/request`)).status).toBeLessThan(300);
+	expect((await as('tanuki', 'GET', page)).body.asked).toBe('pending');
+	expect((await as('tanuki', 'POST', `${page}/request`)).status).toBe(409);
+	const requests = `/v1/servers/${server.id}/requests`;
+	expect((await as('kitsune', 'POST', `${requests}/${id}`)).status).toBe(204);
+	expect((await as('tanuki', 'GET', page)).body).toMatchObject({ may_join: true, asked: '' });
+});

@@ -6,9 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/UnknowUser0/modkitsu/platform/mcstatus"
+	"github.com/UnknowUser0/modkitsu/platform/nodeproto"
 )
 
 func TestPlayers(t *testing.T) {
@@ -32,6 +35,30 @@ func TestPlayers(t *testing.T) {
 	_ = ln.Close()
 	if got := players(context.Background(), ln.Addr().(*net.TCPAddr).Port); got != nil {
 		t.Fatalf("nobody answers: %+v", got)
+	}
+}
+
+func TestCrowdKnowsMoreThanOneAnswer(t *testing.T) {
+	c, now := &crowd{}, time.Now()
+	after := func(d time.Duration, online int, names ...string) string {
+		p := &nodeproto.Players{Online: online, Names: names}
+		now = now.Add(d)
+		c.add(p, now)
+		return strings.Join(p.Names, " ")
+	}
+	for i, step := range []struct{ got, want string }{
+		{after(0, 5, "eve", "Ann"), "Ann eve"},
+		{after(5*time.Second, 5, "bob", "eve"), "Ann bob eve"},
+		{after(5*time.Second, 5, "cid", "Dan"), "Ann bob cid Dan eve"},
+		{after(5*time.Second, 4, "cid", "bob"), "bob cid Dan eve"}, // one left: whoever was named longest ago
+		{after(50*time.Second, 4, "fay", "bob"), "bob cid Dan fay"},
+		{after(2*time.Minute, 4, "gus", "hal"), "gus hal"},
+		{after(5*time.Second, 1, "gus"), "gus"}, // all there are
+		{after(5*time.Second, 0), ""},
+	} {
+		if step.got != step.want {
+			t.Errorf("step %d: %q, not %q", i, step.got, step.want)
+		}
 	}
 }
 

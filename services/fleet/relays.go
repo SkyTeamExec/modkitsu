@@ -274,7 +274,8 @@ func (a *api) joinServer(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	h.tickets[token] = ticket{s.ID, caller(r).UserID, until}
-	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"ticket": token, "expires_at": until, "relays": relays})
+	// A voice chat mod sends the player's packets to this port, where the launcher waits for them.
+	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"ticket": token, "expires_at": until, "relays": relays, "port": s.Port})
 	return nil
 }
 

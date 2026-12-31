@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/UnknowUser0/modkitsu/agent/update"
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
 	"github.com/UnknowUser0/modkitsu/platform/nodeproto"
 )
@@ -36,6 +37,7 @@ type node struct {
 	ID          uuid.UUID       `json:"id"`
 	Name        string          `json:"name"`
 	Location    string          `json:"location"`
+	Country     string          `json:"country"` // where it connects from; empty: not known
 	Description string          `json:"description"`
 	Maintenance bool            `json:"maintenance"`
 	LastSeenAt  *time.Time      `json:"last_seen_at"`
@@ -45,9 +47,28 @@ type node struct {
 	Online      bool            `json:"online" db:"-"`
 	Servers     int             `json:"servers"`
 	Allocated   allocation      `json:"allocated" db:"-"`
+	Update      *agentUpdate    `json:"update" db:"-"`
 }
 
-const nodeColumns = `id, name, location, description, maintenance, last_seen_at, created_at, info, usage,
+// agentUpdate is there while the agent of a node is older than the one of this ModKitsu.
+type agentUpdate struct {
+	Version string `json:"version"`
+	Command string `json:"command"` // to run on the machine; empty if the agent does it by itself
+}
+
+func (a *api) updateOf(info json.RawMessage) *agentUpdate {
+	var h nodeproto.Hello
+	if json.Unmarshal(info, &h) != nil || !update.Newer(update.Version, h.Version) {
+		return nil
+	}
+	u := &agentUpdate{Version: update.Version}
+	if !h.Updates || !a.offered() {
+		u.Command = "curl -fsSL " + a.publicURL + "/agent.sh | sudo sh -s -- --url " + a.publicURL
+	}
+	return u
+}
+
+const nodeColumns = `id, name, location, country, description, maintenance, last_seen_at, created_at, info, usage,
 	(SELECT count(*) FROM servers s WHERE s.node_id = nodes.id) AS servers`
 
 // sane bounds what a node says about itself before it is stored and shown.
@@ -176,7 +197,7 @@ func (a *api) myNode(r *http.Request) (n node, err error) {
 	if err != nil {
 		return n, err
 	}
-	n.Online = a.hub.conn(n.ID) != nil
+	n.Online, n.Update = a.hub.conn(n.ID) != nil, a.updateOf(n.Info)
 	return n, a.given(r.Context(), &n)
 }
 
@@ -205,7 +226,7 @@ func (a *api) listNodes(w http.ResponseWriter, r *http.Request) error {
 		next = &items[limit-1].ID
 	}
 	for i := range items {
-		items[i].Online = a.hub.conn(items[i].ID) != nil
+		items[i].Online, items[i].Update = a.hub.conn(items[i].ID) != nil, a.updateOf(items[i].Info)
 		if err := a.given(r.Context(), &items[i]); err != nil {
 			return err
 		}
@@ -251,11 +272,11 @@ func (a *api) patchNode(w http.ResponseWriter, r *http.Request) error {
 		rows, _ := tx.Query(ctx, `UPDATE nodes SET name = coalesce($2, name), location = coalesce($3, location),
 			description = coalesce($4, description), maintenance = coalesce($5, maintenance)
 			WHERE id = $1 AND revoked_at IS NULL RETURNING `+nodeColumns, n.ID, in.Name, in.Location, in.Description, in.Maintenance)
-		online, given := n.Online, n.Allocated
+		online, given, newer := n.Online, n.Allocated, n.Update
 		if n, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[node]); err != nil {
 			return err
 		}
-		n.Online, n.Allocated = online, given
+		n.Online, n.Allocated, n.Update = online, given, newer
 		return audit(ctx, tx, caller(r).UserID, "node.update", n.ID, nil)
 	})
 	if err != nil {

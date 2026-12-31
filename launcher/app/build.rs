@@ -37,6 +37,7 @@ fn main() {
         "export",
         "worlds",
         "back_up",
+        "copy_keys",
         "logs",
         "log",
         "open_folder",

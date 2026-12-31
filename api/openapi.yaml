@@ -2531,7 +2531,7 @@ paths:
       responses:
         "201":
           description: a ticket for one use, and where to use it, the least busy first
-          content: {application/json: {schema: {type: object, required: [ticket, expires_at, relays], properties: {ticket: {type: string}, expires_at: {type: string, format: date-time}, relays: {type: array, items: {type: object, required: [id, address, pin, onward_ms], properties: {id: {type: string, format: uuid}, address: {type: string}, pin: {type: string, description: SHA-256 of its certificate}, onward_ms: {type: number, description: how long it takes from there to the server and back}}}}}}}}
+          content: {application/json: {schema: {type: object, required: [ticket, expires_at, relays, port], properties: {ticket: {type: string}, port: {type: integer, description: of the server on its machine; voice chat mods send their packets to it}, expires_at: {type: string, format: date-time}, relays: {type: array, items: {type: object, required: [id, address, pin, onward_ms], properties: {id: {type: string, format: uuid}, address: {type: string}, pin: {type: string, description: SHA-256 of its certificate}, onward_ms: {type: number, description: how long it takes from there to the server and back}}}}}}}}
         default: {$ref: "#/components/responses/problem"}
   /v1/servers/{id}/page:
     parameters:
@@ -2620,6 +2620,16 @@ paths:
         "200":
           description: the page
           content: {application/json: {schema: {$ref: "#/components/schemas/ServerPage"}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/play/{code}/request:
+    parameters:
+      - {name: code, in: path, required: true, schema: {type: string, maxLength: 64}}
+    post:
+      summary: Ask to join a private server
+      security: [{session: []}]
+      responses:
+        "201": {description: its owner and admins are told}
+        "409": {description: "may_join, already_invited, already_asked, declined (ask again a week later) or too_many"}
         default: {$ref: "#/components/responses/problem"}
   /v1/play/{code}/mods:
     parameters:
@@ -2935,7 +2945,7 @@ paths:
     parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
     get:
-      summary: The mods or plugins of a server, also those that came another way
+      summary: The mods or plugins of a server and the mods it only has for its players, also those that came another way
       security: [{session: []}]
       responses:
         "200":
@@ -2958,7 +2968,7 @@ paths:
       security: [{session: []}]
       requestBody:
         required: true
-        content: {application/json: {schema: {type: object, required: [file, enabled], properties: {file: {type: string}, enabled: {type: boolean}}}}}
+        content: {application/json: {schema: {type: object, required: [file, enabled], properties: {file: {type: string}, enabled: {type: boolean}, client_only: {type: boolean, description: "of the list, to tell two files with one name apart"}}}}}
       responses:
         "204": {description: done}
         default: {$ref: "#/components/responses/problem"}
@@ -2967,6 +2977,7 @@ paths:
       security: [{session: []}]
       parameters:
         - {name: file, in: query, required: true, schema: {type: string}}
+        - {name: client_only, in: query, schema: {type: boolean}}
       responses:
         "204": {description: removed}
         default: {$ref: "#/components/responses/problem"}
@@ -3116,6 +3127,36 @@ paths:
       responses:
         "204": {description: done}
         "404": {description: not found}
+  /v1/servers/{id}/requests:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [fleet]
+      summary: Who asks to join the server
+      responses:
+        "200":
+          description: done
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {type: object, required: [user_id, created_at], properties: {user_id: {type: string, format: uuid}, created_at: {type: string, format: date-time}}}}, next_cursor: {type: [string, "null"]}}}}}
+        "403": {description: your role does not allow this}
+        "404": {description: not found}
+  /v1/servers/{id}/requests/{user_id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: user_id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [fleet]
+      summary: Let them in as a player
+      responses:
+        "204": {description: done}
+        "403": {description: "forbidden, or mfa_required"}
+        "404": {description: not found}
+    delete:
+      tags: [fleet]
+      summary: Say no
+      responses:
+        "204": {description: done}
+        "403": {description: "forbidden, or mfa_required"}
+        "404": {description: not found}
   /v1/servers/{id}/members:
     parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -3239,7 +3280,7 @@ components:
         links: {type: array, maxItems: 5, items: {type: string}}
     ServerPage:
       type: object
-      required: [id, code, public, title, description, address, discord, website, links, hidden, owner_id, icon, banner, loader, game_version, online_mode, relay, running, players, players_most, player_names, since, country, location, may_join]
+      required: [id, code, public, title, description, address, discord, website, links, hidden, owner_id, icon, banner, loader, game_version, online_mode, relay, running, players, players_most, player_names, since, country, location, may_join, asked]
       properties:
         id: {type: string, format: uuid}
         code: {type: string}
@@ -3261,15 +3302,17 @@ components:
         running: {type: boolean}
         players: {type: integer}
         players_most: {type: integer}
-        player_names: {type: array, items: {type: string}, description: at most the twelve a server tells}
+        player_names: {type: array, items: {type: string}, description: "at most 200, and fewer than players if the server does not tell all"}
         since: {type: [string, "null"], format: date-time}
         country: {type: string, description: "two letters, or empty"}
         location: {type: string}
         may_join: {type: boolean}
+        asked: {enum: ["", invited, pending, declined], description: "of a private server, where you stand: empty if you can ask to join it"}
     ServerMod:
       type: object
-      required: [file, size, sha512, source, project_id, version_id, title, icon, slug, version, client_side, url]
+      required: [file, size, client_only, sha512, source, project_id, version_id, title, icon, slug, version, client_side, url]
       properties:
+        client_only: {type: boolean, description: the server itself does not load it}
         file: {type: string}
         size: {type: integer, format: int64}
         sha512: {type: string}
@@ -3284,8 +3327,9 @@ components:
         url: {type: string, description: "empty for one of no site, or if its site does not let others hand it out"}
     gameServer:
       type: object
-      required: [id, owner_id, node_id, name, loader, game_version, build, runtime, memory_mb, cpu_percent, disk_mb, port, properties, auto_restart, relay, status, error, memory_used_mb, disk_used_mb, snapshots, created_at, code, public, online_mode, players, players_most]
+      required: [id, owner_id, node_id, name, loader, game_version, build, runtime, memory_mb, cpu_percent, disk_mb, port, properties, auto_restart, relay, status, error, memory_used_mb, disk_used_mb, snapshots, created_at, code, public, online_mode, players, players_most, country]
       properties:
+        country: {type: string, description: "of its node, two letters, or empty"}
         id: {type: string, format: uuid}
         owner_id: {type: string, format: uuid}
         permissions: {type: array, items: {type: string}}
@@ -3351,8 +3395,9 @@ components:
         latency_ms: {type: [number, "null"], description: to ModKitsu}
     fleetNode:
       type: object
-      required: [id, name, location, description, maintenance, last_seen_at, created_at, info, usage, online, servers, allocated]
+      required: [id, name, location, country, description, maintenance, last_seen_at, created_at, info, usage, online, servers, allocated]
       properties:
+        country: {type: string, description: "where it connects from, two letters, or empty"}
         allocated:
           description: what its servers were given, and what another one can still be given
           allOf:
@@ -3366,9 +3411,16 @@ components:
         maintenance: {type: boolean}
         last_seen_at: {type: [string, "null"], format: date-time}
         created_at: {type: string, format: date-time}
-        info: {type: [object, "null"], properties: {version: {type: string}, os: {type: string}, arch: {type: string}, cpus: {type: integer}, memory_mb: {type: integer}, runtimes: {type: array, items: {type: string}}}}
+        info: {type: [object, "null"], properties: {version: {type: string}, os: {type: string}, arch: {type: string}, cpus: {type: integer}, memory_mb: {type: integer}, runtimes: {type: array, items: {type: string}}, updates: {type: boolean, description: whether it replaces itself by newer versions}}}
         usage: {type: [object, "null"], properties: {cpu_percent: {type: number}, memory_used_mb: {type: integer}, disk_free_mb: {type: integer}, disk_total_mb: {type: integer}, received_bytes: {type: integer}, sent_bytes: {type: integer}, received_total: {type: integer}, sent_total: {type: integer}, read_bytes: {type: integer}, written_bytes: {type: integer}}}
         online: {type: boolean}
+        update:
+          description: there while the agent is older than the one of this site
+          type: [object, "null"]
+          required: [version, command]
+          properties:
+            version: {type: string}
+            command: {type: string, description: to run on the machine; empty if the agent does it by itself}
     amounts:
       type: object
       required: [memory_mb, cpu_percent, disk_mb]
@@ -3420,11 +3472,12 @@ components:
         modified: {type: string, format: date-time}
     serverContent:
       type: object
-      required: [file, enabled, size]
+      required: [file, enabled, size, client_only]
       properties:
         file: {type: string}
         enabled: {type: boolean}
         size: {type: integer}
+        client_only: {type: boolean, description: "only for the players: it lies in client-mods, which the server does not load"}
         source: {$ref: "#/components/schemas/contentSource"}
         project_id: {type: string}
         version_id: {type: string}

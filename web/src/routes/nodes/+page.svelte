@@ -6,6 +6,7 @@
 	import Dialog from '#lib/components/Dialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Finder from '#lib/components/Finder.svelte';
+	import Flag from '#lib/components/Flag.svelte';
 	import Head from '#lib/components/Head.svelte';
 	import HostCard from '#lib/components/HostCard.svelte';
 	import HostCards from '#lib/components/HostCards.svelte';
@@ -15,7 +16,7 @@
 	import Pill from '#lib/components/Pill.svelte';
 	import TwoFactor from '#lib/components/TwoFactor.svelte';
 	import { now } from '#lib/beats.svelte.ts';
-	import { ONLINE_FILTER, send, size, watch } from '#lib/fleet.ts';
+	import { ONLINE_FILTER, send, size, watch, whereabouts } from '#lib/fleet.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 
 	let { data } = $props();
@@ -97,8 +98,10 @@
 					]}
 				>
 					{#snippet facts()}
+						{#if n.country}<Pill><Flag code={n.country} />{whereabouts(n.country)}</Pill>{/if}
 						<Pill><Icon name="server" />{n.servers} {n.servers === 1 ? 'server' : 'servers'}</Pill>
 						{#if n.info?.os}<Pill>{n.info.os}</Pill>{/if}
+						{#if n.update?.command}<Pill><Icon name="download" />Update the agent</Pill>{/if}
 						{#if n.maintenance}<Pill><Icon name="settings" />Maintenance</Pill>{/if}
 					{/snippet}
 				</HostCard>

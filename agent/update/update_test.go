@@ -7,6 +7,9 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -166,4 +169,31 @@ func TestOnlyFittingBuildsAreOffered(t *testing.T) {
 	if got, err := Available(dir); string(got) != body || err != nil {
 		t.Fatalf("%q, %v", got, err)
 	}
+}
+
+func TestAbleOnlyWithAKeyAndTheOwnersLeave(t *testing.T) {
+	b := newBench(t)
+	allowed, refused := httptest.NewServer(b.Handler()), httptest.NewServer(http.NotFoundHandler())
+	defer allowed.Close()
+	defer refused.Close()
+	to := func(s *httptest.Server) Client {
+		return Client{Helper: &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(must(url.Parse(s.URL)))}}}
+	}
+	was := PublicKey
+	defer func() { PublicKey = was }()
+	PublicKey = ""
+	if to(allowed).Able(t.Context()) {
+		t.Error("without a key")
+	}
+	PublicKey = b.Key
+	if !to(allowed).Able(t.Context()) || to(refused).Able(t.Context()) {
+		t.Error("the owner of the machine was not heard")
+	}
+}
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
 }

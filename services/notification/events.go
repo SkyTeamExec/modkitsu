@@ -207,6 +207,10 @@ func (n *notifier) onAlert(ctx context.Context, tx pgx.Tx, e event.Envelope) err
 		what = "Your Minecraft server could not be installed"
 	case "node_offline":
 		what, link = "One of your nodes went offline", "/nodes"
+	case "join_request":
+		what, link = "Somebody asks to join your Minecraft server", link+"/members"
+	case "join_accepted":
+		what = "You were let in: you can now join the Minecraft server you asked for"
 	case "plan_due":
 		what, link = "Your server plan ends in a week. Pay the next period to keep it", "/settings/plan"
 	case "plan_overdue":

@@ -192,7 +192,7 @@ func (a *api) signIn(ctx context.Context, c *websocket.Conn, country string) (uu
 		_ = c.Close(nodeproto.RevokedStatus, "removed")
 		return uuid.Nil, errors.New("removed node")
 	}
-	if _, err := a.pool.Exec(ctx, "UPDATE nodes SET info = $2, last_seen_at = now(), country = $3 WHERE id = $1", *m.NodeID, m.Hello, country); err != nil {
+	if _, err := a.pool.Exec(ctx, "UPDATE nodes SET info = $2, last_seen_at = now(), country = coalesce(nullif($3, ''), country) WHERE id = $1", *m.NodeID, m.Hello, country); err != nil {
 		return uuid.Nil, err
 	}
 	return *m.NodeID, wsjson.Write(ctx, c, nodeproto.Message{Type: nodeproto.TypeWelcome})

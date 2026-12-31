@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"slices"
 	"strings"
@@ -115,6 +116,36 @@ func TestSetupWithoutEndpoint(t *testing.T) {
 	}
 	if _, err := telemetry.Setup(context.Background(), "test", "otel:4318"); err == nil {
 		t.Fatal("endpoint without scheme must fail")
+	}
+}
+
+// Services such as Grafana Cloud want to know who sends.
+func TestHeadersOfTheEnvironmentAreSent(t *testing.T) {
+	got := make(chan string, 100)
+	collector := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got <- r.URL.Path + " " + r.Header.Get("Authorization")
+	}))
+	defer collector.Close()
+	t.Setenv("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=Basic%20MTIzOnRva2Vu==")
+	shutdown, err := telemetry.Setup(t.Context(), "test", collector.URL+"/otlp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, span := otel.Tracer("test").Start(t.Context(), "work")
+	span.End()
+	slog.Info("something to send")
+	if err := shutdown(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	close(got)
+	seen := map[string]bool{}
+	for g := range got {
+		seen[g] = true
+	}
+	for _, signal := range []string{"traces", "logs"} {
+		if !seen["/otlp/v1/"+signal+" Basic MTIzOnRva2Vu=="] {
+			t.Errorf("%s without the header: %v", signal, seen)
+		}
 	}
 }
 

@@ -60,7 +60,19 @@
 				],
 				[
 					'How do I put my server on the list?',
-					'Open your server, then Public page: give it a title and a description and make it public. It is listed while it runs. A private server is not listed; its invitation shows the page, and only people you added as members can join.'
+					'Open your server, then Public page: give it a title and a description and make it public. It is listed while it runs. A private server is not listed; its invitation shows the page, and only people you let in can join.'
+				],
+				[
+					'How do I join a private server?',
+					'Open its invitation, sign in and press Ask to join. The owner finds you under Members and accepts or declines. You get a notification when you are let in.'
+				],
+				[
+					'How do I give players mods that the server itself does not need?',
+					'Open your server, then Mods, and add them as any other. A mod that only works in the game of a player is put into the folder client-mods, which the server does not load. You can also put files there yourself under Files. Whoever joins with ModKitsu Launcher gets them.'
+				],
+				[
+					'Does voice chat work?',
+					'Yes, with Simple Voice Chat and Plasmo Voice. Behind a relay there is nothing to set up: restart the server once after you add the mod. Without a relay the firewall of the machine must let the port of the server through for UDP too.'
 				],
 				[
 					'Why do I join from the launcher, not from the menu of the game?',

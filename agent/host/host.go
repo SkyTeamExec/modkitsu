@@ -268,9 +268,15 @@ func writeProperties(root *os.Root, s nodeproto.Server) error {
 	if s.Local && s.Runtime == "native" {
 		set["server-ip"] = "127.0.0.1"
 	}
-	old, err := root.ReadFile("server.properties")
+	_, err := rewrite(root, "server.properties", set)
+	return err
+}
+
+// rewrite sets these lines of a properties file and keeps the others.
+func rewrite(root *os.Root, name string, set map[string]string) (changed bool, err error) {
+	old, err := root.ReadFile(name)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+		return false, err
 	}
 	var out []string
 	for line := range strings.Lines(string(old)) {
@@ -283,7 +289,11 @@ func writeProperties(root *os.Root, s nodeproto.Server) error {
 	for _, k := range slices.Sorted(mapsKeys(set)) {
 		out = append(out, k+"="+set[k])
 	}
-	return root.WriteFile("server.properties", []byte(strings.Join(out, "\n")+"\n"), 0o640)
+	now := strings.Join(out, "\n") + "\n"
+	if now == string(old) {
+		return false, nil
+	}
+	return true, root.WriteFile(name, []byte(now), 0o640)
 }
 
 func (h Host) read(id uuid.UUID) (s nodeproto.Server, err error) {
@@ -314,6 +324,9 @@ func (h Host) Power(ctx context.Context, p nodeproto.Power) error {
 			return err
 		}
 		if err := h.space(s); err != nil {
+			return err
+		}
+		if err := h.voice(ctx, s); err != nil {
 			return err
 		}
 		if err := h.writeUnits(s); err != nil { // those of an older agent may lack what this one knows
@@ -508,7 +521,10 @@ func (h Host) state(ctx context.Context, id uuid.UUID) (nodeproto.ServerState, e
 		// No --lines: before systemd 252 it limits what is searched, not what is found.
 		start := property["InvocationID"]
 		if _, ready := readyStarts.Load(start); ready {
-			out.Status, out.Players = nodeproto.Running, players(ctx, s.Port)
+			if out.Status, out.Players = nodeproto.Running, players(ctx, s.Port); out.Players != nil {
+				known, _ := crowds.LoadOrStore(id, &crowd{})
+				known.(*crowd).add(out.Players, time.Now())
+			}
 			break
 		}
 		args := []string{"--quiet", "--output=cat", "--grep=Done \\(", "_SYSTEMD_INVOCATION_ID=" + start}

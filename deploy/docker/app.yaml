@@ -36,6 +36,7 @@ x-env: &env
   GRPC_TLS_CA: /tls/ca.crt
   # Empty: no traces or metrics are sent.
   OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_ENDPOINT:-}
+  OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_HEADERS:-}
 
 services:
   # A CA for the calls between services and a certificate for each, made once and

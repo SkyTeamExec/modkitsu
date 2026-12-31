@@ -1567,6 +1567,8 @@ type Fleet = {
 	/** By the id of the server or node. */
 	members: Map<string, Items<'/v1/servers/{id}/members'>[]>;
 	invitations: Schemas['serverInvitation'][];
+	/** By the id of the server: who asks to join it. */
+	requests: Map<string, (Items<'/v1/servers/{id}/requests'> & { declined?: boolean })[]>;
 	/** By the id of the server, then by path; a folder has no text. */
 	files: Map<string, Map<string, Entry>>;
 	content: Map<string, Schemas['serverContent'][]>;
@@ -1595,8 +1597,17 @@ const allowed = [
 const days = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
 const none = { memory_mb: 0, cpu_percent: 0, disk_mb: 0 };
 const newNode = (name: string): Schemas['fleetNode'] => ({
-	...{ id: newId(), name, location: '', description: '', maintenance: false, online: true, servers: 0 },
-	...{ last_seen_at: now(), created_at: now(), allocated: { ...none, free: none } },
+	...{
+		id: newId(),
+		name,
+		location: '',
+		country: 'ID',
+		description: '',
+		maintenance: false,
+		online: true,
+		servers: 0
+	},
+	...{ last_seen_at: now(), created_at: now(), allocated: { ...none, free: none }, update: null },
 	info: {
 		...{ version: '1', os: 'debian 13', arch: 'amd64', cpus: 4, memory_mb: 16384 },
 		runtimes: ['native', 'podman', 'docker']
@@ -1613,6 +1624,7 @@ const newServer = (owner: string, node: string, more: Partial<Host>): Host => ({
 	...{ cpu_percent: 0, disk_mb: 0, port: 25565, properties: {}, auto_restart: true, relay: false },
 	...{ status: 'stopped', error: '', memory_used_mb: 0, disk_used_mb: 1460, snapshots: null },
 	...{ code: hash(newId()).slice(0, 12), public: false, online_mode: true, players: 0, players_most: 20 },
+	country: 'ID',
 	created_at: now(),
 	...more
 });
@@ -1646,11 +1658,13 @@ function fleet(): Fleet {
 	if (f) return f;
 	const [kitsune, player, , , maple, rowan] = db.users as [Person, Person, Person, Person, Person, Person];
 	const node = newNode('Home box');
+	const command = 'curl -fsSL https://modkitsu.com/agent.sh | sudo sh -s -- --url https://modkitsu.com';
+	node.update = { version: '2', command };
 	const servers = [
 		newServer(kitsune.id, node.id, {
 			...{ name: 'Kebun', properties: { motd: 'Hello' }, relay: true },
 			...{ status: 'running', memory_used_mb: 1210, loader: 'fabric', build: '0.16.10' },
-			...{ code: 'a1b2c3d4e5f6', public: true, online_mode: false, players: 3 }
+			...{ code: 'a1b2c3d4e5f6', public: true, online_mode: false, players: 26, players_most: 50 }
 		}),
 		newServer(kitsune.id, node.id, {
 			...{ name: 'Copper Valley', loader: 'fabric', memory_mb: 4096, port: 25566, build: '0.16.10' }
@@ -1688,6 +1702,7 @@ function fleet(): Fleet {
 				] as unknown as Items<'/v1/servers/{id}/members'>[]
 			]
 		]),
+		requests: new Map([[servers[0]!.id, [{ user_id: rowan.id, created_at: days(-1) }]]]),
 		invitations: [
 			{
 				...{ scope: 'server', id: newId(), name: 'Maple Harbour', role: 'player' },
@@ -1769,7 +1784,10 @@ function fleet(): Fleet {
 						'A small world where everybody has a garden. Bring seeds, not swords.\n\nNew people start at the harbour and get a plot from whoever is there.',
 					...{ discord: 'https://discord.gg/sample', website: 'https://kebun.example.net/' },
 					links: ['https://www.youtube.com/@sample'],
-					player_names: ['kitsune', 'maple', 'Notch'],
+					player_names:
+						'kitsune maple Notch tanuki rowan Momiji Ren_2 sora hazel Kuma yuzu Birch Ivy ume Koi Plum Saffron Wren Aki Moss Clover Fern Nori'.split(
+							' '
+						),
 					...{ since: days(-2.3), country: 'ID', location: 'Jakarta' }
 				}
 			]
@@ -1780,7 +1798,8 @@ function fleet(): Fleet {
 	const first = offered('plugin')[0];
 	f.content.set(servers[0]!.id, [
 		...(first ? [{ ...contentOf(first), version: '0.9.0' }] : []),
-		{ file: 'HandMade.jar', enabled: true, size: 48_213 }
+		{ file: 'HandMade.jar', enabled: true, size: 48_213, client_only: false },
+		{ file: 'smooth-frames-2.1.jar', enabled: true, size: 1_240_000, client_only: true }
 	]);
 	fleets.set(db, f);
 	return f;
@@ -2024,6 +2043,34 @@ for (const kind of ['servers', 'nodes'] as const) {
 		without(crew(call), (m) => m.user_id === call.ids[1])
 	);
 }
+const asking = (id: string) => {
+	const { requests } = fleet();
+	if (!requests.has(id)) requests.set(id, []);
+	return requests.get(id)!;
+};
+const answered = (call: Asker) => {
+	const found = asking(server(call).id).find((r) => r.user_id === call.ids[1] && !r.declined);
+	if (!found) throw missing();
+	return found;
+};
+on('GET', '/v1/servers/{id}/requests', (call) => all(asking(server(call).id).filter((r) => !r.declined)));
+on('POST', '/v1/servers/{id}/requests/{user_id}', (call) => {
+	const { user_id } = answered(call);
+	without(asking(call.ids[0]!), (r) => r.user_id === user_id);
+	const player = { user_id, role: 'player', granted: [], revoked: [], accepted_at: now() };
+	const list = crew(call);
+	if (list.some((m) => m.user_id === user_id)) without(list, (m) => m.user_id === user_id);
+	list.push(player as unknown as (typeof list)[number]);
+});
+on('DELETE', '/v1/servers/{id}/requests/{user_id}', (call) => void (answered(call).declined = true));
+on('POST', '/v1/play/{code}/request', (call) => {
+	const { id } = call.user();
+	const s = coded(call.ids[0]);
+	const p = pageOf(s, call.viewer);
+	check(!p.may_join, 'may_join', 'you may join this server already', 409);
+	check(!p.asked, 'already_asked', 'you have asked already', 409);
+	asking(s.id).push({ user_id: id, created_at: now() });
+});
 on('GET', '/v1/me/server-invitations', (call) => (call.user(), { items: fleet().invitations }));
 on('POST', '/v1/me/server-invitations/{id}/accept', (call) => {
 	const f = fleet();
@@ -2095,7 +2142,8 @@ const offered = (type: keyof typeof FITS) =>
 	);
 const contentOf = (p: Data['projects'][number]): Schemas['serverContent'] => ({
 	...{ file: `${p.slug}-1.0.0.jar`, enabled: true, size: 214_000, source: siteOf(p), project_id: p.id },
-	...{ version_id: `${p.id}-1`, title: p.title, icon: iconOf(p), slug: p.slug, version: '1.0.0' }
+	...{ version_id: `${p.id}-1`, title: p.title, icon: iconOf(p), slug: p.slug, version: '1.0.0' },
+	client_only: false
 });
 const installedOn = (call: Asker) => {
 	const s = server(call);
@@ -2124,12 +2172,19 @@ on('POST', '/v1/servers/{id}/content', (call) => {
 	return { items: [made] };
 });
 on('PATCH', '/v1/servers/{id}/content', (call) => {
-	const found = installedOn(call).list.find((c) => c.file === call.body.file);
+	const found = installedOn(call).list.find(
+		(c) => c.file === call.body.file && c.client_only === !!call.body.client_only
+	);
 	if (!found) throw missing();
 	found.enabled = call.body.enabled;
 });
 on('DELETE', '/v1/servers/{id}/content', (call) =>
-	without(installedOn(call).list, (c) => c.file === call.query.get('file'))
+	without(
+		installedOn(call).list,
+		(c) =>
+			c.file === call.query.get('file') &&
+			String(c.client_only) === (call.query.get('client_only') ?? 'false')
+	)
 );
 on('GET', '/v1/content/search', (call) => {
 	const type = call.query.get('type') as keyof typeof FITS;
@@ -2204,6 +2259,9 @@ const pageOf = (s: Host, viewer?: Person): Schemas['ServerPage'] => {
 	const { members, pages } = fleet();
 	const running = s.status === 'running';
 	const mine = s.owner_id === viewer?.id || !!members.get(s.id)?.some((m) => m.user_id === viewer?.id);
+	const own = fleet()
+		.requests.get(s.id)
+		?.find((r) => r.user_id === viewer?.id);
 	const page = {
 		...{ title: s.name, description: '', address: '', discord: '', website: '', links: [], hidden: false },
 		...{ icon: '', banner: '', player_names: [], since: null, country: '', location: '', ...pages.get(s.id) }
@@ -2214,7 +2272,8 @@ const pageOf = (s: Host, viewer?: Person): Schemas['ServerPage'] => {
 		...{ players: running ? s.players : 0, players_most: running ? s.players_most : 0 },
 		...page,
 		...(!running && { player_names: [], since: null }),
-		may_join: mine || (s.public && !page.hidden)
+		may_join: mine || (s.public && !page.hidden),
+		asked: mine || !own ? '' : own.declined ? 'declined' : 'pending'
 	};
 };
 const coded = (code: string | undefined) => {
@@ -2246,7 +2305,8 @@ on('GET', '/v1/play/{code}/mods', ({ ids }) => {
 		title: '',
 		icon: '',
 		slug: '',
-		version: ''
+		version: '',
+		client_only: false
 	};
 	const listed = offered('mod').slice(0, 3);
 	return {
@@ -2272,6 +2332,25 @@ on('GET', '/v1/play/{code}/mods', ({ ids }) => {
 					}
 				};
 			}),
+			// As many as a large pack has.
+			...Array.from({ length: 60 }, (_, i) => ({
+				...{
+					...none,
+					file: `sample-${i + 1}.jar`,
+					size: 90_000 + i,
+					sha512: hash(`sample ${i}`).padEnd(128, '0')
+				},
+				...{
+					source: i % 2 ? ('modrinth' as const) : ('curseforge' as const),
+					project_id: `s${i}`,
+					version_id: `v${i}`
+				},
+				...{ title: `Sample mod ${i + 1}`, version: `1.${i}.0`, client_only: i % 9 === 4 },
+				...{
+					client_side: i % 4 === 3 ? 'unsupported' : 'required',
+					url: 'https://cdn.modrinth.com/sample.jar'
+				}
+			})),
 			{ ...none, file: 'garden-tweaks.jar', size: 48_213, sha512: '0'.repeat(128), client_side: '', url: '' }
 		]
 	} as never;

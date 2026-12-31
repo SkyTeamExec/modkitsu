@@ -51,6 +51,9 @@ jobs:
       # The scanner tests run the real yara.
       - run: sudo apt-get update -q && sudo apt-get install -y -q yara
       - run: go test -race ./...
+      # Not a failure: whoever holds the key signs, and until then nodes only stay as they are.
+      - if: hashFiles('agent/release.json') != ''
+        run: go run ./agent/release check || echo "::warning::The agent is not the one that was signed, so nodes are offered no update. See docs/runbooks/agent-release.md"
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:

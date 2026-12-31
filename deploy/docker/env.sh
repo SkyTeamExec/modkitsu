@@ -111,6 +111,8 @@ QDRANT_URL=
 EMBED_URL=
 CLICKHOUSE_URL=
 
-# Only with observability.yaml: http://lgtm:4318
+# Traces, metrics and logs. With observability.yaml: http://lgtm:4318, and no headers. With Grafana Cloud or
+# another service: its OTLP address and what it asks for to let you in (README.md, "Telemetry elsewhere").
 OTEL_ENDPOINT=
+OTEL_HEADERS=
 ENV

@@ -2,6 +2,7 @@
 	import Facts from '#lib/components/Facts.svelte';
 	import Graph from '#lib/components/Graph.svelte';
 	import Join from '#lib/components/Join.svelte';
+	import Players from '#lib/components/Players.svelte';
 	import { hour, now } from '#lib/beats.svelte.ts';
 	import { formatDate } from '#lib/content.ts';
 	import { cores, size, software } from '#lib/fleet.ts';
@@ -17,53 +18,65 @@
 	let set = $derived(s.properties);
 </script>
 
-<div class={{ split: samples }}>
-	{#if samples}
-		<section class="stack" aria-labelledby="usage">
-			<h2 id="usage">The last hour</h2>
-			<div class="graphs">
-				<Graph
-					title={s.cpu_percent
-						? `Processor, of ${cores(s.cpu_percent)}`
-						: 'Processor, where 100% is one core'}
-					points={samples.map((x) => ({ at: x.at, value: x.cpu_percent }))}
-					limit={s.cpu_percent || 100}
-					say={(v) => `${Math.round(v)}%`}
-				/>
-				<Graph
-					title="Memory, of {size(s.memory_mb * 2 ** 20)}"
-					points={samples.map((x) => ({ at: x.at, value: x.memory_mb }))}
-					limit={s.memory_mb}
-					say={(v) => size(v * 2 ** 20)}
-				/>
-				<Graph
-					title="Storage{s.disk_mb || disk?.disk_total_mb
-						? `, of ${size((s.disk_mb || disk?.disk_total_mb || 0) * 2 ** 20)}`
-						: ', with worlds and every file'}"
-					points={samples.map((x) => ({ at: x.at, value: x.disk_mb }))}
-					limit={s.disk_mb || disk?.disk_total_mb}
-					say={(v) => size(v * 2 ** 20)}
-					note={disk && !s.disk_mb
-						? `${size((disk.disk_free_mb ?? 0) * 2 ** 20)} free on the machine`
-						: undefined}
-				/>
-				{#if last?.received_total !== undefined}
+<div class={{ split: samples || data.page }}>
+	<div class="stack">
+		{#if data.page}
+			{const p = $derived(now(data.page))}
+			<Players
+				players={p.players}
+				most={p.players_most}
+				names={p.player_names}
+				microsoft={p.online_mode}
+				running={p.running}
+			/>
+		{/if}
+		{#if samples}
+			<section class="stack" aria-labelledby="usage">
+				<h2 id="usage">The last hour</h2>
+				<div class="graphs">
 					<Graph
-						title="Received from the network"
-						points={samples.map((x) => ({ at: x.at, value: x.received_bytes }))}
-						say={(v) => `${size(v)}/s`}
-						note="{size(last.received_total)} since it started"
+						title={s.cpu_percent
+							? `Processor, of ${cores(s.cpu_percent)}`
+							: 'Processor, where 100% is one core'}
+						points={samples.map((x) => ({ at: x.at, value: x.cpu_percent }))}
+						limit={s.cpu_percent || 100}
+						say={(v) => `${Math.round(v)}%`}
 					/>
 					<Graph
-						title="Sent to the network"
-						points={samples.map((x) => ({ at: x.at, value: x.sent_bytes }))}
-						say={(v) => `${size(v)}/s`}
-						note="{size(last.sent_total ?? 0)} since it started"
+						title="Memory, of {size(s.memory_mb * 2 ** 20)}"
+						points={samples.map((x) => ({ at: x.at, value: x.memory_mb }))}
+						limit={s.memory_mb}
+						say={(v) => size(v * 2 ** 20)}
 					/>
-				{/if}
-			</div>
-		</section>
-	{/if}
+					<Graph
+						title="Storage{s.disk_mb || disk?.disk_total_mb
+							? `, of ${size((s.disk_mb || disk?.disk_total_mb || 0) * 2 ** 20)}`
+							: ', with worlds and every file'}"
+						points={samples.map((x) => ({ at: x.at, value: x.disk_mb }))}
+						limit={s.disk_mb || disk?.disk_total_mb}
+						say={(v) => size(v * 2 ** 20)}
+						note={disk && !s.disk_mb
+							? `${size((disk.disk_free_mb ?? 0) * 2 ** 20)} free on the machine`
+							: undefined}
+					/>
+					{#if last?.received_total !== undefined}
+						<Graph
+							title="Received from the network"
+							points={samples.map((x) => ({ at: x.at, value: x.received_bytes }))}
+							say={(v) => `${size(v)}/s`}
+							note="{size(last.received_total)} since it started"
+						/>
+						<Graph
+							title="Sent to the network"
+							points={samples.map((x) => ({ at: x.at, value: x.sent_bytes }))}
+							say={(v) => `${size(v)}/s`}
+							note="{size(last.sent_total ?? 0)} since it started"
+						/>
+					{/if}
+				</div>
+			</section>
+		{/if}
+	</div>
 	<div class="stack">
 		{#if s.relay && s.permissions?.includes('join')}
 			<Join server={s} />
@@ -80,7 +93,9 @@
 						<code>:{s.port}</code>.
 					</p>
 				{/if}
-				<p class="muted">The firewall of the machine must let port {s.port} (TCP) through.</p>
+				<p class="muted">
+					The firewall of the machine must let port {s.port} through: TCP, and UDP too for voice chat.
+				</p>
 			</section>
 		{/if}
 		<Facts

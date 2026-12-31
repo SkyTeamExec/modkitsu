@@ -349,7 +349,8 @@ const (
 )
 
 // arrive takes a launcher: its ticket on one line, then the player's connection. With
-// the id of a session behind the ticket, what follows is that: see tunnel.Session.
+// the id of a session behind the ticket, what follows is that: see tunnel.Session. With
+// the word voice, it is packets of a voice chat: see tunnel.Packets. Those take no place.
 func (r *relay) arrive(ctx context.Context, raw net.Conn, inside func()) {
 	defer inside()
 	c := tls.Server(raw, &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{r.cert}})
@@ -365,9 +366,13 @@ func (r *relay) arrive(ctx context.Context, raw net.Conn, inside func()) {
 	ticket, name, resumable := strings.Cut(strings.TrimSpace(string(line)), " ")
 	question := nodeproto.RelayMessage{Type: nodeproto.TypeRedeem, Ticket: ticket, Login: true}
 	var first []byte
-	if resumable {
+	var call tunnel.Call
+	voice := name == "voice"
+	if voice {
+		call.Session, question.Login = tunnel.Voice, false
+	} else if resumable {
 		session, err := uuid.Parse(name)
-		if err != nil || session == uuid.Nil {
+		if err != nil || session == uuid.Nil || session == tunnel.Voice {
 			return
 		}
 		question.Session = &session
@@ -386,7 +391,6 @@ func (r *relay) arrive(ctx context.Context, raw net.Conn, inside func()) {
 		r.mu.Unlock()
 		r.tell(nodeproto.RelayMessage{Type: nodeproto.TypeLeft, Slot: &slot})
 	}()
-	var call tunnel.Call
 	m, err := r.ask(question, func(m nodeproto.RelayMessage) {
 		if m.Slot != nil && len(m.Slots) == 1 {
 			call.Session = m.Slots[0].Session
@@ -397,7 +401,7 @@ func (r *relay) arrive(ctx context.Context, raw net.Conn, inside func()) {
 	inside()
 	// refuse tells the player why. The server list has no place for it.
 	refuse := func(code byte, why string) {
-		if login {
+		if login || voice {
 			_ = c.SetDeadline(time.Now().Add(hello))
 			if resumable {
 				_, _ = c.Write(append([]byte{code}, why...))
@@ -441,7 +445,7 @@ func (r *relay) arrive(ctx context.Context, raw net.Conn, inside func()) {
 		_ = s.Close()
 		return
 	}
-	if login {
+	if login || voice {
 		_ = c.SetDeadline(time.Time{})
 	} else {
 		_ = c.SetDeadline(time.Now().Add(looking))

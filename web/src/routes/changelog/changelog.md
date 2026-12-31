@@ -2,6 +2,14 @@
 
 ### Added
 
+- Mods that only the game of a player uses, such as those that make it run faster, can be added to a server. They lie in a folder of their own, `client-mods`, which the server does not load, and everybody who joins with the launcher gets them.
+- Simple Voice Chat and Plasmo Voice work on servers behind a relay.
+- Copy the keys of one instance of the launcher to another, also those of mods.
+- Flags on servers and nodes show the country they are in.
+- The overview of a server shows who is playing.
+- Ask to join a private server from its page. Its owner lets you in, or says no, under Members.
+- Agents update themselves to versions that ModKitsu signed. Those from before today need one update by hand.
+- The page of a node says when its agent is old, and how to update it. The machine stays the node it was, and its servers keep running.
 - A list of public game servers that run now, each with a page of its own: mods, players, uptime, country, and links to its Discord and site.
 - Invitations: a link or code that shows a server, public or not.
 - The launcher joins a server with an instance made for it alone, installs its mods, and warns before it downloads one that no site knows.
@@ -12,6 +20,7 @@
 
 ### Changed
 
+- The page of a server stays short however many players and mods it has. All of them open in a window with a search, and more than twelve players are named.
 - Pages and the launcher show changes by themselves, over one connection that is made for many people at once.
 - The launcher hears of a new version while it is open.
 - Search results change at once, without moving.
@@ -19,6 +28,7 @@
 
 ### Fixed
 
+- The website finds the servers that others made public. Before, it showed none of them.
 - A server on a node that went away is shown as offline, not as running.
 - What Discover has loaded no longer fades while more comes, and the next part is there sooner.
 - The number of players on a relay is counted in whole people.

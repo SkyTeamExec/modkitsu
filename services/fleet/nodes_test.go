@@ -4,12 +4,14 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/UnknowUser0/modkitsu/agent/link"
+	"github.com/UnknowUser0/modkitsu/agent/update"
 	"github.com/UnknowUser0/modkitsu/platform/nodeproto"
 )
 
@@ -132,4 +134,29 @@ func TestEnrollConnectAndRevoke(t *testing.T) {
 		t.Fatal("a removed node stayed connected")
 	}
 	a.want(t, one, "GET", path, "", 404, "")
+}
+
+func TestOldAgentsAreShown(t *testing.T) {
+	info := func(version string, updates bool) json.RawMessage {
+		b, _ := json.Marshal(nodeproto.Hello{Version: version, Updates: updates})
+		return b
+	}
+	for _, c := range []struct {
+		name             string
+		version          string
+		updates, offered bool
+		shown, byHand    bool
+	}{
+		{"current", update.Version, true, true, false, false},
+		{"unknown", "test", true, true, false, false},
+		{"does it by itself", "1", true, true, true, false},
+		{"cannot", "1", false, true, true, true},
+		{"nothing signed to take", "1", true, false, true, true},
+	} {
+		a := &api{publicURL: "https://site.example", offered: func() bool { return c.offered }}
+		u := a.updateOf(info(c.version, c.updates))
+		if (u != nil) != c.shown || u != nil && (u.Version != update.Version || (u.Command != "") != c.byHand || strings.Contains(u.Command, "--token")) {
+			t.Errorf("%s: %+v", c.name, u)
+		}
+	}
 }

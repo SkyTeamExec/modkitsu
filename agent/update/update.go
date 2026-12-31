@@ -20,6 +20,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"os"
 	"os/exec"
@@ -32,17 +33,18 @@ import (
 )
 
 // Version of the agent. Raise it for a release; see docs/runbooks/agent-release.md.
-var Version = "1"
+var Version = "2"
 
 // PublicKey is what releases are checked with, in base64. Without one the agent never
 // updates itself. Its private half must not be on a server.
-var PublicKey = ""
+var PublicKey = "HpQxiHQ+B+9ABrBtWAb1jibmRz+cqIexERfgClyUeYg="
 
 const (
 	purpose  = "modkitsu agent release 1\n" // the key signs nothing else by accident
 	largest  = 200 << 20
 	patience = 2 * time.Minute // for a new agent to connect
 	pause    = 24 * time.Hour  // before one that failed is tried again
+	spread   = time.Minute     // over which the nodes of a restarted ModKitsu ask
 	unit     = "modkitsu-agent-update"
 )
 
@@ -355,6 +357,19 @@ func (c Client) Confirm(ctx context.Context) error {
 	return res.Body.Close()
 }
 
+// Able tells whether this agent replaces itself: it has a key, and the owner of the machine lets it.
+func (c Client) Able(ctx context.Context) bool {
+	if PublicKey == "" {
+		return false
+	}
+	res, err := c.do(ctx, c.Helper, http.MethodPost, "http://helper/update/wanted", nil, strings.NewReader("{}"))
+	if err == nil {
+		_ = res.Body.Close()
+	}
+	a, ok := errors.AsType[answered](err)
+	return ok && a.status == http.StatusUnprocessableEntity // without the updater there is no such path
+}
+
 // Check installs what ModKitsu has, if it is newer and signed.
 func (c Client) Check(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
@@ -402,16 +417,23 @@ func (c Client) Check(ctx context.Context) error {
 	return done.Body.Close()
 }
 
-// Keep checks soon after the start and then a few times a day, until ctx ends.
-func (c Client) Keep(ctx context.Context, first, every time.Duration) {
+// Keep checks after each connection, as a new release comes with a restart of ModKitsu, and a few
+// times a day, until ctx ends.
+func (c Client) Keep(ctx context.Context, connected <-chan struct{}, every time.Duration) {
 	if PublicKey == "" {
 		return
 	}
-	for wait := first; ; wait = every {
+	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(wait):
+		case <-time.After(every):
+		case <-connected:
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(rand.N(spread)):
+			}
 		}
 		if err := c.Check(ctx); err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "the agent was not updated", "error", err)

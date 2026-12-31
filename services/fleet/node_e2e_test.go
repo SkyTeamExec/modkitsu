@@ -224,6 +224,15 @@ func TestRealNodeUpdate(t *testing.T) {
 	if now := m.run(t, "systemctl", "show", "-P", "ExecMainPID", "modkitsu-stand-in"); now != started || started == "0" {
 		t.Fatalf("another unit was restarted: %q, then %q", started, now)
 	}
+
+	// By hand, as for agents from before the key: the machine stays the node it was.
+	at := m.run(t, "sh", "-c", "sed 's/.*\"url\":\"\\([^\"]*\\)\".*/\\1/' /var/lib/modkitsu-agent/state.json")
+	build(t, m.builds, "4", key)
+	t.Log(m.run(t, "sh", "-c", "curl -fsSL "+at+"/agent.sh | sh -s -- --url "+at))
+	until(t, 30*time.Second, "the agent was not updated by hand", func() bool { return m.online(t) == "4" })
+	if now := m.run(t, "systemctl", "show", "-P", "ExecMainPID", "modkitsu-stand-in"); now != started {
+		t.Fatalf("updating by hand restarted another unit: %q, then %q", started, now)
+	}
 }
 
 func TestRealNode(t *testing.T) {

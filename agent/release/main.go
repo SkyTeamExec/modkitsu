@@ -2,6 +2,7 @@
 //
 //	go run ./agent/release keygen <key file>   once; the file never leaves that machine
 //	go run ./agent/release sign <key file>     writes agent/release.json, to be committed
+//	go run ./agent/release check               tells whether agent/release.json is of this source
 //
 // See docs/runbooks/agent-release.md.
 package main
@@ -13,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,6 +22,10 @@ import (
 
 	"github.com/UnknowUser0/modkitsu/agent/update"
 )
+
+// toolchain is the Go that builds the agent, here and in the Dockerfile: another one makes other bytes,
+// and those are not the ones that were signed.
+const toolchain = "go1.27.5"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -29,8 +35,11 @@ func main() {
 }
 
 func run(args []string) error {
+	if len(args) == 1 && args[0] == "check" {
+		return check()
+	}
 	if len(args) != 2 {
-		return errors.New("usage: release keygen|sign <key file>")
+		return errors.New("usage: release keygen <key file> | sign <key file> | check")
 	}
 	switch args[0] {
 	case "keygen":
@@ -64,24 +73,55 @@ func run(args []string) error {
 	return fmt.Errorf("unknown command %q", args[0])
 }
 
-func sign(key ed25519.PrivateKey) error {
-	dir, err := os.MkdirTemp("", "modkitsu-agent")
+func check() error {
+	b, err := os.ReadFile("agent/release.json")
 	if err != nil {
 		return err
 	}
+	var r update.Release
+	if err := json.Unmarshal(b, &r); err != nil {
+		return err
+	}
+	signed, err := r.Open(update.PublicKey)
+	if err != nil {
+		return err
+	}
+	built, err := build()
+	if err != nil {
+		return err
+	}
+	if signed.Version != built.Version || !maps.Equal(signed.SHA256, built.SHA256) {
+		return fmt.Errorf("the agent changed since version %s was signed: raise Version and sign it, or nodes get no update", signed.Version)
+	}
+	return nil
+}
+
+func build() (m update.Manifest, err error) {
+	dir, err := os.MkdirTemp("", "modkitsu-agent")
+	if err != nil {
+		return m, err
+	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	m := update.Manifest{Version: update.Version, SHA256: map[string]string{}}
+	m = update.Manifest{Version: update.Version, SHA256: map[string]string{}}
 	for _, arch := range []string{"amd64", "arm64"} {
 		// As in the Dockerfile, word for word: the same source and Go make the same bytes.
 		c := exec.Command("go", "build", "-trimpath", "-buildvcs=false", "-ldflags=-s -w", "-o", filepath.Join(dir, update.File(arch)), "./agent") //nolint:gosec // our own words
-		c.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS=linux", "GOARCH="+arch, "GOFLAGS=", "GOAMD64=v1", "GOARM64=v8.0")
+		c.Env = append(os.Environ(), "GOTOOLCHAIN="+toolchain, "CGO_ENABLED=0", "GOOS=linux", "GOARCH="+arch, "GOFLAGS=", "GOAMD64=v1", "GOARM64=v8.0")
 		c.Stderr = os.Stderr
 		if err := c.Run(); err != nil {
-			return err
+			return m, err
 		}
 		if m.SHA256[update.File(arch)], err = update.Sum(filepath.Join(dir, update.File(arch))); err != nil {
-			return err
+			return m, err
 		}
+	}
+	return m, nil
+}
+
+func sign(key ed25519.PrivateKey) error {
+	m, err := build()
+	if err != nil {
+		return err
 	}
 	r, err := update.Sign(key, m)
 	if err != nil {

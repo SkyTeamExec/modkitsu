@@ -199,7 +199,10 @@ func TestSessionEndsAtOnce(t *testing.T) {
 	}
 	_ = game.Close()
 	select {
-	case <-done:
+	case err := <-done:
+		if err != nil {
+			t.Error(err)
+		}
 	case <-time.After(5 * time.Second):
 		t.Error("the session does not end")
 	}

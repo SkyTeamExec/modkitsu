@@ -4,6 +4,7 @@ import {
 	type Crash,
 	type Instance,
 	type Job,
+	type Joining,
 	type Kind,
 	type Lease,
 	type Me,
@@ -17,8 +18,8 @@ import {
 import { untrack } from 'svelte';
 import { hear } from '#web/lib/live.ts';
 import { toast } from '#web/lib/toast.svelte.ts';
-import type { SiteView } from './kit/pages.svelte.ts';
-import { aboutLease, linked, type Sample } from './words.ts';
+import { open, type SiteView } from './kit/pages.svelte.ts';
+import { aboutLease, invited, linked, type Sample } from './words.ts';
 
 export type View =
 	| { page: 'home' | 'skins' | 'settings' }
@@ -34,8 +35,15 @@ export type View =
 	/** One of the site, as kit/pages.svelte.ts runs it. */
 	| SiteView;
 
-/** Where in the game somebody wants to be at once: a world here, or a server on ModKitsu by its id. */
-export type To = { world?: string; server?: string };
+/** What somebody wants to play: an instance, perhaps with a world of it, or a server on ModKitsu by its code. */
+export type ToServer = {
+	code: string;
+	/** Whether only accounts of Microsoft get in, where that is known. */
+	microsoft?: boolean;
+	/** The mods that no site knows and that the person wants all the same. */
+	trusted?: string[];
+};
+export type To = { id: string; world?: string } | ToServer;
 
 export const app = $state({
 	views: [{ page: 'home' }] as View[],
@@ -52,7 +60,9 @@ export const app = $state({
 	/** The site wants a code before it shows what is one's own. */
 	owesCode: false,
 	/** What is to be played as soon as there is an account for it. */
-	asks: null as { id: string; to: To } | null,
+	asks: null as To | null,
+	/** What a server needs an answer for before it can be joined. */
+	joining: null as (Joining & { to: ToServer }) | null,
 	/** A launcher newer than this one. */
 	newer: null as Newer | null,
 	job: null as Job | null,
@@ -132,20 +142,37 @@ export const lookAtLease = async () => void (app.lease = await api.offlineLease(
 /** Whether the button can be offered. The launcher itself looks again before it starts the game. */
 export const playsOffline = () => aboutLease(app.lease).valid && !!app.players?.all.length;
 
-export async function play(id: string, to: To = {}) {
-	let mode: AuthMode = 'microsoft';
-	if (app.players && !app.players.active) {
-		await lookAtLease();
-		mode = playsOffline() ? 'offline' : 'demo';
-	}
-	if (mode === 'demo' && !app.players?.demo) {
-		app.problem = '';
-		app.asks = { id, to };
-		return;
-	}
+/** With which account it is played, or nothing, and then the person is asked. */
+async function mode(to: To): Promise<AuthMode | undefined> {
+	if (!app.players || app.players.active) return 'microsoft';
+	await lookAtLease();
+	const server = 'code' in to;
+	if (playsOffline() && !(server && to.microsoft)) return 'offline';
+	if (app.players.demo && !server) return 'demo';
+	app.problem = '';
+	app.asks = to;
+}
+
+export async function play(id: string, world?: string) {
+	const server = instanceOf(id)?.server;
+	// Only the launcher can open the way to it, so its instance starts there.
+	if (server?.code && !world) return joinServer({ code: server.code });
+	const as = await mode({ id, world });
+	if (!as) return;
 	await act(`play ${id}`, async () => {
-		await api.play({ id, mode, ...to });
+		await api.play({ id, mode: as, world });
 		await reload();
+	});
+}
+
+/** Plays on a server, in an instance that is only for it. */
+export async function joinServer(to: ToServer) {
+	const as = await mode(to);
+	if (!as) return;
+	await act('join', async () => {
+		const answer = await api.joinServer({ code: to.code, mode: as, trusted: to.trusted ?? [] });
+		await reload();
+		if (answer.strangers.length || answer.by_hand.length) app.joining = { ...answer, to };
 	});
 }
 
@@ -165,6 +192,8 @@ async function look() {
 		const ended = Object.keys(app.games).some((id) => !now.games.some(([other]) => other === id));
 		app.games = Object.fromEntries(now.games);
 		if (now.crash) app.crash = now.crash;
+		const server = now.link && invited(now.link);
+		if (server) void open(server);
 		const project = now.link && linked(now.link);
 		if (project) go({ page: 'project', source: 'modkitsu', id: project });
 		if (ended) await reload();

@@ -6,19 +6,18 @@
 	import Pill from './Pill.svelte';
 	import ServerArt from './ServerArt.svelte';
 	// A server among others that people can play on. The whole card opens it.
-	type Props = { p: Played; href?: string; site?: string; onclick?: () => void };
-	let { p, href, site = '', onclick }: Props = $props();
-	const at = (path: string) => path && site + path;
+	type Props = { p: Played; href: string };
+	let { p, href }: Props = $props();
 </script>
 
 <li>
-	<div class="band"><ServerArt kind="banner" id={p.id} name={p.title} src={at(p.banner)} /></div>
-	<div class="icon"><ServerArt kind="icon" id={p.id} name={p.title} src={at(p.icon)} /></div>
+	<div class="band"><ServerArt kind="banner" id={p.id} name={p.title} src={p.banner} /></div>
+	<div class="icon"><ServerArt kind="icon" id={p.id} name={p.title} src={p.icon} /></div>
 	<p class="players">
 		<Icon name="people" /><span class="visually-hidden">Players:</span>{crowd(p)}
 	</p>
 	<h2>
-		{#if href}<a {href}>{p.title}</a>{:else}<button type="button" {onclick}>{p.title}</button>{/if}
+		<a {href}>{p.title}</a>
 	</h2>
 	<p class="about">{p.description}</p>
 	<div class="facts">
@@ -80,8 +79,7 @@
 		margin-top: 0.6rem;
 		font-size: 1.1875rem;
 	}
-	h2 a,
-	h2 button {
+	h2 a {
 		min-height: 0;
 		padding: 0;
 		border: 0;
@@ -91,13 +89,13 @@
 		text-align: start;
 		text-decoration: none;
 	}
-	h2 :is(a, button)::after {
+	h2 a::after {
 		content: '';
 		position: absolute;
 		inset: 0;
 		border-radius: inherit;
 	}
-	li:hover h2 :is(a, button) {
+	li:hover h2 a {
 		color: var(--link);
 	}
 	.about {

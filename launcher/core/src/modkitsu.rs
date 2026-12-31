@@ -148,6 +148,9 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("organizations/*/projects/*", &["PUT", "DELETE"]),
     ("organizations/*/uploads", &["POST"]),
     ("plans", &["GET"]),
+    ("play", &["GET"]),
+    ("play/*", &["GET"]),
+    ("play/*/mods", &["GET"]),
     ("projects", &["GET", "POST"]),
     ("projects/*", &["GET", "PATCH", "DELETE"]),
     ("projects/*/comments", &["GET", "POST"]),
@@ -172,11 +175,17 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("servers/*/members", &["GET", "POST"]),
     ("servers/*/members/*", &["PATCH", "DELETE"]),
     ("servers/*/metrics", &["GET"]),
+    ("servers/*/page", &["GET", "PUT"]),
+    ("servers/*/page/code", &["POST"]),
+    ("servers/*/pictures/*", &["PUT", "DELETE"]),
     ("servers/*/power", &["POST"]),
     ("servers/*/reinstall", &["POST"]),
     ("servers/*/snapshots", &["GET", "POST"]),
     ("servers/*/snapshots/*", &["DELETE"]),
     ("servers/*/snapshots/*/restore", &["POST"]),
+    ("listings", &["GET", "POST"]),
+    ("listings/*", &["DELETE"]),
+    ("listings/*/verify", &["POST"]),
     ("tags", &["GET"]),
     ("uploads/*/complete", &["POST"]),
     ("users/*", &["GET"]),
@@ -203,7 +212,7 @@ fn allowed(method: &str, path: &str) -> bool {
 }
 
 /// An answer that is what was asked for, or what the site has against it.
-async fn well(answer: reqwest::Response) -> Result<reqwest::Response> {
+pub(crate) async fn well(answer: reqwest::Response) -> Result<reqwest::Response> {
     if answer.status() == StatusCode::UNAUTHORIZED {
         return said("Sign in to ModKitsu first.");
     }
@@ -363,6 +372,16 @@ impl ModKitsu {
             .map_err(|e| Error::Said(e.to_string()))?;
         url.set_query((!query.is_empty()).then_some(query));
         self.as_page(method, url).await
+    }
+
+    /// What others see of a server, by its code. `part` is ours and begins with a slash.
+    pub(crate) async fn about_server(&self, code: &str, part: &str) -> Result<reqwest::RequestBuilder> {
+        if !name(code) {
+            return said("This is no server of ModKitsu.");
+        }
+        let url = Url::parse(&self.url(&format!("/v1/play/{code}{part}")));
+        self.as_page(Method::GET, url.map_err(|e| Error::Said(e.to_string()))?)
+            .await
     }
 
     /// The way into a server through a relay, once.

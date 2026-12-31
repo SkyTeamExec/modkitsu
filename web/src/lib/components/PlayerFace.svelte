@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { loaded } from '#lib/images.ts';
 	import Avatar from './Avatar.svelte';
+	// The launcher has these pictures only from the site, so the address is a whole one.
 	// The face of a player's skin, cut out of the picture of the whole skin, with the hat over it.
-	type Props = { name: string; site?: string; microsoft?: boolean };
-	let { name, site = '', microsoft = false }: Props = $props();
-	let src = $derived(`${site}/faces/${name}${microsoft ? '?accounts=microsoft' : ''}`);
+	type Props = { name: string; microsoft?: boolean };
+	let { name, microsoft = false }: Props = $props();
+	let src = $derived(`${page.url.origin}/faces/${name}${microsoft ? '?accounts=microsoft' : ''}`);
 	let failed = $state('');
 	let drawn = $state('');
 	let hat = $state(false);

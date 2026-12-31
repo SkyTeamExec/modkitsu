@@ -25,22 +25,20 @@
 		owner: { username: string; avatar_url: string } | null;
 		/** Undefined while they are read; null if the server's machine did not answer. */
 		mods?: Mod[] | null;
-		site?: string;
 		actions: Snippet;
 		back?: Snippet;
 	};
-	let { page, owner, mods, site = '', actions, back }: Props = $props();
+	let { page, owner, mods, actions, back }: Props = $props();
 	let p = $derived(now(page));
-	const at = (path: string) => path && site + path;
 	let unknown = $derived(mods?.filter((m) => !m.source).length ?? 0);
 	let modded = $derived(['fabric', 'quilt', 'forge', 'neoforge'].includes(p.loader));
 </script>
 
 <header>
-	<div class="band"><ServerArt kind="banner" id={p.id} name={p.title} src={at(p.banner)} /></div>
+	<div class="band"><ServerArt kind="banner" id={p.id} name={p.title} src={p.banner} /></div>
 	{#if back}<div class="back">{@render back()}</div>{/if}
 	<div class="head">
-		<div class="icon"><ServerArt kind="icon" id={p.id} name={p.title} src={at(p.icon)} /></div>
+		<div class="icon"><ServerArt kind="icon" id={p.id} name={p.title} src={p.icon} /></div>
 		<div class="what">
 			<h1>{p.title}</h1>
 			<p class="facts">
@@ -80,7 +78,7 @@
 			{#if p.player_names.length}
 				<ul class="people">
 					{#each p.player_names as name (name)}
-						<li><PlayerFace {name} {site} microsoft={p.online_mode} />{name}</li>
+						<li><PlayerFace {name} microsoft={p.online_mode} />{name}</li>
 					{/each}
 				</ul>
 				{#if p.players > p.player_names.length}
@@ -164,8 +162,8 @@
 					<div>
 						<dt>Owner</dt>
 						<dd class="with">
-							<Avatar name={owner.username} src={at(owner.avatar_url)} />
-							<a href="{site}/users/{owner.username}">{owner.username}</a>
+							<Avatar name={owner.username} src={owner.avatar_url} />
+							<a href="/users/{owner.username}">{owner.username}</a>
 						</dd>
 					</div>
 				{/if}

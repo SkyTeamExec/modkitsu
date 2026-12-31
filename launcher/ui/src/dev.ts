@@ -13,6 +13,7 @@ const item = (kind: Item['kind'], title: string, more: Partial<Item> = {}): Item
 	title,
 	file: `${title}.jar`,
 	on: true,
+	sha512: '',
 	number: '1.2.3',
 	icon: '',
 	source: 'modrinth',
@@ -39,6 +40,7 @@ const instance = (id: string, more: Partial<Instance> = {}): Instance => ({
 	played_seconds: 0,
 	items: [],
 	pack: null,
+	server: null,
 	...more
 });
 const address = new URLSearchParams(location.search);
@@ -288,6 +290,18 @@ mockIPC(async (command, args: any) => {
 		case 'play':
 			games = [[args.id, 1]];
 			return;
+		case 'join_server': {
+			await wait(500);
+			const { items } = await (await fetch(`/sample/v1/play/${args.code}/mods`)).json();
+			const page = await (await fetch(`/sample/v1/play/${args.code}`)).json();
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- somebody else's answer
+			const strangers = items.filter((m: any) => !m.source && !args.trusted.includes(m.sha512));
+			if (strangers.length) return { instance: null, strangers, by_hand: [] };
+			const its = instance(page.title, { server: { id: page.id, code: page.code, address: '' } });
+			instances = [its, ...instances];
+			games = [[its.id, 1]];
+			return { instance: null, strangers: [], by_hand: [] };
+		}
 		case 'stop_game':
 			games = [];
 			return;

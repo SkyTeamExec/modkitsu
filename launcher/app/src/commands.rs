@@ -16,13 +16,14 @@ use modkitsu_core::{
     content::{Found, Kind, Project, Query, Release, Source, Tag, Update},
     download::{self, File, Progress, small},
     instance::{Instance, Options, Pack, World, split},
-    launch::{AuthMode, Launch, LaunchAuth, Play, explain},
+    launch::{Join, Launch, LaunchAuth, Play, explain},
     loader::{self, Build, Loader},
     meta::{Platform, Shared},
     modkitsu::{Answered, Asked, Heard, Lines, Me, Skin},
     offline::Status as LeaseStatus,
     pack,
     relay::Door,
+    server::{Asks, Home, by_hand, strangers},
     settings::Settings,
     versions::{self, Versions},
 };
@@ -59,6 +60,7 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         move_to,
         install,
         play,
+        join_server,
         stop_game,
         switch,
         remove,
@@ -349,72 +351,175 @@ async fn install(launcher: Of<'_>, id: String, repair: bool) -> Answer<Instance>
 
 #[tauri::command]
 async fn play(window: WebviewWindow, launcher: Of<'_>, request: Request<'_>) -> Answer<()> {
-    let Play {
-        id,
-        mode,
-        world,
-        server,
-    } = whole(&request)?;
+    let Play { id, mode, world } = whole(&request)?;
     launcher.idle(&id)?;
     let progress = Arc::<Progress>::default();
     let title = format!("Starting {}", launcher.instances.get(&id)?.name);
     let work = async {
         // Another click may have waited for its turn meanwhile.
         launcher.idle(&id)?;
-        let who = match mode {
-            AuthMode::Microsoft => LaunchAuth::Microsoft(launcher.auth.player().await?),
-            AuthMode::Offline => {
-                let bound = launcher.offline.player(&launcher.auth, &launcher.modkitsu)?;
-                LaunchAuth::ModKitsuOfflineBound(Box::new(bound))
-            }
-            AuthMode::Demo if cfg!(feature = "demo") => LaunchAuth::Demo,
-            AuthMode::Demo => return no("This build of the launcher does not start the demo."),
-        };
-        let door = match &server {
-            Some(_) if matches!(who, LaunchAuth::Demo) => return no("The demo joins no servers."),
-            Some(server) => Some(Door::open(&launcher.modkitsu, server).await?),
-            None => None,
-        };
-        let installer = launcher.installer(&progress);
-        let mut instance = launcher.instances.get(&id)?;
-        if !instance.installed {
-            instance = installer.install(&id, false).await?;
-        }
-        let meta = launcher.instances.meta(&id)?;
-        let java = installer.java(&instance, &meta).await?;
-        progress.at("Starting the game");
-        let log = launcher.instances.log_file(&id)?;
-        let child = Launch {
-            meta: &meta,
-            shared: &Shared::of(&launcher.dir),
-            platform: Platform::here(),
-            java: &java,
-            game: &launcher.instances.game(&id)?,
-            natives: &launcher.instances.dir(&id)?.join("natives"),
-            memory: instance.memory(),
-            java_args: &split(&instance.java_args),
-            size: instance.size,
-            world: world.as_deref(),
-            server: door.as_ref().map(Door::address).transpose()?.as_deref(),
-        }
-        .start(&who.session()?, log)?;
-        instance.played = Some(now());
-        launcher.instances.save(&instance)?;
-        let stop = Arc::new(Notify::new());
-        lock(&launcher.games).insert(
-            id.clone(),
-            Game {
-                started: now(),
-                stop: stop.clone(),
-            },
-        );
-        tauri::async_runtime::spawn(watch(window.app_handle().clone(), id.clone(), child, stop, door));
-        if lock(&launcher.settings).hide_in_game {
-            let _ = window.hide();
-        }
-        Ok(())
+        let who = launcher.who(mode).await?;
+        begin(&window, &launcher, &id, &progress, &who, To::World(world)).await
     };
     launcher.job(title, Some(&id), &progress, work).await
+}
+
+/// What stands between somebody and a server. Nothing of it means that the game started.
+#[derive(Default, Serialize)]
+struct Joining {
+    instance: Option<String>,
+    /// Mods that no site knows.
+    strangers: Vec<Asks>,
+    /// Mods whose makers want them to be fetched from their own page.
+    by_hand: Vec<Asks>,
+}
+
+/// Starts the game on a server, in an instance that is only for it and has the mods of the server.
+#[tauri::command]
+async fn join_server(window: WebviewWindow, launcher: Of<'_>, request: Request<'_>) -> Answer<Joining> {
+    let Join { code, mode, trusted } = whole(&request)?;
+    let site = &launcher.modkitsu;
+    let progress = Arc::<Progress>::default();
+    let work = async {
+        progress.at("Asking the server what it needs");
+        let page = site.server_page(&code).await?;
+        page.check(mode)?;
+        let who = launcher.who(mode).await?;
+        // Before anything is downloaded in vain.
+        let door = match page.relay {
+            true => Some(Door::open(site, &page.id).await?),
+            false => None,
+        };
+        let mods = site.server_mods(&page).await?;
+        let mut instance = launcher.instances.of_server(&page.id);
+        if let Some(there) = &instance {
+            launcher.idle(&there.id)?;
+            instance = Some(launcher.instances.look(&there.id)?);
+        }
+        let mut strangers = strangers(&mods, instance.as_ref());
+        strangers.retain(|m| !trusted.contains(&m.sha512));
+        if !strangers.is_empty() {
+            return Ok(Joining {
+                strangers,
+                ..Joining::default()
+            });
+        }
+        let (game, loader) = (page.game_version.clone(), page.loader());
+        let instance = match instance {
+            Some(i) if (&i.game, i.loader) == (&game, loader) => i,
+            // The server moved on, and its instance with it.
+            Some(i) => launcher.instances.move_to(&i.id, game, loader, None)?,
+            None => launcher.instances.create(Instance {
+                name: page.title.clone(),
+                icon: match page.icon.as_str() {
+                    "" => String::new(),
+                    path => format!("{}{path}", site.site),
+                },
+                game,
+                loader,
+                server: Some(Home {
+                    id: page.id.clone(),
+                    ..Home::default()
+                }),
+                ..Instance::default()
+            })?,
+        };
+        let id = instance.id;
+        let by_hand = by_hand(&mods, &launcher.instances.look(&id)?);
+        if !by_hand.is_empty() {
+            return Ok(Joining {
+                instance: Some(id),
+                by_hand,
+                ..Joining::default()
+            });
+        }
+        launcher
+            .instances
+            .follow(&launcher.client, site, &page, &id, &mods, &progress)
+            .await?;
+        let address = match &door {
+            Some(door) => door.address()?,
+            None => page.address.clone(),
+        };
+        launcher.instances.list_server(&id, &page.title, &address)?;
+        begin(
+            &window,
+            &launcher,
+            &id,
+            &progress,
+            &who,
+            To::Server(address, door),
+        )
+        .await?;
+        Ok(Joining::default())
+    };
+    launcher
+        .job("Joining a server".into(), None, &progress, work)
+        .await
+}
+
+enum To {
+    World(Option<String>),
+    /// Where the game finds it, and the door that has to stay open for that.
+    Server(String, Option<Door>),
+}
+
+async fn begin(
+    window: &WebviewWindow,
+    launcher: &Launcher,
+    id: &str,
+    progress: &Arc<Progress>,
+    who: &LaunchAuth,
+    to: To,
+) -> Answer<()> {
+    let installer = launcher.installer(progress);
+    let mut instance = launcher.instances.get(id)?;
+    if !instance.installed {
+        instance = installer.install(id, false).await?;
+    }
+    let meta = launcher.instances.meta(id)?;
+    let java = installer.java(&instance, &meta).await?;
+    progress.at("Starting the game");
+    let log = launcher.instances.log_file(id)?;
+    let (world, server, door) = match to {
+        To::World(world) => (world, None, None),
+        To::Server(address, door) => (None, Some(address), door),
+    };
+    let child = Launch {
+        meta: &meta,
+        shared: &Shared::of(&launcher.dir),
+        platform: Platform::here(),
+        java: &java,
+        game: &launcher.instances.game(id)?,
+        natives: &launcher.instances.dir(id)?.join("natives"),
+        memory: instance.memory(),
+        java_args: &split(&instance.java_args),
+        size: instance.size,
+        world: world.as_deref(),
+        server: server.as_deref(),
+    }
+    .start(&who.session()?, log)?;
+    instance.played = Some(now());
+    launcher.instances.save(&instance)?;
+    let stop = Arc::new(Notify::new());
+    lock(&launcher.games).insert(
+        id.to_owned(),
+        Game {
+            started: now(),
+            stop: stop.clone(),
+        },
+    );
+    tauri::async_runtime::spawn(watch(
+        window.app_handle().clone(),
+        id.to_owned(),
+        child,
+        stop,
+        door,
+    ));
+    if lock(&launcher.settings).hide_in_game {
+        let _ = window.hide();
+    }
+    Ok(())
 }
 
 /// Waits for the end of a game and says why, if it was no good one.

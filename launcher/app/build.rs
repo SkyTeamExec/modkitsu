@@ -19,6 +19,7 @@ fn main() {
         "move_to",
         "install",
         "play",
+        "join_server",
         "stop_game",
         "switch",
         "remove",

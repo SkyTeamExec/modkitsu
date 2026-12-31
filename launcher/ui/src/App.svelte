@@ -22,6 +22,7 @@
 	import Home from './Home.svelte';
 	import InstancePage from './InstancePage.svelte';
 	import Jobs from './Jobs.svelte';
+	import Joining from './Joining.svelte';
 	import Project from './Project.svelte';
 	import Settings from './Settings.svelte';
 	import Site from './Site.svelte';
@@ -29,7 +30,7 @@
 	import { save } from './kit/bridge.ts';
 	import { open, page, placeOf, reloadRoot, shown, waiting } from './kit/pages.svelte.ts';
 	import { app, go, renew, start, view, type View } from './state.svelte.ts';
-	import { linked } from './words.ts';
+	import { invited, linked } from './words.ts';
 
 	/** Those with a path are pages of the site. */
 	const pages = [
@@ -38,7 +39,8 @@
 		['skins', 'Skins', 'person'],
 		['/library', 'Library', 'library'],
 		['/notifications', 'Inbox', 'inbox'],
-		['/servers', 'Servers', 'server'],
+		['/server-list', 'Servers', 'globe'],
+		['/servers', 'Your servers', 'server'],
 		['/dashboard', 'Your projects', 'dashboard'],
 		['/organizations', 'Organizations', 'organization'],
 		['settings', 'Settings', 'settings']
@@ -60,8 +62,12 @@
 		if (view.page !== 'site') return view.page;
 		return (
 			pages.find(([to]) => view.url === to || view.url.startsWith(`${to}/`))?.[0] ??
-			// Its machines are a part of it.
-			(view.url.startsWith('/nodes') ? '/servers' : undefined)
+			// Its machines are a part of it, and the page of a server of the list.
+			(view.url.startsWith('/nodes')
+				? '/servers'
+				: view.url.startsWith('/play/')
+					? '/server-list'
+					: undefined)
 		);
 	});
 
@@ -85,7 +91,8 @@
 	});
 	// What they change elsewhere, such as in the browser, is seen here at once.
 	let project = $derived((page.data.project as { id: string } | undefined)?.id);
-	$effect(() => follow('launcher', ...(project ? [`project.${project}`] : [])));
+	let topic = $derived(page.data.topic as string | undefined);
+	$effect(() => follow('launcher', ...(project ? [`project.${project}`] : []), ...(topic ? [topic] : [])));
 	let before: string | undefined;
 	$effect(() => {
 		if (before !== undefined && before !== who) reconnect();
@@ -100,7 +107,9 @@
 		if (save(link)) return;
 		const to = link.getAttribute('href') ?? '';
 		const project = linked(to);
+		const server = invited(to);
 		if (project) go({ page: 'project', source: 'modkitsu', id: project });
+		else if (server) void open(server);
 		else if (to === '#settings') go({ page: 'settings' });
 		else if (to.startsWith('#')) document.getElementById(to.slice(1))?.scrollIntoView();
 		else {
@@ -197,6 +206,7 @@
 	</div>
 </div>
 
+<Joining />
 <Confirm
 	bind:open={crashed}
 	title="{app.crash?.name ?? 'The game'} has crashed"

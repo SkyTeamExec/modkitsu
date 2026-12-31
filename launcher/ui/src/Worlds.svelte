@@ -42,11 +42,7 @@
 					<span class="muted">Played {formatAgo(new Date(played * 1000).toISOString())}</span>
 				</div>
 				{#if quick}
-					<button
-						type="button"
-						disabled={on || !!app.busy[`play ${id}`]}
-						onclick={() => play(id, { world: folder })}
-					>
+					<button type="button" disabled={on || !!app.busy[`play ${id}`]} onclick={() => play(id, folder)}>
 						<Icon name="play" filled />Play this world
 					</button>
 				{/if}

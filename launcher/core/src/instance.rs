@@ -16,7 +16,9 @@ use crate::{
     inside, java,
     loader::{self, Loader, Setup},
     meta::{Assets, Meta, Platform, Shared},
-    now, said, versions,
+    now, said,
+    server::Home,
+    versions,
 };
 
 const OFF: &str = ".disabled";
@@ -91,6 +93,8 @@ pub struct Instance {
     pub played_seconds: u64,
     pub items: Vec<Item>,
     pub pack: Option<Pack>,
+    /// The server that it is for.
+    pub server: Option<Home>,
 }
 
 impl Instance {
@@ -298,7 +302,7 @@ impl Instances {
         Ok(instance)
     }
 
-    fn path(&self, id: &str, kind: Kind, file: &str, on: bool) -> Result<PathBuf> {
+    pub(crate) fn path(&self, id: &str, kind: Kind, file: &str, on: bool) -> Result<PathBuf> {
         if file.contains('/') {
             return said("There is no such file.");
         }

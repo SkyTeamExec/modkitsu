@@ -4,7 +4,11 @@
 	import { app, play } from './state.svelte.ts';
 	let { instance }: { instance: Instance } = $props();
 	let on = $derived(instance.id in app.games);
-	let waits = $derived(!!app.busy[`play ${instance.id}`] || app.job?.instance === instance.id);
+	let waits = $derived(
+		!!app.busy[`play ${instance.id}`] ||
+			!!(instance.server && app.busy.join) ||
+			app.job?.instance === instance.id
+	);
 </script>
 
 {#if on}

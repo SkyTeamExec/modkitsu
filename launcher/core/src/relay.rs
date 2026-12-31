@@ -23,7 +23,7 @@ use tokio::{
 };
 use tokio_native_tls::{TlsConnector, TlsStream, native_tls};
 
-use crate::{Error, Result, modkitsu::ModKitsu, said};
+use crate::{Error, Result, modkitsu::ModKitsu, said, server::port_of};
 
 /// What ModKitsu says to somebody who may join.
 #[derive(Deserialize)]
@@ -54,7 +54,11 @@ impl Door {
     pub async fn open(site: &ModKitsu, server: &str) -> Result<Self> {
         site.ticket(server).await?;
         Ok(Self {
-            listener: TcpListener::bind("127.0.0.1:0").await?,
+            listener: match TcpListener::bind(("127.0.0.1", port_of(server))).await {
+                Ok(listener) => listener,
+                // Something else is there, or somebody plays here twice.
+                Err(_) => TcpListener::bind("127.0.0.1:0").await?,
+            },
             server: server.to_owned(),
         })
     }

@@ -23,6 +23,7 @@
 		"allow-move-to",
 		"allow-install",
 		"allow-play",
+		"allow-join-server",
 		"allow-stop-game",
 		"allow-switch",
 		"allow-remove",

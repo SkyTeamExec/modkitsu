@@ -60,9 +60,18 @@ pub struct Play {
     /// A world to open at once.
     #[serde(default)]
     pub world: Option<String>,
-    /// The id of a server on ModKitsu to join at once, through a relay.
+}
+
+/// Playing on a server of ModKitsu, in the instance that is only for it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Join {
+    /// What its invitation ends with.
+    pub code: String,
+    pub mode: AuthMode,
+    /// The SHA-512 of the mods that no site knows and that the person wants all the same.
     #[serde(default)]
-    pub server: Option<String>,
+    pub trusted: Vec<String>,
 }
 
 /// On whose word the game is started.

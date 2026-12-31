@@ -115,7 +115,7 @@ type ServerState struct {
 	DiskMB int `json:"disk_mb"`
 	// Traffic is what it received and sent since it started; nil if that is not known.
 	Traffic *Traffic `json:"traffic,omitempty"`
-	// Reason is why it crashed: CrashMemory or CrashError, else empty.
+	// Reason is why it crashed, CrashMemory or CrashError, or DiskFull while it may not run for that; else empty.
 	Reason string `json:"reason,omitempty"`
 }
 
@@ -129,6 +129,7 @@ type Traffic struct {
 const (
 	CrashMemory = "memory"
 	CrashError  = "error"
+	DiskFull    = "disk"
 )
 
 // Download is a file a node fetches itself, checked against the hash if any.
@@ -145,7 +146,8 @@ type Server struct {
 	ID          uuid.UUID         `json:"id"`
 	Runtime     string            `json:"runtime"` // "native", "podman" or "docker"
 	MemoryMB    int               `json:"memory_mb"`
-	CPUPercent  int               `json:"cpu_percent"` // 100 is one core; 0 is no limit
+	CPUPercent  int               `json:"cpu_percent"`       // 100 is one core; 0 is no limit
+	DiskMB      int               `json:"disk_mb,omitempty"` // the most its folder may hold; 0 is no limit
 	Port        int               `json:"port"`
 	JavaMajor   int               `json:"java_major"`
 	Java        Download          `json:"java"` // a tar.gz of a JRE, for the native runtime

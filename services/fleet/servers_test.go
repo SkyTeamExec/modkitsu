@@ -91,10 +91,12 @@ type fakeNode struct {
 	told  []nodeproto.Command
 	state map[uuid.UUID]string
 	fail  string
-	typed []chan string // open console streams
-	files map[string][]byte
-	shots []nodeproto.Snapshot
-	jars  map[string]bool // what is in the folder of mods or plugins; nil: there is no such folder
+	// reason goes along with every server's state.
+	reason string
+	typed  []chan string // open console streams
+	files  map[string][]byte
+	shots  []nodeproto.Snapshot
+	jars   map[string]bool // what is in the folder of mods or plugins; nil: there is no such folder
 }
 
 func (n *fakeNode) ReadFile(_ context.Context, _ uuid.UUID, path string, send func(int64, io.Reader) error) error {
@@ -242,8 +244,9 @@ func (n *fakeNode) handle(_ context.Context, c nodeproto.Command) (any, error) {
 func (n *fakeNode) usage() (u nodeproto.Usage) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	u.DiskTotalMB, u.DiskFreeMB = 20_000, 10_000
 	for id, s := range n.state {
-		state := nodeproto.ServerState{ID: id, Status: s, MemoryMB: 100}
+		state := nodeproto.ServerState{ID: id, Status: s, MemoryMB: 100, Reason: n.reason}
 		if s == nodeproto.Crashed {
 			state.Reason = nodeproto.CrashMemory
 		}

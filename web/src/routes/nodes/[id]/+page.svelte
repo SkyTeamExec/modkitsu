@@ -5,12 +5,17 @@
 	import Status from '#lib/components/Status.svelte';
 	import { hour, now } from '#lib/beats.svelte.ts';
 	import { formatAgo, formatDate } from '#lib/content.ts';
-	import { size, software } from '#lib/fleet.ts';
+	import { cores, size, software } from '#lib/fleet.ts';
 
 	let { data } = $props();
 	let n = $derived(now(data.node));
 	let samples = $derived(hour(n.id, data.samples));
 	const mb = (value: number | undefined) => size((value ?? 0) * 2 ** 20);
+	let given = $derived([
+		['Memory', n.allocated.memory_mb, n.info?.memory_mb ?? 0, mb],
+		['Processor', n.allocated.cpu_percent, 100 * (n.info?.cpus ?? 0), cores],
+		['Storage', n.allocated.disk_mb, n.usage?.disk_total_mb ?? 0, mb]
+	] as [string, number, number, (v: number) => string][]);
 	const since = (bytes: number | undefined) =>
 		bytes ? `${size(bytes)} since the machine started` : undefined;
 	const of = (key: Exclude<keyof (typeof data.samples)[number], 'at' | `${string}_total`>) =>
@@ -69,6 +74,23 @@
 				{/each}
 			</ul>
 		</section>
+		<section class="panel" aria-labelledby="given">
+			<h2 id="given">Given to servers</h2>
+			<dl>
+				{#each given as [what, has, of, say] (what)}
+					<div>
+						<dt>{what}</dt>
+						<dd>{say(has)} of {say(of)}</dd>
+						<dd class={['bar', has > of && 'over']} aria-hidden="true">
+							<i style:width="{Math.min(100, (has / of) * 100 || 0)}%"></i>
+						</dd>
+					</div>
+				{/each}
+			</dl>
+			<p class="muted">
+				Servers without an amount of their own share the processor and storage that is left.
+			</p>
+		</section>
 		<Facts
 			title="About this machine"
 			facts={[
@@ -118,7 +140,40 @@
 		flex: 1;
 		min-width: 0;
 	}
-	li .muted {
+	.panel .muted {
 		font-size: var(--small);
+	}
+	dl {
+		display: grid;
+		gap: 0.9rem;
+		margin: 0;
+	}
+	dl div {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		gap: 0.35rem 1rem;
+	}
+	dt {
+		font-weight: 500;
+	}
+	dd {
+		margin: 0;
+		font-variant-numeric: tabular-nums;
+	}
+	.bar {
+		grid-column: 1 / -1;
+		overflow: hidden;
+		height: 0.4rem;
+		border-radius: 1rem;
+		background: var(--line);
+	}
+	.bar i {
+		display: block;
+		height: 100%;
+		border-radius: inherit;
+		background: var(--accent);
+	}
+	.over i {
+		background: var(--bad);
 	}
 </style>

@@ -8694,6 +8694,7 @@ export interface paths {
 						runtime: 'native' | 'podman' | 'docker';
 						memory_mb: number;
 						cpu_percent?: number;
+						disk_mb?: number;
 						port: number;
 						eula: boolean;
 						properties?: Record<string, never>;
@@ -8797,6 +8798,7 @@ export interface paths {
 						name?: string;
 						memory_mb?: number;
 						cpu_percent?: number;
+						disk_mb?: number;
 						properties?: {
 							[key: string]: string;
 						};
@@ -10546,7 +10548,10 @@ export interface components {
 			build: string;
 			runtime: string;
 			memory_mb: number;
+			/** @description 100 is one core; 0 shares what the other servers leave */
 			cpu_percent: number;
+			/** @description storage of its own; 0 shares what the other servers leave */
+			disk_mb: number;
 			port: number;
 			properties: {
 				[key: string]: string;
@@ -10615,6 +10620,10 @@ export interface components {
 			latency_ms: number | null;
 		};
 		fleetNode: {
+			/** @description what its servers were given, and what another one can still be given */
+			allocated: components['schemas']['amounts'] & {
+				free: components['schemas']['amounts'];
+			};
 			/** @description how many are on it */
 			servers: number;
 			/** Format: uuid */
@@ -10648,6 +10657,12 @@ export interface components {
 				written_bytes?: number;
 			} | null;
 			online: boolean;
+		};
+		amounts: {
+			memory_mb: number;
+			/** @description 100 is one core */
+			cpu_percent: number;
+			disk_mb: number;
 		};
 		usageSample: {
 			/** Format: date-time */

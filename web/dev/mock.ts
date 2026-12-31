@@ -1579,9 +1579,10 @@ const allowed = [
 	...['backup.create', 'backup.restore', 'backup.delete', 'backup.download']
 ];
 const days = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
+const none = { memory_mb: 0, cpu_percent: 0, disk_mb: 0 };
 const newNode = (name: string): Schemas['fleetNode'] => ({
 	...{ id: newId(), name, location: '', description: '', maintenance: false, online: true, servers: 0 },
-	...{ last_seen_at: now(), created_at: now() },
+	...{ last_seen_at: now(), created_at: now(), allocated: { ...none, free: none } },
 	info: {
 		...{ version: '1', os: 'debian 13', arch: 'amd64', cpus: 4, memory_mb: 16384 },
 		runtimes: ['native', 'podman', 'docker']
@@ -1595,7 +1596,7 @@ const newNode = (name: string): Schemas['fleetNode'] => ({
 const newServer = (owner: string, node: string, more: Partial<Host>): Host => ({
 	...{ id: newId(), owner_id: owner, node_id: node, name: '', permissions: allowed },
 	...{ loader: 'paper', game_version: '1.21.4', build: '232', runtime: 'native', memory_mb: 2048 },
-	...{ cpu_percent: 0, port: 25565, properties: {}, auto_restart: true, relay: false },
+	...{ cpu_percent: 0, disk_mb: 0, port: 25565, properties: {}, auto_restart: true, relay: false },
 	...{ status: 'stopped', error: '', memory_used_mb: 0, disk_used_mb: 1460, snapshots: null },
 	created_at: now(),
 	...more
@@ -1881,13 +1882,14 @@ on('DELETE', '/v1/servers/{id}/snapshots/{name}', (call) =>
 );
 on('POST', '/v1/servers', (call) => {
 	const { name, node_id, loader, game_version, memory_mb, port, relay, eula } = call.body;
+	const { cpu_percent = 0, disk_mb = 0 } = call.body;
 	const f = fleet();
 	check(eula, 'eula_required', 'accept the Minecraft EULA first');
 	check(name?.trim(), 'invalid_name', 'give it a name');
 	const taken = f.servers.some((s) => s.node_id === node_id && s.port === port);
 	check(!taken, 'port_taken', 'another server of this node has this port', 409);
 	const made = newServer(call.user().id, node_id, {
-		...{ name, loader, game_version, memory_mb, port, relay: !!relay },
+		...{ name, loader, game_version, memory_mb, cpu_percent, disk_mb, port, relay: !!relay },
 		runtime: call.body.runtime ?? 'native'
 	});
 	f.servers.unshift(made);
@@ -2106,10 +2108,20 @@ on('GET', '/v1/content/search', (call) => {
 
 const counted = () => {
 	const { nodes, servers } = fleet();
-	return nodes.map((n) => ({ ...n, servers: servers.filter((s) => s.node_id === n.id).length }));
+	return nodes.map((n) => {
+		const on = servers.filter((s) => s.node_id === n.id);
+		const sum = (key: keyof typeof none) => on.reduce((all, s) => all + s[key], 0);
+		const given = { memory_mb: sum('memory_mb'), cpu_percent: sum('cpu_percent'), disk_mb: sum('disk_mb') };
+		const free = {
+			memory_mb: n.info!.memory_mb! - given.memory_mb,
+			cpu_percent: 100 * n.info!.cpus! - given.cpu_percent,
+			disk_mb: n.usage!.disk_free_mb! - given.disk_mb
+		};
+		return { ...n, servers: on.length, allocated: { ...given, free } };
+	});
 };
 on('GET', '/v1/nodes', (call) => (call.user(), all(narrowed(counted(), call.query))));
-on('GET', '/v1/nodes/{id}', node);
+on('GET', '/v1/nodes/{id}', (call) => counted().find((n) => n.id === node(call).id)!);
 on('POST', '/v1/nodes/enrollments', (call) => {
 	call.user();
 	// As if the command was run a few seconds later.

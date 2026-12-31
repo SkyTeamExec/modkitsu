@@ -5,8 +5,8 @@
 	import Head from '#lib/components/Head.svelte';
 	import HostIcon from '#lib/components/HostIcon.svelte';
 	import Icon from '#lib/components/Icon.svelte';
-	import Memory from '#lib/components/Memory.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import Resources from '#lib/components/Resources.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import { send, size } from '#lib/fleet.ts';
 
@@ -30,6 +30,7 @@
 		return free;
 	});
 	let full = $derived((data.plan.usage?.servers ?? 0) >= (data.plan.limits.servers ?? Infinity));
+	let cramped = $derived((node?.allocated.free.memory_mb ?? 0) < 512);
 	let relay = $state(false);
 	let busy = $state(false);
 
@@ -44,6 +45,8 @@
 			game_version: form.get('version'),
 			runtime: form.get('runtime'),
 			memory_mb: Number(form.get('memory')),
+			cpu_percent: Number(form.get('cpu')),
+			disk_mb: Number(form.get('disk')),
 			port: Number(form.get('port')),
 			relay,
 			eula: form.get('eula') === 'on'
@@ -134,15 +137,27 @@
 							<span>
 								<strong>{n.name}</strong>
 								<span class="muted">
-									{n.info?.cpus} CPUs, {size((n.info?.memory_mb ?? 0) * 2 ** 20)} memory
+									{size(n.allocated.free.memory_mb * 2 ** 20)} of {size((n.info?.memory_mb ?? 0) * 2 ** 20)}
+									memory left
 								</span>
 							</span>
 						</label>
 					{/each}
 				</fieldset>
-				{#key node?.id}
-					<Memory max={node?.info?.memory_mb ?? 4096} hint="Leave some for the machine itself." />
-				{/key}
+				{#if cramped}
+					<Notice>
+						<p>
+							The servers of this node have all of its memory. Give one of them less, or pick another node.
+						</p>
+					</Notice>
+				{:else}
+					{#key node?.id}
+						<Resources
+							max={node?.allocated.free}
+							hint="Leave some memory for the machine itself. What this server gets is not there for the next one."
+						/>
+					{/key}
+				{/if}
 			</section>
 
 			<section class="panel stack" aria-labelledby="join">
@@ -203,7 +218,7 @@
 						</a>.
 					</span>
 				</label>
-				<button class="primary" disabled={busy || full}>
+				<button class="primary" disabled={busy || full || cramped}>
 					{busy ? 'Making the server…' : 'Make the server'}
 				</button>
 			</div>

@@ -4,7 +4,7 @@
 	import Join from '#lib/components/Join.svelte';
 	import { hour, now } from '#lib/beats.svelte.ts';
 	import { formatDate } from '#lib/content.ts';
-	import { size, software } from '#lib/fleet.ts';
+	import { cores, size, software } from '#lib/fleet.ts';
 
 	let { data } = $props();
 	let s = $derived(now(data.server));
@@ -22,7 +22,9 @@
 			<h2 id="usage">The last hour</h2>
 			<div class="graphs">
 				<Graph
-					title="Processor, where 100% is one core"
+					title={s.cpu_percent
+						? `Processor, of ${cores(s.cpu_percent)}`
+						: 'Processor, where 100% is one core'}
 					points={samples.map((x) => ({ at: x.at, value: x.cpu_percent }))}
 					limit={s.cpu_percent || 100}
 					say={(v) => `${Math.round(v)}%`}
@@ -34,10 +36,15 @@
 					say={(v) => size(v * 2 ** 20)}
 				/>
 				<Graph
-					title="Storage, with worlds and every file"
+					title="Storage{s.disk_mb || disk?.disk_total_mb
+						? `, of ${size((s.disk_mb || disk?.disk_total_mb || 0) * 2 ** 20)}`
+						: ', with worlds and every file'}"
 					points={samples.map((x) => ({ at: x.at, value: x.disk_mb }))}
+					limit={s.disk_mb || disk?.disk_total_mb}
 					say={(v) => size(v * 2 ** 20)}
-					note={disk ? `${size((disk.disk_free_mb ?? 0) * 2 ** 20)} free on the machine` : undefined}
+					note={disk && !s.disk_mb
+						? `${size((disk.disk_free_mb ?? 0) * 2 ** 20)} free on the machine`
+						: undefined}
 				/>
 				{#if last?.received_total !== undefined}
 					<Graph

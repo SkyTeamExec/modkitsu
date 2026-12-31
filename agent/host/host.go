@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -312,6 +313,9 @@ func (h Host) Power(ctx context.Context, p nodeproto.Power) error {
 		if err != nil {
 			return err
 		}
+		if err := h.space(s); err != nil {
+			return err
+		}
 		if err := h.writeUnits(s); err != nil { // those of an older agent may lack what this one knows
 			return err
 		}
@@ -462,6 +466,13 @@ func (h Host) state(ctx context.Context, id uuid.UUID) (nodeproto.ServerState, e
 	}
 	s, err := h.read(id)
 	out.Port, out.DiskMB = s.Port, h.folderMB(id)
+	if s.DiskMB > 0 && out.DiskMB > s.DiskMB {
+		out.Reason = nodeproto.DiskFull
+		if property["ActiveState"] == "active" {
+			slog.WarnContext(ctx, "a server filled its storage and is stopped", "server", id, "mb", out.DiskMB)
+			go func() { _ = h.Power(context.WithoutCancel(ctx), nodeproto.Power{ID: id, Action: "stop"}) }()
+		}
+	}
 	if property["ActiveState"] == "active" {
 		group := property["ControlGroup"]
 		if err == nil && s.Runtime != "native" {
@@ -478,7 +489,11 @@ func (h Host) state(ctx context.Context, id uuid.UUID) (nodeproto.ServerState, e
 	}
 	switch property["ActiveState"] {
 	case "failed":
-		out.Status, out.Reason = nodeproto.Crashed, nodeproto.CrashError
+		out.Status = nodeproto.Crashed
+		if out.Reason == nodeproto.DiskFull {
+			break
+		}
+		out.Reason = nodeproto.CrashError
 		// An engine reports the kill of its container as status 137.
 		if property["Result"] == "oom-kill" || property["ExecMainStatus"] == "137" {
 			out.Reason = nodeproto.CrashMemory

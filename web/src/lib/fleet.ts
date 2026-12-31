@@ -89,6 +89,9 @@ export const ONLINE_FILTER = {
 	]
 };
 
+/** 100 is one core. */
+export const cores = (percent: number) => `${percent / 100} ${percent === 100 ? 'core' : 'cores'}`;
+
 /** Goes to a page of another site. As a link, which the launcher opens in the browser. */
 export function leaveFor(url: string) {
 	const link = Object.assign(document.createElement('a'), { href: url });

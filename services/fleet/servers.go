@@ -37,6 +37,7 @@ type gameServer struct {
 	Runtime     string            `json:"runtime"`
 	MemoryMB    int               `json:"memory_mb" db:"memory_mb"`
 	CPUPercent  int               `json:"cpu_percent" db:"cpu_percent"`
+	DiskMB      int               `json:"disk_mb" db:"disk_mb"` // 0: it shares what is left
 	Port        int               `json:"port"`
 	Properties  map[string]string `json:"properties"`
 	AutoRestart bool              `json:"auto_restart"`
@@ -51,7 +52,7 @@ type gameServer struct {
 	Install   json.RawMessage         `json:"-"`
 }
 
-const serverColumns = `id, owner_id, node_id, name, loader, game_version, build, runtime, memory_mb, cpu_percent, port,
+const serverColumns = `id, owner_id, node_id, name, loader, game_version, build, runtime, memory_mb, cpu_percent, disk_mb, port,
 	properties, auto_restart, relay, status, error, memory_used_mb, disk_used_mb, snapshots, created_at, install`
 
 // shownStatus is the status in SQL as people see it: what ran when its node went
@@ -88,7 +89,7 @@ func checkProperties(p map[string]string) error {
 }
 
 func (s gameServer) spec(in install, java nodeproto.Download) nodeproto.Server {
-	return nodeproto.Server{ID: s.ID, Runtime: s.Runtime, MemoryMB: s.MemoryMB, CPUPercent: s.CPUPercent, Port: s.Port,
+	return nodeproto.Server{ID: s.ID, Runtime: s.Runtime, MemoryMB: s.MemoryMB, CPUPercent: s.CPUPercent, DiskMB: s.DiskMB, Port: s.Port,
 		JavaMajor: in.JavaMajor, Java: java, Jar: in.Jar, Properties: s.Properties, EULA: true, AutoRestart: s.AutoRestart, Local: s.Relay,
 		Setup: in.Setup, Software: strings.TrimSpace(s.Loader + " " + s.GameVersion), Snapshots: s.Snapshots}
 }
@@ -138,6 +139,7 @@ type resources struct {
 	Name        *string            `json:"name"`
 	MemoryMB    *int               `json:"memory_mb"`
 	CPUPercent  *int               `json:"cpu_percent"`
+	DiskMB      *int               `json:"disk_mb"`
 	Properties  *map[string]string `json:"properties"`
 	AutoRestart *bool              `json:"auto_restart"`
 	Relay       *bool              `json:"relay"`
@@ -162,6 +164,9 @@ func (in *resources) check(machine nodeproto.Hello) error {
 		if *c < 0 || *c > 100*max(machine.CPUs, 1) {
 			return httpx.Invalid("invalid_cpu", "cpu_percent is 0 for no limit, up to 100 for each core of the node")
 		}
+	}
+	if d := in.DiskMB; d != nil && *d != 0 && (*d < 1024 || *d > 1<<30) {
+		return httpx.Invalid("invalid_disk", "disk_mb is 0 to share the disk, or at least 1024")
 	}
 	if err := checkSnapshots(in.Snapshots); err != nil {
 		return err
@@ -236,6 +241,7 @@ func (a *api) createServer(w http.ResponseWriter, r *http.Request) error {
 	if in.CPUPercent != nil {
 		s.CPUPercent = *in.CPUPercent
 	}
+	s.DiskMB = value(in.DiskMB)
 	if in.Snapshots != nil && in.Snapshots.EveryHours > 0 {
 		s.Snapshots = in.Snapshots
 	}
@@ -260,11 +266,14 @@ func (a *api) createServer(w http.ResponseWriter, r *http.Request) error {
 		if err := within(p.Limits.Servers, have, "servers"); err != nil {
 			return err
 		}
+		if err := room(ctx, tx, gameServer{}, s); err != nil {
+			return err
+		}
 		err := tx.QueryRow(ctx, `INSERT INTO servers (id, node_id, owner_id, name, loader, game_version, build, runtime,
-			memory_mb, cpu_percent, port, properties, auto_restart, relay, install, snapshots, eula_accepted_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $3) RETURNING created_at`,
+			memory_mb, cpu_percent, port, properties, auto_restart, relay, install, snapshots, eula_accepted_by, disk_mb)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $3, $17) RETURNING created_at`,
 			s.ID, s.NodeID, me, s.Name, s.Loader, s.GameVersion, s.Build, s.Runtime, s.MemoryMB, s.CPUPercent, s.Port,
-			s.Properties, s.AutoRestart, s.Relay, s.Install, s.Snapshots).Scan(&s.CreatedAt)
+			s.Properties, s.AutoRestart, s.Relay, s.Install, s.Snapshots, s.DiskMB).Scan(&s.CreatedAt)
 		if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.Code == "23505" {
 			return httpx.Conflict("port_taken", "another server on this node uses this port")
 		}
@@ -418,14 +427,20 @@ func (a *api) patchServer(w http.ResponseWriter, r *http.Request) error {
 	err = a.change(r, s, "server.update", installTime, nodeproto.ServerApply, func(ctx context.Context, tx pgx.Tx) (any, error) {
 		rows, _ := tx.Query(ctx, `UPDATE servers SET name = coalesce($2, name), memory_mb = coalesce($3, memory_mb),
 			cpu_percent = coalesce($4, cpu_percent), properties = coalesce($5, properties), auto_restart = coalesce($6, auto_restart),
-			relay = coalesce($7, relay), snapshots = CASE WHEN $8 THEN NULL ELSE coalesce($9, snapshots) END
+			relay = coalesce($7, relay), snapshots = CASE WHEN $8 THEN NULL ELSE coalesce($9, snapshots) END, disk_mb = coalesce($10, disk_mb)
 			WHERE id = $1 RETURNING `+serverColumns, s.ID, in.Name, in.MemoryMB, in.CPUPercent, properties, in.AutoRestart, in.Relay,
-			in.Snapshots != nil && in.Snapshots.EveryHours == 0, in.Snapshots)
-		may := s.Permissions
+			in.Snapshots != nil && in.Snapshots.EveryHours == 0, in.Snapshots, in.DiskMB)
+		may, was := s.Permissions, s
 		if s, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[gameServer]); err != nil {
 			return nil, err
 		}
 		s.Permissions = may
+		if s.DiskMB > 0 && s.DiskMB != was.DiskMB && s.DiskMB < s.DiskUsed {
+			return nil, httpx.Conflict("disk_in_use", "the server has more files than that; delete some first")
+		}
+		if err := room(ctx, tx, was, s); err != nil {
+			return nil, err
+		}
 		return s.apply(false)
 	})
 	if err != nil {
@@ -626,6 +641,9 @@ func (a *api) states(ctx context.Context, node uuid.UUID, servers []nodeproto.Se
 			if s.Reason == nodeproto.CrashMemory {
 				why = "It ran out of memory. Give it more memory, or use fewer mods or plugins."
 			}
+		}
+		if s.Reason == nodeproto.DiskFull {
+			why = "It filled the storage it was given, so it was stopped. Delete files, or give it more storage."
 		}
 		var told, news bool
 		err := a.pool.QueryRow(ctx, `UPDATE servers SET status = $3, memory_used_mb = $4, error = $5, disk_used_mb = $6,

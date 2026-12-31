@@ -4,8 +4,8 @@
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Icon from '#lib/components/Icon.svelte';
-	import Memory from '#lib/components/Memory.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import Resources from '#lib/components/Resources.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import TwoFactor from '#lib/components/TwoFactor.svelte';
 	import { change, send, software } from '#lib/fleet.ts';
@@ -14,6 +14,17 @@
 	let { data } = $props();
 	let s = $derived(data.server);
 	let may = $derived(new Set(s.permissions ?? []));
+	/** What is free and what it has already. A shared disk only counts for what is on it. */
+	let most = $derived.by(() => {
+		const free = data.node?.allocated.free;
+		return (
+			free && {
+				memory_mb: free.memory_mb + s.memory_mb,
+				cpu_percent: free.cpu_percent + s.cpu_percent,
+				disk_mb: free.disk_mb + Math.max(s.disk_mb, s.disk_used_mb)
+			}
+		);
+	});
 	let asked = $state<'delete' | 'reinstall' | null>(null);
 	let picked = $state('');
 	let version = $derived(picked || s.game_version);
@@ -37,6 +48,7 @@
 		const done = await change(data.csrf, 'PATCH', `/v1/servers/${s.id}`, {
 			name: form.get('name'),
 			memory_mb: Number(form.get('memory')),
+			...(most && { cpu_percent: Number(form.get('cpu')), disk_mb: Number(form.get('disk')) }),
 			auto_restart: form.get('auto') === 'on',
 			relay: form.get('relay') === 'on',
 			properties
@@ -77,18 +89,12 @@
 			<form class="stack" onsubmit={save}>
 				<section class="panel" aria-labelledby="machine">
 					<h2 id="machine">Server</h2>
-					<div class="pair">
-						<Field label="Name">
-							{#snippet control(props)}
-								<input name="name" required maxlength="60" value={s.name} {...props} />
-							{/snippet}
-						</Field>
-						<Memory
-							value={s.memory_mb}
-							max={data.node?.info?.memory_mb ?? Math.max(s.memory_mb, 16384)}
-							hint="It counts from the next start."
-						/>
-					</div>
+					<Field label="Name">
+						{#snippet control(props)}
+							<input name="name" required maxlength="60" value={s.name} {...props} />
+						{/snippet}
+					</Field>
+					<Resources value={s} max={most} hint="These count from the next start." />
 					<label class="switch">
 						<span><strong>Start again after a crash</strong></span>
 						<input type="checkbox" role="switch" name="auto" checked={s.auto_restart} />

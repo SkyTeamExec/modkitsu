@@ -33,25 +33,15 @@
 	let copied = $state(false);
 	let up = $derived(['starting', 'running', 'stopping'].includes(s.status));
 	let held = $derived(version !== s.game_version && (up || (older && !copied)));
-	const MANAGED = ['server-port', 'server-ip', 'enable-rcon', 'rcon.port', 'rcon.password', 'query.port'];
-
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
 		const form = new FormData(e.currentTarget as HTMLFormElement);
-		const properties = { ...s.properties };
-		for (const key of ['motd', 'max-players', 'difficulty', 'gamemode', 'white-list', 'online-mode']) {
-			const value = String(form.get(key) ?? '');
-			if (value) properties[key] = value;
-			else delete properties[key];
-		}
-		for (const key of MANAGED) delete properties[key];
 		const done = await change(data.csrf, 'PATCH', `/v1/servers/${s.id}`, {
 			name: form.get('name'),
 			memory_mb: Number(form.get('memory')),
 			...(most && { cpu_percent: Number(form.get('cpu')), disk_mb: Number(form.get('disk')) }),
 			auto_restart: form.get('auto') === 'on',
-			relay: form.get('relay') === 'on',
-			properties
+			relay: form.get('relay') === 'on'
 		});
 		if (done) toast('Saved. Restart the server to use the new settings.');
 	}
@@ -65,23 +55,6 @@
 		}
 	}
 </script>
-
-{#snippet choice(key: string, label: string, options: [string, string][])}
-	<Field {label}>
-		{#snippet control(props)}
-			<Select
-				name={key}
-				{label}
-				value={s.properties[key] ?? ''}
-				options={[
-					{ value: '', label: 'The default of the game' },
-					...options.map(([value, text]) => ({ value, label: text }))
-				]}
-				{...props}
-			/>
-		{/snippet}
-	</Field>
-{/snippet}
 
 <div class="stack">
 	{#if may.has('startup')}
@@ -108,61 +81,6 @@
 						</span>
 						<input type="checkbox" role="switch" name="relay" checked={s.relay} />
 					</label>
-				</section>
-				<section class="panel" aria-labelledby="game">
-					<h2 id="game">Game</h2>
-					<Field label="Message of the day" hint="What players see in their server list.">
-						{#snippet control(props)}
-							<input name="motd" maxlength="120" value={s.properties.motd ?? ''} {...props} />
-						{/snippet}
-					</Field>
-					<div class="pair">
-						<Field label="Most players at once">
-							{#snippet control(props)}
-								<input
-									name="max-players"
-									type="number"
-									min="1"
-									max="1000"
-									placeholder="20"
-									value={s.properties['max-players'] ?? ''}
-									{...props}
-								/>
-							{/snippet}
-						</Field>
-						{@render choice('gamemode', 'Game mode', [
-							['survival', 'Survival'],
-							['creative', 'Creative'],
-							['adventure', 'Adventure'],
-							['spectator', 'Spectator']
-						])}
-						{@render choice('difficulty', 'Difficulty', [
-							['peaceful', 'Peaceful'],
-							['easy', 'Easy'],
-							['normal', 'Normal'],
-							['hard', 'Hard']
-						])}
-						{@render choice('white-list', 'Who may join', [
-							['true', 'Only players on the whitelist'],
-							['false', 'Anyone who can reach it']
-						])}
-						{@render choice('online-mode', 'Account check', [
-							['true', 'Only accounts verified by Mojang'],
-							['false', 'No check: anyone can use any name']
-						])}
-					</div>
-					{#if s.relay && s.properties['online-mode'] === 'false'}
-						<Notice>
-							<p>
-								The account check is off: whoever you invite can play under any name, also yours. A login
-								plugin prevents that.
-							</p>
-						</Notice>
-					{/if}
-					<p class="muted">
-						Every other setting is in server.properties under Files. ModKitsu keeps the port itself and leaves
-						RCON off.
-					</p>
 				</section>
 				<div class="row"><button class="primary">Save changes</button></div>
 			</form>
@@ -292,11 +210,6 @@
 	}
 	h2 {
 		font-size: 1.125rem;
-	}
-	.pair {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
-		gap: 1rem 1.25rem;
 	}
 	.switch {
 		display: flex;

@@ -5,6 +5,7 @@
 	import { hour, now } from '#lib/beats.svelte.ts';
 	import { formatDate } from '#lib/content.ts';
 	import { cores, size, software } from '#lib/fleet.ts';
+	import { unescape } from '#lib/properties.ts';
 
 	let { data } = $props();
 	let s = $derived(now(data.server));
@@ -87,7 +88,7 @@
 			facts={[
 				['Software', software(s)],
 				...(s.build ? ([['Build', s.build]] as [string, string][]) : []),
-				['Message of the day', set.motd ?? 'The default'],
+				['Message of the day', set.motd ? unescape(set.motd) : 'The default'],
 				['Most players', set['max-players'] ?? '20'],
 				['Kept apart by', RUNTIMES[s.runtime] ?? s.runtime],
 				['After a crash', s.auto_restart ? 'Starts again' : 'Stays off'],

@@ -1601,10 +1601,23 @@ const newServer = (owner: string, node: string, more: Partial<Host>): Host => ({
 	created_at: now(),
 	...more
 });
+const propertiesOf = (s: Host) =>
+	Object.entries({
+		...{ 'accepts-transfers': false, 'allow-flight': false, difficulty: 'easy', 'enable-status': true },
+		...{ 'enforce-whitelist': false, 'force-gamemode': false, gamemode: 'survival', hardcore: false },
+		...{ 'generate-structures': true, 'level-name': 'world', 'level-seed': '' },
+		...{ 'level-type': 'minecraft\\:normal', 'log-ips': true, 'max-players': 20, motd: 'A Minecraft Server' },
+		...{ 'online-mode': true, 'pause-when-empty-seconds': 60, 'player-idle-timeout': 0, pvp: true },
+		...{ 'region-file-compression': 'deflate', 'resource-pack': '', 'server-port': s.port },
+		...{ 'simulation-distance': 10, 'spawn-protection': 16, 'view-distance': 10, 'white-list': false },
+		...s.properties
+	})
+		.map(([key, value]) => `${key}=${value}\n`)
+		.join('');
 const newFiles = (s: Host) =>
 	new Map<string, Entry>(
 		Object.entries({
-			'server.properties': `motd=${s.properties.motd ?? 'A Minecraft Server'}\nmax-players=20\ndifficulty=normal\n`,
+			'server.properties': propertiesOf(s),
 			'eula.txt': 'eula=true\n',
 			'server.jar': 'PK sample',
 			logs: null,
@@ -1903,6 +1916,7 @@ on('PATCH', '/v1/servers/{id}', (call) => {
 	const s = server(call);
 	if (snapshots) s.snapshots = snapshots.every_hours ? snapshots : null;
 	Object.assign(s, rest, properties && { properties: { ...s.properties, ...properties } });
+	if (properties) filesOf(s.id).set('server.properties', { text: propertiesOf(s), modified: now() });
 	return s;
 });
 on('DELETE', '/v1/servers/{id}', (call) => {

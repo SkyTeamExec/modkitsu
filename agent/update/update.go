@@ -33,7 +33,7 @@ import (
 )
 
 // Version of the agent. Raise it for a release; see docs/runbooks/agent-release.md.
-var Version = "2"
+var Version = "3"
 
 // PublicKey is what releases are checked with, in base64. Without one the agent never
 // updates itself. Its private half must not be on a server.

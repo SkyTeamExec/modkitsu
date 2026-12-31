@@ -5,7 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nats-io/nats.go"
+
 	"github.com/UnknowUser0/modkitsu/platform/auth"
+	"github.com/UnknowUser0/modkitsu/platform/event"
 	"github.com/UnknowUser0/modkitsu/platform/testkit/svctest"
 )
 
@@ -94,6 +97,18 @@ func TestSeasonIsSetByAdministrators(t *testing.T) {
 		t.Helper()
 		a.want(t, &admin, "PATCH", "/v1/season", body, status, code)
 	}
+	nc, err := nats.Connect(a.NATSURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(nc.Close)
+	news, err := nc.SubscribeSync(event.LiveSubject + event.LiveSeason)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = nc.Flush(); err != nil {
+		t.Fatal(err)
+	}
 	now("none")
 	a.want(t, nil, "PATCH", "/v1/season", `{"chosen":"snow"}`, 401, "")
 	a.want(t, &moderator, "PATCH", "/v1/season", `{"chosen":"snow"}`, 403, "")
@@ -101,6 +116,9 @@ func TestSeasonIsSetByAdministrators(t *testing.T) {
 	now("none")
 	for _, s := range []string{"snow", "lunar", "spring", "summer", "autumn", "halloween", "newyear", "ramadan", "earth", "minecraft", "anniversary", "none"} {
 		patch(`{"chosen":"`+s+`"}`, 200, "")
+		if _, err := news.NextMsg(5 * time.Second); err != nil {
+			t.Fatalf("nobody hears of %s: %v", s, err)
+		}
 		now(s)
 	}
 	if n := a.Str(t, "SELECT count(*)::text FROM audit_log WHERE action = 'season.update' AND actor_id = $1", admin.ID); n != "12" {

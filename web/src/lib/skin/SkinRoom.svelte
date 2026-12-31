@@ -54,6 +54,7 @@
 	import Badge from '#lib/components/Badge.svelte';
 	import Copy from '#lib/components/Copy.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
+	import Drop from '#lib/components/Drop.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { toast } from '#lib/toast.svelte.ts';
 	import Capes, { GIVEN, type Cape } from './Capes.svelte';
@@ -65,7 +66,6 @@
 	import SkinEditor from './SkinEditor.svelte';
 	import SkinSnap from './SkinSnap.svelte';
 	import SkinView from './SkinView.svelte';
-	import { MOTIONS, type Motion } from './poses.ts';
 	// `level` 2 is for a page that has its heading already.
 	// `locked` stands where the buttons would be, for whoever may only look.
 	// `seen` says where capes can be seen.
@@ -150,15 +150,6 @@
 	});
 	let input = $state<HTMLInputElement>()!;
 	let player = $state<SkinView>();
-	/** The window in which the player moves. */
-	let trying = $state(false);
-	let motion = $state<Motion>('walk');
-	function animate() {
-		// Whoever asked for less motion starts with a still one, and chooses.
-		motion = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'stand' : 'walk';
-		trying = true;
-	}
-
 	/** The address of the page that shows a kept skin to anybody; only those have one. */
 	function shared(skin: Shown) {
 		const [, user, id] = /\/v1\/users\/([0-9a-f-]+)\/skins\/([0-9a-f-]+)$/.exec(skin.url) ?? [];
@@ -237,7 +228,6 @@
 			}
 			await store.capes.wear(id);
 			await loadCapes();
-			if (next) player?.behind();
 			toast(next ? 'You wear the cape now' : 'You wear no cape now');
 		});
 	const removeCape = (id: string) =>
@@ -296,6 +286,7 @@
 			await store.wear(own, await png(own.pixels));
 			[chosen, tab] = [own.id, 'mine'];
 			await load();
+			player?.cheer();
 			toast(worn);
 		});
 	/** Bedrock takes no skin from outside: the person imports the file in the game. */
@@ -312,16 +303,18 @@
 			await add(skin.name, skin.slim, skin.pixels, into);
 			toast('Skin copied');
 		});
-	const upload = () =>
+	const upload = (files: Iterable<File>) =>
 		act(async () => {
-			const [file] = input.files ?? [];
-			if (!file) return;
+			let count = 0;
 			try {
-				const pixels = await read(file);
-				await add(file.name.replace(/\.png$/i, '').slice(0, 64) || 'My skin', isSlim(pixels), pixels);
-				toast('Skin added');
+				for (const file of files) {
+					const pixels = await read(file);
+					await add(file.name.replace(/\.png$/i, '').slice(0, 64) || 'My skin', isSlim(pixels), pixels);
+					count++;
+				}
 			} finally {
 				input.value = '';
+				if (count) toast(count === 1 ? 'Skin added' : `${count} skins added`);
 			}
 		});
 	let asking = $state(false);
@@ -387,6 +380,12 @@
 		onclose={() => ((editing = undefined), (problem = ''))}
 	/>
 {:else}
+	<Drop
+		title="Drop to add a skin"
+		about="A PNG of 64 by 64 or 64 by 32 pixels"
+		ends={['.png']}
+		take={upload}
+	/>
 	<div class="stack">
 		<input
 			class="visually-hidden"
@@ -395,7 +394,7 @@
 			tabindex="-1"
 			aria-label="Upload a skin"
 			bind:this={input}
-			onchange={upload}
+			onchange={() => upload(input.files ?? [])}
 		/>
 		<header class="row">
 			<svelte:element this={`h${level}`} class="title">Skins</svelte:element>
@@ -439,7 +438,6 @@
 							<div class="row turns">
 								<button type="button" onclick={() => player?.facing()}>Front</button>
 								<button type="button" onclick={() => player?.behind()}>Back</button>
-								<button type="button" onclick={animate}><Icon name="play" />Animations</button>
 							</div>
 						</div>
 						<div class="about">
@@ -588,24 +586,6 @@
 						</div>
 					</div>
 				</Dialog>
-				<Dialog bind:open={trying} title="Animations">
-					{#if trying && shown}
-						<div class="try stack">
-							<SkinView
-								pixels={shown.pixels}
-								slim={shown.slim}
-								cape={edition === 'java' ? cape?.pixels : undefined}
-								{motion}
-								label="{shown.name} moving"
-							/>
-							<div class="picks" role="radiogroup" aria-label="Animation">
-								{#each MOTIONS as [value, name] (value)}
-									<label><input type="radio" name="skin-motion" {value} bind:group={motion} />{name}</label>
-								{/each}
-							</div>
-						</div>
-					{/if}
-				</Dialog>
 				<Dialog bind:open={asking} title="Skin of a player">
 					<form class="stack" onsubmit={fetchPlayer}>
 						<label class="stack">
@@ -657,15 +637,6 @@
 		.stage .floor {
 			--tall: clamp(13rem, 32vh, 20rem);
 		}
-	}
-	.try {
-		--tall: min(22rem, 45dvh);
-		width: min(28rem, 100%);
-		margin-inline: auto;
-	}
-	.try .picks {
-		flex-wrap: wrap;
-		justify-content: center;
 	}
 	/* Something to stand on. */
 	.floor {

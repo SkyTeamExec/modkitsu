@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import Drop from '#web/lib/components/Drop.svelte';
 	import Field from '#web/lib/components/Field.svelte';
 	import Icon from '#web/lib/components/Icon.svelte';
 	import Select from '#web/lib/components/Select.svelte';
@@ -26,9 +27,8 @@
 	let picture = $state(first.picture);
 	let input = $state<HTMLInputElement>()!;
 	const SIDE = 160;
-	const choose = () =>
+	const choose = (file?: File) =>
 		act('picture', async () => {
-			const [file] = input.files ?? [];
 			input.value = '';
 			if (!file) return;
 			const whole = await createImageBitmap(file).catch(() => {
@@ -83,6 +83,12 @@
 		});
 </script>
 
+<Drop
+	title="Drop to use as its picture"
+	about="A PNG, JPEG, WebP or GIF"
+	ends={['.png', '.jpg', '.jpeg', '.webp', '.gif']}
+	take={([file]) => choose(file)}
+/>
 <form class="panel stack" onsubmit={save}>
 	<div class="look" role="group" aria-label="Picture">
 		<Face src={picture || first.icon} size="big" own />
@@ -100,7 +106,7 @@
 			tabindex="-1"
 			aria-label="Picture"
 			bind:this={input}
-			onchange={choose}
+			onchange={() => choose(input.files?.[0])}
 		/>
 	</div>
 	<Field label="Name">

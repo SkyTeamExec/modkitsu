@@ -1,4 +1,4 @@
-// Command community owns follows, collections and comments.
+// Command community owns follows, collections, comments and shared logs.
 package main
 
 import (
@@ -85,6 +85,7 @@ func newService(s settings) (service.Service, error) {
 		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
 			(&api{pool: pool, catalog: catalog, limiter: m.Limiter}).register(mux, m)
 		},
+		Background:  sweepLogs,
 		GRPCCallers: []string{"notification"},
 		GRPC: func(g *grpc.Server, pool *pgxpool.Pool) {
 			communityv1.RegisterCommunityServiceServer(g, grpcServer{pool: pool})

@@ -715,8 +715,6 @@ func (a *api) contentUpdates(w http.ResponseWriter, r *http.Request) error {
 var sha512Pattern = regexp.MustCompile(`^[0-9a-f]{128}$`)
 
 // contentLookup says what files are. CurseForge knows files by a sum of its own, a fingerprint.
-// shortcut: the launcher sends none, so files from there that somebody adds to an instance by hand
-// stay nameless; have it send them as the agent does if people ask.
 func (a *api) contentLookup(w http.ResponseWriter, r *http.Request) error {
 	in, ok := httpx.DecodeJSON[struct {
 		SHA512s      []string          `json:"sha512s"`

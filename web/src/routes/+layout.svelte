@@ -28,7 +28,7 @@
 	let { data, children } = $props();
 	const browse: Entry[] = [
 		{ href: '/', label: 'Home', icon: 'home' },
-		{ href: '/search', label: 'Explore', icon: 'search' },
+		{ href: '/search', label: 'Explore', icon: 'compass' },
 		{ href: '/charts', label: 'Charts', icon: 'charts' },
 		{ href: '/server-list', label: 'Servers', icon: 'globe' },
 		{ href: '/launcher', label: 'Launcher', icon: 'download' }
@@ -166,7 +166,7 @@
 	});
 	let who = $derived(data.user?.username ?? '');
 	$effect(() => {
-		if (who || watched) return follow(...watched.split(' ').filter(Boolean));
+		if (who || watched) return follow('season', ...watched.split(' ').filter(Boolean));
 	});
 	let before: string | undefined;
 	$effect(() => {

@@ -60,6 +60,10 @@ func (a *api) routes() []route {
 		{"GET /v1/projects/{id}/comments", nil, a.comments},
 		{"POST /v1/projects/{id}/comments", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.comment},
 		{"DELETE /v1/comments/{id}", user, a.removeComment},
+		{"POST /v1/logs", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.shareLog},
+		{"GET /v1/logs/{id}", nil, a.readLog},
+		{"DELETE /v1/logs/{id}", user, a.deleteLog},
+		{"GET /v1/me/logs", user, a.myLogs},
 	}
 }
 
@@ -67,7 +71,7 @@ func (a *api) register(mux *http.ServeMux, m *auth.Middleware) {
 	for _, r := range a.routes() {
 		h := httpx.Handle(r.handle)
 		if r.rule == nil {
-			if strings.HasPrefix(r.pattern, "GET /v1/collections") {
+			if strings.HasPrefix(r.pattern, "GET /v1/collections") || strings.HasPrefix(r.pattern, "GET /v1/logs") {
 				mux.Handle(r.pattern, m.Optional("", h)) // no token has the empty scope
 			} else {
 				mux.Handle(r.pattern, m.Public(0, h))

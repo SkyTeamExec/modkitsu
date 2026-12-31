@@ -6,7 +6,7 @@ use common::{Request, ok, serve, status};
 use modkitsu_core::{
     content::{Kind, Query, Sites, Source},
     download::Progress,
-    instance::{Instance, Instances, split},
+    instance::{Dropped, Instance, Instances, split},
     loader::Loader,
     pack,
 };
@@ -114,6 +114,28 @@ fn site(r: &Request, at: &str) -> common::Answer {
             version("lib-1", "lib", "fabric", "1.21.4", 1, "release", "")
         )),
         "/modrinth/versions/main-1" => ok(version("main-1", "main", "fabric", "1.21.4", 1, "release", "")),
+        // Modrinth knows one by its sum, CurseForge another by its fingerprint.
+        "/lookup" => {
+            let asked: serde_json::Value = serde_json::from_str(&r.body).unwrap();
+            let prints = asked["fingerprints"].as_object();
+            let print = prints.and_then(|p| p.get(&hex(b"jar one")));
+            let mut items = Vec::new();
+            if r.body.contains(&hex(b"main-1")) {
+                items.push(format!(
+                    r#"{{"source":"modrinth","sha512":"{}","project":{{"id":"main","title":"Main","type":"mod","marks":[]}},"version":{}}}"#,
+                    hex(b"main-1"),
+                    version("main-1", "main", "fabric", "1.21.4", 1, "release", "")
+                ));
+            }
+            if print.is_some_and(|p| p == 1_806_096_220_u64) {
+                items.push(format!(
+                    r#"{{"source":"curseforge","sha512":"{}","project":{{"id":"8","title":"Other","type":"mod","marks":[]}},"version":{}}}"#,
+                    hex(b"jar one"),
+                    curse("jar one", "8", "", "")
+                ));
+            }
+            ok(format!(r#"{{"items":[{}]}}"#, items.join(",")))
+        }
         "/updates" => ok(format!(
             r#"{{"items":[{{"source":"modrinth","project_id":"main","version":{}}}]}}"#,
             version("main-2", "main", "fabric", "1.21.4", 2, "release", need)
@@ -431,6 +453,112 @@ fn worlds_are_copied_before_the_version_changes() {
     }
     instances.delete(&id).unwrap();
     assert!(instances.list().is_empty());
+}
+
+#[tokio::test]
+async fn files_put_into_the_folder_say_where_they_are_from() {
+    let dir = tempfile::tempdir().unwrap();
+    let (sites, instances) = (sites().await, Instances::new(dir.path()));
+    let id = instances.create(fabric("One")).unwrap().id;
+    let mods = instances.game(&id).unwrap().join("mods");
+    fs::create_dir_all(&mods).unwrap();
+    // Whatever they are called there, and also while they are off.
+    fs::write(mods.join("renamed.jar"), "main-1").unwrap();
+    fs::write(mods.join("other.jar.disabled"), "jar one").unwrap();
+    fs::write(mods.join("mine.jar"), "mine").unwrap();
+    let items = pack::recognise(&sites, &instances, &id).await.unwrap().items;
+    let about = |file: &str| {
+        let i = items.iter().find(|i| i.file == file).unwrap();
+        (
+            i.title.as_str(),
+            i.number.as_str(),
+            i.source,
+            i.project.as_deref(),
+            i.on,
+        )
+    };
+    assert_eq!(
+        about("renamed.jar"),
+        ("Main", "1", Some(Source::Modrinth), Some("main"), true)
+    );
+    assert_eq!(
+        about("other.jar"),
+        ("Other", "1", Some(Source::CurseForge), Some("8"), false)
+    );
+    assert_eq!(about("mine.jar"), ("mine.jar", "", None, None, true));
+    // Without a connection they stay what they are.
+    let nowhere = Sites {
+        client: reqwest::Client::new(),
+        modkitsu: "http://127.0.0.1:1".into(),
+    };
+    assert_eq!(
+        pack::recognise(&nowhere, &instances, &id).await.unwrap().items,
+        items
+    );
+}
+
+#[test]
+fn what_is_dropped_goes_where_it_belongs() {
+    let dir = tempfile::tempdir().unwrap();
+    let instances = Instances::new(dir.path());
+    let id = instances.create(fabric("One")).unwrap().id;
+    let game = instances.game(&id).unwrap();
+    let file = dir.path().join("dropped");
+    let drop = |name: &str, files: &[(&str, &str)]| {
+        archive(&file, files);
+        instances.put(&id, name, &file)
+    };
+    assert_eq!(
+        drop("a.jar", &[("fabric.mod.json", "{}")]).unwrap(),
+        Dropped::File(Kind::Mod)
+    );
+    assert!(game.join("mods/a.jar").is_file());
+    let look = [("pack.mcmeta", "{}"), ("assets/x.png", "")];
+    assert_eq!(
+        drop("Look.zip", &look).unwrap(),
+        Dropped::File(Kind::ResourcePack)
+    );
+    assert!(game.join("resourcepacks/Look.zip").is_file());
+    let light = [("shaders/final.fsh", "")];
+    assert_eq!(drop("Light.zip", &light).unwrap(), Dropped::File(Kind::Shader));
+    assert!(game.join("shaderpacks/Light.zip").is_file());
+
+    // A world comes with its folder or without, and never over another one.
+    let world = [
+        ("My World/level.dat", "level"),
+        ("My World/region/r.0.0.mca", "land"),
+        ("readme.txt", ""),
+    ];
+    assert_eq!(drop("w.zip", &world).unwrap(), Dropped::World("My World".into()));
+    assert_eq!(
+        fs::read(game.join("saves/My World/region/r.0.0.mca")).unwrap(),
+        b"land"
+    );
+    assert!(!game.join("saves/readme.txt").exists());
+    assert_eq!(
+        drop("w.zip", &world).unwrap(),
+        Dropped::World("My World (2)".into())
+    );
+    let bare = [("level.dat", "level")];
+    assert_eq!(
+        drop("Island.zip", &bare).unwrap(),
+        Dropped::World("Island".into())
+    );
+
+    let evil = [("W/level.dat", ""), ("W/../../../evil.txt", "x")];
+    assert!(drop("evil.zip", &evil).is_err());
+    assert!(!game.join("saves/W").exists() && !dir.path().join("evil.txt").exists());
+    for (name, files) in [
+        ("pack.mrpack", &[("modrinth.index.json", "{}")][..]),
+        ("data.zip", &[("pack.mcmeta", "{}"), ("data/x.json", "{}")]),
+        ("notes.zip", &[("notes.txt", "")]),
+        ("../a.jar", &[("a", "")]),
+        ("virus.exe", &[("a", "")]),
+    ] {
+        assert!(drop(name, files).is_err(), "{name}");
+    }
+    fs::write(&file, "no archive").unwrap();
+    assert!(instances.put(&id, "b.jar", &file).is_err());
 }
 
 #[test]

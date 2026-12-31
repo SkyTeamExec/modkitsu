@@ -35,7 +35,7 @@
 	/** Those with a path are pages of the site. */
 	const pages = [
 		['home', 'Home', 'home'],
-		['discover', 'Discover', 'search'],
+		['discover', 'Discover', 'compass'],
 		['skins', 'Skins', 'person'],
 		['/library', 'Library', 'library'],
 		['/notifications', 'Inbox', 'inbox'],
@@ -92,7 +92,9 @@
 	// What they change elsewhere, such as in the browser, is seen here at once.
 	let project = $derived((page.data.project as { id: string } | undefined)?.id);
 	let topic = $derived(page.data.topic as string | undefined);
-	$effect(() => follow('launcher', ...(project ? [`project.${project}`] : []), ...(topic ? [topic] : [])));
+	$effect(() =>
+		follow('launcher', 'season', ...(project ? [`project.${project}`] : []), ...(topic ? [topic] : []))
+	);
 	let before: string | undefined;
 	$effect(() => {
 		if (before !== undefined && before !== who) reconnect();
@@ -118,6 +120,13 @@
 		}
 	}
 
+	function guard(e: DragEvent) {
+		if (e.defaultPrevented || !e.dataTransfer?.types.includes('Files')) return;
+		if (e.target instanceof HTMLInputElement && e.target.type === 'file') return;
+		e.preventDefault();
+		e.dataTransfer.dropEffect = 'none';
+	}
+
 	/** How far each was read, for whoever comes back to it. */
 	const tops = new WeakMap<View, number>();
 	$effect(() => main.scrollTo(0, tops.get(now) ?? 0));
@@ -135,6 +144,8 @@
 	});
 </script>
 
+<!-- Who misses a place for files must not lose the launcher to a page that shows the file. -->
+<svelte:window ondragover={guard} ondrop={guard} />
 <Sky season={page.data.season} />
 <Toaster />
 <Tooltip />

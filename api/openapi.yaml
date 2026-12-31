@@ -1812,6 +1812,64 @@ paths:
             application/json:
               schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {type: object, required: [project_id, followed_at], properties: {project_id: {type: string, format: uuid}, followed_at: {type: string, format: date-time}}}}}}
         default: {$ref: "#/components/responses/problem"}
+  /v1/logs:
+    post:
+      summary: Share a log of the game with whoever has its link, for three months
+      description: >-
+        What signs somebody in, mail addresses, addresses on the internet and the name in the folders of a
+        person are left out before it is kept.
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [title, text], properties: {title: {type: string, maxLength: 100}, text: {type: string, description: "the whole request has at most 1 MiB"}}}
+      responses:
+        "201":
+          description: "shared"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/sharedLog"}
+        "409": {description: "the account shares 50 already"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/logs/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      summary: A shared log; mine says whether the caller shared it
+      security: [{}, {session: []}]
+      responses:
+        "200":
+          description: "ok"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/sharedLog"
+                  - {type: object, required: [text, mine], properties: {text: {type: string}, mine: {type: boolean}}}
+        "404": {description: "no such log, or its three months are over"}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Delete a log that the caller shared; moderators delete any
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "deleted"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/logs:
+    get:
+      summary: The logs that the caller shares, the last first
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "all of them; a person has at most 50"
+          content:
+            application/json:
+              schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {$ref: "#/components/schemas/sharedLog"}}}}
+        default: {$ref: "#/components/responses/problem"}
   /v1/followers:
     get:
       summary: How many people follow each of up to 100 projects; 0 for one that does not exist
@@ -2000,7 +2058,7 @@ paths:
     get:
       summary: A WebSocket that says at once what changed
       description: |
-        Send {"follow": ["project.<id>", "server.<id>", "servers", "launcher", "moderation", "fleet"]} to choose topics;
+        Send {"follow": ["project.<id>", "server.<id>", "servers", "season", "launcher", "moderation", "fleet"]} to choose topics;
         each message replaces the last, and the answer names the refused ones. What is a signed-in caller's own
         comes by itself with the topic "user". Messages are {"topic", "data", "within"}: without data, read again
         what the topic is about, at a random moment within that many milliseconds. "missed" means anything may
@@ -3859,6 +3917,14 @@ components:
         has_project: {type: boolean, description: only in a list that was asked with project}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
+    sharedLog:
+      type: object
+      required: [id, title, created_at, expires_at]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        created_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
     collectionPage:
       allOf:
         - $ref: "#/components/schemas/collection"

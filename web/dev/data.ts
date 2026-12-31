@@ -521,6 +521,14 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 		],
 		/** "user project" */
 		follows: new Set([`${kitsune.id} ${of('lantern-trails').id}`, `${player.id} ${dread.id}`]),
+		logs: [] as {
+			id: string;
+			owner_id: string;
+			title: string;
+			text: string;
+			created_at: string;
+			expires_at: string;
+		}[],
 		collections: [
 			{
 				...{ id: newId(), owner_id: kitsune.id, name: 'Cosy winter evenings' },

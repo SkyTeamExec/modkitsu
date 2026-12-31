@@ -128,6 +128,8 @@ fn main() {
             .prevent_overflow()
             .min_inner_size(640.0, 480.0)
             .center()
+            // Else the pages would never hear of a file that is dropped on them.
+            .disable_drag_drop_handler()
             // Shown once there is something to see.
             .visible(false)
             // Pages of others belong in the browser.

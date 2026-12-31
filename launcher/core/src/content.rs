@@ -1,7 +1,11 @@
 //! Mods, resource packs and shaders of ModKitsu, Modrinth and CurseForge. Only our own site is asked: it
 //! reads the others and says everything in one form.
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::PathBuf,
+};
 
 use futures_util::{StreamExt, TryStreamExt, stream};
 use reqwest::{Client, StatusCode, Url};
@@ -757,8 +761,8 @@ impl Sites {
             .collect())
     }
 
-    /// What files are, by their sums.
-    pub async fn identify(&self, sums: &[String]) -> Result<HashMap<String, Wanted>> {
+    /// What files are, by their SHA-512; none needs to have the name that its site gave it.
+    pub async fn identify(&self, files: &[(String, PathBuf)]) -> Result<HashMap<String, Wanted>> {
         let mut found = HashMap::new();
         let read = |sha: String, about: Project, release: Release| {
             // The main file of the release is not always the one that was asked for.
@@ -776,10 +780,20 @@ impl Sites {
                 },
             ))
         };
-        for some in sums.chunks(100) {
-            let body = json!({"sha512s": some});
+        for some in files.chunks(100) {
+            let sums: Vec<&String> = some.iter().map(|(sum, _)| sum).collect();
+            // Of one that is gone by now nobody needs to know what it is.
+            let prints: HashMap<&String, u32> = some
+                .iter()
+                .filter_map(|(sum, path)| Some((sum, fingerprint(&fs::read(path).ok()?))))
+                .collect();
+            let body = json!({"sha512s": sums});
+            let with_prints = json!({"sha512s": sums, "fingerprints": prints});
             let ours = self.post(self.url(Source::ModKitsu, &["files", "lookup"])?, &body);
-            let theirs = self.post(self.address(&self.modkitsu, &["v1", "content", "lookup"])?, &body);
+            let theirs = self.post(
+                self.address(&self.modkitsu, &["v1", "content", "lookup"])?,
+                &with_prints,
+            );
             // Either may fail; then its files are just files.
             let (ours, theirs) = futures_util::future::join(ours, theirs).await;
             for known in theirs.unwrap_or_default()["items"]
@@ -787,10 +801,22 @@ impl Sites {
                 .into_iter()
                 .flatten()
             {
-                let source = Source::Modrinth;
+                let Some(source) = Source::of(&text(known, "source")) else {
+                    continue;
+                };
+                let sha = text(known, "sha512");
                 let about = self.read_project(source, &known["project"]);
-                let release = self.read_release(source, &known["version"]);
-                found.extend(release.and_then(|r| read(text(known, "sha512"), about, r)));
+                let Some(mut release) = self.read_release(source, &known["version"]) else {
+                    continue;
+                };
+                // CurseForge names no SHA-512, and its fingerprint is short: only the same SHA-1 is proof.
+                if release.file.sha512.is_empty()
+                    && let Some((_, path)) = some.iter().find(|(sum, _)| *sum == sha)
+                    && crate::pack::sha1(path).is_ok_and(|s| s == release.file.sha1)
+                {
+                    release.file.sha512.clone_from(&sha);
+                }
+                found.extend(read(sha, about, release));
             }
             let ours = ours.unwrap_or_default();
             let asked = ours["items"]
@@ -817,6 +843,32 @@ impl Sites {
         }
         Ok(found)
     }
+}
+
+/// How CurseForge names a file: `MurmurHash2` with seed 1 of all but its white space. As in agent/host/sums.go.
+fn fingerprint(file: &[u8]) -> u32 {
+    const MUL: u32 = 0x5bd1_e995;
+    let solid = || file.iter().filter(|b| !matches!(b, 9 | 10 | 13 | 32));
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the sum is made with the low 32 bits"
+    )]
+    let mut hash = 1 ^ solid().count() as u32;
+    let (mut word, mut have) = (0, 0);
+    for byte in solid() {
+        word |= u32::from(*byte) << (8 * have);
+        have += 1;
+        if have == 4 {
+            let k = word.wrapping_mul(MUL);
+            hash = hash.wrapping_mul(MUL) ^ (k ^ (k >> 24)).wrapping_mul(MUL);
+            (word, have) = (0, 0);
+        }
+    }
+    if have > 0 {
+        hash = (hash ^ word).wrapping_mul(MUL);
+    }
+    hash = (hash ^ (hash >> 13)).wrapping_mul(MUL);
+    hash ^ (hash >> 15)
 }
 
 /// Whether a release runs in an instance.

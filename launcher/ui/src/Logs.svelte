@@ -1,16 +1,23 @@
 <script lang="ts">
+	import Copy from '#web/lib/components/Copy.svelte';
+	import Dialog from '#web/lib/components/Dialog.svelte';
 	import EmptyState from '#web/lib/components/EmptyState.svelte';
 	import Icon from '#web/lib/components/Icon.svelte';
+	import LogView from '#web/lib/components/LogView.svelte';
 	import Select from '#web/lib/components/Select.svelte';
-	import { toast } from '#web/lib/toast.svelte.ts';
+	import { plain } from '#web/lib/log.ts';
 	import { api, type Instance } from './api.ts';
+	import { enter, open } from './kit/pages.svelte.ts';
 	import { act, app } from './state.svelte.ts';
 	let { instance }: { instance: Instance } = $props();
 	let id = $derived(instance.id);
 	let names = $state<string[]>();
 	let name = $state('');
 	let text = $state('');
-	let box = $state<HTMLElement>();
+	let file = $derived(name.replace(/^.*\//, ''));
+	let sharing = $state(false);
+	/** The page of the log that was shared last. */
+	let shared = $state('');
 
 	// Again when a game starts or ends.
 	$effect(() => {
@@ -21,16 +28,24 @@
 		});
 	});
 	async function read() {
-		if (!name) return;
-		text = await api.log({ id, name }).catch(String);
-		// What happened last is what one looks for.
-		requestAnimationFrame(() => box?.scrollTo(0, box.scrollHeight));
+		if (name) text = plain(await api.log({ id, name }).catch(String));
 	}
 	$effect(() => void read());
-	async function copy() {
-		await navigator.clipboard.writeText(text);
-		toast('Log copied');
-	}
+
+	const share = () =>
+		act('share', async () => {
+			const answer = await fetch('/v1/logs', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ title: `${instance.name.slice(0, 60)}, ${file}`.slice(0, 100), text })
+			}).catch(() => undefined);
+			const said = (await answer?.json().catch(() => ({}))) as { id?: string; detail?: string } | undefined;
+			if (!answer?.ok || !said?.id) {
+				sharing = false;
+				throw said?.detail ? `ModKitsu refused: ${said.detail}.` : 'The log did not arrive. Try again soon.';
+			}
+			shared = `/logs/${said.id}`;
+		});
 </script>
 
 {#if names?.length}
@@ -46,18 +61,61 @@
 			</div>
 		{/key}
 		<button type="button" onclick={read}><Icon name="history" />Read again</button>
-		<button type="button" onclick={copy}><Icon name="copy" />Copy</button>
 		<button type="button" onclick={() => act('folder', () => api.openFolder({ id, folder: 'logs' }))}>
 			<Icon name="folder" />Folder
 		</button>
 	</div>
-	<!-- It scrolls, so the keyboard has to reach it. -->
-	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-	<pre class="panel" tabindex="0" aria-label={name} bind:this={box}>{text}</pre>
+	<LogView {text} {name}>
+		{#snippet actions()}
+			<Copy {text} what="Log" label="Copy" />
+			<button type="button" disabled={!text} onclick={() => ((shared = ''), (sharing = true))}>
+				<Icon name="link" />Share
+			</button>
+		{/snippet}
+	</LogView>
 	<p class="muted">What the game uses to sign in is left out. Your name and folders can still be in a log.</p>
 {:else if names}
 	<EmptyState title="No logs yet"><p>The game writes one each time you play.</p></EmptyState>
 {/if}
+
+<div class="small">
+	<Dialog bind:open={sharing} title={shared ? 'Your log is shared' : `Share ${file}`}>
+		<div class="stack">
+			{#if shared}
+				<p>Send this link to whoever helps you.</p>
+				<input
+					readonly
+					aria-label="Link"
+					value={app.site + shared}
+					onfocus={(e) => e.currentTarget.select()}
+				/>
+				<p class="muted">You find it again under Library, Shared logs, and can delete it there.</p>
+				<div class="answers">
+					<button type="button" onclick={() => ((sharing = false), void open(shared))}>Look at it</button>
+					<Copy text={app.site + shared} what="Link" label="Copy link" />
+				</div>
+			{:else}
+				<p>
+					Whoever has the link can read this log. ModKitsu leaves out tokens, mail and internet addresses, and
+					your name in folders. The name you play with, your mods and what was said in the chat stay in it.
+				</p>
+				<p>It is deleted by itself after three months.</p>
+				<div class="answers">
+					<button type="button" onclick={() => (sharing = false)}>Cancel</button>
+					{#if app.me}
+						<button type="button" class="primary" disabled={app.busy.share} onclick={share}>
+							{app.busy.share ? 'Sharing' : 'Share log'}
+						</button>
+					{:else}
+						<button type="button" class="primary" disabled={app.busy.site} onclick={enter}>
+							{app.busy.site ? 'Go on in your browser' : 'Sign in to ModKitsu'}
+						</button>
+					{/if}
+				</div>
+			{/if}
+		</div>
+	</Dialog>
+</div>
 
 <style>
 	.bar {
@@ -68,12 +126,8 @@
 	.pick {
 		flex: 1 1 14rem;
 	}
-	pre {
-		height: max(16rem, 100dvh - 27rem);
-		padding: 1rem;
-		overflow: auto;
-		font-size: 0.8125rem;
-		line-height: 1.5;
-		white-space: pre-wrap;
+	.small {
+		display: contents;
+		--dialog: 32rem;
 	}
 </style>

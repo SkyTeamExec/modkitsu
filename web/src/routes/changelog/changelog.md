@@ -1,3 +1,26 @@
+## 2027-01-01
+
+### Added
+
+- Drop files on the launcher: mods, resource packs, shaders and worlds on an instance, a modpack on Home, a picture on the options of an instance, and skins on Skins, also on the site. Each file goes where its content belongs.
+- The launcher finds out where a mod is from that was put into the folder by hand, on ModKitsu, Modrinth and CurseForge, so that it gets updates too.
+- Logs in the launcher have the colours of the server console, a search, filters for errors, warnings and info, and a check that says what went wrong and what to do.
+- Share a log with a link. Tokens, addresses and the name in your folders are left out, and the log is deleted after three months. Yours are in the library, under Shared logs.
+- Discover in the launcher shows projects as a grid or as a list, and remembers which.
+- The list of relays says which version each one runs.
+
+### Changed
+
+- The figure that wears a skin is alive by itself: it breathes, looks at the pointer, waves, stretches, and hops when another skin is chosen. A new cape is shown from behind first. Whoever asked their device for less motion sees it stand still.
+- A season that an administrator turns on shows at once, on open pages and in the launcher.
+- A compass stands for Explore and Discover.
+
+### Fixed
+
+- Skins and the game account can be refreshed in the installed launcher.
+- The Members page of a server opens in the launcher, and Ask to join works there.
+- Simple Voice Chat also moves to the port of its server when the machine starts the server by itself. It counts from the next restart of the server.
+
 ## 2026-12-31
 
 ### Added

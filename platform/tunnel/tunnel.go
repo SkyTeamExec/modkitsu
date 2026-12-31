@@ -40,7 +40,7 @@ const (
 // Call is what a stream begins with.
 type Call struct {
 	Server  uuid.UUID
-	Session uuid.UUID // zero for a connection that ends with its way
+	Session uuid.UUID // zero for a connection that ends with its way, or Voice
 }
 
 // linger is how long the second direction may go on when the first has ended.

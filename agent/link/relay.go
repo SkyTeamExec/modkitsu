@@ -89,11 +89,15 @@ func (c *Client) player(ctx context.Context, s tunnel.Stream) {
 	if err := binary.Read(s, binary.BigEndian, &call); err != nil {
 		return
 	}
-	if call.Session != uuid.Nil {
+	if call.Session != uuid.Nil && call.Session != tunnel.Voice {
 		c.resume(ctx, s, call)
 		return
 	}
-	server, err := c.local(ctx, call.Server)
+	network := "tcp"
+	if call.Session == tunnel.Voice {
+		network = "udp"
+	}
+	server, err := c.local(ctx, network, call.Server)
 	if err != nil {
 		_, _ = s.Write([]byte{tunnel.NotRunning})
 		return
@@ -102,8 +106,12 @@ func (c *Client) player(ctx context.Context, s tunnel.Stream) {
 	if _, err := s.Write([]byte{tunnel.Ready}); err != nil {
 		return
 	}
+	if call.Session == tunnel.Voice {
+		tunnel.Packets(s, server, away)
+		return
+	}
 	_ = s.SetDeadline(time.Time{})
-	tunnel.Pipe(server, s)
+	tunnel.Pipe(server.(*net.TCPConn), s)
 }
 
 // resume goes on with a session, or begins it.
@@ -112,10 +120,10 @@ func (c *Client) resume(ctx context.Context, way tunnel.Stream, call tunnel.Call
 	r.mu.Lock()
 	known := r.sessions[call] != nil
 	r.mu.Unlock()
-	var server *net.TCPConn
+	var server net.Conn
 	if !known {
 		var err error
-		if server, err = c.local(ctx, call.Server); err != nil {
+		if server, err = c.local(ctx, "tcp", call.Server); err != nil {
 			_, _ = way.Write([]byte{tunnel.NotRunning})
 			return
 		}
@@ -135,7 +143,7 @@ func (c *Client) resume(ctx context.Context, way tunnel.Stream, call tunnel.Call
 	r.mu.Lock()
 	h := r.sessions[call]
 	if h == nil && server != nil && greeting.Fresh() {
-		h = &held{Session: tunnel.NewSession(server)}
+		h = &held{Session: tunnel.NewSession(server.(*net.TCPConn))}
 		server = nil
 		if r.sessions == nil {
 			r.sessions = map[tunnel.Call]*held{}
@@ -172,8 +180,9 @@ func (c *Client) resume(ctx context.Context, way tunnel.Stream, call tunnel.Call
 	time.AfterFunc(away, forget)
 }
 
-// local connects to a server on this machine, if it is one that uses the relay.
-func (c *Client) local(ctx context.Context, id uuid.UUID) (*net.TCPConn, error) {
+// local connects to a server on this machine, if it is one that uses the relay. Voice chat
+// is at the same port: see host.voice.
+func (c *Client) local(ctx context.Context, network string, id uuid.UUID) (net.Conn, error) {
 	c.relays.mu.Lock()
 	known := slices.Contains(c.relays.servers, id)
 	c.relays.mu.Unlock()
@@ -184,9 +193,5 @@ func (c *Client) local(ctx context.Context, id uuid.UUID) (*net.TCPConn, error) 
 		return nil, errors.New("no such server")
 	}
 	d := net.Dialer{Timeout: 5 * time.Second}
-	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
-	if err != nil {
-		return nil, err
-	}
-	return conn.(*net.TCPConn), nil
+	return d.DialContext(ctx, network, net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 }

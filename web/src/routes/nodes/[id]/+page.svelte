@@ -1,7 +1,9 @@
 <script lang="ts">
+	import Copy from '#lib/components/Copy.svelte';
 	import Facts from '#lib/components/Facts.svelte';
 	import Graph from '#lib/components/Graph.svelte';
 	import HostIcon from '#lib/components/HostIcon.svelte';
+	import Notice from '#lib/components/Notice.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import { hour, now } from '#lib/beats.svelte.ts';
 	import { formatAgo, formatDate } from '#lib/content.ts';
@@ -22,6 +24,18 @@
 		samples.map((s) => ({ at: s.at, value: s[key] }));
 </script>
 
+{#if n.update?.command}
+	<Notice>
+		<div class="update">
+			<p>
+				<strong>Update the agent of this node.</strong> Run this on the machine, as a user who may use sudo. Your
+				servers keep running meanwhile.
+			</p>
+			<pre>{n.update.command}</pre>
+			<Copy text={n.update.command} what="Command" label="Copy the command" />
+		</div>
+	</Notice>
+{/if}
 <div class="split">
 	<section class="stack" aria-labelledby="usage">
 		<h2 id="usage">The last hour</h2>
@@ -96,7 +110,12 @@
 			facts={[
 				['System', `${n.info?.os ?? 'Not known'} ${n.info?.arch ?? ''}`],
 				['Can run servers with', (n.info?.runtimes ?? []).join(', ')],
-				['Agent', n.info?.version ?? 'Not known'],
+				[
+					'Agent',
+					n.update && !n.update.command
+						? `${n.info?.version}, updates itself to ${n.update.version}`
+						: (n.info?.version ?? 'Not known')
+				],
 				...(n.location ? ([['Place', n.location]] as [string, string][]) : []),
 				...(!n.online && n.last_seen_at
 					? ([['Last seen', formatAgo(n.last_seen_at)]] as [string, string][])
@@ -108,6 +127,16 @@
 </div>
 
 <style>
+	.update {
+		display: grid;
+		justify-items: start;
+		gap: 0.75rem;
+	}
+	pre {
+		max-width: 100%;
+		white-space: pre-wrap;
+		word-break: break-all;
+	}
 	.stack {
 		gap: 1rem;
 	}

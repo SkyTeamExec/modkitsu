@@ -1,18 +1,16 @@
 package main
 
-// The mods a player needs to join a server: what is really in its folder, recognised by content.
+// The mods a player needs to join a server: what is really in its folders, recognised by content.
 // A file that somebody put there by hand may be anything, whatever its name says.
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -42,6 +40,8 @@ type knownFile struct {
 type neededMod struct {
 	File string `json:"file"`
 	Size int64  `json:"size"`
+	// ClientOnly: the server itself does not load it.
+	ClientOnly bool `json:"client_only"`
 	knownFile
 }
 
@@ -51,9 +51,9 @@ type modsRead struct {
 	items []neededMod
 }
 
-// modsOf reads the folder of a server, at most once in a while however many ask.
+// modsOf reads the folders of a server, at most once in a while however many ask.
 func (a *api) modsOf(ctx context.Context, s gameServer) ([]neededMod, error) {
-	if extensions[s.Loader].folder != "mods" {
+	if !extensions[s.Loader].players() {
 		return []neededMod{}, nil // plugins need nothing of the player
 	}
 	v, _ := a.mods.LoadOrStore(s.ID, &modsRead{})
@@ -64,22 +64,20 @@ func (a *api) modsOf(ctx context.Context, s gameServer) ([]neededMod, error) {
 		return have.items, nil
 	}
 	ctx = context.WithoutCancel(ctx) // the others wait for the same answer
-	raw, err := a.fileOp(ctx, s, s.OwnerID, nodeproto.FileOp{Op: "sums", Path: "mods"}, time.Minute)
-	if e, ok := errors.AsType[*httpx.Error](err); ok && strings.Contains(e.Detail, "no such file or directory") {
-		raw, err = nil, nil // made by the server when it first starts
-	}
-	if err != nil {
-		return nil, err
-	}
-	var files []nodeproto.FileSum
-	if len(raw) > 0 {
-		if err := json.Unmarshal(raw, &files); err != nil {
+	files, clientOnly := []nodeproto.FileSum{}, map[string]bool{}
+	for _, folder := range []string{"mods", clientFolder} {
+		some, err := folderOf[nodeproto.FileSum](ctx, a, s, s.OwnerID, "sums", folder)
+		if err != nil {
 			return nil, err
 		}
+		for _, f := range some {
+			// A player has one folder: what the server loads goes before.
+			there := slices.ContainsFunc(files, func(h nodeproto.FileSum) bool { return h.Name == f.Name || h.SHA512 == f.SHA512 })
+			if jarName.MatchString(f.Name) && sumPattern.MatchString(f.SHA512) && !there {
+				files, clientOnly[f.Name] = append(files, f), folder == clientFolder
+			}
+		}
 	}
-	files = slices.DeleteFunc(files, func(f nodeproto.FileSum) bool {
-		return !jarName.MatchString(f.Name) || !sumPattern.MatchString(f.SHA512)
-	})
 	known, err := a.recognise(ctx, files)
 	if err != nil {
 		return nil, err
@@ -88,7 +86,10 @@ func (a *api) modsOf(ctx context.Context, s gameServer) ([]neededMod, error) {
 	for _, f := range files {
 		k := known[f.SHA512]
 		k.SHA512 = f.SHA512
-		items = append(items, neededMod{f.Name, f.Size, k})
+		if clientOnly[f.Name] && k.ClientSide == "unsupported" {
+			k.ClientSide = "optional" // whoever put it there knows better
+		}
+		items = append(items, neededMod{f.Name, f.Size, clientOnly[f.Name], k})
 	}
 	have.at, have.items = time.Now(), items
 	return items, nil
@@ -231,5 +232,5 @@ func (a *api) downloadMod(w http.ResponseWriter, r *http.Request) error {
 	if i < 0 {
 		return httpx.ErrNotFound // also for one that has a site: it is got there
 	}
-	return a.passOn(w, r, p.server(), nodeproto.FileSend, "mods/"+items[i].File)
+	return a.passOn(w, r, p.server(), nodeproto.FileSend, extensions[p.Loader].in(items[i].ClientOnly)+"/"+items[i].File)
 }

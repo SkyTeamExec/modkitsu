@@ -28,6 +28,7 @@ type api struct {
 	catalogue    catalogue
 	content      contentAPI
 	agentDir     string
+	offered      func() bool // whether the agent here is signed, so that nodes take it
 	metrics      *metrics
 	offlineAfter time.Duration
 	paypal       *paypal  // nil: plans cannot be paid for here
@@ -69,6 +70,9 @@ func (a *api) routes() []route {
 		{"POST /v1/servers/{id}/members", user, a.addMember("server")},
 		{"PATCH /v1/servers/{id}/members/{user_id}", user, a.changeMember("server")},
 		{"DELETE /v1/servers/{id}/members/{user_id}", user, a.removeMember("server")},
+		{"GET /v1/servers/{id}/requests", user, a.listRequests},
+		{"POST /v1/servers/{id}/requests/{user_id}", user, a.answerRequest(true)},
+		{"DELETE /v1/servers/{id}/requests/{user_id}", user, a.answerRequest(false)},
 		{"GET /v1/nodes/{id}/members", user, a.listMembers("node")},
 		{"POST /v1/nodes/{id}/members", user, a.addMember("node")},
 		{"PATCH /v1/nodes/{id}/members/{user_id}", user, a.changeMember("node")},
@@ -104,6 +108,7 @@ func (a *api) routes() []route {
 		{"DELETE /v1/servers/{id}/pictures/{kind}", user, a.deletePicture},
 		{"GET /v1/play", nil, a.listPlayable},
 		{"GET /v1/play/{code}", nil, a.getPlayable},
+		{"POST /v1/play/{code}/request", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.askToJoin},
 		{"GET /v1/play/{code}/mods", nil, a.listMods},
 		{"GET /v1/play/{code}/mods/{sha512}/content", user, a.downloadMod},
 		{"GET /v1/play/{code}/pictures/{kind}", nil, a.getPicture},

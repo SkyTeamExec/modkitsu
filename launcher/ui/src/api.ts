@@ -255,6 +255,8 @@ export const api = {
 	export: ask<string | null, One & { source: Source; version: string }>('export'),
 	worlds: ask<World[], One>('worlds'),
 	backUp: ask<void, One>('back_up'),
+	/** Takes over the keys of another instance, and says how many. */
+	copyKeys: ask<number, One & { from: string }>('copy_keys'),
 	logs: ask<string[], One>('logs'),
 	log: ask<string, One & { name: string }>('log'),
 	openFolder: ask<void, One & { folder: string }>('open_folder'),

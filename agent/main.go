@@ -92,14 +92,24 @@ func connect(ctx context.Context, path, socket string) error {
 		return fmt.Errorf("enroll this node first: %w", err)
 	}
 	updates := update.Client{URL: s.URL, Web: http.DefaultClient, Helper: host.Socket(socket)}
-	go updates.Keep(ctx, time.Minute, 6*time.Hour)
+	connected := make(chan struct{}, 1)
+	go updates.Keep(ctx, connected, 6*time.Hour)
+	greeting := func() nodeproto.Hello {
+		h := hello(node)
+		h.Updates = updates.Able(ctx)
+		return h
+	}
 	c := &link.Client{State: s, Logs: node.Logs, Files: node,
 		Connected: func() {
 			if err := updates.Confirm(ctx); err != nil {
 				slog.Warn("confirm the update", "error", err)
 			}
+			select {
+			case connected <- struct{}{}:
+			default: // it is about to look anyway
+			}
 		},
-		Hello: func() nodeproto.Hello { return hello(node) },
+		Hello: greeting,
 		Usage: func() nodeproto.Usage {
 			u := usage()
 			states, err := node.States(ctx)
@@ -111,7 +121,7 @@ func connect(ctx context.Context, path, socket string) error {
 		},
 		Handle: func(ctx context.Context, c nodeproto.Command) (any, error) {
 			if c.Kind == nodeproto.Diagnose {
-				return map[string]any{"hello": hello(node), "usage": usage()}, nil
+				return map[string]any{"hello": greeting(), "usage": usage()}, nil
 			}
 			return host.Do(ctx, node, c)
 		},

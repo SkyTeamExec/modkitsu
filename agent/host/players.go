@@ -1,14 +1,18 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -47,11 +51,41 @@ func players(ctx context.Context, port int) *nodeproto.Players {
 	}
 	out := &nodeproto.Players{Online: max(status.Players.Online, 0), Most: max(status.Players.Max, 0)}
 	for _, p := range status.Players.Sample {
-		if playerName.MatchString(p.Name) && len(out.Names) < 12 {
+		if playerName.MatchString(p.Name) && len(out.Names) < nodeproto.MostNames {
 			out.Names = append(out.Names, p.Name)
 		}
 	}
 	return out
+}
+
+// crowd remembers who is in a server. With more players than twelve it names some of them only,
+// others each time, so a few answers together tell all.
+type crowd struct {
+	mu   sync.Mutex
+	seen map[string]time.Time
+}
+
+var crowds sync.Map // server id -> *crowd
+
+// unseen is how long somebody counts as there without being named again.
+const unseen = time.Minute
+
+func (c *crowd) add(p *nodeproto.Players, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.seen == nil || p.Online <= len(p.Names) { // these are all
+		c.seen = map[string]time.Time{}
+	}
+	for _, name := range p.Names {
+		c.seen[name] = now
+	}
+	maps.DeleteFunc(c.seen, func(_ string, at time.Time) bool { return now.Sub(at) > unseen })
+	names := slices.Collect(maps.Keys(c.seen))
+	// Whoever left is named no more, so those seen last are the ones who are there.
+	slices.SortFunc(names, func(a, b string) int { return cmp.Or(c.seen[b].Compare(c.seen[a]), strings.Compare(a, b)) })
+	names = names[:min(len(names), max(p.Online, len(p.Names)), nodeproto.MostNames)]
+	slices.SortFunc(names, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	p.Names = names
 }
 
 // onlineMode reads what the server was started with, near enough: it reads its file only then.

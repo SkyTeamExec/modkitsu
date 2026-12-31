@@ -14,6 +14,7 @@ pub mod content;
 pub mod download;
 pub mod instance;
 pub mod java;
+pub mod keys;
 pub mod launch;
 pub mod loader;
 pub mod loopback;

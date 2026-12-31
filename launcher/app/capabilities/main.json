@@ -41,6 +41,7 @@
 		"allow-export",
 		"allow-worlds",
 		"allow-back-up",
+		"allow-copy-keys",
 		"allow-logs",
 		"allow-log",
 		"allow-open-folder",

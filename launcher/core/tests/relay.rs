@@ -90,6 +90,11 @@ fn site(url: String) -> ModKitsu {
 
 /// Gives tickets with numbers, for these relays.
 async fn tickets(relays: Vec<(String, String)>) -> (ModKitsu, Arc<AtomicUsize>) {
+    tickets_with(relays, 0).await
+}
+
+/// As above, for a server at this port.
+async fn tickets_with(relays: Vec<(String, String)>, port: u16) -> (ModKitsu, Arc<AtomicUsize>) {
     let given = Arc::new(AtomicUsize::new(0));
     let count = given.clone();
     let (url, _) = serve(move |r| match (r.method.as_str(), r.path.as_str()) {
@@ -100,7 +105,7 @@ async fn tickets(relays: Vec<(String, String)>) -> (ModKitsu, Arc<AtomicUsize>) 
                 .iter()
                 .map(|(address, pin)| json!({"id": "r", "address": address, "pin": pin}))
                 .collect();
-            ok(json!({"ticket": format!("t{n}"), "relays": relays}).to_string())
+            ok(json!({"ticket": format!("t{n}"), "relays": relays, "port": port}).to_string())
         }
         _ => status(404),
     })
@@ -153,6 +158,69 @@ async fn every_connection_brings_a_ticket_of_its_own() {
     })
     .await;
     assert_eq!(given.load(Ordering::SeqCst), 4);
+}
+
+#[tokio::test]
+async fn voice_chat_goes_along_and_comes_back_after_a_break() {
+    let (acceptor, pin) = identity();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let kept = lines.clone();
+    tokio::spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let Ok(mut way) = acceptor.accept(stream).await else {
+                continue;
+            };
+            let mut line = Vec::new();
+            while !line.ends_with(b"\n") {
+                line.push(way.read_u8().await.unwrap());
+            }
+            kept.lock().unwrap().push(String::from_utf8(line).unwrap());
+            way.write_u8(0).await.unwrap();
+            // Says two packets again, and is gone.
+            for _ in 0..2 {
+                let mut packet = vec![0; usize::from(way.read_u16().await.unwrap())];
+                way.read_exact(&mut packet).await.unwrap();
+                way.write_u16(packet.len() as u16).await.unwrap();
+                way.write_all(&packet).await.unwrap();
+            }
+            let _ = way.shutdown().await;
+        }
+    });
+    // Free a moment ago.
+    let free = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    let (site, _) = tickets_with(vec![(address, pin)], port).await;
+    let door = Door::open(&site, "s-1").await.unwrap();
+    let speak = async {
+        let game = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let mut heard = Vec::new();
+        while heard.len() < 4 {
+            // As the mods do: again until there is an answer.
+            let words = format!("packet {}", heard.len());
+            game.send_to(words.as_bytes(), ("127.0.0.1", port)).await.unwrap();
+            let mut buffer = [0; 100];
+            let answer = tokio::time::timeout(Duration::from_millis(700), game.recv_from(&mut buffer)).await;
+            if let Ok(Ok((n, _))) = answer {
+                heard.push(String::from_utf8_lossy(&buffer[..n]).into_owned());
+            }
+        }
+        heard
+    };
+    let heard = tokio::select! {
+        never = door.keep(&site) => match never {},
+        heard = tokio::time::timeout(Duration::from_secs(30), speak) => heard.unwrap(),
+    };
+    assert!(heard.iter().all(|h| h.starts_with("packet ")), "{heard:?}");
+    let lines = lines.lock().unwrap();
+    assert!(
+        lines.len() >= 2 && lines.iter().all(|l| l.ends_with(" voice\n")),
+        "{lines:?}"
+    );
+    assert_ne!(lines[0], lines[1]);
 }
 
 /// What a node remembers of a player: see platform/tunnel/session.go, which it is a small version of.

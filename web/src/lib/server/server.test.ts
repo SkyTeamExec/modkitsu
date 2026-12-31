@@ -63,6 +63,33 @@ test('signing out never pretends', async () => {
 	}
 });
 
+test('sends every path of the API where the gateway sends it', async () => {
+	const read = (path: string) => Bun.file(`${import.meta.dir}/../../../../${path}`).text();
+	const routes = [
+		...(await read('deploy/dev/envoy.yaml')).matchAll(
+			/match: \{(safe_regex: \{regex: "(.+)"\}|(path|path_separated_prefix): (\S+))\}\r?\n\s+route: \{cluster: (\w+)/g
+		)
+	].map(([, , regex, kind, path, cluster]) => ({
+		cluster,
+		takes: regex
+			? (p: string) => new RegExp(`^(${regex})$`).test(p)
+			: (p: string) => p === path || (kind === 'path_separated_prefix' && p.startsWith(`${path}/`))
+	}));
+	// Agents, relays and the counter of views have their own ways in: no page asks for those.
+	const paths = [...(await read('api/openapi.yaml')).matchAll(/^ {2}(\/v1\/\S+):\s*$/gm)]
+		.map((m) => m[1].replace(/\{\w+\}/g, 'x'))
+		.filter((path) => !/^\/v1\/(agent|relay|views)(\/|$)/.test(path));
+	expect(paths.length).toBeGreaterThan(100);
+	const wrong = paths.flatMap((path) => {
+		const cluster = routes.find((r) => r.takes(path))?.cluster;
+		// Pages never open the live connection through this server.
+		return cluster === 'realtime' || upstream(path) === `http://${cluster}`
+			? []
+			: [`${path}: ${upstream(path)}, not ${cluster}`];
+	});
+	expect(wrong).toEqual([]);
+});
+
 test('routes like the gateway', () => {
 	expect(upstream('/v1/me')).toBe('http://identity');
 	for (const path of [

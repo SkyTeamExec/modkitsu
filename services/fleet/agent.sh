@@ -2,6 +2,7 @@
 # Installs the ModKitsu agent on a Linux machine with systemd.
 #
 #   agent.sh --url https://modkitsu.com --token <one-time token>
+#   agent.sh --url https://modkitsu.com        updates the agent that is here; servers keep running
 #   agent.sh --uninstall        removes the agent; servers and their worlds stay
 set -eu
 umask 022
@@ -31,7 +32,8 @@ if [ -n "$uninstall" ]; then
 	exit 0
 fi
 
-[ -n "$url" ] && [ -n "$token" ] || die "--url and --token are required"
+[ -n "$url" ] || die "--url is required"
+[ -n "$token" ] || [ -s /var/lib/modkitsu-agent/state.json ] || die "this machine is not a node yet: --token is required"
 case $url in
 https://* | http://127.0.0.1:* | http://localhost:*) ;;
 *) die "the address must use https" ;;
@@ -108,8 +110,12 @@ while [ ! -S /run/modkitsu/helper.sock ]; do
 	[ $i -lt 50 ] || die "the helper did not start; see: journalctl -u modkitsu-helper"
 	sleep 0.2
 done
-runuser -u modkitsu-agent -- /usr/local/bin/modkitsu-agent enroll --url "$url" --token "$token"
+[ -z "$token" ] || runuser -u modkitsu-agent -- /usr/local/bin/modkitsu-agent enroll --url "$url" --token "$token"
 systemctl restart modkitsu-agent.service
+if [ -z "$token" ]; then
+	echo "The agent is updated to version $(/usr/local/bin/modkitsu-agent version)."
+	exit 0
+fi
 echo "This machine is connected to ModKitsu."
 echo "Players connect to the port of each server: open it in your firewall if you have one."
 echo "Servers that use the relay of ModKitsu need no open port."

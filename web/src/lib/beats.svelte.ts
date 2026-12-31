@@ -3,7 +3,8 @@ import type { components } from '#lib/api/schema.d.ts';
 import { hear } from './live.ts';
 
 type Sample = components['schemas']['usageSample'];
-type Beat = { at: number; sample?: Sample; news: object };
+/** Each figure with when it came: a page hears of the same server from its node and as players see it. */
+type Beat = Record<string, { at: number; value: unknown }>;
 type Heard = {
 	node?: { id: string; usage: object; sample?: Sample };
 	servers: ({ id: string; sample?: Sample } & Record<string, unknown>)[];
@@ -14,7 +15,11 @@ const samples = $state<Record<string, Sample[]>>({});
 const HOUR = 3600_000;
 
 function take(id: string, news: object, sample?: Sample) {
-	beats[id] = { at: performance.now(), news };
+	const at = performance.now();
+	beats[id] = {
+		...beats[id],
+		...Object.fromEntries(Object.entries(news).map(([k, value]) => [k, { at, value }]))
+	};
 	if (!sample) return;
 	const had = (samples[id] ??= []);
 	had.push(sample);
@@ -38,8 +43,8 @@ const loaded = new WeakMap<object, number>();
 /** A server or a node as it is now. */
 export function now<T extends { id: string }>(of: T): T {
 	if (!loaded.has(of)) loaded.set(of, performance.now());
-	const beat = beats[of.id];
-	return beat && beat.at > loaded.get(of)! ? { ...of, ...beat.news } : of;
+	const newer = Object.entries(beats[of.id] ?? {}).filter(([, { at }]) => at > loaded.get(of)!);
+	return newer.length ? { ...of, ...Object.fromEntries(newer.map(([key, { value }]) => [key, value])) } : of;
 }
 
 /** The last hour of it: what the page loaded, and what came since. */

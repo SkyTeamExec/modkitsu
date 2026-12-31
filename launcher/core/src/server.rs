@@ -47,7 +47,7 @@ impl Page {
             );
         }
         if !self.may_join {
-            return said("Only invited players can join this server. Ask its owner to add you.");
+            return said("This server is private. Ask to join on its page, and its owner decides.");
         }
         if !self.running {
             return said("This server is not running right now.");

@@ -58,6 +58,7 @@ type playable struct {
 	Country     string     `json:"country"`
 	Location    string     `json:"location"`
 	MayJoin     bool       `json:"may_join" db:"-"`
+	Asked       string     `json:"asked" db:"-"`
 	NodeID      uuid.UUID  `json:"-"`
 }
 
@@ -109,6 +110,9 @@ func (a *api) playableBy(r *http.Request) (p playable, err error) {
 	p.MayJoin, err = a.mayJoin(r.Context(), gameServer{ID: p.ID, NodeID: p.NodeID, OwnerID: p.OwnerID}, caller(r).UserID)
 	if !p.MayJoin || p.Relay {
 		p.Address = "" // only for those who may use it
+	}
+	if err == nil && !p.MayJoin {
+		p.Asked, err = a.asked(r.Context(), p.ID, p.NodeID, caller(r).UserID)
 	}
 	return p, err
 }

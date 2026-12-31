@@ -8306,6 +8306,8 @@ export interface paths {
 					content: {
 						'application/json': {
 							ticket: string;
+							/** @description of the server on its machine; voice chat mods send their packets to it */
+							port: number;
 							/** Format: date-time */
 							expires_at: string;
 							relays: {
@@ -8617,6 +8619,52 @@ export interface paths {
 		};
 		put?: never;
 		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/play/{code}/request': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				code: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Ask to join a private server */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					code: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description its owner and admins are told */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description may_join, already_invited, already_asked, declined (ask again a week later) or too_many */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -9888,7 +9936,7 @@ export interface paths {
 			};
 			cookie?: never;
 		};
-		/** The mods or plugins of a server, also those that came another way */
+		/** The mods or plugins of a server and the mods it only has for its players, also those that came another way */
 		get: {
 			parameters: {
 				query?: never;
@@ -9957,6 +10005,7 @@ export interface paths {
 			parameters: {
 				query: {
 					file: string;
+					client_only?: boolean;
 				};
 				header?: never;
 				path: {
@@ -9993,6 +10042,8 @@ export interface paths {
 					'application/json': {
 						file: string;
 						enabled: boolean;
+						/** @description of the list, to tell two files with one name apart */
+						client_only?: boolean;
 					};
 				};
 			};
@@ -10576,6 +10627,157 @@ export interface paths {
 		};
 		post?: never;
 		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/requests': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** Who asks to join the server */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: {
+								/** Format: uuid */
+								user_id: string;
+								/** Format: date-time */
+								created_at: string;
+							}[];
+							next_cursor?: string | null;
+						};
+					};
+				};
+				/** @description your role does not allow this */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/requests/{user_id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				user_id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Let them in as a player */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+					user_id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description forbidden, or mfa_required */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
+		/** Say no */
+		delete: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+					user_id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description forbidden, or mfa_required */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not found */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+			};
+		};
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -11192,7 +11394,7 @@ export interface components {
 			running: boolean;
 			players: number;
 			players_most: number;
-			/** @description at most the twelve a server tells */
+			/** @description at most 200, and fewer than players if the server does not tell all */
 			player_names: string[];
 			/** Format: date-time */
 			since: string | null;
@@ -11200,8 +11402,15 @@ export interface components {
 			country: string;
 			location: string;
 			may_join: boolean;
+			/**
+			 * @description of a private server, where you stand: empty if you can ask to join it
+			 * @enum {unknown}
+			 */
+			asked: '' | 'invited' | 'pending' | 'declined';
 		};
 		ServerMod: {
+			/** @description the server itself does not load it */
+			client_only: boolean;
 			file: string;
 			/** Format: int64 */
 			size: number;
@@ -11220,6 +11429,8 @@ export interface components {
 			url: string;
 		};
 		gameServer: {
+			/** @description of its node, two letters, or empty */
+			country: string;
 			/** Format: uuid */
 			id: string;
 			/** Format: uuid */
@@ -11313,6 +11524,8 @@ export interface components {
 			latency_ms: number | null;
 		};
 		fleetNode: {
+			/** @description where it connects from, two letters, or empty */
+			country: string;
 			/** @description what its servers were given, and what another one can still be given */
 			allocated: components['schemas']['amounts'] & {
 				free: components['schemas']['amounts'];
@@ -11336,6 +11549,8 @@ export interface components {
 				cpus?: number;
 				memory_mb?: number;
 				runtimes?: string[];
+				/** @description whether it replaces itself by newer versions */
+				updates?: boolean;
 			} | null;
 			usage: {
 				cpu_percent?: number;
@@ -11350,6 +11565,12 @@ export interface components {
 				written_bytes?: number;
 			} | null;
 			online: boolean;
+			/** @description there while the agent is older than the one of this site */
+			update?: {
+				version: string;
+				/** @description to run on the machine; empty if the agent does it by itself */
+				command: string;
+			} | null;
 		};
 		amounts: {
 			memory_mb: number;
@@ -11410,6 +11631,8 @@ export interface components {
 			file: string;
 			enabled: boolean;
 			size: number;
+			/** @description only for the players: it lies in client-mods, which the server does not load */
+			client_only: boolean;
 			source?: components['schemas']['contentSource'];
 			project_id?: string;
 			version_id?: string;

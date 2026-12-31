@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/url"
@@ -215,6 +216,23 @@ func TestRelay(t *testing.T) {
 	var mu sync.Mutex
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
+	// Its voice chat is at the same port, and says everything twice.
+	voice, err := net.ListenPacket("udp", game.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = voice.Close() }()
+	go func() {
+		b := make([]byte, 1<<16)
+		for {
+			n, from, err := voice.ReadFrom(b)
+			if err != nil {
+				return
+			}
+			_, _ = voice.WriteTo(b[:n], from)
+			_, _ = voice.WriteTo(b[:n], from)
+		}
+	}()
 	node := &link.Client{State: state, Hello: hello, Heartbeat: 100 * time.Millisecond,
 		Handle: func(context.Context, nodeproto.Command) (any, error) { return nil, nil },
 		Usage: func() nodeproto.Usage {
@@ -276,6 +294,34 @@ func TestRelay(t *testing.T) {
 	a.want(t, admin, "PUT", "/v1/admin/fleet/users/"+owner.ID.String()+"/plan", `{"plan_id":"`+plan+`"}`, 204, "")
 	refused(t, enter(owner, 2), "full")
 	echoed(t, enter(owner, 1), 1) // looking takes no place
+	talks := func(w way) error {
+		v, err := tls.Dial("tcp", w.address, &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // a test
+		if err != nil {
+			return err
+		}
+		defer func() { _ = v.Close() }()
+		_ = v.SetDeadline(time.Now().Add(20 * time.Second))
+		large := strings.Repeat("x", 1400)
+		packet := func(s string) string { return string(binary.BigEndian.AppendUint16(nil, uint16(len(s)))) + s } //nolint:gosec // short
+		if _, err := io.WriteString(v, w.ticket+" voice\n"+packet("hello")+packet("")+packet(large)); err != nil {
+			return err
+		}
+		want := "\x00" + strings.Repeat(packet("hello"), 2) + strings.Repeat(packet(""), 2) + strings.Repeat(packet(large), 2)
+		got := make([]byte, len(want))
+		if _, err := io.ReadFull(v, got); err != nil || string(got) != want {
+			return fmt.Errorf("got %.40q: %w", got, err)
+		}
+		return nil
+	}
+	if err := talks(ticket(owner)[0]); err != nil { // nor does voice chat, over either relay
+		t.Fatal(err)
+	}
+	if err := talks(ticket(owner)[1]); err != nil {
+		t.Fatal(err)
+	}
+	if err := talks(way{w[0].address, w[0].pin, "made-up"}); err == nil {
+		t.Fatal("voice chat without a ticket")
+	}
 
 	// Cut off from ModKitsu, players stay in; afterwards they still count.
 	wire.pull()

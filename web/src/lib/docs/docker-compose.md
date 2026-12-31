@@ -230,6 +230,22 @@ rebuilt with `docker exec "$(c search)" /app reindex`; statistics live in ClickH
 
 A dump loses what happened since it was made. The k3s install archives continuously instead.
 
+## Telemetry elsewhere
+
+Instead of `observability.yaml`, any service that takes OTLP over HTTP works. For Grafana Cloud, open your stack in the
+portal, choose **Configure** on the OpenTelemetry tile and make a token. It shows two values for the environment of the
+app stack:
+
+    OTEL_ENDPOINT=https://otlp-gateway-<region>.grafana.net/otlp
+    OTEL_HEADERS=Authorization=Basic%20<what it shows after Basic>
+
+`OTEL_HEADERS` is the value of its `OTEL_EXPORTER_OTLP_HEADERS`, without quotation marks. A service that wants a bearer
+token gets `Authorization=Bearer%20<token>`. Deploy again afterwards. `docker logs` of any service says
+`"msg":"telemetry"` with the reason while it is refused: 401 is the token, 404 the address.
+
+The scanner opens files of strangers, so it is not given the token and cannot reach that address. Its logs stay in
+`docker logs`.
+
 ## What it does not do
 
 One server and one copy of each service: no rolling updates, and an engine that stops takes its

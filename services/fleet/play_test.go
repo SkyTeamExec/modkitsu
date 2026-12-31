@@ -148,10 +148,13 @@ func TestModsOfAServer(t *testing.T) {
 	ours := uuid.NewString()
 	n.mu.Lock()
 	n.mods = []nodeproto.FileSum{{Name: "ours.jar", SHA512: sum("a")}, {Name: "theirs.jar", SHA512: sum("b")}, {Name: "closed.jar", SHA512: sum("c"), Fingerprint: 7}, {Name: "strange.jar", Size: 5, SHA512: sum("d")}}
+	// Only for the players: one that no site has, one for servers all the same, and one that is in both folders.
+	n.forAll = []nodeproto.FileSum{{Name: "shader.jar", Size: 4, SHA512: sum("f")}, {Name: "ours-too.jar", SHA512: sum("0")}, {Name: "theirs.jar", SHA512: sum("b")}}
+	n.files["client-mods/shader.jar"] = []byte("glow")
 	n.files["mods/strange.jar"], n.files["mods/theirs.jar"] = []byte("bytes"), []byte("x")
 	n.mu.Unlock()
 	c.mu.Lock()
-	c.says["/v1/files/lookup"] = obj{"items": []obj{{"sha512": sum("a"), "project_id": ours, "version_id": "v1", "version_number": "1.0", "side": "server"}}}
+	c.says["/v1/files/lookup"] = obj{"items": []obj{{"sha512": sum("0"), "project_id": ours, "version_id": "v0", "version_number": "0.9", "side": "server"}, {"sha512": sum("a"), "project_id": ours, "version_id": "v1", "version_number": "1.0", "side": "server"}}}
 	c.says["/v1/projects/"+ours] = obj{"id": ours, "slug": "ours", "title": "Ours"}
 	c.says["/v1/content/lookup"] = obj{"items": []obj{
 		{"source": "modrinth", "sha512": sum("b"), "project": obj{"id": "p", "title": "Theirs", "client_side": "required"},
@@ -177,11 +180,24 @@ func TestModsOfAServer(t *testing.T) {
 		t.Errorf("strange: %v", m)
 	}
 
+	if m := got["shader.jar"]; m["client_only"] != true || got["strange.jar"]["client_only"] != false {
+		t.Errorf("shader: %v", m)
+	}
+	if m := got["ours-too.jar"]; m["client_only"] != true || m["client_side"] != "optional" {
+		t.Errorf("ours-too: %v", m)
+	}
+	if len(got) != 6 || len(r.Body["items"].([]any)) != 6 || got["theirs.jar"]["client_only"] != false {
+		t.Errorf("list: %s", r.Raw)
+	}
+
 	// Only a file that no site has comes from the server, and only to those who may join.
 	at := func(c string) string { return "/v1/play/" + code + "/mods/" + sum(c) + "/content" }
 	a.want(t, nil, "GET", at("d"), "", 401, "")
 	a.want(t, stranger, "GET", at("d"), "", 403, "")
 	if r := a.want(t, friend, "GET", at("d"), "", 200, ""); r.Raw != "bytes" {
+		t.Errorf("downloaded %q", r.Raw)
+	}
+	if r := a.want(t, friend, "GET", at("f"), "", 200, ""); r.Raw != "glow" {
 		t.Errorf("downloaded %q", r.Raw)
 	}
 	a.want(t, friend, "GET", at("b"), "", 404, "")

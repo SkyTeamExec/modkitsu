@@ -18,7 +18,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build,sharing=locked if [ "${SERVI
 # fleet hands out the agent that nodes install. Built word for word as agent/release/main.go does: it signed these bytes.
 RUN --mount=type=cache,target=/root/.cache/go-build,sharing=locked mkdir /out/agent /out/data && \
     if [ "$SERVICE" = fleet ]; then for arch in amd64 arm64; do \
-      CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -buildvcs=false -ldflags="-s -w" -o /out/agent/modkitsu-agent-linux-$arch ./agent || exit 1; \
+      GOTOOLCHAIN=go1.27.5 CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -buildvcs=false -ldflags="-s -w" -o /out/agent/modkitsu-agent-linux-$arch ./agent || exit 1; \
     done; if [ -f agent/release.json ]; then cp agent/release.json /out/agent/; fi; fi
 
 FROM gcr.io/distroless/static-debian13:nonroot

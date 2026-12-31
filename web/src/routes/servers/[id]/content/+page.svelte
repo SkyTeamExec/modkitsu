@@ -23,7 +23,18 @@
 	let many = $derived(`${one}s`);
 	/** What is being installed, by project. */
 	let busy = $state<Record<string, boolean>>({});
-	let removing = $state<string | null>(null);
+	type Installed = NonNullable<typeof data.installed>[number];
+	let removing = $state<Installed | null>(null);
+	let typed = $state('');
+	let shown = $derived(
+		(data.installed ?? []).filter((i) =>
+			`${i.title ?? ''} ${i.file}`.toLowerCase().includes(typed.trim().toLowerCase())
+		)
+	);
+	let lists = $derived({
+		server: shown.filter((i) => !i.client_only),
+		players: shown.filter((i) => i.client_only)
+	});
 	let updates = $derived((data.installed ?? []).filter((i) => i.update));
 
 	const next = $derived(
@@ -35,13 +46,21 @@
 
 	async function install(at: At, title: string, version_id?: string) {
 		busy[at.id] = true;
-		const answer = await send<{ items: unknown[] }>(data.csrf, 'POST', base, {
-			...{ source: at.source, project_id: at.id },
-			...(version_id && { version_id })
-		});
+		const answer = await send<{ items: { project_id: string; client_only: boolean }[] }>(
+			data.csrf,
+			'POST',
+			base,
+			{
+				...{ source: at.source, project_id: at.id },
+				...(version_id && { version_id })
+			}
+		);
 		if (answer.ok) {
 			const others = answer.data.items.length - 1;
-			toast(`${title} is installed${others ? ` with ${others} more that it needs` : ''}.${next}`);
+			const alone = answer.data.items.every((i) => i.client_only);
+			toast(
+				`${title} is installed${alone ? ' for the players' : ''}${others ? ` with ${others} more that it needs` : ''}.${alone ? '' : next}`
+			);
 		}
 		await refreshAll();
 		delete busy[at.id];
@@ -58,6 +77,61 @@
 	const page = (n: number) =>
 		`?${new URLSearchParams({ find: '1', q: data.q ?? '', source: data.source ?? '', page: String(n) })}`;
 </script>
+
+{#snippet list(items: Installed[])}
+	<ul class="panel">
+		{#each items as i (i.id)}
+			{const name = $derived(i.title || i.file)}
+			<li class={{ off: !i.enabled }}>
+				<ProjectIcon icon={i.picture} type={one} />
+				<div class="what">
+					<strong>{name}</strong>
+					<span class="muted">
+						{i.source ? `${i.version} from ${SITES[i.source]}` : `${size(i.size)}, added as a file`}
+					</span>
+				</div>
+				<div class="row acts">
+					{#if writes}
+						{#if i.update}
+							<button
+								disabled={busy[i.project_id!]}
+								onclick={() => install({ source: i.source!, id: i.project_id! }, name, i.update!.version_id)}
+							>
+								<Icon name="download" />{busy[i.project_id!] ? 'Updating…' : `Update to ${i.update.version}`}
+								<span class="visually-hidden">{name}</span>
+							</button>
+						{/if}
+						<input
+							type="checkbox"
+							role="switch"
+							aria-label="{name} is on"
+							checked={i.enabled}
+							onchange={async (e) => {
+								const enabled = e.currentTarget.checked;
+								if (
+									await change(data.csrf, 'PATCH', base, {
+										file: i.file,
+										enabled,
+										client_only: i.client_only
+									})
+								)
+									toast(
+										`${name} is ${enabled ? 'on' : 'off'}.${!i.client_only && next && ' Restart the server to apply it.'}`
+									);
+								else e.currentTarget.checked = !enabled;
+							}}
+						/>
+						<button class="quiet" aria-label="Remove {name}" data-tip="Remove" onclick={() => (removing = i)}>
+							<Icon name="trash" />
+						</button>
+					{:else if !i.enabled}
+						<Badge>Off</Badge>
+					{/if}
+				</div>
+			</li>
+		{/each}
+	</ul>
+{/snippet}
 
 {#if !data.takes}
 	<EmptyState title="Vanilla takes no mods or plugins">
@@ -159,60 +233,32 @@
 			<div class="row"><button onclick={() => refreshAll()}>Try again</button></div>
 		{:else if data.installed?.length}
 			{#if data.unchecked}<p class="muted">Whether there are newer versions could not be checked now.</p>{/if}
-			<ul class="panel">
-				{#each data.installed as i (i.id)}
-					{const name = $derived(i.title || i.file)}
-					<li class={{ off: !i.enabled }}>
-						<ProjectIcon icon={i.picture} type={one} />
-						<div class="what">
-							<strong>{name}</strong>
-							<span class="muted">
-								{i.source ? `${i.version} from ${SITES[i.source]}` : `${size(i.size)}, added as a file`}
-							</span>
-						</div>
-						<div class="row acts">
-							{#if writes}
-								{#if i.update}
-									<button
-										disabled={busy[i.project_id!]}
-										onclick={() =>
-											install({ source: i.source!, id: i.project_id! }, name, i.update!.version_id)}
-									>
-										<Icon name="download" />{busy[i.project_id!]
-											? 'Updating…'
-											: `Update to ${i.update.version}`}
-										<span class="visually-hidden">{name}</span>
-									</button>
-								{/if}
-								<input
-									type="checkbox"
-									role="switch"
-									aria-label="{name} is on"
-									checked={i.enabled}
-									onchange={async (e) => {
-										const enabled = e.currentTarget.checked;
-										if (await change(data.csrf, 'PATCH', base, { file: i.file, enabled }))
-											toast(
-												`${name} is ${enabled ? 'on' : 'off'}.${next && ' Restart the server to apply it.'}`
-											);
-										else e.currentTarget.checked = !enabled;
-									}}
-								/>
-								<button
-									class="quiet"
-									aria-label="Remove {name}"
-									data-tip="Remove"
-									onclick={() => (removing = i.file)}
-								>
-									<Icon name="trash" />
-								</button>
-							{:else if !i.enabled}
-								<Badge>Off</Badge>
-							{/if}
-						</div>
-					</li>
-				{/each}
-			</ul>
+			{#if data.installed.length > 10}
+				<input
+					type="search"
+					class="needs-js"
+					bind:value={typed}
+					placeholder="Search installed {many}"
+					aria-label="Search installed {many}"
+				/>
+			{/if}
+			{#if !lists.server.length}
+				<p class="muted" role="status">
+					{typed
+						? `None of the ${many} of the server is called that.`
+						: 'Nothing is loaded by the server itself.'}
+				</p>
+			{:else}{@render list(lists.server)}{/if}
+			{#if lists.players.length}
+				<div class="players">
+					<h3>Only for players</h3>
+					<p class="muted">
+						Everybody who joins with the ModKitsu launcher gets these, for example to make the game run
+						faster. They lie in the folder <code>client-mods</code>, which the server does not load.
+					</p>
+				</div>
+				{@render list(lists.players)}
+			{/if}
 		{:else}
 			<EmptyState title="No {many} yet">
 				<p>
@@ -232,13 +278,23 @@
 <div class="small">
 	<Dialog bind:open={() => !!removing, (v) => !v && (removing = null)} title="Remove this {one}?">
 		<div class="stack">
-			<p>{removing} is deleted from the server. Its settings stay under Files.</p>
+			<p>
+				{removing?.file} is deleted from the server{removing?.client_only
+					? ', and nobody gets it any more'
+					: ''}. Its settings stay under Files.
+			</p>
 			<div class="answers">
 				<button onclick={() => (removing = null)}>Keep it</button>
 				<button
 					class="destroy"
 					onclick={async () => {
-						if (await change(data.csrf, 'DELETE', `${base}?file=${encodeURIComponent(removing!)}`))
+						if (
+							await change(
+								data.csrf,
+								'DELETE',
+								`${base}?file=${encodeURIComponent(removing!.file)}&client_only=${removing!.client_only}`
+							)
+						)
 							removing = null;
 					}}
 				>
@@ -299,6 +355,9 @@
 	}
 	.what .muted {
 		font-size: var(--small);
+	}
+	.players {
+		margin-top: 0.75rem;
 	}
 	.pages {
 		justify-content: center;

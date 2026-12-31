@@ -1,10 +1,15 @@
 //! Joining a server that no port was opened for. The game connects to a door on this computer, and from
 //! there it goes on through a relay of ModKitsu. Each connection needs a ticket, which is good for a minute
 //! and for one time, so the door asks for one whenever the game comes.
+//!
+//! Voice chat mods send packets of their own, to the address of the game and the port that the server has on
+//! its machine. The door waits for them there and carries them beside the game.
 
 use std::{
     collections::VecDeque,
     convert::Infallible,
+    future::pending,
+    net::SocketAddr,
     sync::{Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
@@ -15,7 +20,7 @@ use sha2::{Digest, Sha256};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, copy_bidirectional, split},
     net::{
-        TcpListener, TcpStream,
+        TcpListener, TcpStream, UdpSocket,
         tcp::{OwnedReadHalf, OwnedWriteHalf},
     },
     sync::Notify,
@@ -31,6 +36,9 @@ pub struct Ticket {
     ticket: String,
     /// The least busy first.
     relays: Vec<Relay>,
+    /// Where voice chat mods send to.
+    #[serde(default)]
+    port: u16,
 }
 #[derive(Deserialize)]
 struct Relay {
@@ -46,14 +54,21 @@ type Way = TlsStream<TcpStream>;
 
 pub struct Door {
     listener: TcpListener,
+    /// None if something else has the port, such as the server itself on this computer: voice chat finds it
+    /// without us.
+    voice: Option<UdpSocket>,
     server: String,
 }
 
 impl Door {
     /// Fails where nobody could join now, so that the game does not start in vain.
     pub async fn open(site: &ModKitsu, server: &str) -> Result<Self> {
-        site.ticket(server).await?;
+        let port = site.ticket(server).await?.port;
         Ok(Self {
+            voice: match port {
+                0 => None,
+                port => UdpSocket::bind(("127.0.0.1", port)).await.ok(),
+            },
             listener: match TcpListener::bind(("127.0.0.1", port_of(server))).await {
                 Ok(listener) => listener,
                 // Something else is there, or somebody plays here twice.
@@ -71,14 +86,42 @@ impl Door {
     /// Lets the game through until this is dropped, and with it every connection.
     pub async fn keep(&self, site: &ModKitsu) -> Infallible {
         let mut inside = FuturesUnordered::new();
+        let mut voice = std::pin::pin!(self.speak(site));
         loop {
             tokio::select! {
+                () = &mut voice => (), // it never ends
                 came = self.listener.accept() => match came {
                     Ok((game, _)) => inside.push(self.carry(site, game)),
                     Err(_) => sleep(Duration::from_millis(200)).await,
                 },
                 Some(()) = inside.next() => (),
             }
+        }
+    }
+
+    /// Carries what a voice chat mod sends, and what it is told, for as long as somebody talks.
+    async fn speak(&self, site: &ModKitsu) {
+        let Some(voice) = &self.voice else {
+            return pending().await;
+        };
+        let mut packet = vec![0; 1 << 16];
+        loop {
+            // Fails on Windows when the game has gone, which matters to nobody.
+            if let Ok((n, from)) = voice.recv_from(&mut packet[2..]).await {
+                let way = async {
+                    let ticket = site.ticket(&self.server).await?;
+                    let (_, mut way) = nearest(&ticket.relays, &[]).await?;
+                    enter(&mut way, &ticket.ticket, "voice")
+                        .await
+                        .map_err(|(_, why)| Error::Said(why))?;
+                    Ok::<_, Error>(way)
+                };
+                if let Ok(Ok(way)) = timeout(TRUST, way).await {
+                    talk(voice, way, &mut packet, n, from).await;
+                }
+            }
+            // The mod asks again and again; ModKitsu and the relays need not.
+            sleep(Duration::from_secs(2)).await;
         }
     }
 
@@ -171,6 +214,42 @@ impl Door {
             }
         }
     }
+}
+
+/// Goes on until the way breaks. Each packet has its length in front: platform/tunnel/voice.go is the other
+/// end. The first one is in `packet`, from its third byte on.
+async fn talk(voice: &UdpSocket, way: Way, packet: &mut [u8], mut n: usize, from: SocketAddr) {
+    let (mut read, mut write) = split(way);
+    // A mod that connects anew comes from another port.
+    let player = Mutex::new(from);
+    let player = || player.lock().unwrap_or_else(PoisonError::into_inner);
+    let up = async {
+        loop {
+            packet[..2].copy_from_slice(&(n as u16).to_be_bytes());
+            write.write_all(&packet[..2 + n]).await?;
+            write.flush().await?;
+            let from;
+            (n, from) = loop {
+                if let Ok(next) = voice.recv_from(&mut packet[2..]).await {
+                    break next;
+                }
+            };
+            *player() = from;
+        }
+    };
+    let down = async {
+        let mut heard = vec![0; 1 << 16];
+        loop {
+            let n = usize::from(read.read_u16().await?);
+            read.read_exact(&mut heard[..n]).await?;
+            let to = *player();
+            let _ = voice.send_to(&heard[..n], to).await;
+        }
+    };
+    let _: std::io::Result<Infallible> = tokio::select! {
+        ended = up => ended,
+        ended = down => ended,
+    };
 }
 
 /// Tells the game why it does not come in.

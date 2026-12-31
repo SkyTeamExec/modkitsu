@@ -73,6 +73,8 @@ type Hello struct {
 	CPUs     int      `json:"cpus"`
 	MemoryMB int      `json:"memory_mb"`
 	Runtimes []string `json:"runtimes"` // "native", "podman", "docker"
+	// Updates tells that it replaces itself by newer versions.
+	Updates bool `json:"updates,omitempty"`
 }
 
 // Usage is what the node uses right now.
@@ -125,7 +127,10 @@ type ServerState struct {
 	OnlineMode bool `json:"online_mode"`
 }
 
-// Players are those in a server. Names are at most the twelve that a server tells.
+// MostNames is how many players of a server are named.
+const MostNames = 200
+
+// Players are those in a server. Names may be fewer: a server need not tell them.
 type Players struct {
 	Online int      `json:"online"`
 	Most   int      `json:"most"`

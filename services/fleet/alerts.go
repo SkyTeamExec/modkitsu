@@ -22,6 +22,9 @@ const (
 	alertNotDone   = "install_failed"
 	alertOffline   = "node_offline"
 
+	alertAsked    = "join_request"
+	alertAccepted = "join_accepted"
+
 	alertPlanDue     = "plan_due"
 	alertPlanOverdue = "plan_overdue"
 	alertPlanEnded   = "plan_ended"

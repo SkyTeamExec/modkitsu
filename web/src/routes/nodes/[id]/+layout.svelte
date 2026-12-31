@@ -1,9 +1,10 @@
 <script lang="ts">
+	import Flag from '#lib/components/Flag.svelte';
 	import Head from '#lib/components/Head.svelte';
 	import HostHead from '#lib/components/HostHead.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { now } from '#lib/beats.svelte.ts';
-	import { size, watch } from '#lib/fleet.ts';
+	import { size, watch, whereabouts } from '#lib/fleet.ts';
 
 	let { data, children } = $props();
 	let n = $derived(now(data.node));
@@ -24,6 +25,7 @@
 		]}
 	>
 		{#snippet facts()}
+			{#if n.country}<span><Flag code={n.country} />{whereabouts(n.country)}</span>{/if}
 			{#if n.info?.os}<span>{n.info.os}</span>{/if}
 			<span>{n.info?.cpus ?? 0} CPUs</span>
 			<span>{size((n.info?.memory_mb ?? 0) * 2 ** 20)} memory</span>

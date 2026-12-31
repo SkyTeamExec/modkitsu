@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Finder from '#lib/components/Finder.svelte';
+	import Flag from '#lib/components/Flag.svelte';
 	import Head from '#lib/components/Head.svelte';
 	import HostCard from '#lib/components/HostCard.svelte';
 	import HostCards from '#lib/components/HostCards.svelte';
@@ -10,7 +11,7 @@
 	import Pages from '#lib/components/Pages.svelte';
 	import Pill from '#lib/components/Pill.svelte';
 	import { now } from '#lib/beats.svelte.ts';
-	import { change, size, software, STATUS_FILTER, watch } from '#lib/fleet.ts';
+	import { change, size, software, STATUS_FILTER, watch, whereabouts } from '#lib/fleet.ts';
 
 	let { data } = $props();
 	let made = $derived(data.closed ? false : !!Object.keys(data.nodes).length);
@@ -96,6 +97,7 @@
 					>
 						{#snippet facts()}
 							<Pill>{software(s)}</Pill>
+							{#if s.country}<Pill><Flag code={s.country} />{whereabouts(s.country)}</Pill>{/if}
 							<Pill>
 								<Icon name={s.relay ? 'link' : 'globe'} />{s.relay ? 'Relay' : `Port ${s.port}`}
 							</Pill>

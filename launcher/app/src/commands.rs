@@ -79,6 +79,7 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         export,
         worlds,
         back_up,
+        copy_keys,
         logs,
         log,
         open_folder,
@@ -883,6 +884,13 @@ async fn export(
 #[tauri::command(async)]
 fn worlds(launcher: Of, id: String) -> Answer<Vec<World>> {
     Ok(launcher.instances.worlds(&id)?)
+}
+
+/// The running game would write its own over them when it ends.
+#[tauri::command(async)]
+fn copy_keys(launcher: Of, id: String, from: String) -> Answer<usize> {
+    launcher.idle(&id)?;
+    Ok(launcher.instances.copy_keys(&from, &id)?)
 }
 
 #[tauri::command]

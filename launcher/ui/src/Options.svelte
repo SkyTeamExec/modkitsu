@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import Field from '#web/lib/components/Field.svelte';
 	import Icon from '#web/lib/components/Icon.svelte';
+	import Select from '#web/lib/components/Select.svelte';
 	import { toast } from '#web/lib/toast.svelte.ts';
 	import { api, type Instance } from './api.ts';
 	import Confirm from './Confirm.svelte';
@@ -65,6 +66,15 @@
 	let asking = $state(false);
 	let other = $derived(game !== instance.game || loader !== instance.loader || build !== instance.build);
 	let on = $derived(id in app.games);
+	let others = $derived((app.instances ?? []).filter((i) => i.id !== id));
+	let from = $state('');
+	let source = $derived(others.find((i) => i.id === from) ?? others[0]);
+	let copying = $state(false);
+	const copyKeys = () =>
+		act('keys', async () => {
+			const count = await api.copyKeys({ id, from: source!.id });
+			toast(`${count} keys are the same as in ${source!.name} now`);
+		});
 	const move = () =>
 		act(`install ${id}`, async () => {
 			keep(await api.moveTo({ id, game, loader, build }));
@@ -133,6 +143,36 @@
 	<div><button class="primary" disabled={app.busy.options}>Save options</button></div>
 </form>
 
+{#if source}
+	<section class="panel stack">
+		<div>
+			<h2>Keys</h2>
+			<p class="muted">Use the keys that you chose in another instance, also those of its mods.</p>
+		</div>
+		<div class="keys" onchange={(e) => (from = (e.target as HTMLSelectElement).value)}>
+			<Select
+				name="from"
+				label="Copy the keys of"
+				value={source.id}
+				options={others.map((i) => ({
+					value: i.id,
+					label: i.name === what(i) ? i.name : `${i.name} (${what(i)})`
+				}))}
+			/>
+			<button type="button" disabled={on || app.busy.keys} onclick={() => (copying = true)}>
+				<Icon name="copy" />Copy keys
+			</button>
+		</div>
+		{#if on}<p class="muted">Close the game first: it writes down its own keys when it ends.</p>{/if}
+	</section>
+	<Confirm bind:open={copying} title="Copy the keys of {source.name}?" yes="Copy keys" onyes={copyKeys}>
+		<p>
+			The keys of {instance.name} are replaced by them. Other settings stay, and so do the keys of mods that only
+			{instance.name} has.
+		</p>
+	</Confirm>
+{/if}
+
 <section class="panel stack">
 	<h2>Version and loader</h2>
 	<VersionFields bind:game bind:loader bind:build bind:ready />
@@ -175,6 +215,13 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
 		gap: 1rem;
+	}
+	.keys {
+		display: grid;
+		grid-template-columns: minmax(0, 24rem) auto;
+		justify-content: start;
+		align-items: end;
+		gap: 0.75rem;
 	}
 	summary {
 		width: fit-content;

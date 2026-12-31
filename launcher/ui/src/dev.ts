@@ -375,6 +375,8 @@ mockIPC(async (command, args: any) => {
 					}))
 				})
 			);
+		case 'copy_keys':
+			return 41;
 		case 'worlds':
 			return empty ? [] : [{ folder: 'New World', played: Date.now() / 1000 - 90_000 }];
 		case 'logs':

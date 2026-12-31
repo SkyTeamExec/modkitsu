@@ -51,6 +51,7 @@ type gameServer struct {
 	OnlineMode  bool              `json:"online_mode"`
 	Players     int               `json:"players"`
 	PlayersMost int               `json:"players_most"`
+	Country     string            `json:"country"` // of its node
 	// Snapshots is when the node makes some by itself; null: never.
 	Snapshots *nodeproto.SnapshotRule `json:"snapshots"`
 	CreatedAt time.Time               `json:"created_at"`
@@ -59,7 +60,7 @@ type gameServer struct {
 
 const serverColumns = `id, owner_id, node_id, name, loader, game_version, build, runtime, memory_mb, cpu_percent, disk_mb, port,
 	properties, auto_restart, relay, status, error, memory_used_mb, disk_used_mb, snapshots, created_at, install,
-	code, public, online_mode, players, players_most`
+	code, public, online_mode, players, players_most, (SELECT n.country FROM nodes n WHERE n.id = servers.node_id) AS country`
 
 // shownStatus is the status in SQL as people see it: what ran when its node went
 // away may run or not. connected is the parameter with the nodes that are there.
@@ -680,7 +681,7 @@ func (a *api) states(ctx context.Context, node uuid.UUID, servers []nodeproto.Se
 		if s.Players != nil && s.Status == nodeproto.Running {
 			in = nodeproto.Players{Online: max(s.Players.Online, 0), Most: max(s.Players.Most, 0)}
 			for _, name := range s.Players.Names {
-				if playerName.MatchString(name) && len(in.Names) < 12 {
+				if playerName.MatchString(name) && len(in.Names) < nodeproto.MostNames {
 					in.Names = append(in.Names, name)
 				}
 			}

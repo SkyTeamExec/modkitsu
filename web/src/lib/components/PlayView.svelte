@@ -8,13 +8,14 @@
 	import type { components } from '#lib/api/schema.d.ts';
 	import { now } from '#lib/beats.svelte.ts';
 	import { size, software } from '#lib/fleet.ts';
-	import { place, siteOf, uptime, type Played } from '#lib/play.ts';
+	import { crowd, place, siteOf, uptime, type Played } from '#lib/play.ts';
 	import Avatar from './Avatar.svelte';
 	import Flag from './Flag.svelte';
 	import Icon from './Icon.svelte';
 	import Notice from './Notice.svelte';
-	import PlayerFace from './PlayerFace.svelte';
+	import Players from './Players.svelte';
 	import ProjectIcon from './ProjectIcon.svelte';
+	import Roll from './Roll.svelte';
 	import ServerArt from './ServerArt.svelte';
 	import type { Picture } from '#lib/shapes.ts';
 
@@ -31,6 +32,22 @@
 	let { page, owner, mods, actions, back }: Props = $props();
 	let p = $derived(now(page));
 	let unknown = $derived(mods?.filter((m) => !m.source).length ?? 0);
+	const gets = (m: Mod) => m.client_side !== 'unsupported';
+	/** Those that whoever joins gets come first. */
+	let sorted = $derived([...(mods ?? [])].sort((a, b) => Number(gets(b)) - Number(gets(a))));
+	let yours = $derived(sorted.filter(gets).length);
+	let parts = $derived(
+		[
+			{ label: 'All', has: () => true },
+			{ label: 'For your game', has: gets },
+			{ label: 'Only on the server', has: (m: Mod) => !gets(m) },
+			{ label: 'Only for players', has: (m: Mod) => m.client_only },
+			{ label: 'Not recognised', has: (m: Mod) => !m.source }
+		].filter((part) => sorted.some(part.has))
+	);
+	/** More than what is read in one look. */
+	let long = $derived(p.description.length > 900 || p.description.split('\n').length > 12);
+	let whole = $state(false);
 	let modded = $derived(['fabric', 'quilt', 'forge', 'neoforge'].includes(p.loader));
 </script>
 
@@ -46,6 +63,8 @@
 					{p.running ? 'Online' : 'Offline'}
 				</span>
 				<span>{software(p)}</span>
+				<span><Icon name="people" />{crowd(p)}<span class="visually-hidden"> players</span></span>
+				{#if p.country || p.location}<span><Flag code={p.country} />{place(p)}</span>{/if}
 				{#if !p.public}<span><Icon name="lock" />Private</span>{/if}
 			</p>
 		</div>
@@ -60,40 +79,44 @@
 		{/if}
 		{#if !p.may_join}
 			<Notice>
-				<p>
-					Only invited players can join this server. Ask its owner to add you as a player by your ModKitsu
-					user name{#if p.discord}, for example on <a href={p.discord} rel="nofollow noopener">
-							its Discord
-						</a>{/if}.
+				<p role="status">
+					{#if p.asked === 'pending'}
+						You asked to join. You get a notification when the owner lets you in.
+					{:else if p.asked === 'declined'}
+						The owner said no. You can ask again a week after that.
+					{:else if p.asked === 'invited'}
+						You are invited to this server. Accept the invitation to join.
+					{:else}
+						This server is private. Ask to join, and its owner decides{#if p.discord}, or talk to them on <a
+								href={p.discord}
+								rel="nofollow noopener"
+							>
+								its Discord
+							</a>{/if}.
+					{/if}
 				</p>
 			</Notice>
 		{/if}
-		{#if p.description}<section class="panel">
-				<h2>About</h2>
-				<p class="about">{p.description}</p>
-			</section>{/if}
 
-		<section class="panel">
-			<h2>Players <span class="muted">{p.players}</span></h2>
-			{#if p.player_names.length}
-				<ul class="people">
-					{#each p.player_names as name (name)}
-						<li><PlayerFace {name} microsoft={p.online_mode} />{name}</li>
-					{/each}
-				</ul>
-				{#if p.players > p.player_names.length}
-					<p class="muted">And {p.players - p.player_names.length} more</p>
+		<Players
+			players={p.players}
+			most={p.players_most}
+			names={p.player_names}
+			microsoft={p.online_mode}
+			running={p.running}
+		/>
+
+		{#if p.description}
+			<section class="panel">
+				<h2>About</h2>
+				<p class={['about', { short: long && !whole }]}>{p.description}</p>
+				{#if long}
+					<button class="needs-js" aria-expanded={whole} onclick={() => (whole = !whole)}>
+						{whole ? 'Show less' : 'Read all of it'}
+					</button>
 				{/if}
-			{:else}
-				<p class="muted">
-					{p.players
-						? 'This server does not say who they are.'
-						: p.running
-							? 'Nobody is playing right now.'
-							: 'The server is not running.'}
-				</p>
-			{/if}
-		</section>
+			</section>
+		{/if}
 
 		{#if modded}
 			<section class="panel">
@@ -105,6 +128,12 @@
 				{:else if mods === null}
 					<p class="muted">The mods cannot be read right now, because the server's machine is away.</p>
 				{:else}
+					{#if sorted.length}
+						<p class="muted">
+							{#if yours}The launcher installs {yours === 1 ? 'one' : yours} of them for you when you join.{:else}You
+								need none of them to join.{/if}
+						</p>
+					{/if}
 					{#if unknown}
 						<Notice tone="warn">
 							<p>
@@ -113,23 +142,33 @@
 							</p>
 						</Notice>
 					{/if}
-					<ul class="mods">
-						{#each mods as m (m.file)}
-							<li>
-								<ProjectIcon icon={m.picture} type="mod" />
-								<span class="mod">
-									<strong>{m.title || m.file}</strong>
-									<span class="muted">
-										{#if m.source}{siteName(m.source)}{m.version && `, ${m.version}`}{:else}Not recognised, {size(
-												m.size
-											)}{/if}{#if m.client_side === 'unsupported'}, only for the server{/if}
-									</span>
-								</span>
-							</li>
-						{:else}
-							<li class="muted">This server has no mods yet.</li>
-						{/each}
-					</ul>
+					{#if sorted.length}
+						<Roll
+							title="Mods"
+							what="mods"
+							items={sorted}
+							name={(m) => `${m.title} ${m.file}`}
+							few={6}
+							wide="16rem"
+							{parts}
+						>
+							{#snippet row(m)}
+								<div class="mod">
+									<ProjectIcon icon={m.picture} type="mod" />
+									<div>
+										<strong>{m.title || m.file}</strong>
+										<span class="muted">
+											{#if m.source}{siteName(m.source)}{m.version && `, ${m.version}`}{:else}Not recognised, {size(
+													m.size
+												)}{/if}
+										</span>
+									</div>
+								</div>
+							{/snippet}
+						</Roll>
+					{:else}
+						<p class="muted">This server has no mods yet.</p>
+					{/if}
 				{/if}
 			</section>
 		{/if}
@@ -239,9 +278,7 @@
 	.facts,
 	.facts span,
 	.with,
-	.actions,
-	.people,
-	.people li {
+	.actions {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -280,28 +317,38 @@
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
+	/* About twelve lines, the last of them fading out. */
+	.short {
+		max-height: 18rem;
+		overflow: hidden;
+		mask-image: linear-gradient(#000 70%, transparent);
+	}
+	section > button {
+		justify-self: start;
+	}
 	ul {
 		padding: 0;
 		list-style: none;
 	}
-	.people {
-		gap: 0.6rem 1.25rem;
-	}
-	.mods {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
-		gap: 0.75rem 1.25rem;
-	}
-	.mods li {
+	.mod {
 		display: flex;
 		align-items: center;
 		gap: 0.75rem;
 		min-width: 0;
 	}
-	.mod {
+	.mod div {
 		display: grid;
 		min-width: 0;
-		overflow-wrap: anywhere;
+	}
+	/* One line for each, so that the rows are even. */
+	.mod strong,
+	.mod .muted {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.mod strong {
+		font-weight: 500;
 	}
 	.mod .muted {
 		font-size: var(--small);
@@ -349,6 +396,11 @@
 		}
 		.columns {
 			grid-template-columns: minmax(0, 1fr) 20rem;
+		}
+		/* Where it is and whom to ask stay in sight beside a long list. */
+		aside {
+			position: sticky;
+			top: var(--detail-top, 5.5rem);
 		}
 	}
 </style>

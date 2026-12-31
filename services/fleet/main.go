@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go/jetstream"
 
+	"github.com/UnknowUser0/modkitsu/agent/update"
 	"github.com/UnknowUser0/modkitsu/platform/auth"
 	"github.com/UnknowUser0/modkitsu/platform/event"
 	"github.com/UnknowUser0/modkitsu/platform/service"
@@ -93,6 +95,10 @@ func newService(s settings) (service.Service, error) {
 		lookupTXT: s.LookupTXT, dialable: s.Dialable, verifyRate: s.VerifyRate,
 		publicURL: site, hub: newHub(), metrics: newMetrics(), catalogue: newCatalogue(s.Sources),
 		agentDir: cmp.Or(s.AgentDir, "/agent"), offlineAfter: cmp.Or(s.OfflineAfter, 5*time.Minute), paypal: s.PayPal}
+	a.offered = sync.OnceValue(func() bool { // the files are those of the image
+		release, err := update.Available(a.agentDir)
+		return err == nil && release != nil
+	})
 	if a.paypal != nil {
 		a.paypal.http = &http.Client{Timeout: 20 * time.Second}
 	}
@@ -114,6 +120,7 @@ func eraseUser(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
 	for _, query := range []string{
 		"DELETE FROM listings WHERE owner_id = $1",
 		"DELETE FROM members WHERE user_id = $1",
+		"DELETE FROM join_requests WHERE user_id = $1",
 		"UPDATE members SET invited_by = NULL WHERE invited_by = $1",
 		"DELETE FROM servers WHERE owner_id = $1",
 		// A connected node is told at its next heartbeat.

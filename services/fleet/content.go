@@ -32,6 +32,9 @@ const (
 	contentWait = 5 * time.Minute // for one file
 	maxNeeded   = 50              // projects brought in by one install
 	disabled    = ".disabled"
+	// clientFolder holds mods that only the game of a player loads, such as those for its graphics.
+	// The server does not look there; whoever joins from the launcher gets them.
+	clientFolder = "client-mods"
 )
 
 // extension is what a loader takes: which kind, from which folder, made for which loaders.
@@ -50,6 +53,17 @@ var extensions = map[string]extension{
 	"neoforge": {"mod", "mods", []string{"neoforge"}},
 	"forge":    {"mod", "mods", []string{"forge"}},
 }
+
+// in is the folder of a kind of content.
+func (e extension) in(clientOnly bool) string {
+	if clientOnly {
+		return clientFolder
+	}
+	return e.folder
+}
+
+// players says whether those who join get mods from this server.
+func (e extension) players() bool { return e.kind == "mod" }
 
 var errNoContent = httpx.Conflict("no_content", "a vanilla server takes no mods or plugins; make one with Paper, Fabric or another that does")
 
@@ -108,7 +122,7 @@ func (r contentRelease) file() (f contentFile, ok bool) {
 }
 
 func (r contentRelease) fits(s gameServer) bool {
-	return (r.Status == "" || r.Status == "published") && r.Side != "client" && slices.Contains(r.GameVersions, s.GameVersion) &&
+	return (r.Status == "" || r.Status == "published") && (r.Side != "client" || extensions[s.Loader].players()) && slices.Contains(r.GameVersions, s.GameVersion) &&
 		slices.ContainsFunc(r.Loaders, func(l string) bool { return slices.Contains(extensions[s.Loader].loaders, l) })
 }
 
@@ -151,6 +165,15 @@ func (c contentAPI) address(source string, parts ...string) string {
 	return base
 }
 
+// better says whether a release goes before a newer one: what the server itself can use before what is
+// only for players, and what is finished before a beta.
+func (r contentRelease) better(than contentRelease) bool {
+	if (r.Side == "client") != (than.Side == "client") {
+		return r.Side != "client"
+	}
+	return than.Channel != "release" && r.Channel == "release"
+}
+
 // best is the newest release for the server: a finished one, else a beta.
 func (c contentAPI) best(ctx context.Context, s gameServer, source, project string) (best contentRelease, err error) {
 	query := url.Values{"game_version": {s.GameVersion}}
@@ -165,7 +188,7 @@ func (c contentAPI) best(ctx context.Context, s gameServer, source, project stri
 		return best, err
 	}
 	for _, r := range page.Items {
-		if r.fits(s) && (best.ID == "" || best.Channel != "release" && r.Channel == "release") {
+		if r.fits(s) && (best.ID == "" || r.better(best)) {
 			best = r
 		}
 	}
@@ -177,6 +200,8 @@ type wantedContent struct {
 	about   contentAbout
 	release contentRelease
 	file    contentFile
+	// clientOnly: of no use to the server itself.
+	clientOnly bool
 }
 
 func unusable(format string, args ...any) error {
@@ -210,7 +235,7 @@ func (c contentAPI) resolve(ctx context.Context, s gameServer, source, project, 
 		if n.by != "" {
 			name += ", which " + n.by + " needs,"
 		}
-		if about.ServerSide == "unsupported" {
+		if about.ServerSide == "unsupported" && !extensions[s.Loader].players() {
 			return nil, unusable("%s only works in the game, not on a server", name)
 		}
 		var release contentRelease
@@ -260,26 +285,27 @@ func (c contentAPI) resolve(ctx context.Context, s gameServer, source, project, 
 				open = append(open, n)
 			}
 		}
-		out = append(out, wantedContent{source, about, release, file})
+		out = append(out, wantedContent{source, about, release, file, about.ServerSide == "unsupported" || release.Side == "client"})
 	}
 	return out, nil
 }
 
-// installedContent is one file in the folder. All but the first four are empty for a file that came
-// another way.
+// installedContent is one file in a folder. From source on, all is empty for a file that came another way.
 type installedContent struct {
-	File      string     `json:"file"`
-	Enabled   bool       `json:"enabled"`
-	Size      int64      `json:"size"`
-	Source    string     `json:"source,omitempty"`
-	ProjectID string     `json:"project_id,omitempty"`
-	VersionID string     `json:"version_id,omitempty"`
-	Title     string     `json:"title,omitempty"`
-	Icon      string     `json:"icon,omitempty"`
-	Slug      string     `json:"slug,omitempty"`
-	Version   string     `json:"version,omitempty"`
-	SHA512    string     `json:"-"`
-	Published *time.Time `json:"-"`
+	File    string `json:"file"`
+	Enabled bool   `json:"enabled"`
+	Size    int64  `json:"size"`
+	// ClientOnly: only for the players, in clientFolder.
+	ClientOnly bool       `json:"client_only"`
+	Source     string     `json:"source,omitempty"`
+	ProjectID  string     `json:"project_id,omitempty"`
+	VersionID  string     `json:"version_id,omitempty"`
+	Title      string     `json:"title,omitempty"`
+	Icon       string     `json:"icon,omitempty"`
+	Slug       string     `json:"slug,omitempty"`
+	Version    string     `json:"version,omitempty"`
+	SHA512     string     `json:"-"`
+	Published  *time.Time `json:"-"`
 }
 
 func (a *api) fileOp(ctx context.Context, s gameServer, actor uuid.UUID, op nodeproto.FileOp, wait time.Duration) (json.RawMessage, error) {
@@ -294,38 +320,50 @@ func (a *api) fileOp(ctx context.Context, s gameServer, actor uuid.UUID, op node
 	return res.Data, nil
 }
 
-// contentOf reads the folder and says what is known of each file in it.
-func (a *api) contentOf(ctx context.Context, s gameServer, actor uuid.UUID) ([]installedContent, error) {
-	raw, err := a.fileOp(ctx, s, actor, nodeproto.FileOp{Op: "list", Path: extensions[s.Loader].folder}, time.Minute)
+// folderOf asks a node about a folder. One that is not there yet is empty.
+func folderOf[T any](ctx context.Context, a *api, s gameServer, actor uuid.UUID, op, folder string) (out []T, err error) {
+	raw, err := a.fileOp(ctx, s, actor, nodeproto.FileOp{Op: op, Path: folder}, time.Minute)
 	if e, ok := errors.AsType[*httpx.Error](err); ok && strings.Contains(e.Detail, "no such file or directory") {
-		return []installedContent{}, nil // made by the server when it first starts
+		return nil, nil
 	}
+	if err != nil || len(raw) == 0 {
+		return nil, err
+	}
+	return out, json.Unmarshal(raw, &out)
+}
+
+// contentOf reads the folders and says what is known of each file in them.
+func (a *api) contentOf(ctx context.Context, s gameServer, actor uuid.UUID) ([]installedContent, error) {
+	ext := extensions[s.Loader]
+	files, err := folderOf[nodeproto.FileEntry](ctx, a, s, actor, "list", ext.folder)
 	if err != nil {
 		return nil, err
 	}
-	var files []nodeproto.FileEntry
-	if len(raw) > 0 {
-		if err := json.Unmarshal(raw, &files); err != nil {
+	own := len(files)
+	if ext.players() {
+		more, err := folderOf[nodeproto.FileEntry](ctx, a, s, actor, "list", clientFolder)
+		if err != nil {
 			return nil, err
 		}
+		files = append(files, more...)
 	}
-	rows, _ := a.pool.Query(ctx, `SELECT file, source, project_id, version_id, title, icon, slug, version, sha512, published_at
+	rows, _ := a.pool.Query(ctx, `SELECT file, source, project_id, version_id, title, icon, slug, version, sha512, published_at, client_only
 		FROM server_content WHERE server_id = $1`, s.ID)
 	known, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (c installedContent, err error) {
-		err = r.Scan(&c.File, &c.Source, &c.ProjectID, &c.VersionID, &c.Title, &c.Icon, &c.Slug, &c.Version, &c.SHA512, &c.Published)
+		err = r.Scan(&c.File, &c.Source, &c.ProjectID, &c.VersionID, &c.Title, &c.Icon, &c.Slug, &c.Version, &c.SHA512, &c.Published, &c.ClientOnly)
 		return c, err
 	})
 	if err != nil {
 		return nil, err
 	}
 	out := []installedContent{}
-	for _, f := range files {
+	for i, f := range files {
 		name, off := strings.CutSuffix(f.Name, disabled)
 		if f.Dir || f.Link || !jarName.MatchString(name) {
 			continue
 		}
-		c := installedContent{File: name}
-		if i := slices.IndexFunc(known, func(k installedContent) bool { return k.File == name }); i >= 0 {
+		c := installedContent{File: name, ClientOnly: i >= own}
+		if i := slices.IndexFunc(known, func(k installedContent) bool { return k.File == name && k.ClientOnly == c.ClientOnly }); i >= 0 {
 			c = known[i]
 		}
 		c.Enabled, c.Size = !off, f.Size
@@ -386,10 +424,12 @@ func (a *api) installContent(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return upstreamError(err)
 	}
-	folder := extensions[s.Loader].folder + "/"
+	ext := extensions[s.Loader]
+	defer a.mods.Delete(s.ID)
 	put := []installedContent{}
 	// What others need comes first, so that a failure half way leaves nothing that cannot start.
 	for _, c := range slices.Backward(wanted) {
+		folder := ext.in(c.clientOnly) + "/"
 		if err := a.note(ctx, me, s.ID, "content.install", map[string]string{"source": c.source, "project": c.about.ID, "version": c.release.ID, "file": c.file.Filename}); err != nil {
 			return err
 		}
@@ -400,22 +440,24 @@ func (a *api) installContent(w http.ResponseWriter, r *http.Request) error {
 		// Whatever this replaces: the version before, or the same file while it was off.
 		old := []string{folder + c.file.Filename + disabled}
 		for _, h := range have {
-			if h.Source == c.source && h.ProjectID == c.about.ID && h.File != c.file.Filename {
-				old = append(old, folder+h.File, folder+h.File+disabled)
+			if h.Source == c.source && h.ProjectID == c.about.ID && (h.File != c.file.Filename || h.ClientOnly != c.clientOnly) {
+				was := ext.in(h.ClientOnly) + "/" + h.File
+				old = append(old, was, was+disabled)
 			}
 		}
 		if _, err := a.fileOp(ctx, s, me, nodeproto.FileOp{Op: "delete", Paths: old}, time.Minute); err != nil {
 			return err
 		}
-		if _, err := a.pool.Exec(ctx, `INSERT INTO server_content (server_id, source, project_id, version_id, file, title, icon, slug, version, sha512, published_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		if _, err := a.pool.Exec(ctx, `INSERT INTO server_content (server_id, source, project_id, version_id, file, title, icon, slug, version, sha512, published_at, client_only)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 			ON CONFLICT (server_id, source, project_id) DO UPDATE SET version_id = excluded.version_id, file = excluded.file, title = excluded.title,
-				icon = excluded.icon, slug = excluded.slug, version = excluded.version, sha512 = excluded.sha512, published_at = excluded.published_at`,
+				icon = excluded.icon, slug = excluded.slug, version = excluded.version, sha512 = excluded.sha512, published_at = excluded.published_at,
+				client_only = excluded.client_only`,
 			s.ID, c.source, c.about.ID, c.release.ID, c.file.Filename, clip(c.about.Title, 200), clip(c.about.Icon, 2000), clip(c.about.Slug, 200),
-			clip(c.release.Number, 200), c.file.SHA512, c.release.PublishedAt); err != nil {
+			clip(c.release.Number, 200), c.file.SHA512, c.release.PublishedAt, c.clientOnly); err != nil {
 			return err
 		}
-		put = append(put, installedContent{File: c.file.Filename, Enabled: true, Source: c.source, ProjectID: c.about.ID,
+		put = append(put, installedContent{File: c.file.Filename, Enabled: true, ClientOnly: c.clientOnly, Source: c.source, ProjectID: c.about.ID,
 			VersionID: c.release.ID, Title: c.about.Title, Icon: c.about.Icon, Slug: c.about.Slug, Version: c.release.Number})
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": put, "next_cursor": nil})
@@ -428,8 +470,9 @@ func (a *api) switchContent(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	in, ok := httpx.DecodeJSON[struct {
-		File    string `json:"file"`
-		Enabled bool   `json:"enabled"`
+		File       string `json:"file"`
+		Enabled    bool   `json:"enabled"`
+		ClientOnly bool   `json:"client_only"`
 	}](w, r)
 	if !ok {
 		return nil
@@ -441,7 +484,8 @@ func (a *api) switchContent(w http.ResponseWriter, r *http.Request) error {
 	if err := a.note(ctx, me, s.ID, "content.switch", in); err != nil {
 		return err
 	}
-	from := extensions[s.Loader].folder + "/" + in.File
+	defer a.mods.Delete(s.ID)
+	from := extensions[s.Loader].in(in.ClientOnly) + "/" + in.File
 	to := from + disabled
 	if in.Enabled {
 		from, to = to, from
@@ -459,7 +503,7 @@ func (a *api) removeContent(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	file := r.URL.Query().Get("file")
+	file, clientOnly := r.URL.Query().Get("file"), r.URL.Query().Get("client_only") == "true"
 	if !jarName.MatchString(file) {
 		return httpx.Invalid("invalid_file", "file is one of the list")
 	}
@@ -468,11 +512,12 @@ func (a *api) removeContent(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	patient(w, 2*time.Minute)
-	path := extensions[s.Loader].folder + "/" + file
+	defer a.mods.Delete(s.ID)
+	path := extensions[s.Loader].in(clientOnly) + "/" + file
 	if _, err := a.fileOp(ctx, s, me, nodeproto.FileOp{Op: "delete", Paths: []string{path, path + disabled}}, time.Minute); err != nil {
 		return err
 	}
-	if _, err := a.pool.Exec(ctx, "DELETE FROM server_content WHERE server_id = $1 AND file = $2", s.ID, file); err != nil {
+	if _, err := a.pool.Exec(ctx, "DELETE FROM server_content WHERE server_id = $1 AND file = $2 AND client_only = $3", s.ID, file, clientOnly); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -503,7 +548,8 @@ func (a *api) updatesOfContent(w http.ResponseWriter, r *http.Request) error {
 	var mu sync.Mutex
 	offer := func(h installedContent, n contentRelease) {
 		// One chosen by hand may be newer than the newest finished one.
-		if n.ID != "" && n.ID != h.VersionID && n.fits(s) && n.PublishedAt.After(*h.Published) {
+		// Nor does one for players take the place of one for the server.
+		if n.ID != "" && n.ID != h.VersionID && n.fits(s) && (h.ClientOnly || n.Side != "client") && n.PublishedAt.After(*h.Published) {
 			mu.Lock()
 			defer mu.Unlock()
 			out = append(out, contentUpdate{h.File, h.Source, h.ProjectID, n.ID, n.Number})

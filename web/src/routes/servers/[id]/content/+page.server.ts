@@ -50,9 +50,9 @@ export async function load(event) {
 		at,
 		installed: (installed.data?.items ?? []).map((i) => ({
 			...i,
-			id: i.file,
+			id: `${i.client_only ? 'players' : 'server'}/${i.file}`,
 			picture: i.source && i.icon ? iconOf(i.source, i.icon) : null,
-			update: newer?.data?.items.find((u) => u.file === i.file)
+			update: newer?.data?.items.find((u) => u.source === i.source && u.project_id === i.project_id)
 		})),
 		problem: installed.data ? '' : (said(installed.error) ?? 'The list could not be read.'),
 		/** The list itself is there; only whether there is something newer is not known. */

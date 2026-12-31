@@ -165,6 +165,71 @@ func TestInstallContent(t *testing.T) {
 	}
 }
 
+// Mods that only the game of a player uses are kept for the players, where the server does not load them.
+func TestContentForPlayers(t *testing.T) {
+	a, c, owner, n, path := contentApp(t)
+	if _, err := a.Pool.Exec(t.Context(), "UPDATE servers SET loader = 'fabric'"); err != nil {
+		t.Fatal(err)
+	}
+	day, fabric := "2026-01-01T00:00:00Z", obj{"loaders": []string{"fabric"}}
+	with := func(change obj) obj {
+		out := obj{"loaders": []string{"fabric"}}
+		for k, v := range change {
+			out[k] = v
+		}
+		return out
+	}
+	c.project("modrinth", "graphics", obj{"server_side": "unsupported"},
+		release("graphics", "g1", day, with(obj{"dependencies": []obj{{"project_id": "library", "version_id": nil, "kind": "required"}}})))
+	c.project("modrinth", "library", nil, release("library", "l1", day, fabric))
+	// What the server can use goes before a newer one that is only for players.
+	c.project("modkitsu", "ours", nil, release("ours", "client", "2026-03-01T00:00:00Z", with(obj{"side": "client"})),
+		release("ours", "both", day, with(obj{"side": "both"})))
+	c.project("modkitsu", "menu", nil, release("menu", "menu1", day, with(obj{"side": "client"})))
+	a.want(t, owner, "POST", path, putBody("modrinth", "graphics", ""), 200, "")
+	a.want(t, owner, "POST", path, putBody("modkitsu", "ours", ""), 200, "")
+	if r := a.want(t, owner, "POST", path, putBody("modkitsu", "menu", ""), 200, ""); !strings.Contains(r.Raw, `"client_only":true`) {
+		t.Fatalf("installed: %s", r.Raw)
+	}
+	if got := n.folder(); got != "client-mods/g1.jar,client-mods/menu1.jar,mods/both.jar,mods/l1.jar" {
+		t.Fatalf("on the node: %s", got)
+	}
+	list := a.want(t, owner, "GET", path, "", 200, "")
+	only := map[string]any{}
+	for _, i := range list.Body["items"].([]any) {
+		i := i.(map[string]any)
+		only[i["title"].(string)] = i["client_only"]
+	}
+	if len(only) != 4 || only["Project graphics"] != true || only["Project menu"] != true || only["Project library"] != false || only["Project ours"] != false {
+		t.Fatalf("list: %s", list.Raw)
+	}
+	c.mu.Lock()
+	c.says["/v1/content/updates"] = obj{"items": []obj{}}
+	c.mu.Unlock()
+	if r := a.want(t, owner, "GET", path+"/updates", "", 200, ""); len(r.Body["items"].([]any)) != 0 {
+		t.Fatalf("one for players replaces one for the server: %s", r.Raw)
+	}
+
+	// Two files with one name are told apart.
+	n.mu.Lock()
+	n.jars["mods/g1.jar"] = true
+	n.mu.Unlock()
+	a.want(t, owner, "PATCH", path, `{"file":"g1.jar","enabled":false,"client_only":true}`, 204, "")
+	a.want(t, owner, "PATCH", path, `{"file":"g1.jar","enabled":true,"client_only":true}`, 204, "")
+	c.project("modrinth", "graphics", obj{"server_side": "unsupported"}, release("graphics", "g2", "2026-02-01T00:00:00Z", fabric))
+	a.want(t, owner, "POST", path, putBody("modrinth", "graphics", ""), 200, "")
+	if got := n.folder(); got != "client-mods/g2.jar,client-mods/menu1.jar,mods/both.jar,mods/g1.jar,mods/l1.jar" {
+		t.Fatalf("updated: %s", got)
+	}
+	a.want(t, owner, "DELETE", path+"?file=g2.jar&client_only=true", "", 204, "")
+	if got := n.folder(); got != "client-mods/menu1.jar,mods/both.jar,mods/g1.jar,mods/l1.jar" {
+		t.Fatalf("removed: %s", got)
+	}
+	if left := a.Str(t, "SELECT string_agg(project_id, ',' ORDER BY project_id) FROM server_content"); left != "library,menu,ours" {
+		t.Fatalf("records left: %s", left)
+	}
+}
+
 func TestContentOfModKitsu(t *testing.T) {
 	a, c, owner, n, path := contentApp(t)
 	c.project("modkitsu", "ours", nil,

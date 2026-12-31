@@ -98,7 +98,8 @@ type fakeNode struct {
 	shots  []nodeproto.Snapshot
 	in     *nodeproto.Players
 	mods   []nodeproto.FileSum
-	jars   map[string]bool // what is in the folder of mods or plugins; nil: there is no such folder
+	forAll []nodeproto.FileSum // in client-mods
+	jars   map[string]bool     // what is in the folder of plugins, and with its folder what is in others; nil: there is no such folder
 }
 
 func (n *fakeNode) ReadFile(_ context.Context, _ uuid.UUID, path string, send func(int64, io.Reader) error) error {
@@ -194,17 +195,28 @@ func (n *fakeNode) handle(_ context.Context, c nodeproto.Command) (any, error) {
 		if op.From != nil && op.From.SHA512 == "damaged" {
 			return nil, errors.New("the download does not match its hash")
 		}
+		if op.Op == "sums" && op.Path == "client-mods" {
+			return n.forAll, nil
+		}
 		if op.Op == "sums" {
 			return n.mods, nil
 		}
-		switch folder, name, _ := strings.Cut(op.Path, "/"); {
-		case folder != "plugins" && op.Op != "delete":
+		folder, _, _ := strings.Cut(op.Path, "/")
+		name := strings.TrimPrefix(op.Path, "plugins/")
+		switch {
+		case !slices.Contains([]string{"plugins", "mods", "client-mods"}, folder) && op.Op != "delete":
 		case op.Op == "list" && n.jars == nil:
 			return nil, errors.New("openat plugins: no such file or directory")
 		case op.Op == "list":
 			list := []nodeproto.FileEntry{{Name: "a folder", Dir: true}, {Name: "notes.txt"}}
 			for jar := range n.jars {
-				list = append(list, nodeproto.FileEntry{Name: jar, Size: 7})
+				in, name, nested := strings.Cut(jar, "/")
+				if !nested {
+					in, name = "plugins", jar
+				}
+				if in == folder {
+					list = append(list, nodeproto.FileEntry{Name: name, Size: 7})
+				}
 			}
 			return list, nil
 		case op.Op == "fetch":

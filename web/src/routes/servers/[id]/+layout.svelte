@@ -1,11 +1,12 @@
 <script lang="ts">
+	import Flag from '#lib/components/Flag.svelte';
 	import Head from '#lib/components/Head.svelte';
 	import HostHead from '#lib/components/HostHead.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import { now } from '#lib/beats.svelte.ts';
 	import { TAKES } from '#lib/content.ts';
-	import { change, software, watch } from '#lib/fleet.ts';
+	import { change, software, watch, whereabouts } from '#lib/fleet.ts';
 
 	let { data, children } = $props();
 	let s = $derived(now(data.server));
@@ -40,6 +41,7 @@
 	<HostHead id={s.id} name={s.name} status={s.status} loader={s.loader} back="/servers" {tabs}>
 		{#snippet facts()}
 			<span>{software(s)}</span>
+			{#if s.country}<span><Flag code={s.country} />{whereabouts(s.country)}</span>{/if}
 			<span>
 				<Icon name={s.relay ? 'link' : 'globe'} />{s.relay ? 'Through the relay' : `Port ${s.port}`}
 			</span>

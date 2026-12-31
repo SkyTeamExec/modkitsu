@@ -16,7 +16,7 @@ We also store:
 - which versions you downloaded while signed in, to warn you if one turns out to be malicious;
 - your two-factor secret, encrypted, if you turn two-factor on;
 - what you earned and withdrew. Where a withdrawal goes, such as an email address or a wallet, is kept until it is sent or refused, then only shortened so that you recognize it;
-- the machines you add as nodes, with their name, system and size, and your game servers: their settings, who may manage them and how much they use, for the last hour. Their files, worlds, snapshots and logs stay on your machine and only pass through when you open them. If you make a server public or give somebody its invitation, its page shows your user name, its country, its mods, and the names and heads of up to twelve players who are on it;
+- the machines you add as nodes, with their name, system and size, and your game servers: their settings, who may manage them and how much they use, for the last hour. Their files, worlds, snapshots and logs stay on your machine and only pass through when you open them. If you make a server public or give somebody its invitation, its page shows your user name, its country, its mods, and the names and heads of the players who are on it;
 - the plan you have and what you paid for it. You pay at PayPal, which tells us that you did, but not your card or bank account;
 - a record of security, moderation and money actions.
 

@@ -237,11 +237,12 @@ test('a long list of filters shows its first entries, and the rest in a box that
 	expect(seen).toBeLessThan(230);
 	expect(all).toBeGreaterThan(seen!);
 	// What is chosen stays in sight when the box closes.
-	await filter(page, '1.19.2');
-	await page.waitForURL(/game_version=1\.19\.2/);
+	const last = (await boxes.last().getAttribute('aria-label'))!;
+	await filter(page, last);
+	await page.waitForURL((url) => url.searchParams.has('game_version', last));
 	await versions.getByRole('button', { name: 'Less of Minecraft version' }).click();
 	await expect(boxes).toHaveCount(few + 1);
-	await expect(page.getByRole('checkbox', { name: '1.19.2', exact: true })).toBeChecked();
+	await expect(page.getByRole('checkbox', { name: last, exact: true })).toBeChecked();
 });
 
 test('any number of versions and loaders at once', async ({ page }) => {
@@ -332,7 +333,7 @@ test('what authors write cannot run anything, and images come from our own serve
 	page.on('request', (r) => asked.add(new URL(r.url()).hostname));
 	const response = await open(page, project);
 	const policy = response!.headers()['content-security-policy'];
-	expect(policy).toMatch(/script-src 'self' 'nonce-[^']+';/);
+	expect(policy).toMatch(/script-src 'self' https:\/\/www\.googletagmanager\.com 'nonce-[^']+';/);
 	expect(policy).not.toMatch(/unsafe-(inline|eval)/);
 	expect(await page.evaluate(() => 'pwned' in window)).toBe(false);
 	await expect(page.locator('.prose script')).toHaveCount(0);

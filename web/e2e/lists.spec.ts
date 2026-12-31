@@ -185,6 +185,13 @@ test('a project has categories, disclosures and an organization', async ({ brows
 	await expect(main(page).getByRole('link', { name: `Made ${id}` })).toBeVisible();
 	await manage.getByRole('link', { name: 'Members' }).click();
 	await main(page).getByRole('link', { name: 'Invite somebody' }).click();
+	// What changes elsewhere must not close a dialog that nothing was typed into yet.
+	const elsewhere = await page.context().newPage();
+	await open(elsewhere, `/organizations/${club}/settings`);
+	await elsewhere.getByRole('button', { name: 'Save details' }).click();
+	await elsewhere.waitForTimeout(2000);
+	await elsewhere.close();
+	await expect(page.getByRole('dialog')).toBeVisible();
 	await page.getByLabel('User name').fill(`nobody${id}`);
 	await page.getByRole('button', { name: 'Send invitation' }).click();
 	await expect(page.getByLabel('User name')).toHaveAttribute('aria-invalid', 'true');

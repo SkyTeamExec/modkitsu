@@ -24,9 +24,15 @@ export const live = () => up;
 /** Hears what comes with data. For modules: nobody leaves again. */
 export const hear = (tell: (topic: string, data: unknown) => void) => void hearers.add(tell);
 
+/**
+ * Whether a dialog with a form is open: new data would close it, as the address does not name it. Others may
+ * wait for news, such as for a node that connects.
+ */
+export const held = () => !!document.querySelector('dialog[open] form[method="post" i]');
+
 function renew() {
 	for (const form of begun) if (!form.isConnected) begun.delete(form);
-	const busy = document.hidden || begun.size || document.querySelector('form [aria-invalid]');
+	const busy = document.hidden || held() || begun.size || document.querySelector('form [aria-invalid]');
 	due = busy ? setTimeout(renew, 3000) : undefined;
 	if (busy) return;
 	void refresh();

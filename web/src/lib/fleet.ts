@@ -3,7 +3,7 @@
 import { loaderName } from './tags.ts';
 import { refreshAll } from '$app/navigation';
 import { country } from '#lib/payouts.ts';
-import { live } from '#lib/live.ts';
+import { held, live } from '#lib/live.ts';
 import { toast } from '#lib/toast.svelte.ts';
 
 export const TWO_FACTOR =
@@ -122,7 +122,7 @@ export function inLauncher(code: string, missing: () => void) {
 export const watch = (seconds: number) => () => {
 	let last = Date.now();
 	const timer = setInterval(() => {
-		if (document.visibilityState !== 'visible' || (live() && Date.now() - last < 60_000)) return;
+		if (document.visibilityState !== 'visible' || held() || (live() && Date.now() - last < 60_000)) return;
 		last = Date.now();
 		void refreshAll();
 	}, seconds * 1000);

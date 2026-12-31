@@ -22,7 +22,7 @@ import (
 
 // A person can play without a token of Microsoft: on their own, on a LAN or on servers that ask
 // nobody. Then the game knows them only by a name and the UUID made from it. ModKitsu chooses that
-// name, one per account and for good, so that no two of its people share one and nobody plays under
+// name, one per account, from the user name, so that no two of its people share one and nobody plays under
 // the name of somebody else of ModKitsu. It signs for the name for a while; the launcher starts
 // nothing offline without that (launcher/core/src/offline.rs). Whether they may play at all is the
 // launcher's to check: it only offers this next to a Microsoft account that owns the game.
@@ -100,7 +100,14 @@ func (a *api) leaseOffline(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, l)
 }
 
-// bindHandle finds the name of an account, or gives it one the first time.
+// follows says whether name is one that offlineHandle makes of username.
+func follows(name, username string) bool {
+	whole := offlineHandle(username, 0)
+	rest, ok := strings.CutPrefix(name, whole[:min(len(whole), 11)]+"_")
+	return name == whole || ok && len(rest) == 4 && strings.Trim(rest, "0123456789") == ""
+}
+
+// bindHandle finds the name of an account. It gives it one the first time, and after a change of the user name.
 func (a *api) bindHandle(ctx context.Context, user uuid.UUID) (name string, epoch int64, err error) {
 	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		// Locked, so that two launchers that ask at once get the same name.
@@ -108,16 +115,25 @@ func (a *api) bindHandle(ctx context.Context, user uuid.UUID) (name string, epoc
 		if err := tx.QueryRow(ctx, "SELECT username FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE", user).Scan(&username); err != nil {
 			return err
 		}
-		if err := tx.QueryRow(ctx, "SELECT name, epoch FROM offline_players WHERE user_id = $1", user).Scan(&name, &epoch); !isNoRows(err) {
+		err := tx.QueryRow(ctx, "SELECT name, epoch FROM offline_players WHERE user_id = $1", user).Scan(&name, &epoch)
+		if err != nil && !isNoRows(err) || err == nil && follows(name, username) {
 			return err
+		}
+		if err == nil {
+			if _, err := tx.Exec(ctx, "INSERT INTO former_offline_names (name, user_id) VALUES (lower($1), $2) ON CONFLICT DO NOTHING", name, user); err != nil {
+				return err
+			}
 		}
 		for try := range 20 {
 			name = offlineHandle(username, try)
-			// Not the name of somebody else of ModKitsu, nor one they gave up a short time ago.
+			// Not the name of somebody else of ModKitsu, nor one they gave up a short time ago, nor one they played with.
 			err := tx.QueryRow(ctx, `INSERT INTO offline_players (user_id, name, uuid) SELECT $1, $2, $3
 				WHERE NOT EXISTS (SELECT 1 FROM users WHERE lower(username) = lower($2) AND id <> $1 AND deleted_at IS NULL)
 				AND NOT EXISTS (SELECT 1 FROM former_names WHERE name = lower($2) AND user_id <> $1 AND held_until > now())
-				ON CONFLICT DO NOTHING RETURNING epoch`, user, name, offlineUUID(name)).Scan(&epoch)
+				AND NOT EXISTS (SELECT 1 FROM former_offline_names WHERE name = lower($2) AND user_id <> $1)
+				AND NOT EXISTS (SELECT 1 FROM offline_players WHERE lower(name) = lower($2) AND user_id <> $1)
+				ON CONFLICT (user_id) DO UPDATE SET name = excluded.name, uuid = excluded.uuid, epoch = offline_players.epoch + 1, renamed_at = now()
+				RETURNING epoch`, user, name, offlineUUID(name)).Scan(&epoch)
 			if !isNoRows(err) {
 				return err
 			}

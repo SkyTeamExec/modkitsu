@@ -8,7 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -49,6 +51,13 @@ func (h *hub) conn(node uuid.UUID) *websocket.Conn {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.nodes[node]
+}
+
+// connected are the nodes that are; never nil, which SQL would take for "not known".
+func (h *hub) connected() []uuid.UUID {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.AppendSeq(make([]uuid.UUID, 0, len(h.nodes)), maps.Keys(h.nodes))
 }
 
 // join makes c the connection of node; a node has one.

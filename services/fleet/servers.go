@@ -54,6 +54,20 @@ type gameServer struct {
 const serverColumns = `id, owner_id, node_id, name, loader, game_version, build, runtime, memory_mb, cpu_percent, port,
 	properties, auto_restart, relay, status, error, memory_used_mb, disk_used_mb, snapshots, created_at, install`
 
+// shownStatus is the status in SQL as people see it: what ran when its node went
+// away may run or not. connected is the parameter with the nodes that are there.
+func shownStatus(connected string) string {
+	return "CASE WHEN status IN ('starting', 'running', 'stopping') AND NOT node_id = ANY(" + connected + "::uuid[]) THEN 'offline' ELSE status END"
+}
+
+// shown is shownStatus for a server that was read.
+func (a *api) shown(s gameServer) gameServer {
+	if slices.Contains([]string{nodeproto.Starting, nodeproto.Running, nodeproto.Stopping}, s.Status) && a.hub.conn(s.NodeID) == nil {
+		s.Status = "offline"
+	}
+	return s
+}
+
 var propertyKey = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,63}$`)
 
 // managed are the settings ModKitsu decides: the port it recorded, and no RCON,
@@ -322,8 +336,8 @@ func (a *api) listServers(w http.ResponseWriter, r *http.Request) error {
 	// Your own, and those you have a role on.
 	rows, _ := a.pool.Query(r.Context(), "SELECT "+serverColumns+` FROM servers WHERE id < $2 AND (owner_id = $1 OR EXISTS (
 		SELECT 1 FROM members m WHERE m.user_id = $1 AND m.accepted_at IS NOT NULL AND m.scope_id IN (servers.id, servers.node_id)))
-		AND ($4 = '' OR strpos(lower(name), lower($4)) > 0) AND ($5 = '' OR status = ANY(string_to_array($5, ','))) AND ($6::uuid IS NULL OR node_id = $6)
-		ORDER BY id DESC LIMIT $3`, caller(r).UserID, before, limit+1, f.q, f.status, f.node)
+		AND ($4 = '' OR strpos(lower(name), lower($4)) > 0) AND ($5 = '' OR `+shownStatus("$7")+` = ANY(string_to_array($5, ','))) AND ($6::uuid IS NULL OR node_id = $6)
+		ORDER BY id DESC LIMIT $3`, caller(r).UserID, before, limit+1, f.q, f.status, f.node, f.connected)
 	items, err := pgx.CollectRows(rows, pgx.RowToStructByName[gameServer])
 	if err != nil {
 		return err
@@ -334,6 +348,7 @@ func (a *api) listServers(w http.ResponseWriter, r *http.Request) error {
 		next = &items[limit-1].ID
 	}
 	for i := range items {
+		items[i] = a.shown(items[i])
 		if items[i].Permissions, err = a.permissions(r.Context(), items[i], caller(r).UserID); err != nil {
 			return err
 		}
@@ -347,7 +362,7 @@ func (a *api) getServer(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	httpx.WriteJSON(w, http.StatusOK, s)
+	httpx.WriteJSON(w, http.StatusOK, a.shown(s))
 	return nil
 }
 
@@ -422,7 +437,7 @@ func (a *api) patchServer(w http.ResponseWriter, r *http.Request) error {
 			a.hub.kick(func(p slot) bool { return p.Server == s.ID })
 		}
 	}
-	httpx.WriteJSON(w, http.StatusOK, s)
+	httpx.WriteJSON(w, http.StatusOK, a.shown(s))
 	return nil
 }
 

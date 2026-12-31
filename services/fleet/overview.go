@@ -4,9 +4,7 @@ package main
 // that ends. It names no address of a node and shows no console and no file.
 
 import (
-	"maps"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -44,13 +42,13 @@ func (a *api) getOverview(w http.ResponseWriter, r *http.Request) error {
 	rows, _ := a.pool.Query(ctx, `SELECT
 		(SELECT count(*) FROM nodes WHERE revoked_at IS NULL) AS nodes,
 		(SELECT count(*) FROM servers) AS servers,
-		(SELECT count(*) FROM servers WHERE status = 'running') AS servers_running,
+		(SELECT count(*) FROM servers WHERE status = 'running' AND node_id = ANY($1)) AS servers_running,
 		(SELECT count(*) FROM servers WHERE status IN ('crashed', 'failed')) AS servers_crashed,
-		(SELECT coalesce(sum(memory_mb), 0) FROM servers WHERE status IN ('running', 'starting')) AS memory_mb,
+		(SELECT coalesce(sum(memory_mb), 0) FROM servers WHERE status IN ('running', 'starting') AND node_id = ANY($1)) AS memory_mb,
 		(SELECT count(DISTINCT owner_id) FROM nodes WHERE revoked_at IS NULL) AS owners,
 		(SELECT count(*) FROM relays) AS relays,
 		(SELECT count(*) FROM user_plans WHERE expires_at IS NULL OR expires_at > now()) AS holders,
-		(SELECT count(*) FROM user_plans WHERE expires_at BETWEEN now() AND now() + interval '7 days') AS due_soon`)
+		(SELECT count(*) FROM user_plans WHERE expires_at BETWEEN now() AND now() + interval '7 days') AS due_soon`, a.hub.connected())
 	o, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[overview])
 	if err != nil {
 		return err
@@ -144,9 +142,7 @@ func (a *api) filters(r *http.Request) (f filters, err error) {
 		}
 		f.online = &on
 	}
-	a.hub.mu.Lock()
-	defer a.hub.mu.Unlock()
-	f.connected = slices.Collect(maps.Keys(a.hub.nodes))
+	f.connected = a.hub.connected()
 	return f, nil
 }
 
@@ -190,10 +186,10 @@ func (a *api) allServers(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return adminList(a, `SELECT id, owner_id, node_id, name, loader, game_version, status, memory_mb, relay, created_at
-		FROM servers WHERE id < $1 AND ($3 = '' OR strpos(lower(name), lower($3)) > 0) AND ($4 = '' OR status = ANY(string_to_array($4, ',')))
+	return adminList(a, `SELECT id, owner_id, node_id, name, loader, game_version, `+shownStatus("$7")+`, memory_mb, relay, created_at
+		FROM servers WHERE id < $1 AND ($3 = '' OR strpos(lower(name), lower($3)) > 0) AND ($4 = '' OR `+shownStatus("$7")+` = ANY(string_to_array($4, ',')))
 		AND ($5::uuid IS NULL OR owner_id = $5) AND ($6::uuid IS NULL OR node_id = $6)
-		ORDER BY id DESC LIMIT $2`, func(s adminServer) uuid.UUID { return s.ID }, f.q, f.status, f.owner, f.node)(w, r)
+		ORDER BY id DESC LIMIT $2`, func(s adminServer) uuid.UUID { return s.ID }, f.q, f.status, f.owner, f.node, f.connected)(w, r)
 }
 
 func (a *api) listPayments(w http.ResponseWriter, r *http.Request) error {

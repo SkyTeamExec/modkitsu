@@ -30,6 +30,7 @@
 		{ href: '/', label: 'Home', icon: 'home' },
 		{ href: '/search', label: 'Explore', icon: 'search' },
 		{ href: '/charts', label: 'Charts', icon: 'charts' },
+		{ href: '/server-list', label: 'Servers', icon: 'globe' },
 		{ href: '/launcher', label: 'Launcher', icon: 'download' }
 	];
 	const types: Entry[] = Object.entries(TYPES).map(([type, { many }]) => ({
@@ -75,7 +76,6 @@
 	);
 	const more: Entry[] = [
 		{ href: '/about', label: 'About', icon: 'fox' },
-		{ href: '/server-list', label: 'Server list', icon: 'server' },
 		{ href: '/news', label: 'News', icon: 'flag' },
 		{ href: '/changelog', label: 'Changelog', icon: 'calendar' },
 		{ href: '/creators', label: 'For creators', icon: 'upload' },
@@ -120,6 +120,7 @@
 		const type = page.url.searchParams.get('type');
 		// Reached from the servers, and not listed by themselves.
 		if (/^\/nodes(\/|$)/.test(page.url.pathname)) return '/servers/nodes';
+		if (page.url.pathname.startsWith('/play/')) return '/server-list';
 		return page.url.pathname + (page.url.pathname === '/search' && type ? `?type=${type}` : '');
 	});
 	const current = (href: string) =>
@@ -156,6 +157,7 @@
 		const at = page.url.pathname;
 		return [
 			project && `project.${project.id}`,
+			page.data.topic as string | undefined,
 			staff.length && at.startsWith('/moderation') && 'moderation',
 			data.user?.role === 'admin' && at.startsWith('/admin/fleet') && 'fleet'
 		]

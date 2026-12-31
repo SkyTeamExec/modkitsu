@@ -27,6 +27,7 @@
 			);
 		if (may.has('startup')) list.push([`${at}/game`, 'Game settings']);
 		if (may.has('backup.create')) list.push([`${at}/snapshots`, 'Snapshots']);
+		list.push([`${at}/page`, 'Public page']);
 		if (may.has('members')) list.push([`${at}/members`, 'Members']);
 		return [...list, [`${at}/settings`, 'Settings'] as [string, string]];
 	});

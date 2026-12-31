@@ -1569,6 +1569,8 @@ type Fleet = {
 	/** Of the person who looks: everybody has the same plan here. */
 	invoices: Schemas['fleetInvoice'][];
 	renews: boolean;
+	/** What owners say of their servers, by the id. */
+	pages: Map<string, Partial<Schemas['ServerPage']>>;
 	/** By the id of the server. */
 	snapshots: Map<string, Schemas['serverSnapshots']>;
 };
@@ -1598,6 +1600,7 @@ const newServer = (owner: string, node: string, more: Partial<Host>): Host => ({
 	...{ loader: 'paper', game_version: '1.21.4', build: '232', runtime: 'native', memory_mb: 2048 },
 	...{ cpu_percent: 0, disk_mb: 0, port: 25565, properties: {}, auto_restart: true, relay: false },
 	...{ status: 'stopped', error: '', memory_used_mb: 0, disk_used_mb: 1460, snapshots: null },
+	...{ code: hash(newId()).slice(0, 12), public: false, online_mode: true, players: 0, players_most: 20 },
 	created_at: now(),
 	...more
 });
@@ -1634,7 +1637,8 @@ function fleet(): Fleet {
 	const servers = [
 		newServer(kitsune.id, node.id, {
 			...{ name: 'Kebun', properties: { motd: 'Hello' }, relay: true },
-			...{ status: 'running', memory_used_mb: 1210 }
+			...{ status: 'running', memory_used_mb: 1210, loader: 'fabric', build: '0.16.10' },
+			...{ code: 'a1b2c3d4e5f6', public: true, online_mode: false, players: 3 }
 		}),
 		newServer(kitsune.id, node.id, {
 			...{ name: 'Copper Valley', loader: 'fabric', memory_mb: 4096, port: 25566, build: '0.16.10' }
@@ -1744,6 +1748,20 @@ function fleet(): Fleet {
 			...{ id: newId(), plan_id: plans[1]!.id, plan: 'Village', cents: 500, period_months: 1, status },
 			...{ due_at: days(due), created_at: days(made), paid_at: status === 'paid' ? days(due) : null }
 		})),
+		pages: new Map([
+			[
+				servers[0]!.id,
+				{
+					title: 'Kebun, the slow farm',
+					description:
+						'A small world where everybody has a garden. Bring seeds, not swords.\n\nNew people start at the harbour and get a plot from whoever is there.',
+					...{ discord: 'https://discord.gg/sample', website: 'https://kebun.example.net/' },
+					links: ['https://www.youtube.com/@sample'],
+					player_names: ['kitsune', 'maple', 'Notch'],
+					...{ since: days(-2.3), country: 'ID', location: 'Jakarta' }
+				}
+			]
+		]),
 		snapshots: new Map()
 	};
 	// One that is there from the beginning, and one put there by hand.
@@ -2169,6 +2187,110 @@ on('GET', '/v1/loaders/{id}/versions', () => ({
 }));
 on('GET', '/v1/listings', () => all([]));
 
+/** What others see of a server, and whether whoever looks may join. */
+const pageOf = (s: Host, viewer?: Person): Schemas['ServerPage'] => {
+	const { members, pages } = fleet();
+	const running = s.status === 'running';
+	const mine = s.owner_id === viewer?.id || !!members.get(s.id)?.some((m) => m.user_id === viewer?.id);
+	const page = {
+		...{ title: s.name, description: '', address: '', discord: '', website: '', links: [], hidden: false },
+		...{ icon: '', banner: '', player_names: [], since: null, country: '', location: '', ...pages.get(s.id) }
+	};
+	return {
+		...{ id: s.id, code: s.code, public: s.public, owner_id: s.owner_id, online_mode: s.online_mode },
+		...{ loader: s.loader, game_version: s.game_version, relay: s.relay, running },
+		...{ players: running ? s.players : 0, players_most: running ? s.players_most : 0 },
+		...page,
+		...(!running && { player_names: [], since: null }),
+		may_join: mine || (s.public && !page.hidden)
+	};
+};
+const coded = (code: string | undefined) => {
+	const found = fleet().servers.find((s) => s.code === code);
+	if (!found) throw missing();
+	return found;
+};
+on('GET', '/v1/play', ({ query, viewer }) =>
+	all(
+		fleet()
+			.servers.map((s) => pageOf(s, viewer))
+			.filter(
+				(p) =>
+					p.public &&
+					!p.hidden &&
+					p.running &&
+					p.title.toLowerCase().includes((query.get('q') ?? '').toLowerCase()) &&
+					(!query.get('accounts') || p.online_mode === (query.get('accounts') === 'microsoft'))
+			)
+	)
+);
+on('GET', '/v1/play/{code}', ({ ids, viewer }) => pageOf(coded(ids[0]), viewer));
+on('GET', '/v1/play/{code}/mods', ({ ids }) => {
+	coded(ids[0]);
+	const none = {
+		source: '' as const,
+		project_id: '',
+		version_id: '',
+		title: '',
+		icon: '',
+		slug: '',
+		version: ''
+	};
+	const listed = offered('mod').slice(0, 3);
+	return {
+		items: [
+			...listed.map((c, i) => {
+				const { file, title, icon, version, project_id, version_id } = contentOf(c) as unknown as Record<
+					string,
+					string
+				>;
+				return {
+					...{ ...none, file: file!, size: 210_000 + i, sha512: hash(file!).padEnd(128, '0') },
+					...{
+						source: 'modkitsu' as const,
+						project_id: project_id!,
+						version_id: version_id!,
+						title: title!,
+						icon: icon!
+					},
+					...{
+						version: version!,
+						client_side: i === 2 ? 'unsupported' : 'required',
+						url: '/v1/versions/sample/download'
+					}
+				};
+			}),
+			{ ...none, file: 'garden-tweaks.jar', size: 48_213, sha512: '0'.repeat(128), client_side: '', url: '' }
+		]
+	} as never;
+});
+on('GET', '/v1/servers/{id}/page', (call) => pageOf(server(call), call.viewer));
+on('PUT', '/v1/servers/{id}/page', (call) => {
+	const s = server(call);
+	const { public: open, ...page } = call.body;
+	check(!open || page.title, 'invalid_title', 'a public server needs a title');
+	check(!open || page.description, 'invalid_description', 'a public server needs a description');
+	check(!open || s.relay || page.address, 'address_required', 'say at which address players join');
+	s.public = open;
+	fleet().pages.set(s.id, { ...fleet().pages.get(s.id), ...page });
+	return pageOf(s, call.viewer);
+});
+on('POST', '/v1/servers/{id}/page/code', (call) => {
+	const s = server(call);
+	s.code = hash(newId()).slice(0, 12);
+	return pageOf(s, call.viewer);
+});
+on('PATCH', '/v1/admin/fleet/servers/{id}', (call) => {
+	run(call);
+	const s = server(call);
+	fleet().pages.set(s.id, { ...fleet().pages.get(s.id), ...call.body });
+});
+on('DELETE', '/v1/servers/{id}/pictures/{kind}', (call) => {
+	const s = server(call);
+	fleet().pages.set(s.id, { ...fleet().pages.get(s.id), [call.ids[1]!]: '' });
+	return pageOf(s, call.viewer);
+});
+
 /** For administrators only. */
 const run = (call: Call | Call<never>) => (staff(call, 'admin'), fleet());
 on('GET', '/v1/admin/fleet/settings', (call) => ({ open: run(call).open }));
@@ -2305,6 +2427,20 @@ on('DELETE', '/v1/admin/fleet/relays/{id}', (call) => without(run(call).relays, 
 
 /** What no table of JSON answers fits: the console, which stays open, and files as they are. */
 async function hosted(request: Request, url: URL, viewer?: Person): Promise<Response | undefined> {
+	const drawn = /^\/v1\/play\/[^/]+\/pictures\/(?:icon|banner)$/.test(url.pathname);
+	const blob = drawn && db.blobs.get(url.searchParams.get('v') ?? '');
+	if (drawn && !blob) throw missing();
+	if (blob) return new Response(blob as Uint8Array<ArrayBuffer>);
+	const [, pictured, kind] = /^\/v1\/servers\/([^/]+)\/pictures\/(icon|banner)$/.exec(url.pathname) ?? [];
+	if (pictured && request.method === 'PUT') {
+		const s = fleet().servers.find((x) => x.id === pictured);
+		if (!s) throw missing();
+		const data = new Uint8Array(await request.arrayBuffer());
+		db.blobs.set(hash(data), data);
+		const at = `/v1/play/${s.code}/pictures/${kind}?v=${hash(data)}`;
+		fleet().pages.set(s.id, { ...fleet().pages.get(s.id), [kind!]: at });
+		return Response.json(pageOf(s, viewer));
+	}
 	const [, id, what] =
 		/^\/v1\/servers\/([^/]+)\/(console|files\/content|snapshots\/[^/]+\/content)$/.exec(url.pathname) ?? [];
 	if (!id || (what === 'console' && request.method !== 'GET')) return;

@@ -100,6 +100,21 @@ export function leaveFor(url: string) {
 	link.remove();
 }
 
+/** Opens the page of the server in the launcher. A browser does not say whether there is one, but then
+ * it asks or gives way, and this page is not in front any more. Without one, `missing` is next. */
+export function inLauncher(code: string, missing: () => void) {
+	const given = new AbortController();
+	const { signal } = given;
+	addEventListener('blur', () => given.abort(), { signal });
+	document.addEventListener('visibilitychange', () => given.abort(), { signal });
+	const timer = setTimeout(() => {
+		given.abort();
+		missing();
+	}, 2500);
+	signal.addEventListener('abort', () => clearTimeout(timer));
+	leaveFor(`modkitsu://server/${code}`);
+}
+
 /**
  * For `{@attach}`: loads again every few seconds while the page is in view. Once a minute is enough
  * while changes are heard of as they happen.

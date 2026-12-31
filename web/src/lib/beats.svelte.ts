@@ -21,6 +21,11 @@ function take(id: string, news: object, sample?: Sample) {
 	if (had.length > 360) had.shift();
 }
 hear((topic, data) => {
+	// Who is on a server that everybody may look at.
+	if (topic === 'servers' || topic.startsWith('server.')) {
+		const { id, ...news } = data as { id: string };
+		return take(id, news);
+	}
 	if (topic !== 'user') return;
 	const { node, servers } = data as Heard;
 	if (node) take(node.id, { usage: node.usage, online: true }, node.sample);

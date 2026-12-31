@@ -12,6 +12,7 @@ data. The services need Go 1.27 and Docker. [docs/development.md](docs/developme
 
 ```sh
 go build ./... && go vet ./... && go test -race ./...          # services
+go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run
 cd web && bun run check && bun run lint && bun run test        # website
 ```
 

@@ -46,6 +46,11 @@ type gameServer struct {
 	Error       string            `json:"error"`
 	MemoryUsed  int               `json:"memory_used_mb" db:"memory_used_mb"`
 	DiskUsed    int               `json:"disk_used_mb" db:"disk_used_mb"`
+	Code        string            `json:"code"` // of its invitation
+	Public      bool              `json:"public"`
+	OnlineMode  bool              `json:"online_mode"`
+	Players     int               `json:"players"`
+	PlayersMost int               `json:"players_most"`
 	// Snapshots is when the node makes some by itself; null: never.
 	Snapshots *nodeproto.SnapshotRule `json:"snapshots"`
 	CreatedAt time.Time               `json:"created_at"`
@@ -53,7 +58,8 @@ type gameServer struct {
 }
 
 const serverColumns = `id, owner_id, node_id, name, loader, game_version, build, runtime, memory_mb, cpu_percent, disk_mb, port,
-	properties, auto_restart, relay, status, error, memory_used_mb, disk_used_mb, snapshots, created_at, install`
+	properties, auto_restart, relay, status, error, memory_used_mb, disk_used_mb, snapshots, created_at, install,
+	code, public, online_mode, players, players_most`
 
 // shownStatus is the status in SQL as people see it: what ran when its node went
 // away may run or not. connected is the parameter with the nodes that are there.
@@ -237,7 +243,7 @@ func (a *api) createServer(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s := gameServer{ID: id, OwnerID: me, Permissions: ownerPermissions(), NodeID: in.NodeID, Name: *in.Name, Loader: in.Loader, GameVersion: in.GameVersion, Build: build, Install: installed,
-		Runtime: in.Runtime, MemoryMB: *in.MemoryMB, Port: in.Port, Properties: map[string]string{}, AutoRestart: true, Status: "installing"}
+		Runtime: in.Runtime, MemoryMB: *in.MemoryMB, Port: in.Port, Properties: map[string]string{}, AutoRestart: true, Status: "installing", OnlineMode: true}
 	if in.CPUPercent != nil {
 		s.CPUPercent = *in.CPUPercent
 	}
@@ -271,9 +277,9 @@ func (a *api) createServer(w http.ResponseWriter, r *http.Request) error {
 		}
 		err := tx.QueryRow(ctx, `INSERT INTO servers (id, node_id, owner_id, name, loader, game_version, build, runtime,
 			memory_mb, cpu_percent, port, properties, auto_restart, relay, install, snapshots, eula_accepted_by, disk_mb)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $3, $17) RETURNING created_at`,
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $3, $17) RETURNING created_at, code`,
 			s.ID, s.NodeID, me, s.Name, s.Loader, s.GameVersion, s.Build, s.Runtime, s.MemoryMB, s.CPUPercent, s.Port,
-			s.Properties, s.AutoRestart, s.Relay, s.Install, s.Snapshots, s.DiskMB).Scan(&s.CreatedAt)
+			s.Properties, s.AutoRestart, s.Relay, s.Install, s.Snapshots, s.DiskMB).Scan(&s.CreatedAt, &s.Code)
 		if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.Code == "23505" {
 			return httpx.Conflict("port_taken", "another server on this node uses this port")
 		}
@@ -302,7 +308,8 @@ func (a *api) createServer(w http.ResponseWriter, r *http.Request) error {
 
 // myServer reads the server of the path for someone who has need on it. Those
 // without any role there are told it does not exist.
-func (a *api) myServer(r *http.Request, need string) (s gameServer, err error) {
+// serverAt is the server in the path, with what whoever asks may do to it.
+func (a *api) serverAt(r *http.Request) (s gameServer, err error) {
 	if err := a.open(r); err != nil {
 		return s, err
 	}
@@ -318,16 +325,37 @@ func (a *api) myServer(r *http.Request, need string) (s gameServer, err error) {
 	if err != nil {
 		return s, err
 	}
-	if s.Permissions, err = a.permissions(r.Context(), s, caller(r).UserID); err != nil {
-		return s, err
-	}
+	s.Permissions, err = a.permissions(r.Context(), s, caller(r).UserID)
+	return s, err
+}
+
+func (a *api) myServer(r *http.Request, need string) (gameServer, error) {
+	s, err := a.serverAt(r)
 	switch {
+	case err != nil:
+		return s, err
 	case len(s.Permissions) == 0:
 		return s, httpx.ErrNotFound
 	case need != "" && !slices.Contains(s.Permissions, need):
 		return s, errForbidden
 	}
 	return s, nil
+}
+
+// joinable is the server in the path for somebody who may join it, as one of its people or because it is public.
+func (a *api) joinable(r *http.Request) (gameServer, error) {
+	s, err := a.serverAt(r)
+	if err != nil {
+		return s, err
+	}
+	may, err := a.mayJoin(r.Context(), s, caller(r).UserID)
+	switch {
+	case err != nil || may:
+		return s, err
+	case len(s.Permissions) == 0:
+		return s, httpx.ErrNotFound
+	}
+	return s, errForbidden
 }
 
 func (a *api) listServers(w http.ResponseWriter, r *http.Request) error {
@@ -629,6 +657,9 @@ func (a *api) installed(ctx context.Context, r nodeproto.Result) error {
 }
 
 // states takes what a node says its servers are doing. It speaks only for its own.
+// playerName is what the game allows; a server may claim anything.
+var playerName = regexp.MustCompile(`^[A-Za-z0-9_]{1,16}$`)
+
 func (a *api) states(ctx context.Context, node uuid.UUID, servers []nodeproto.ServerState, samples map[uuid.UUID]*sample) error {
 	for _, s := range servers {
 		if !slices.Contains([]string{nodeproto.Stopped, nodeproto.Starting, nodeproto.Running, nodeproto.Stopping, nodeproto.Crashed}, s.Status) {
@@ -645,11 +676,23 @@ func (a *api) states(ctx context.Context, node uuid.UUID, servers []nodeproto.Se
 		if s.Reason == nodeproto.DiskFull {
 			why = "It filled the storage it was given, so it was stopped. Delete files, or give it more storage."
 		}
-		var told, news bool
+		in := nodeproto.Players{}
+		if s.Players != nil && s.Status == nodeproto.Running {
+			in = nodeproto.Players{Online: max(s.Players.Online, 0), Most: max(s.Players.Most, 0)}
+			for _, name := range s.Players.Names {
+				if playerName.MatchString(name) && len(in.Names) < 12 {
+					in.Names = append(in.Names, name)
+				}
+			}
+		}
+		in.Names = append([]string{}, in.Names...)
+		var told, news, moved, public bool
 		err := a.pool.QueryRow(ctx, `UPDATE servers SET status = $3, memory_used_mb = $4, error = $5, disk_used_mb = $6,
+			online_mode = $7, players = $8, players_most = $9, player_names = $10, since = $11,
 			crash_told_at = CASE WHEN $3 = 'running' AND crash_told_at < now() - interval '10 minutes' THEN NULL ELSE crash_told_at END
-			WHERE id = $1 AND node_id = $2 AND status NOT IN ('installing', 'failed') RETURNING crash_told_at IS NOT NULL, old.status <> new.status`,
-			s.ID, node, s.Status, max(s.MemoryMB, 0), why, max(s.DiskMB, 0)).Scan(&told, &news)
+			WHERE id = $1 AND node_id = $2 AND status NOT IN ('installing', 'failed') RETURNING crash_told_at IS NOT NULL, old.status <> new.status,
+				(old.players, old.player_names) IS DISTINCT FROM (new.players, new.player_names), public AND NOT hidden`,
+			s.ID, node, s.Status, max(s.MemoryMB, 0), why, max(s.DiskMB, 0), s.OnlineMode, in.Online, in.Most, in.Names, s.Since).Scan(&told, &news, &moved, &public)
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
 		}
@@ -658,6 +701,17 @@ func (a *api) states(ctx context.Context, node uuid.UUID, servers []nodeproto.Se
 		}
 		if news {
 			event.Changed(ctx, a.viewers(ctx, s.ID)...)
+		}
+		if news || moved {
+			// Who comes and goes is said outright: thousands may look at the list.
+			var data any
+			if !news {
+				data = map[string]any{"id": s.ID, "players": in.Online, "players_most": in.Most, "player_names": in.Names}
+			}
+			event.Tell(ctx, "server."+s.ID.String(), data)
+			if public {
+				event.Tell(ctx, event.LiveServers, data)
+			}
 		}
 		now := sample{At: time.Now(), CPU: s.CPUPercent, MemoryMB: max(s.MemoryMB, 0), DiskMB: max(s.DiskMB, 0)}
 		if s.Traffic != nil {

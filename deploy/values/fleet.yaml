@@ -1,7 +1,7 @@
 image:
   repository: ghcr.io/skyteamexec/modkitsu/fleet
   tag: dev
-paths: [/v1/agent, /v1/relay, /agent.sh, /agent, /v1/listings, /v1/nodes, /v1/servers, /v1/loaders, /v1/commands, /v1/me/plan, /v1/me/subscription, /v1/me/invoices, /v1/plans, /v1/billing, /v1/me/server-invitations, /v1/admin/fleet]
+paths: [/v1/agent, /v1/relay, /agent.sh, /agent, /v1/listings, /v1/nodes, /v1/servers, /v1/play, /v1/loaders, /v1/commands, /v1/me/plan, /v1/me/subscription, /v1/me/invoices, /v1/plans, /v1/billing, /v1/me/server-invitations, /v1/admin/fleet]
 upstreams: [catalog, search]
 grpcPort: 9090
 tls: true

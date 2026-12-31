@@ -336,6 +336,7 @@ func (m modrinth) updates(ctx context.Context, items []held, game string, loader
 
 // known is what a file is.
 type known struct {
+	Source  string         `json:"source"`
 	SHA512  string         `json:"sha512"`
 	Project content        `json:"project"`
 	Version contentVersion `json:"version"`
@@ -362,7 +363,7 @@ func (m modrinth) lookup(ctx context.Context, sums []string) ([]known, error) {
 	var out []known
 	for sum, v := range found {
 		if p, ok := projects[v.ProjectID]; ok {
-			out = append(out, known{sum, p, v.version()})
+			out = append(out, known{SHA512: sum, Project: p, Version: v.version()})
 		}
 	}
 	return out, nil

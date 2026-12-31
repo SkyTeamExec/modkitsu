@@ -163,6 +163,8 @@ func (h Host) Files(ctx context.Context, op nodeproto.FileOp) (any, error) {
 	switch op.Op {
 	case "list":
 		return list(root, op.Path)
+	case "sums":
+		return h.sums(root, op.Path)
 	case "mkdir":
 		p, err := below(op.Path)
 		if err != nil {

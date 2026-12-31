@@ -30,6 +30,8 @@ type serverBeat struct {
 	ID       uuid.UUID `json:"id"`
 	Status   string    `json:"status"`
 	MemoryMB int       `json:"memory_used_mb"`
+	Players  int       `json:"players"`
+	Most     int       `json:"players_most"`
 	Sample   *sample   `json:"sample,omitempty"`
 }
 
@@ -40,7 +42,7 @@ func (a *api) tellBeat(ctx context.Context, node uuid.UUID, usage *nodeproto.Usa
 		slog.WarnContext(ctx, "open pages get no figures", "error", err)
 		return
 	}
-	rows, _ := a.pool.Query(ctx, `SELECT s.id, s.owner_id, s.status, s.memory_used_mb,
+	rows, _ := a.pool.Query(ctx, `SELECT s.id, s.owner_id, s.status, s.memory_used_mb, s.players, s.players_most,
 			m.user_id, coalesce(m.role, ''), coalesce(m.granted, '{}'), coalesce(m.revoked, '{}')
 		FROM servers s LEFT JOIN members m ON m.scope_id IN (s.id, s.node_id) AND m.accepted_at IS NOT NULL
 		WHERE s.node_id = $1 ORDER BY s.id`, node)
@@ -53,7 +55,7 @@ func (a *api) tellBeat(ctx context.Context, node uuid.UUID, usage *nodeproto.Usa
 	var user *uuid.UUID
 	var role string
 	var granted, revoked []string
-	_, err := pgx.ForEachRow(rows, []any{&s.ID, &its, &s.Status, &s.MemoryMB, &user, &role, &granted, &revoked}, func() error {
+	_, err := pgx.ForEachRow(rows, []any{&s.ID, &its, &s.Status, &s.MemoryMB, &s.Players, &s.Most, &user, &role, &granted, &revoked}, func() error {
 		if len(servers) == 0 || servers[len(servers)-1].ID != s.ID {
 			servers = append(servers, s)
 			have[who{its, s.ID}] = ownerPermissions()

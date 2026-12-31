@@ -140,7 +140,7 @@ func TestSkins(t *testing.T) {
 	id := c.want(t, "GET", "/v1/me", "", 200, "").s("id")
 	a.client().want(t, "GET", "/v1/users/"+id+"/skin", "", 404, "not_found")
 	for name, body := range map[string]string{
-		"not a picture": "<svg/>", "a photo": picture(t, 600, 300), "nearly": skinFile(t, 64, 63), "too large": skinFile(t, 128, 128), "cut off": skinFile(t, 64, 64)[:150],
+		"not a picture": "<svg/>", "a photo": drawn(t, 600, 300), "nearly": skinFile(t, 64, 63), "too large": skinFile(t, 128, 128), "cut off": skinFile(t, 64, 64)[:150],
 	} {
 		if r := c.do(t, "POST", "/v1/me/skins?name=x&slim=false", body); r.status != 422 || r.s("code") != "invalid_skin" {
 			t.Errorf("%s = %d %s", name, r.status, r.raw)

@@ -108,7 +108,7 @@ func (a *api) agent(w http.ResponseWriter, r *http.Request) error {
 	// The request context says nothing once the connection is hijacked.
 	ctx := context.WithoutCancel(r.Context())
 
-	node, err := a.signIn(ctx, c)
+	node, err := a.signIn(ctx, c, countryOf(r))
 	if err != nil {
 		slog.InfoContext(ctx, "agent refused", "error", err)
 		_ = c.Close(websocket.StatusPolicyViolation, "not signed in")
@@ -164,7 +164,7 @@ func (a *api) agent(w http.ResponseWriter, r *http.Request) error {
 	}
 }
 
-func (a *api) signIn(ctx context.Context, c *websocket.Conn) (uuid.UUID, error) {
+func (a *api) signIn(ctx context.Context, c *websocket.Conn, country string) (uuid.UUID, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	nonce := make([]byte, 32)
@@ -192,7 +192,7 @@ func (a *api) signIn(ctx context.Context, c *websocket.Conn) (uuid.UUID, error) 
 		_ = c.Close(nodeproto.RevokedStatus, "removed")
 		return uuid.Nil, errors.New("removed node")
 	}
-	if _, err := a.pool.Exec(ctx, "UPDATE nodes SET info = $2, last_seen_at = now() WHERE id = $1", *m.NodeID, m.Hello); err != nil {
+	if _, err := a.pool.Exec(ctx, "UPDATE nodes SET info = $2, last_seen_at = now(), country = $3 WHERE id = $1", *m.NodeID, m.Hello, country); err != nil {
 		return uuid.Nil, err
 	}
 	return *m.NodeID, wsjson.Write(ctx, c, nodeproto.Message{Type: nodeproto.TypeWelcome})

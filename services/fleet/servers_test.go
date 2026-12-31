@@ -96,6 +96,8 @@ type fakeNode struct {
 	typed  []chan string // open console streams
 	files  map[string][]byte
 	shots  []nodeproto.Snapshot
+	in     *nodeproto.Players
+	mods   []nodeproto.FileSum
 	jars   map[string]bool // what is in the folder of mods or plugins; nil: there is no such folder
 }
 
@@ -192,6 +194,9 @@ func (n *fakeNode) handle(_ context.Context, c nodeproto.Command) (any, error) {
 		if op.From != nil && op.From.SHA512 == "damaged" {
 			return nil, errors.New("the download does not match its hash")
 		}
+		if op.Op == "sums" {
+			return n.mods, nil
+		}
 		switch folder, name, _ := strings.Cut(op.Path, "/"); {
 		case folder != "plugins" && op.Op != "delete":
 		case op.Op == "list" && n.jars == nil:
@@ -246,7 +251,10 @@ func (n *fakeNode) usage() (u nodeproto.Usage) {
 	defer n.mu.Unlock()
 	u.DiskTotalMB, u.DiskFreeMB = 20_000, 10_000
 	for id, s := range n.state {
-		state := nodeproto.ServerState{ID: id, Status: s, MemoryMB: 100, Reason: n.reason}
+		state := nodeproto.ServerState{ID: id, Status: s, MemoryMB: 100, Reason: n.reason, Players: n.in}
+		if s == nodeproto.Running {
+			state.Since = new(time.Date(2026, 12, 31, 8, 0, 0, 0, time.UTC))
+		}
 		if s == nodeproto.Crashed {
 			state.Reason = nodeproto.CrashMemory
 		}

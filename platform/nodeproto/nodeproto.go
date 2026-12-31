@@ -117,6 +117,19 @@ type ServerState struct {
 	Traffic *Traffic `json:"traffic,omitempty"`
 	// Reason is why it crashed, CrashMemory or CrashError, or DiskFull while it may not run for that; else empty.
 	Reason string `json:"reason,omitempty"`
+	// Since is when it was started; nil while it does not run.
+	Since *time.Time `json:"since,omitempty"`
+	// Players is what it tells everybody who asks; nil until it answers.
+	Players *Players `json:"players,omitempty"`
+	// OnlineMode is whether only accounts of Microsoft may join.
+	OnlineMode bool `json:"online_mode"`
+}
+
+// Players are those in a server. Names are at most the twelve that a server tells.
+type Players struct {
+	Online int      `json:"online"`
+	Most   int      `json:"most"`
+	Names  []string `json:"names,omitempty"`
 }
 
 // Traffic counts bytes.
@@ -221,8 +234,9 @@ type Console struct {
 }
 
 // FileOp is one operation of the file manager. Paths are relative to the server's
-// folder. Op is "list", "mkdir", "rename", "copy", "delete", "zip", "unzip" or "fetch",
-// which only fleet asks for: a mod or plugin that the node downloads itself.
+// folder. Op is "list", "mkdir", "rename", "copy", "delete", "zip", "unzip", or one of two that
+// only fleet asks for: "fetch", a mod or plugin that the node downloads itself, and "sums", which
+// answers with a FileSum for each file of a folder.
 type FileOp struct {
 	ID    uuid.UUID `json:"id"`
 	Op    string    `json:"op"`
@@ -239,6 +253,15 @@ type FileEntry struct {
 	Link     bool      `json:"link,omitempty"`
 	Size     int64     `json:"size"`
 	Modified time.Time `json:"modified"`
+}
+
+// FileSum is what a file is recognised by.
+type FileSum struct {
+	Name   string `json:"name"`
+	Size   int64  `json:"size"`
+	SHA512 string `json:"sha512"`
+	// Fingerprint is how CurseForge names it: MurmurHash2 of all but white space.
+	Fingerprint uint32 `json:"fingerprint"`
 }
 
 // Transfer moves one file through ModKitsu without it being stored there.

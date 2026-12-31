@@ -230,7 +230,7 @@ type entry struct {
 // joinServer gives whoever may play a ticket and the relays to use it at, the
 // least busy first. The launcher adds its own way to each and takes the shortest.
 func (a *api) joinServer(w http.ResponseWriter, r *http.Request) error {
-	s, err := a.myServer(r, permJoin)
+	s, err := a.joinable(r)
 	if err != nil {
 		return err
 	}
@@ -300,11 +300,11 @@ func (a *api) redeem(ctx context.Context, relay uuid.UUID, m nodeproto.RelayMess
 		return out, err
 	}
 	// Someone may have lost their role since they got the ticket.
-	may, err := a.permissions(ctx, gameServer{ID: t.server, NodeID: s.node, OwnerID: s.owner}, t.user)
+	may, err := a.mayJoin(ctx, gameServer{ID: t.server, NodeID: s.node, OwnerID: s.owner}, t.user)
 	if err != nil {
 		return out, err
 	}
-	if !slices.Contains(may, permJoin) {
+	if !may {
 		return nodeproto.RelayMessage{Error: staleTicket}, nil
 	}
 	draining, err := a.draining(ctx)
@@ -367,6 +367,14 @@ func (h *hub) dropSlot(k uuid.UUID, s slot) {
 // another way.
 const deaf = 15 * time.Second
 
+// countryOf is where a request came from, as Cloudflare says; empty: not known.
+func countryOf(r *http.Request) string {
+	if country := r.Header.Get("CF-IPCountry"); countryCode.MatchString(country) && country != "XX" {
+		return country
+	}
+	return ""
+}
+
 var countryCode = regexp.MustCompile(`^[A-Z]{2}$`)
 
 // serveRelay is the endpoint a relay keeps open.
@@ -378,10 +386,7 @@ func (a *api) serveRelay(w http.ResponseWriter, r *http.Request) error {
 	defer func() { _ = c.CloseNow() }()
 	c.SetReadLimit(4 << 20)
 	ctx := context.WithoutCancel(r.Context())
-	country := r.Header.Get("CF-IPCountry")
-	if !countryCode.MatchString(country) || country == "XX" { // not known
-		country = ""
-	}
+	country := countryOf(r)
 	id, err := a.signInRelay(ctx, c, country)
 	if err != nil {
 		slog.InfoContext(ctx, "relay refused", "error", err)

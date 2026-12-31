@@ -184,3 +184,35 @@ func TestFetchIsCheckedAndStaysInside(t *testing.T) {
 		t.Fatalf("something refused was left: %v", left)
 	}
 }
+
+// The fingerprints are from a plain MurmurHash2 with seed 1, over the bytes that are not white space.
+func TestSums(t *testing.T) {
+	h, id, dir := filesHost(t)
+	if err := os.MkdirAll(filepath.Join(dir, "mods"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	put := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(dir, "mods", name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("a.jar", "jar one")
+	put("b.jar", "PK\x03\x04 mod \r\n\tbytes")
+	put("notes.txt", "x")
+	look := func() []nodeproto.FileSum {
+		out, err := h.Files(context.Background(), nodeproto.FileOp{ID: id, Op: "sums", Path: "mods"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.([]nodeproto.FileSum)
+	}
+	got := look()
+	sum := sha512.Sum512([]byte("jar one"))
+	if len(got) != 2 || got[0].Name != "a.jar" || got[0].SHA512 != hex.EncodeToString(sum[:]) || got[0].Fingerprint != 1806096220 || got[1].Fingerprint != 3582367292 {
+		t.Fatalf("sums: %+v", got)
+	}
+	put("a.jar", "another jar")
+	if again := look(); again[0].SHA512 == got[0].SHA512 {
+		t.Fatal("a changed file kept its old sum")
+	}
+}

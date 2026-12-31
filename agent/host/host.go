@@ -454,7 +454,7 @@ func (h Host) States(ctx context.Context) ([]nodeproto.ServerState, error) {
 
 func (h Host) state(ctx context.Context, id uuid.UUID) (nodeproto.ServerState, error) {
 	out := nodeproto.ServerState{ID: id, Status: nodeproto.Stopped}
-	shown, err := h.systemctl(ctx, "show", unit(id)+".service", "-p", "ActiveState", "-p", "Result", "-p", "ExecMainStatus", "-p", "ControlGroup", "-p", "InvocationID",
+	shown, err := h.systemctl(ctx, "show", unit(id)+".service", "-p", "ActiveState", "-p", "Result", "-p", "ExecMainStatus", "-p", "ControlGroup", "-p", "InvocationID", "-p", "ActiveEnterTimestampMonotonic",
 		"-p", "IPIngressBytes", "-p", "IPEgressBytes")
 	if err != nil {
 		return out, err
@@ -465,7 +465,7 @@ func (h Host) state(ctx context.Context, id uuid.UUID) (nodeproto.ServerState, e
 		property[k] = v
 	}
 	s, err := h.read(id)
-	out.Port, out.DiskMB = s.Port, h.folderMB(id)
+	out.Port, out.DiskMB, out.OnlineMode = s.Port, h.folderMB(id), h.onlineMode(id)
 	if s.DiskMB > 0 && out.DiskMB > s.DiskMB {
 		out.Reason = nodeproto.DiskFull
 		if property["ActiveState"] == "active" {
@@ -503,12 +503,12 @@ func (h Host) state(ctx context.Context, id uuid.UUID) (nodeproto.ServerState, e
 	case "deactivating":
 		out.Status = nodeproto.Stopping
 	case "active":
-		out.Status = nodeproto.Starting
+		out.Status, out.Since = nodeproto.Starting, startedAt(property["ActiveEnterTimestampMonotonic"])
 		// Minecraft says "Done (" when the world is loaded and players may join.
 		// No --lines: before systemd 252 it limits what is searched, not what is found.
 		start := property["InvocationID"]
 		if _, ready := readyStarts.Load(start); ready {
-			out.Status = nodeproto.Running
+			out.Status, out.Players = nodeproto.Running, players(ctx, s.Port)
 			break
 		}
 		args := []string{"--quiet", "--output=cat", "--grep=Done \\(", "_SYSTEMD_INVOCATION_ID=" + start}

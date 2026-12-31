@@ -1078,15 +1078,15 @@ paths:
         default: {$ref: "#/components/responses/problem"}
   /v1/content/lookup:
     post:
-      summary: Identify files of Modrinth by SHA-512
+      summary: Identify files of Modrinth by SHA-512, and of CurseForge by fingerprint
       security: []
       requestBody:
         required: true
         content:
           application/json:
-            schema: {type: object, required: [sha512s], properties: {sha512s: {type: array, minItems: 1, maxItems: 100, items: {type: string, pattern: "^[0-9a-f]{128}$"}}}}
+            schema: {type: object, required: [sha512s], properties: {sha512s: {type: array, minItems: 1, maxItems: 100, items: {type: string, pattern: "^[0-9a-f]{128}$"}}, fingerprints: {type: object, additionalProperties: {type: integer}, description: "by SHA-512: MurmurHash2 of the bytes that are not white space"}}}
       responses:
-        "200": {description: "items: sha512, project and version"}
+        "200": {description: "items: source, sha512, project and version"}
         "422": {description: "invalid hashes"}
         "502": {description: the site does not answer}
         default: {$ref: "#/components/responses/problem"}
@@ -2487,6 +2487,140 @@ paths:
           description: a ticket for one use, and where to use it, the least busy first
           content: {application/json: {schema: {type: object, required: [ticket, expires_at, relays], properties: {ticket: {type: string}, expires_at: {type: string, format: date-time}, relays: {type: array, items: {type: object, required: [id, address, pin, onward_ms], properties: {id: {type: string, format: uuid}, address: {type: string}, pin: {type: string, description: SHA-256 of its certificate}, onward_ms: {type: number, description: how long it takes from there to the server and back}}}}}}}}
         default: {$ref: "#/components/responses/problem"}
+  /v1/servers/{id}/page:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: What others see of the server, for its people
+      security: [{session: []}]
+      responses:
+        "200":
+          description: the page
+          content: {application/json: {schema: {$ref: "#/components/schemas/ServerPage"}}}
+        default: {$ref: "#/components/responses/problem"}
+    put:
+      summary: Say what others see, and whether everybody may join
+      security: [{session: []}]
+      parameters: [{$ref: "#/components/parameters/csrf"}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/ServerAbout"}}}
+      responses:
+        "200":
+          description: the page
+          content: {application/json: {schema: {$ref: "#/components/schemas/ServerPage"}}}
+        "422": {description: "invalid_title, invalid_description, invalid_address, address_required, invalid_discord, invalid_website or invalid_links"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/servers/{id}/page/code:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Make a new invitation; the link before leads nowhere any more
+      security: [{session: []}]
+      parameters: [{$ref: "#/components/parameters/csrf"}]
+      responses:
+        "200":
+          description: the page
+          content: {application/json: {schema: {$ref: "#/components/schemas/ServerPage"}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/servers/{id}/pictures/{kind}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: kind, in: path, required: true, schema: {enum: [icon, banner]}}
+    put:
+      summary: Set the icon (256 by 256) or the banner (1280 by 360); the middle is kept
+      security: [{session: []}]
+      parameters: [{$ref: "#/components/parameters/csrf"}]
+      requestBody:
+        required: true
+        content:
+          image/*:
+            schema: {type: string, format: binary, description: "PNG, JPEG or GIF, at most 1 MiB and 4 megapixels"}
+      responses:
+        "200":
+          description: the page
+          content: {application/json: {schema: {$ref: "#/components/schemas/ServerPage"}}}
+        "413": {description: too large}
+        "422": {description: not such an image}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Remove the picture; a drawn one is shown instead
+      security: [{session: []}]
+      parameters: [{$ref: "#/components/parameters/csrf"}]
+      responses:
+        "200":
+          description: the page
+          content: {application/json: {schema: {$ref: "#/components/schemas/ServerPage"}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/play:
+    get:
+      summary: Public servers that run now, most players first; at most 200
+      security: []
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+        - {name: accounts, in: query, schema: {enum: [any, microsoft]}, description: "any: online-mode is off, so ModKitsu names may join too"}
+      responses:
+        "200":
+          description: the servers
+          content: {application/json: {schema: {type: object, required: [items, next_cursor], properties: {items: {type: array, items: {$ref: "#/components/schemas/ServerPage"}}, next_cursor: {type: [string, "null"]}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/play/{code}:
+    parameters:
+      - {name: code, in: path, required: true, schema: {type: string, maxLength: 64}}
+    get:
+      summary: A server by the code of its invitation, public or not
+      security: []
+      responses:
+        "200":
+          description: the page
+          content: {application/json: {schema: {$ref: "#/components/schemas/ServerPage"}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/play/{code}/mods:
+    parameters:
+      - {name: code, in: path, required: true, schema: {type: string, maxLength: 64}}
+    get:
+      summary: The mods in the server's folder, recognised by content
+      security: []
+      responses:
+        "200":
+          description: the mods; an empty source means that ModKitsu, Modrinth and CurseForge do not know the file
+          content: {application/json: {schema: {type: object, required: [items, next_cursor], properties: {items: {type: array, items: {$ref: "#/components/schemas/ServerMod"}}, next_cursor: {type: [string, "null"]}}}}}
+        "409": {description: "node_offline: its machine is not connected"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/play/{code}/mods/{sha512}/content:
+    parameters:
+      - {name: code, in: path, required: true, schema: {type: string, maxLength: 64}}
+      - {name: sha512, in: path, required: true, schema: {type: string, pattern: "^[0-9a-f]{128}$"}}
+    get:
+      summary: A mod that no site knows, straight from the server; for whoever may join it
+      security: [{session: []}]
+      responses:
+        "200": {description: the file, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/play/{code}/pictures/{kind}:
+    get:
+      summary: The icon or banner of a server
+      security: []
+      parameters:
+        - {name: code, in: path, required: true, schema: {type: string, maxLength: 64}}
+        - {name: kind, in: path, required: true, schema: {enum: [icon, banner]}}
+        - {name: v, in: query, schema: {type: string}, description: "as in icon and banner; with it the answer may be cached for good"}
+      responses:
+        "200": {description: a JPEG, content: {image/jpeg: {schema: {type: string, format: binary}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/fleet/servers/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    patch:
+      summary: Take a server off the public list, or let it back
+      security: [{session: []}]
+      parameters: [{$ref: "#/components/parameters/csrf"}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [hidden], properties: {hidden: {type: boolean}}}}}
+      responses:
+        "204": {description: done}
+        default: {$ref: "#/components/responses/problem"}
   /v1/relay/enroll:
     post:
       summary: For the relay only, register its keys
@@ -3046,9 +3180,65 @@ paths:
         "404": {description: not found}
 components:
   schemas:
+    ServerAbout:
+      type: object
+      required: [public, title, description]
+      properties:
+        public: {type: boolean}
+        title: {type: string, maxLength: 80}
+        description: {type: string, maxLength: 2000}
+        address: {type: string, description: "where players join without the relay; empty for those who may not"}
+        discord: {type: string, description: an invitation of Discord}
+        website: {type: string}
+        links: {type: array, maxItems: 5, items: {type: string}}
+    ServerPage:
+      type: object
+      required: [id, code, public, title, description, address, discord, website, links, hidden, owner_id, icon, banner, loader, game_version, online_mode, relay, running, players, players_most, player_names, since, country, location, may_join]
+      properties:
+        id: {type: string, format: uuid}
+        code: {type: string}
+        public: {type: boolean}
+        title: {type: string, maxLength: 80}
+        description: {type: string, maxLength: 2000}
+        address: {type: string, description: "where players join without the relay; empty for those who may not"}
+        discord: {type: string, description: an invitation of Discord}
+        website: {type: string}
+        links: {type: array, maxItems: 5, items: {type: string}}
+        hidden: {type: boolean, description: an admin took it off the list}
+        owner_id: {type: string, format: uuid}
+        icon: {type: string, description: "a path on this host, or empty"}
+        banner: {type: string, description: "a path on this host, or empty"}
+        loader: {type: string}
+        game_version: {type: string}
+        online_mode: {type: boolean, description: whether only accounts of Microsoft may join}
+        relay: {type: boolean}
+        running: {type: boolean}
+        players: {type: integer}
+        players_most: {type: integer}
+        player_names: {type: array, items: {type: string}, description: at most the twelve a server tells}
+        since: {type: [string, "null"], format: date-time}
+        country: {type: string, description: "two letters, or empty"}
+        location: {type: string}
+        may_join: {type: boolean}
+    ServerMod:
+      type: object
+      required: [file, size, sha512, source, project_id, version_id, title, icon, slug, version, client_side, url]
+      properties:
+        file: {type: string}
+        size: {type: integer, format: int64}
+        sha512: {type: string}
+        source: {enum: ["", modkitsu, modrinth, curseforge]}
+        project_id: {type: string}
+        version_id: {type: string}
+        title: {type: string}
+        icon: {type: string}
+        slug: {type: string}
+        version: {type: string}
+        client_side: {type: string, description: "unsupported: only for servers"}
+        url: {type: string, description: "empty for one of no site, or if its site does not let others hand it out"}
     gameServer:
       type: object
-      required: [id, owner_id, node_id, name, loader, game_version, build, runtime, memory_mb, cpu_percent, disk_mb, port, properties, auto_restart, relay, status, error, memory_used_mb, disk_used_mb, snapshots, created_at]
+      required: [id, owner_id, node_id, name, loader, game_version, build, runtime, memory_mb, cpu_percent, disk_mb, port, properties, auto_restart, relay, status, error, memory_used_mb, disk_used_mb, snapshots, created_at, code, public, online_mode, players, players_most]
       properties:
         id: {type: string, format: uuid}
         owner_id: {type: string, format: uuid}
@@ -3070,6 +3260,11 @@ components:
         error: {type: string}
         memory_used_mb: {type: integer}
         disk_used_mb: {type: integer}
+        code: {type: string, description: of its invitation}
+        public: {type: boolean}
+        online_mode: {type: boolean, description: whether only accounts of Microsoft may join}
+        players: {type: integer}
+        players_most: {type: integer}
         snapshots: {oneOf: [{$ref: "#/components/schemas/snapshotRule"}, {type: "null"}], description: null when none are made by themselves}
         created_at: {type: string, format: date-time}
     relay:

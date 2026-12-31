@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/binary"
 	"encoding/json"
 	"io"
 	"net"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/UnknowUser0/modkitsu/platform/auth"
 	"github.com/UnknowUser0/modkitsu/platform/event"
+	"github.com/UnknowUser0/modkitsu/platform/mcstatus"
 	"github.com/UnknowUser0/modkitsu/platform/testkit"
 	"github.com/UnknowUser0/modkitsu/platform/testkit/svctest"
 )
@@ -195,14 +195,11 @@ func fakeMinecraft(t *testing.T, motd *sync.Map) string {
 			}
 			go func() {
 				defer func() { _ = c.Close() }()
-				for range 2 { // handshake, status request
-					if _, err := readPacket(c); err != nil {
-						return
-					}
-				}
 				v, _ := motd.Load("motd")
 				body, _ := json.Marshal(map[string]any{"description": map[string]any{"text": "", "extra": []any{map[string]any{"text": v}}}})
-				_, _ = c.Write(packet(0, append(binary.AppendUvarint(nil, uint64(len(body))), body...)))
+				if mcstatus.Answer(c, body) != nil {
+					return
+				}
 				_, _ = io.Copy(io.Discard, c)
 			}()
 		}

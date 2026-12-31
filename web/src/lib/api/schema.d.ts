@@ -8223,6 +8223,8 @@ export interface paths {
 								address: string;
 								/** @description SHA-256 of its certificate */
 								pin: string;
+								/** @description how long it takes from there to the server and back */
+								onward_ms: number;
 							}[];
 						};
 					};
@@ -8360,7 +8362,8 @@ export interface paths {
 				content: {
 					'application/json': {
 						name: string;
-						region?: string;
+						/** @description two letters; empty for where it connects from */
+						country?: string;
 						/** @description host:port */
 						address: string;
 					};
@@ -8398,7 +8401,38 @@ export interface paths {
 			};
 			cookie?: never;
 		};
-		get?: never;
+		/** One relay, with how far the nodes and the other relays are from it */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['relay'] & {
+							node_list: {
+								/** Format: uuid */
+								id: string;
+								name: string;
+								/** @description 0 when not measured yet */
+								latency_ms: number;
+							}[];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
 		put?: never;
 		post?: never;
 		/** Remove a relay, which ends the connections through it */
@@ -8439,7 +8473,8 @@ export interface paths {
 				content: {
 					'application/json': {
 						name?: string;
-						region?: string;
+						/** @description two letters; empty for where it connects from */
+						country?: string;
 						/** @description host:port */
 						address?: string;
 						draining?: boolean;
@@ -8457,6 +8492,58 @@ export interface paths {
 				default: components['responses']['problem'];
 			};
 		};
+		trace?: never;
+	};
+	'/v1/admin/fleet/relays/{id}/metrics': {
+		parameters: {
+			query?: {
+				range?: '1h' | '24h' | '7d' | '30d';
+			};
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** What a relay used and carried; kept for 30 days */
+		get: {
+			parameters: {
+				query?: {
+					range?: '1h' | '24h' | '7d' | '30d';
+				};
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description samples, oldest first, and what was carried in the whole range */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['relaySample'][];
+							step_seconds: number;
+							/** Format: int64 */
+							received_total: number;
+							/** Format: int64 */
+							sent_total: number;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 	'/v1/loaders': {
@@ -10484,7 +10571,24 @@ export interface components {
 			/** Format: uuid */
 			id: string;
 			name: string;
-			region: string;
+			/** @description two letters; empty while it is not known */
+			country: string;
+			/** @description chosen by an admin rather than by where it connects from */
+			country_fixed: boolean;
+			/** @description what it said last; null while it is offline */
+			figures: {
+				cpu_percent: number;
+				memory_mb: number;
+				memory_total_mb: number;
+				/** @description to ModKitsu; 0 when not measured */
+				latency_ms: number;
+			} | null;
+			/** @description relays it is connected to */
+			peers: {
+				/** Format: uuid */
+				id: string;
+				latency_ms: number;
+			}[];
 			address: string;
 			version: string;
 			draining: boolean;
@@ -10496,6 +10600,19 @@ export interface components {
 			online: boolean;
 			nodes: number;
 			players: number;
+		};
+		relaySample: {
+			/** Format: date-time */
+			at: string;
+			cpu_percent: number;
+			memory_mb: number;
+			players: number;
+			/** @description per second */
+			received_bytes: number;
+			/** @description per second */
+			sent_bytes: number;
+			/** @description to ModKitsu */
+			latency_ms: number | null;
 		};
 		fleetNode: {
 			/** @description how many are on it */

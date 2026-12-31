@@ -10,7 +10,7 @@ dan metrik. File, log console, backup, dan database tidak disimpan di ModKitsu.
 
 ## Status pengerjaan (2026-12-30)
 
-Fase 1 sudah ditulis, belum dirilis: layanan `fleet`, daftar server, pendaftaran node dengan 2FA, paket, pembayaran
+Fase 1 sudah dirilis (v0.11.0): layanan `fleet`, daftar server, pendaftaran node dengan 2FA, paket, pembayaran
 yang dicatat admin, buat/start/stop/restart/ganti versi/hapus server (vanilla, Paper, Fabric), console live, file
 manager, pasang/perbarui/matikan/hapus plugin dan mod, grafik satu jam terakhir, anggota dan role, penjelasan dan
 notifikasi crash, relay, pembaruan agent bertanda tangan dengan rollback, halaman web (`/servers`, `/nodes`,
@@ -39,7 +39,8 @@ Berbeda dari rencana di bawah:
 5. Undangan server ada di `/v1/me/server-invitations`, karena `/v1/me/invitations` sudah dipakai organisasi.
 6. Relay: tidak ada jalur WebSocket untuk node yang UDP-nya ditutup, tidak ada PROXY protocol (server tidak melihat
    IP pemain), dan tidak ada batas bandwidth. Hanya ada satu batas bersama (512) untuk koneksi yang belum
-   menunjukkan tiket. Selama game berjalan, program lain di komputer pemain bisa memakai pintu lokal launcher.
+   menunjukkan tiket. Relay saling terhubung: pemain masuk lewat relay tercepat, bisa diteruskan lewat relay kedua di
+   dekat node, dan pindah ke relay lain tanpa keluar dari game saat satu relay mati (belum dirilis). Selama game berjalan, program lain di komputer pemain bisa memakai pintu lokal launcher.
 7. Unggahan file lewat launcher ditampung di memori.
 8. Plan hanya membatasi node, server dan pemain relay (keputusan pemilik): RAM, disk dan snapshot adalah milik mesin user.
 9. Langganan tidak punya tabel sendiri: `user_plans` ditambah `renews`, dan `invoices` menyimpan order PayPal. Kejadian
@@ -455,7 +456,10 @@ Minecraft → 127.0.0.1 → launcher ══TLS + tiket══> relay <══QUIC 
 - **Binary `modkitsu-relay`** (Go) dipasang di VPS ber-IP publik mana pun, terpisah dari server utama. Ia didaftarkan
   dari `/admin/fleet/relays` dengan token sekali pakai, punya kunci sendiri, dan menghubungi `fleet` ke luar, seperti
   agent. Admin melihat status, beban, dan versi; bisa *drain* (tidak menerima pemain baru) dan mencabut.
-- **Agent** tersambung ke semua relay di wilayahnya lewat QUIC, fallback WebSocket di 443.
+- **Agent** tersambung ke semua relay lewat QUIC.
+- **Antar-relay:** semua relay saling terhubung dan mengukur latensi satu sama lain dan ke node. Rute pemain paling
+  banyak dua relay, dipilih dari latensi terukur. Launcher dan agent memegang sesi yang bisa dilanjutkan, sehingga relay
+  yang mati diganti relay lain; batasnya 30 detik.
 - **Pemain wajib lewat launcher.** Launcher meminta tiket (berlaku beberapa menit, untuk satu server dan satu akun),
   membuka port lokal, dan meneruskan koneksi game ke relay lewat TLS. Tanpa tiket, relay memutus koneksi; relay
   tidak membuka port game publik. Akses diatur dengan undangan akun ModKitsu.
@@ -471,14 +475,14 @@ Minecraft → 127.0.0.1 → launcher ══TLS + tiket══> relay <══QUIC 
   server melihat alamat lokal, dan UI mengatakannya.
 - **Privasi:** jalur launcher–relay dan agent–relay terenkripsi. Relay meneruskan protokol Minecraft apa adanya; server `online-mode`
   terenkripsi ujung ke ujung, server offline tidak, dan UI memperingatkannya (termasuk risiko pemalsuan nama).
-- **Data:** `relays` (kunci publik, wilayah, IP, kapasitas, drain, last_seen), `relay_tickets` (server_id, user_id, expires_at),
+- **Data:** `relays` (kunci publik, negara, IP, kapasitas, drain, last_seen), `relay_tickets` (server_id, user_id, expires_at),
   `relay_slots` (server_id, relay_id, pemain, sejak); `allocations.kind` menjadi `direct` atau `relay`.
 - **Bila diretas:** relay bisa membaca lalu lintas server offline dan memutus atau membelokkan pemain, tetapi tidak
   bisa mengirim perintah ke node. Cabut dari web.
 - **DDoS:** serangan mengenai relay, bukan situs; mitigasi ada di `design.md`, dan jaringan provider tetap menentukan.
 - **Belum termasuk:** Bedrock (UDP).
 - **Lulus bila:** server di balik CGNAT bisa dimasuki tanpa membuka port; relay bisa dimatikan per server; pemain
-  ke-11 ditolak di akun gratis walau lewat relay berbeda; mematikan satu dari dua relay hanya memutus sementara.
+  ke-11 ditolak di akun gratis walau lewat relay berbeda; mematikan satu dari dua relay hanya menjeda permainan.
 
 ## 6b. Control plane di launcher
 

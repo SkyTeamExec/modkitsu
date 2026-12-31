@@ -21,7 +21,8 @@ short version; [design.md](design.md) (in Indonesian) has the reasons and the da
 
 Two more programs run elsewhere. The **agent** (`agent/`) is on a machine that somebody added as a node; it only
 connects outwards, and does only what is in `platform/nodeproto`. A **relay** (`relay/`) carries players to servers
-that no port was opened for.
+that no port was opened for. Relays connect to each other, so a player can enter at one and leave at another, and goes
+on over a third when one of them is gone (`platform/tunnel/session.go`).
 
 `ping` is the template that a new service is copied from.
 

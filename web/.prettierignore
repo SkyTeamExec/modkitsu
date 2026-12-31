@@ -2,3 +2,4 @@ build/
 .svelte-kit/
 bun.lock
 *.md
+src/lib/globe/world.json

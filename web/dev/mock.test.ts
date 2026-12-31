@@ -369,3 +369,17 @@ test('a plan is paid for, and snapshots come and go', async () => {
 	expect((await as('kitsune', 'DELETE', `${shots}/${before[0].name}`)).status).toBe(204);
 	expect((await as('kitsune', 'GET', shots)).body.items).toHaveLength(before.length - 1);
 });
+
+test('a relay has a page and figures for every range', async () => {
+	const { items } = (await as('tanuki', 'GET', '/v1/admin/fleet/relays')).body;
+	const at = `/v1/admin/fleet/relays/${items[0].id}`;
+	expect((await as('tanuki', 'GET', at)).body.node_list).toHaveLength(1);
+	for (const [range, step] of [
+		['1h', 60],
+		['30d', 7200]
+	]) {
+		const { body } = await as('tanuki', 'GET', `${at}/metrics?range=${range}`);
+		expect(body.step_seconds).toBe(step);
+		expect(body.sent_total).toBeGreaterThan(0);
+	}
+});

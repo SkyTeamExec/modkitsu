@@ -596,6 +596,10 @@ services:
                                   route: {cluster: community, timeout: 30s}
                                 - match: {path_separated_prefix: /v1/me/follows}
                                   route: {cluster: community, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/me/logs}
+                                  route: {cluster: community, timeout: 30s}
+                                - match: {path_separated_prefix: /v1/logs}
+                                  route: {cluster: community, timeout: 30s}
                                 - match: {safe_regex: {regex: "/v1/me/notification(s|-preferences)(/.*)?"}}
                                   route: {cluster: notification, timeout: 30s}
                                 - match: {path: /v1/live}

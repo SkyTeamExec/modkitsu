@@ -9,7 +9,8 @@
 		label="Library"
 		tabs={[
 			['/library', 'Following'],
-			['/library/collections', 'Collections']
+			['/library/collections', 'Collections'],
+			['/library/logs', 'Shared logs']
 		]}
 	/>
 	{@render children()}

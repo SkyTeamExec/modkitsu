@@ -3,14 +3,12 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import { read } from '#lib/skin/picture.ts';
-	import { MOTIONS, type Motion } from '#lib/skin/poses.ts';
 	import { isSlim, type Pixels } from '#lib/skin/skin.ts';
 	import SkinView from '#lib/skin/SkinView.svelte';
 	import { action } from '#lib/upload.ts';
 	import { page } from '$app/state';
 
 	let { data } = $props();
-	let motion = $state<Motion>('stand');
 	let pixels = $state<Pixels>();
 	let png: Blob;
 	let gone = $state(false);
@@ -56,12 +54,7 @@
 	{:else if !pixels}
 		<Loading />
 	{:else}
-		<SkinView {pixels} slim={isSlim(pixels)} {motion} label="{data.name} on a player" />
-		<div class="picks" role="radiogroup" aria-label="Animation">
-			{#each MOTIONS as [value, name] (value)}
-				<label><input type="radio" name="skin-motion" {value} bind:group={motion} />{name}</label>
-			{/each}
-		</div>
+		<SkinView {pixels} slim={isSlim(pixels)} label="{data.name} on a player" />
 		<div class="row answers">
 			{#if added}
 				<p role="status">Added. <a href="/settings/skins">See your skins</a></p>
@@ -88,7 +81,6 @@
 		margin-inline: auto;
 		text-align: center;
 	}
-	.picks,
 	.answers {
 		flex-wrap: wrap;
 		justify-content: center;

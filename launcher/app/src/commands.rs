@@ -2,10 +2,10 @@
 //! capabilities/main.json.
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     io::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, atomic::Ordering::Relaxed},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -15,7 +15,7 @@ use modkitsu_core::{
     auth::{Account, Accounts, Worn},
     content::{Found, Kind, Project, Query, Release, Source, Tag, Update},
     download::{self, File, Progress, small},
-    instance::{Instance, Options, Pack, World, split},
+    instance::{Dropped, Instance, Options, Pack, World, split},
     launch::{Join, Launch, LaunchAuth, Play, explain},
     loader::{self, Build, Loader},
     meta::{Platform, Shared},
@@ -66,6 +66,9 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         remove,
         add,
         add_files,
+        recognise,
+        drop_file,
+        drop_pack,
         updates,
         update,
         search,
@@ -647,16 +650,51 @@ async fn add_files(app: AppHandle, launcher: Of<'_>, id: String, kind: Kind) -> 
         for file in files {
             launcher.instances.take(&id, kind, &file.into_path()?)?;
         }
-        let instance = launcher.instances.look(&id)?;
-        let unknown = instance.items.iter().filter(|i| i.source.is_none());
-        let sums: Vec<String> = unknown.map(|i| i.sha512.clone()).collect();
-        // They work as well without a name.
-        if let Ok(known) = launcher.sites.identify(&sums).await {
-            pack::name_items(&launcher.instances, &id, known)?;
-        }
-        Ok(Some(launcher.instances.look(&id)?))
+        Ok(Some(
+            pack::recognise(&launcher.sites, &launcher.instances, &id).await?,
+        ))
     };
     launcher.job(title, Some(&id), &progress, work).await
+}
+
+/// Asks the sites about files that the person put into its folders without the launcher.
+#[tauri::command]
+async fn recognise(launcher: Of<'_>, id: String) -> Answer<Instance> {
+    Ok(pack::recognise(&launcher.sites, &launcher.instances, &id).await?)
+}
+
+/// What the page tells about a file that was dropped on it, and the file itself in a place of its own.
+/// ponytail: the page hands over the whole file, so a modpack of gigabytes needs as much memory. The paths
+/// that Tauri tells instead would do, but then no page could take a drop by itself.
+fn dropped(
+    launcher: &Launcher,
+    request: &Request,
+) -> Answer<(HashMap<String, String>, tempfile::NamedTempFile)> {
+    let InvokeBody::Raw(file) = request.body() else {
+        return no("There is no file.");
+    };
+    // As a query, since a header takes no letters beyond ASCII.
+    let about = request.headers().get("about").and_then(|v| v.to_str().ok());
+    let about = tauri::Url::parse(&format!("drop:?{}", about.unwrap_or_default()))?;
+    let mut place = tempfile::NamedTempFile::new_in(&launcher.dir)?;
+    place.write_all(file)?;
+    Ok((about.query_pairs().into_owned().collect(), place))
+}
+
+/// Puts a dropped file where its content belongs, and says where that is.
+#[tauri::command]
+async fn drop_file(launcher: Of<'_>, request: Request<'_>) -> Answer<Dropped> {
+    let (about, file) = dropped(&launcher, &request)?;
+    let said = |name| about.get(name).map(String::as_str).unwrap_or_default();
+    launcher.idle(said("id"))?;
+    Ok(launcher.instances.put(said("id"), said("name"), file.path())?)
+}
+
+/// Makes an instance out of a dropped modpack.
+#[tauri::command]
+async fn drop_pack(launcher: Of<'_>, request: Request<'_>) -> Answer<Instance> {
+    let (_, file) = dropped(&launcher, &request)?;
+    unpack(&launcher, file.path()).await
 }
 
 #[tauri::command]
@@ -831,12 +869,14 @@ async fn import(app: AppHandle, launcher: Of<'_>) -> Answer<Option<Instance>> {
     let Some(file) = chosen.await? else {
         return Ok(None);
     };
-    let (file, progress) = (file.into_path()?, Arc::<Progress>::default());
+    unpack(&launcher, &file.into_path()?).await.map(Some)
+}
+
+async fn unpack(launcher: &Launcher, file: &Path) -> Answer<Instance> {
+    let progress = Arc::<Progress>::default();
     let work = async {
-        let made = pack::import(&launcher.sites, &launcher.instances, &file, None, &progress).await?;
-        Ok(Some(
-            launcher.installer(&progress).install(&made.id, false).await?,
-        ))
+        let made = pack::import(&launcher.sites, &launcher.instances, file, None, &progress).await?;
+        Ok(launcher.installer(&progress).install(&made.id, false).await?)
     };
     launcher
         .job("Installing a modpack".into(), None, &progress, work)

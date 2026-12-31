@@ -241,6 +241,15 @@ export const api = {
 	remove: ask<Instance, OfFile>('remove'),
 	add: ask<Instance, One & OfProject>('add'),
 	addFiles: ask<Instance | null, One & { kind: Kind }>('add_files'),
+	/** Asks where files are from that came into its folders without the launcher. */
+	recognise: ask<Instance, One>('recognise'),
+	/** Puts a file where its content belongs; a world gets the name that is free. */
+	dropFile: (id: string, name: string, file: ArrayBuffer) =>
+		invoke<{ file: Kind } | { world: string }>('drop_file', file, {
+			headers: { about: String(new URLSearchParams({ id, name })) }
+		}),
+	/** Makes an instance out of a modpack. */
+	dropPack: (file: ArrayBuffer) => invoke<Instance>('drop_pack', file),
 	updates: ask<Update[], One>('updates'),
 	update: ask<Instance, One & { files?: string[] }>('update'),
 	search: remember(ask<Found, { query: Query }>('search')),

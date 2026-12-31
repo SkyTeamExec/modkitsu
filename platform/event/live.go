@@ -20,6 +20,7 @@ const (
 	LiveModeration = "moderation" // for moderators
 	LiveFleet      = "fleet"      // for administrators
 	LiveServers    = "servers"    // the public list of game servers
+	LiveSeason     = "season"     // what the site is dressed as
 )
 
 type liveKey struct{}

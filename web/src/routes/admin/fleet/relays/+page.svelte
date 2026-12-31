@@ -103,6 +103,7 @@
 							<div>
 								<a class="title" href="/admin/fleet/relays/{r.id}">{r.name}</a>
 								<span class="muted">{whereabouts(r.country)}</span>
+								{#if r.version}<span class="muted">Version {r.version}</span>{/if}
 							</div>
 							<Status status={r.online ? 'online' : 'offline'} />
 						</div>
@@ -148,7 +149,17 @@
 {:else if data.relays.length}
 	<Table
 		caption="Relays"
-		columns={['Name', 'Status', 'Processor', 'Memory', 'Latency', 'Other relays', 'Nodes', 'Players']}
+		columns={[
+			'Name',
+			'Status',
+			'Version',
+			'Processor',
+			'Memory',
+			'Latency',
+			'Other relays',
+			'Nodes',
+			'Players'
+		]}
 		items={data.relays}
 	>
 		{#snippet row(r)}
@@ -173,6 +184,7 @@
 				{/if}
 				{#if r.draining}<span class="muted region">No new players</span>{/if}
 			</td>
+			<td data-label="Version">{r.version || '–'}</td>
 			<td data-label="Processor">{r.figures ? `${Math.round(r.figures.cpu_percent)}%` : '–'}</td>
 			<td data-label="Memory">
 				{r.figures?.memory_total_mb

@@ -116,7 +116,7 @@ func (h *hub) leave(c *conn) {
 // may says whether c can follow a topic that it asks for. A person's own is not asked for.
 func (c *conn) may(topic string) bool {
 	switch topic {
-	case event.LiveServers, topicLauncher:
+	case event.LiveServers, event.LiveSeason, topicLauncher:
 		return true
 	case event.LiveModeration:
 		return c.role.AtLeast(auth.RoleModerator)

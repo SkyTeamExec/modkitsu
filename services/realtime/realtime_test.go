@@ -161,7 +161,7 @@ func TestNewsReachOnlyThoseItIsFor(t *testing.T) {
 	id := uuid.New()
 	project := "project." + id.String()
 
-	visitor, own, other := a.page(t, nil, project), a.page(t, &alice), a.page(t, &bob, "servers")
+	visitor, own, other := a.page(t, nil, project), a.page(t, &alice), a.page(t, &bob, "servers", "season")
 	visitor.follow([]string{"moderation", "fleet", "user." + alice.ID.String(), "project.x", "project.*", ">"},
 		"moderation", "fleet", "user."+alice.ID.String(), "project.x", "project.*", ">", project)
 	staff, boss := a.page(t, &mod, "moderation"), a.page(t, &admin, "fleet", "moderation")
@@ -186,6 +186,8 @@ func TestNewsReachOnlyThoseItIsFor(t *testing.T) {
 	boss.want("moderation")
 	boss.want("fleet")
 	other.want("servers") // and nothing of alice came before it
+	a.tell(func(ctx context.Context) { event.Tell(ctx, event.LiveSeason, nil) })
+	other.want("season")
 	// What it no longer follows does not come.
 	other.follow(nil, project)
 	a.tell(func(ctx context.Context) {

@@ -10,7 +10,7 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Result,
+    Result, archive,
     content::{Kind, Release, Source, Wanted, same},
     download::{self, File, Progress, Sum, sha512},
     inside, java,
@@ -122,6 +122,15 @@ pub struct Options {
     pub java: Option<PathBuf>,
     pub size: Option<(u32, u32)>,
     pub picture: String,
+}
+
+/// What a dropped file was.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Dropped {
+    File(Kind),
+    /// The folder that it has now.
+    World(String),
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -344,6 +353,85 @@ impl Instances {
         fs::create_dir_all(to.parent().unwrap_or(&self.dir))?;
         fs::copy(from, to)?;
         Ok(())
+    }
+
+    /// Puts a file where the game looks for what is in it. It is called `name`, wherever it lies now.
+    pub fn put(&self, id: &str, name: &str, from: &Path) -> Result<Dropped> {
+        let lower = name.to_ascii_lowercase();
+        let Some((stem, end)) = lower.rsplit_once('.').map(|(s, e)| (&name[..s.len()], e)) else {
+            return said(format!("“{name}” is nothing that an instance can use."));
+        };
+        if !matches!(end, "jar" | "zip" | "mrpack") {
+            return said(format!(
+                "“{name}” is nothing that an instance can use. Drop a .jar or a .zip."
+            ));
+        }
+        let Ok(mut zip) = archive::open(from) else {
+            return said(format!("“{name}” is broken. Download it again."));
+        };
+        let kind = if end == "jar" {
+            Kind::Mod
+        } else {
+            let names: Vec<String> = zip.file_names().flatten().map(Into::into).collect();
+            let has = |start: &str| names.iter().any(|n| n.starts_with(start));
+            // The folder of the world, or nothing if the archive has only what is in it.
+            let world = names.iter().find_map(|n| {
+                let folder = n.strip_suffix("level.dat")?;
+                (folder.matches('/').count() == usize::from(!folder.is_empty())).then_some(folder)
+            });
+            if has("modrinth.index.json") || has("modkitsu.modpack.json") {
+                return said(format!(
+                    "“{name}” is a modpack, which becomes an instance of its own. Drop it on Home."
+                ));
+            } else if let Some(folder) = world {
+                return self.settle(id, &mut zip, folder, stem);
+            } else if has("shaders/") {
+                Kind::Shader
+            } else if has("pack.mcmeta") && has("assets/") {
+                Kind::ResourcePack
+            } else if has("pack.mcmeta") {
+                return said(format!(
+                    "“{name}” is a data pack. It belongs into the folder “datapacks” of a world."
+                ));
+            } else {
+                return said(format!(
+                    "“{name}” has neither a resource pack, nor shaders, nor a world in it."
+                ));
+            }
+        };
+        self.get(id)?;
+        let to = self.path(id, kind, name, true)?;
+        fs::create_dir_all(to.parent().unwrap_or(&self.dir))?;
+        fs::copy(from, to)?;
+        Ok(Dropped::File(kind))
+    }
+
+    /// Unpacks a world beside those that are there.
+    fn settle(&self, id: &str, zip: &mut archive::Archive, folder: &str, stem: &str) -> Result<Dropped> {
+        let saves = self.game(id)?.join("saves");
+        let name = if folder.is_empty() {
+            stem
+        } else {
+            folder.trim_end_matches('/')
+        };
+        inside(&saves, name)?;
+        let free = (1..).map(|n| {
+            if n == 1 {
+                name.to_owned()
+            } else {
+                format!("{name} ({n})")
+            }
+        });
+        let name = free
+            .into_iter()
+            .find(|n| !saves.join(n).exists())
+            .unwrap_or_default();
+        let to = saves.join(&name);
+        let done = archive::unpack(zip, &to, |n| n.strip_prefix(folder).map(str::to_owned));
+        if done.is_err() {
+            let _ = fs::remove_dir_all(&to);
+        }
+        done.map(|()| Dropped::World(name))
     }
 
     /// Puts releases into an instance. Another release of the same project makes room, but only

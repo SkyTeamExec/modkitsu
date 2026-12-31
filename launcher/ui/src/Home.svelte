@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Drop from '#web/lib/components/Drop.svelte';
 	import EmptyState from '#web/lib/components/EmptyState.svelte';
 	import Loading from '#web/lib/components/Loading.svelte';
 	import Icon from '#web/lib/components/Icon.svelte';
@@ -25,6 +26,12 @@
 			: instance.played
 				? `Played ${formatAgo(new Date(instance.played * 1000).toISOString())}`
 				: 'Not played yet';
+	const take = ([file]: File[]) =>
+		act('import', async () => {
+			const made = await api.dropPack(await file!.arrayBuffer());
+			keep(made);
+			go({ page: 'instance', id: made.id });
+		});
 	const bring = () =>
 		act('import', async () => {
 			const made = await api.import();
@@ -40,10 +47,19 @@
 			<Icon name="plus" />New instance
 		</button>
 		<button type="button" onclick={() => go({ page: 'discover', kind: 'modpack' })}>Browse modpacks</button>
-		<button type="button" disabled={app.busy.import} onclick={bring}>Import a file</button>
+		<button type="button" disabled={app.busy.import} title="You can also drop it here" onclick={bring}>
+			Import a file
+		</button>
 	</div>
 {/snippet}
 
+<Drop
+	title="Drop to make an instance"
+	about="A modpack of ModKitsu or Modrinth, as .mrpack or .zip"
+	ends={['.mrpack', '.zip']}
+	closed={app.busy.import ? 'A modpack is already being installed' : undefined}
+	{take}
+/>
 <div class="stack">
 	<div class="picks" role="group" aria-label="Edition">
 		{#each [['java', 'Java Edition'], ['bedrock', 'Bedrock Edition']] as const as [value, name] (value)}

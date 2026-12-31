@@ -11,6 +11,7 @@ import (
 	"bufio"
 	"cmp"
 	"crypto/ed25519"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -424,6 +425,60 @@ func TestRealNodeLoaders(t *testing.T) {
 			m.await(t, m.owner, id, "stopped", 3*time.Minute)
 			m.want(t, m.owner, "DELETE", "/v1/servers/"+id, "", 204, "") // the disk does not hold them all
 		})
+	}
+}
+
+// Simple Voice Chat as Modrinth has it, on a server that was started once without us: it is
+// moved to the port of the game, and answers through the relay.
+func TestRealNodeVoice(t *testing.T) {
+	t.Parallel()
+	m := boot(t, "native", "1", "")
+	m.relay(t)
+	id := m.want(t, m.owner, "POST", "/v1/servers", `{"node_id":"`+m.node+`","name":"voice","loader":"neoforge","game_version":"1.21.1",
+		"runtime":"native","memory_mb":2048,"port":25570,"eula":true,"properties":{"view-distance":"3","simulation-distance":"3"},"relay":true}`, 201, "").S("id")
+	m.await(t, m.owner, id, "stopped", 10*time.Minute)
+	m.want(t, m.owner, "POST", "/v1/servers/"+id+"/content", `{"source":"modrinth","project_id":"9eGKb6K1","version_id":""}`, 200, "")
+	listens := func(want string) {
+		t.Helper()
+		until(t, 5*time.Minute, "voice chat is not at "+want, func() bool { return strings.Contains(m.run(t, "ss", "-Hlun"), want+" ") })
+	}
+	// As when the machine starts: systemd brings the server up, and nobody pressed anything.
+	unit := "modkitsu-" + id + ".service"
+	m.run(t, "systemctl", "stop", "modkitsu-helper.service")
+	m.run(t, "rm", "-rf", "/var/lib/modkitsu/servers/"+id+"/config/voicechat")
+	m.run(t, "systemctl", "start", unit)
+	listens(":24454")
+	m.run(t, "systemctl", "start", "modkitsu-helper.service", "modkitsu-agent.service") // it stopped along with the helper
+	until(t, time.Minute, "voice chat was not moved", func() bool {
+		return strings.Contains(m.run(t, "cat", "/var/lib/modkitsu/servers/"+id+"/config/voicechat/voicechat-server.properties"), "port=-1")
+	})
+	m.run(t, "systemctl", "restart", unit)
+	listens(":25570")
+
+	var way svctest.Response
+	until(t, 30*time.Second, "the node did not connect to the relay", func() bool {
+		way = svctest.Do(t, m.owner, "POST", m.URL+"/v1/servers/"+id+"/relay-ticket", "")
+		return way.Status == 201
+	})
+	x := way.Body["relays"].([]any)[0].(map[string]any)
+	c, err := tls.Dial("tcp", strings.Replace(x["address"].(string), "host.docker.internal", "127.0.0.1", 1), &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // a test
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	_ = c.SetDeadline(time.Now().Add(20 * time.Second))
+	// Its own ping: the mark of its packets, the name of this question, then a name and a time to give back.
+	ask := uuid.MustParse("58bc9ae9-c7a8-45e4-a11c-efbb67199425")
+	payload := append(append([]byte{0xff}, ask[:]...), 24)
+	mine := append([]byte("0123456789abcdef"), 0, 0, 0, 0, 0, 0, 0, 7)
+	payload = append(payload, mine...)
+	packet := append(binary.BigEndian.AppendUint16([]byte(way.S("ticket")+" voice\n"), uint16(len(payload))), payload...)
+	if _, err := c.Write(packet); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, 3+len(mine)) // that it is ready, the length, and what was asked
+	if _, err := io.ReadFull(c, got); err != nil || got[0] != 0 || string(got[3:]) != string(mine) {
+		t.Fatalf("voice chat answered %v, %v", got, err)
 	}
 }
 

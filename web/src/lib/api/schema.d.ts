@@ -5719,6 +5719,177 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/logs': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Share a log of the game with whoever has its link, for three months
+		 * @description What signs somebody in, mail addresses, addresses on the internet and the name in the folders of a person are left out before it is kept.
+		 */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						title: string;
+						/** @description the whole request has at most 1 MiB */
+						text: string;
+					};
+				};
+			};
+			responses: {
+				/** @description shared */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['sharedLog'];
+					};
+				};
+				/** @description the account shares 50 already */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/logs/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** A shared log; mine says whether the caller shared it */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['sharedLog'] & {
+							text: string;
+							mine: boolean;
+						};
+					};
+				};
+				/** @description no such log, or its three months are over */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		/** Delete a log that the caller shared; moderators delete any */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description deleted */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/logs': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The logs that the caller shares, the last first */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description all of them; a person has at most 50 */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: string | null;
+							items: components['schemas']['sharedLog'][];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/followers': {
 		parameters: {
 			query?: never;
@@ -6306,7 +6477,7 @@ export interface paths {
 		};
 		/**
 		 * A WebSocket that says at once what changed
-		 * @description Send {"follow": ["project.<id>", "server.<id>", "servers", "launcher", "moderation", "fleet"]} to choose topics;
+		 * @description Send {"follow": ["project.<id>", "server.<id>", "servers", "season", "launcher", "moderation", "fleet"]} to choose topics;
 		 *     each message replaces the last, and the answer names the refused ones. What is a signed-in caller's own
 		 *     comes by itself with the topic "user". Messages are {"topic", "data", "within"}: without data, read again
 		 *     what the topic is about, at a random moment within that many milliseconds. "missed" means anything may
@@ -12205,6 +12376,15 @@ export interface components {
 			created_at: string;
 			/** Format: date-time */
 			updated_at: string;
+		};
+		sharedLog: {
+			/** Format: uuid */
+			id: string;
+			title: string;
+			/** Format: date-time */
+			created_at: string;
+			/** Format: date-time */
+			expires_at: string;
 		};
 		collectionPage: components['schemas']['collection'] & {
 			project_ids: string[];

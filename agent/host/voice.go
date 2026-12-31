@@ -4,10 +4,13 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/UnknowUser0/modkitsu/platform/nodeproto"
 )
@@ -16,6 +19,28 @@ import (
 // there: a container has only the server's own port, a relay goes to that one as well, and a
 // second server on the machine would find it taken, which ends the server.
 const voiceDefault = "24454"
+
+// KeepVoice does it for all servers, also those that systemd starts with the machine or that
+// got the mod since: nobody presses a button for them. It counts from their next start.
+func (h Host) KeepVoice(ctx context.Context) {
+	for tick := time.NewTicker(time.Minute); ; {
+		for _, id := range h.known() {
+			s, err := h.read(id)
+			if err == nil && settled(id) == nil { // not while its files are put back
+				err = h.voice(ctx, s)
+			}
+			if err != nil && !errors.Is(err, fs.ErrNotExist) { // it may be on its way in or out
+				slog.WarnContext(ctx, "the port of voice chat", "server", id, "error", err)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			tick.Stop()
+			return
+		case <-tick.C:
+		}
+	}
+}
 
 // voice moves Simple Voice Chat to the port of its server, which the game uses for TCP and
 // voice chat for UDP. Plasmo Voice is there by itself. Whoever chose a port or an address of

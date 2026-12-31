@@ -164,6 +164,12 @@
 	const clear = () => choose({ game: null, loaders: [], categories: [] });
 	let open = $state(false);
 
+	const SHAPES = [
+		['grid', 'Grid'],
+		['list', 'List']
+	] as const;
+	let shape = $state(localStorage.getItem('shape') === 'list' ? 'list' : 'grid');
+
 	/** A box of the shared filters was ticked. */
 	function tick(e: Event) {
 		const box = e.target as HTMLInputElement;
@@ -287,6 +293,20 @@
 				placeholder="Name or purpose"
 			/>
 			<button class="primary">Search</button>
+			<div class="shapes" role="radiogroup" aria-label="Show results as">
+				{#each SHAPES as [value, name] (value)}
+					<label data-tip={name}>
+						<input
+							type="radio"
+							name="shape"
+							class="visually-hidden"
+							{value}
+							bind:group={shape}
+							onchange={() => localStorage.setItem('shape', value)}
+						/><Icon name={value} /><span class="visually-hidden">{name}</span>
+					</label>
+				{/each}
+			</div>
 		</div>
 		<button
 			type="button"
@@ -361,6 +381,7 @@
 	</div>
 
 	<section class="results stack" aria-label="Results">
+		<h2 class="visually-hidden">Results</h2>
 		{#if on.length}
 			<div class="on" role="group" aria-label="Chosen filters">
 				{#each on as one (one.id)}
@@ -384,7 +405,12 @@
 		{/if}
 		{#if items.length}
 			<div class="list" aria-busy={waiting}>
-				<ProjectList items={cards} cards {action} lead={(card) => ({ href: `#project/${card.id}` })} />
+				<ProjectList
+					items={cards}
+					cards={shape === 'grid'}
+					{action}
+					lead={(card) => ({ href: `#project/${card.id}` })}
+				/>
 			</div>
 			{#if more}
 				<!-- Watched anew for every part: a short one may leave the end in view. -->
@@ -453,6 +479,30 @@
 		border-color: transparent;
 		background: var(--ground);
 		font-size: 1.125rem;
+	}
+	.shapes {
+		display: flex;
+		padding: 0.25rem;
+		border-radius: 0.8rem;
+		background: var(--ground);
+	}
+	.shapes label {
+		display: grid;
+		place-items: center;
+		width: 2.75rem;
+		border-radius: 0.6rem;
+		color: var(--ink-2);
+		cursor: pointer;
+	}
+	.shapes label:hover {
+		color: var(--ink);
+	}
+	.shapes label:has(:checked) {
+		background: var(--panel);
+		color: var(--accent);
+	}
+	.shapes label:has(:focus-visible) {
+		outline: var(--focus);
 	}
 	.toggle > :global(svg) {
 		transition: transform 0.35s var(--spring);

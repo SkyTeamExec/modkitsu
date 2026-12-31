@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/UnknowUser0/modkitsu/platform/event"
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
 )
 
@@ -128,6 +129,7 @@ func (a *api) patchSeason(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	event.Tell(r.Context(), event.LiveSeason, nil)
 	httpx.WriteJSON(w, http.StatusOK, s)
 	return nil
 }

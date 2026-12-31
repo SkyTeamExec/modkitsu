@@ -375,6 +375,22 @@ mockIPC(async (command, args: any) => {
 					}))
 				})
 			);
+		case 'recognise': {
+			const it = one();
+			// What came by hand is known by its content, all but one.
+			it.items = it.items.map((i) =>
+				i.source || /^my-own/.test(i.title)
+					? i
+					: {
+							...i,
+							title: i.title.replace(/[-.].*$/, ''),
+							number: '0.8.15',
+							source: 'modrinth',
+							project: i.title
+						}
+			);
+			return it;
+		}
 		case 'copy_keys':
 			return 41;
 		case 'worlds':
@@ -382,10 +398,17 @@ mockIPC(async (command, args: any) => {
 		case 'logs':
 			return ['logs/launcher.log', 'logs/latest.log', 'crash-reports/crash-1.txt'];
 		case 'log':
-			return Array.from(
-				{ length: 200 },
-				(_, n) => `[12:00:${n}] [main/INFO]: Line ${n} of ${args.name}`
-			).join('\n');
+			return args.name === 'logs/latest.log'
+				? Array.from({ length: 200 }, (_, n) => `[12:00:${n}] [main/INFO]: Line ${n}`).join('\n')
+				: `[12:00:01] [main/INFO]: Loading Minecraft 1.21.4 with Fabric Loader 0.20.1
+[12:00:02] [main/WARN]: Config of lithium.properties is from another version
+${Array.from({ length: 60 }, (_, n) => `[12:00:03] [Render thread/INFO]: Loaded texture ${n}`).join('\n')}
+[12:00:04] [main/ERROR]: Incompatible mods found!
+net.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible with the game or each other!
+	 - Mod 'Iris' (iris) 1.8.8 requires version 0.6.13 of mod 'Sodium' (sodium), which is missing!
+	at net.fabricmc.loader.impl.FabricLoaderImpl.load(FabricLoaderImpl.java:195)
+	at net.fabricmc.loader.impl.launch.knot.Knot.init(Knot.java:146)
+[12:00:05] [main/INFO]: Stopping!`;
 		case 'skins':
 			return skins;
 		case 'skin_picture':
@@ -432,12 +455,30 @@ mockIPC(async (command, args: any) => {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as it comes over the bridge
 const inside = (window as any).__TAURI_INTERNALS__;
 const mocked = inside.invoke;
-inside.invoke = (command: string, args: BodyInit, options: { headers: { to: string } }) =>
-	command === 'send_file'
-		? fetch(`/sample${new URL(options.headers.to).pathname}`, {
-				method: 'PUT',
-				body: args
-			})
-		: mocked(command, args, options);
+const drop = async (about = '') => {
+	await wait(400);
+	const said = new URLSearchParams(about);
+	const into = instances.find((i) => i.id === said.get('id'))!;
+	const name = said.get('name')!;
+	if (/world/i.test(name)) return { world: name.replace(/\.zip$/, '') };
+	if (/broken/i.test(name)) throw `“${name}” is broken. Download it again.`;
+	const kind = name.endsWith('.jar') ? 'mod' : /shader/i.test(name) ? 'shader' : 'resourcepack';
+	into.items = [
+		...into.items,
+		item(kind, name, { file: name, number: '', source: null, project: null, sha512: name })
+	];
+	return { file: kind };
+};
+inside.invoke = (command: string, args: BodyInit, options: { headers: { to: string; about: string } }) =>
+	command === 'drop_file'
+		? drop(options.headers.about)
+		: command === 'drop_pack'
+			? Promise.resolve((instances = [instance('Dropped pack'), ...instances])[0])
+			: command === 'send_file'
+				? fetch(`/sample${new URL(options.headers.to).pathname}`, {
+						method: 'PUT',
+						body: args
+					})
+				: mocked(command, args, options);
 await signIn(address.get('as') ?? (empty ? '' : 'kitsune'));
 await import('./main.ts');

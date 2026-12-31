@@ -265,17 +265,7 @@ pub async fn import(
                 name.strip_prefix(folder).map(str::to_owned)
             })?;
         }
-        let sums: Vec<String> = instances
-            .look(&instance.id)?
-            .items
-            .into_iter()
-            .map(|i| i.sha512)
-            .collect();
-        // Without it they are files like any other, only without updates.
-        if let Ok(known) = sites.identify(&sums).await {
-            name_items(instances, &instance.id, known)?;
-        }
-        instances.look(&instance.id)
+        recognise(sites, instances, &instance.id).await
     };
     let filled = fill.await;
     if filled.is_err() {
@@ -284,13 +274,20 @@ pub async fn import(
     filled
 }
 
-/// Tells an instance what its files are, whatever they are called there.
-pub fn name_items(
-    instances: &Instances,
-    id: &str,
-    known: HashMap<String, crate::content::Wanted>,
-) -> Result<()> {
-    let mut instance = instances.get(id)?;
+/// Finds out where the files of an instance are from that came without the launcher. What no site knows,
+/// or all without a connection, stays a file like any other, only without updates.
+pub async fn recognise(sites: &Sites, instances: &Instances, id: &str) -> Result<Instance> {
+    let instance = instances.look(id)?;
+    let unknown = instance.items.iter().filter(|i| i.source.is_none());
+    let files = unknown
+        .map(|i| Ok((i.sha512.clone(), instances.path(id, i.kind, &i.file, i.on)?)))
+        .collect::<Result<Vec<_>>>()?;
+    if files.is_empty() {
+        return Ok(instance);
+    }
+    let known = sites.identify(&files).await?;
+    // Something may have been changed in the meantime.
+    let mut instance = instances.look(id)?;
     for item in instance.items.iter_mut().filter(|i| i.source.is_none()) {
         let Some(is) = known.get(&item.sha512).filter(|w| w.kind == item.kind) else {
             continue;
@@ -304,7 +301,9 @@ pub fn name_items(
         item.project = Some(is.release.project.clone());
         item.release = Some(is.release.id.clone());
     }
-    instances.save(&instance)
+    instances.save(&instance)?;
+    // By their names, which are others now.
+    instances.look(id)
 }
 
 /// Adds the files of a folder to an archive, under `prefix`.
@@ -446,7 +445,7 @@ pub async fn export(
     done
 }
 
-fn sha1(path: &Path) -> Result<String> {
+pub(crate) fn sha1(path: &Path) -> Result<String> {
     use sha1::{Digest, Sha1};
     Ok(download::hex(&Sha1::digest(fs::read(path)?)))
 }

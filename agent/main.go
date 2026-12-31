@@ -163,6 +163,7 @@ func helper(ctx context.Context, socket string) error {
 	}
 	machine := host.Host{Root: dataDir, Policy: policy}
 	go machine.KeepSnapshots(ctx)
+	go machine.KeepVoice(ctx)
 	mux := http.NewServeMux()
 	mux.Handle("/", host.Handler(machine))
 	if policy.AutoUpdate {

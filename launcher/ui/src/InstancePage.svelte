@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Badge from '#web/lib/components/Badge.svelte';
+	import Drop from '#web/lib/components/Drop.svelte';
 	import Icon from '#web/lib/components/Icon.svelte';
 	import { menu } from '#web/lib/popup.ts';
 	import { toast } from '#web/lib/toast.svelte.ts';
-	import { api, type Source } from './api.ts';
+	import { api, type Kind, type Source } from './api.ts';
 	import Confirm from './Confirm.svelte';
 	import Content from './Content.svelte';
 	import Export from './Export.svelte';
@@ -19,6 +21,7 @@
 
 	let instance = $derived(instanceOf(id));
 	let tab = $state<'content' | 'worlds' | 'logs' | 'options'>('content');
+	let kind = $state<Kind>(untrack(() => (instance?.loader === 'vanilla' ? 'resourcepack' : 'mod')));
 	let deleting = $state(false);
 	let exporting = $state(false);
 
@@ -37,6 +40,35 @@
 			await reload();
 			go({ page: 'home' });
 			toast('Instance deleted');
+		});
+	/** How often worlds came, so that the list of them is read again. */
+	let worlds = $state(0);
+	const take = (files: File[]) =>
+		act('files', async () => {
+			const names: string[] = [];
+			const refused: unknown[] = [];
+			for (const file of files) {
+				try {
+					const was = await api.dropFile(id, file.name, await file.arrayBuffer());
+					if ('world' in was) {
+						names.push(was.world);
+						worlds++;
+						tab = 'worlds';
+					} else {
+						names.push(file.name);
+						kind = was.file;
+						tab = 'content';
+					}
+				} catch (cause) {
+					// The others may be fine.
+					refused.push(cause);
+				}
+			}
+			const now = await api.recognise({ id }).catch(() => api.instance({ id }));
+			keep(now);
+			const title = now.items.find((i) => i.file === names[0])?.title ?? names[0];
+			if (names.length) toast(names.length === 1 ? `${title} added` : `${names.length} files added`);
+			if (refused.length) throw refused.join(' ');
 		});
 	const openPack = (pack: { source: Source; project: string }) =>
 		go({ page: 'project', source: pack.source, id: pack.project });
@@ -107,11 +139,24 @@
 				['options', 'Options']
 			]}
 		/>
-		{#if tab === 'content'}<Content {instance} />
-		{:else if tab === 'worlds'}<Worlds {instance} />
+		{#if tab === 'content'}<Content {instance} bind:kind />
+		{:else if tab === 'worlds'}{#key worlds}<Worlds {instance} />{/key}
 		{:else if tab === 'logs'}<Logs {instance} />
 		{:else}<Options {instance} />{/if}
 	</div>
+	{#if tab !== 'options'}
+		<Drop
+			title="Drop to add to {instance.name}"
+			about="Mods, resource packs, shaders and worlds, as .jar or .zip"
+			ends={['.jar', '.zip', '.mrpack']}
+			closed={id in app.games
+				? 'Close the game to change its files'
+				: app.busy.files
+					? 'The files before are still being added'
+					: undefined}
+			{take}
+		/>
+	{/if}
 	<Confirm bind:open={deleting} title="Delete {instance.name}?" yes="Delete for good" destroy onyes={remove}>
 		<p>
 			Its worlds, mods, screenshots and copies of worlds are deleted from this computer. This cannot be

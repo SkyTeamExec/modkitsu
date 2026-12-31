@@ -8,7 +8,8 @@ export type Texel = { x: number; y: number };
 type Vector = readonly [number, number, number];
 type Side = 'top' | 'bottom' | 'right' | 'front' | 'left' | 'back';
 /** `from` is the corner of its first pixel; `across` and `down` lead along the picture. */
-export type Face = { side: Side; from: Vector; across: Vector; down: Vector } & Record<
+/** `skew` is how far the last corner is from where a parallelogram has it. */
+export type Face = { side: Side; from: Vector; across: Vector; down: Vector; skew?: Vector } & Record<
 	'u' | 'v' | 'w' | 'h',
 	number
 >;

@@ -1010,6 +1010,42 @@ on('GET', '/v1/followers', ({ query }) => {
 	return { items: asked.map((id) => ({ project_id: id, followers: of(id) })), next_cursor: null };
 });
 
+const shownLog = ({ id, title, created_at, expires_at }: Data['logs'][number]) => ({
+	...{ id, title, created_at, expires_at }
+});
+const log = (call: Pick<Call, 'ids'>) => {
+	const found = db.logs.find((l) => l.id === call.ids[0]);
+	if (!found) throw missing();
+	return found;
+};
+on('POST', '/v1/logs', (call) => {
+	const { title = '', text = '' } = call.body;
+	const owner_id = call.user().id;
+	check(
+		title.trim() && title.length <= 100,
+		'invalid_title',
+		'title must be 1 to 100 characters on one line'
+	);
+	check(text.trim(), 'invalid_text', 'the log is empty');
+	const expires_at = new Date(Date.now() + 91 * 86_400_000).toISOString();
+	const made = { id: newId(), owner_id, title, text, created_at: now(), expires_at };
+	db.logs.unshift(made);
+	return shownLog(made);
+});
+on('GET', '/v1/logs/{id}', (call) => {
+	const found = log(call);
+	return { ...shownLog(found), text: found.text, mine: found.owner_id === call.viewer?.id };
+});
+on('DELETE', '/v1/logs/{id}', (call) => {
+	const { id } = log(call);
+	call.user();
+	db.logs = db.logs.filter((l) => l.id !== id);
+});
+on('GET', '/v1/me/logs', (call) => {
+	const { id } = call.user();
+	return { items: db.logs.filter((l) => l.owner_id === id).map(shownLog), next_cursor: null };
+});
+
 const shownCollection = ({ inside, ...c }: Data['collections'][number]) => ({
 	...c,
 	projects: inside.length

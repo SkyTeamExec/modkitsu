@@ -1,3 +1,8 @@
+<script lang="ts" module>
+	/** Files that no site knew, so that it is not asked again at every visit. */
+	const asked = new Set<string>();
+</script>
+
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import EmptyState from '#web/lib/components/EmptyState.svelte';
@@ -6,13 +11,12 @@
 	import { api, type Instance, type Item, type Kind, type Update } from './api.ts';
 	import Face from './Face.svelte';
 	import { act, app, go, keep } from './state.svelte.ts';
-	import { CONTENT } from './words.ts';
-	let { instance }: { instance: Instance } = $props();
+	import { CONTENT, SITES } from './words.ts';
+	// Without a loader there are no mods.
+	let { instance, kind = $bindable() }: { instance: Instance; kind: Kind } = $props();
 
 	const kinds = ['mod', 'resourcepack', 'shader'] as const;
 	let id = $derived(instance.id);
-	// Without a loader there are no mods.
-	let kind = $state<Kind>(untrack(() => (instance.loader === 'vanilla' ? 'resourcepack' : 'mod')));
 	let words = $state('');
 	let updates = $state<Update[]>([]);
 	let all = $derived(instance.items.filter((i) => i.kind === kind));
@@ -26,6 +30,22 @@
 		updates = await api.updates({ id }).catch(() => []);
 	}
 	$effect(() => void look());
+	// Somebody may have put files into its folders by hand.
+	$effect(() => {
+		const unknown = instance.items.filter((i) => !i.source && !asked.has(i.sha512));
+		if (!unknown.length) return;
+		untrack(() =>
+			api.recognise({ id }).then(
+				(now) => {
+					for (const { sha512 } of unknown) asked.add(sha512);
+					keep(now);
+					void look();
+				},
+				// Without a connection they stay what they are until the next visit.
+				() => {}
+			)
+		);
+	});
 
 	const update = (files?: string[]) =>
 		act(`update ${id}`, async () => {
@@ -54,7 +74,14 @@
 		<button type="button" class="primary" onclick={() => go({ page: 'discover', kind, into: id })}>
 			<Icon name="plus" />Add {CONTENT[kind].many.toLowerCase()}
 		</button>
-		<button type="button" disabled={app.busy.files || on} onclick={addFiles}>From a file</button>
+		<button
+			type="button"
+			disabled={app.busy.files || on}
+			title="You can also drop files on this page"
+			onclick={addFiles}
+		>
+			From a file
+		</button>
 	</div>
 {/snippet}
 
@@ -104,7 +131,9 @@
 							{item.title}
 						</button>
 					{:else}<span class="title">{item.title}</span>{/if}
-					<span class="muted">{item.number || 'Your own file'}</span>
+					<span class="muted">
+						{item.source ? `${item.number}, from ${SITES[item.source]}` : 'Your own file'}
+					</span>
 				</div>
 				{#if next}
 					<button

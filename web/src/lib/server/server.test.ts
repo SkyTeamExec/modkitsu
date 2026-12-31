@@ -123,6 +123,8 @@ test('routes like the gateway', () => {
 	expect(upstream('/v1/organizations/x')).toBe('http://catalog');
 	expect(upstream('/v1/organizations/x/uploads')).toBe('http://file');
 	expect(upstream('/v1/me/follows')).toBe('http://community');
+	expect(upstream('/v1/me/logs')).toBe('http://community');
+	expect(upstream('/v1/logs/x')).toBe('http://community');
 	expect(upstream('/v1/projects/x/follow')).toBe('http://community');
 	expect(upstream('/v1/projects/x/comments')).toBe('http://community');
 	expect(upstream('/v1/followers')).toBe('http://community');

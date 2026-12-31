@@ -9,12 +9,15 @@ import { above, actionOf, router } from './routes.ts';
 // Left to the browser: what only administrators and moderators do, and the pages that present ModKitsu.
 // The launcher has a search, a page for projects and one for skins of its own (`inside` in words.ts).
 const files = import.meta.glob<File>([
-	'../../../../web/src/routes/{changelog,charts,collections,dashboard,help,legal,library,news,nodes,notifications,organizations,play,projects,revenue,server-list,servers,settings,users}/**/+{page,layout}{.svelte,.server.ts}',
+	'../../../../web/src/routes/{changelog,charts,collections,dashboard,help,legal,library,logs,news,nodes,notifications,organizations,play,projects,revenue,server-list,servers,settings,users}/**/+{page,layout}{.svelte,.server.ts}',
 	'../../../../web/src/routes/signin/2fa/+page{.svelte,.server.ts}',
 	'../../../../web/src/routes/+layout.server.ts',
 	'!../../../../web/src/routes/settings/skins/*'
 ]);
 const base = '../../../../web/src/routes';
+const seasons = import.meta.glob<{ season: { forget: () => void } }>(
+	'../../../../web/src/lib/server/season.ts'
+);
 const file = (path: string) => files[base + path]?.();
 const match = router([
 	...new Set(Object.keys(files).flatMap((name) => /routes(\/.*)\/\+page\./.exec(name)?.[1] ?? []))
@@ -107,6 +110,8 @@ const event = (url: URL, more: Partial<RequestEvent>): RequestEvent => ({
 
 /** Learns again who it is and what the site is dressed as. */
 export async function reloadRoot() {
+	// What all pages share for half a minute on the site would be old news here.
+	for (const load of Object.values(seasons)) (await load()).season.forget();
 	const { load } = (await file('/+layout.server.ts'))!;
 	root = (await load!(event(new URL(app.site), {}))) ?? {};
 	app.owesCode = !!root.owesCode;

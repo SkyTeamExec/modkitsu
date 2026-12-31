@@ -1,12 +1,12 @@
 import { CAPE, rotation, SIZE, type Face, type Pixels } from './skin.ts';
 // Draws a player with WebGL. A page may only have a few of these, so the small pictures share one.
 
-export const HALF = 18; // of the height that is seen, in pixels of the model
+export const HALF = 20; // of the height that is seen, in pixels of the model
 const light = { top: 1, front: 0.96, back: 0.9, right: 0.84, left: 0.84, bottom: 0.66 };
 
 /** Six corners of two triangles for every face: place, spot on the picture and light, and its bounds. */
 export const cornersOf = (faces: Face[]) =>
-	faces.flatMap(({ from, across, down, u, v, w, h, side }) =>
+	faces.flatMap(({ from, across, down, skew, u, v, w, h, side }) =>
 		(
 			[
 				[0, 0],
@@ -17,7 +17,7 @@ export const cornersOf = (faces: Face[]) =>
 				[1, 1]
 			] as const
 		).flatMap(([a, b]) => [
-			...from.map((n, i) => n + a * across[i]! + b * down[i]!),
+			...from.map((n, i) => n + a * across[i]! + b * down[i]! + (skew ? a * b * skew[i]! : 0)),
 			...[u + a * w, v + b * h, light[side]],
 			// Smoothed edges ask a little beyond the face, where the picture shows something else.
 			...[u + 0.1, v + 0.1, u + w - 0.1, v + h - 0.1]

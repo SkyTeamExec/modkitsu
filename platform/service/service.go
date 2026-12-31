@@ -44,6 +44,9 @@ type Service struct {
 	Background func(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream)
 	// GRPC, if set, registers in-cluster services served on Config.GRPCAddr.
 	GRPC func(s *grpc.Server, pool *pgxpool.Pool)
+	// GRPCListener, if set, is used in place of listening on Config.GRPCAddr: a test
+	// that gave its port back first could lose it to something else.
+	GRPCListener net.Listener
 	// GRPCCallers are the services that may call GRPC, by certificate name.
 	GRPCCallers []string
 	// Commands are one-off admin tasks, run as "<binary> <name> [args]".
@@ -165,10 +168,12 @@ func Serve(ctx context.Context, cfg config.Config, ln net.Listener, s Service) e
 			stopLoops()
 			return err
 		}
-		gln, err := net.Listen("tcp", cfg.GRPCAddr)
-		if err != nil {
-			stopLoops()
-			return fmt.Errorf("listen grpc: %w", err)
+		gln := s.GRPCListener
+		if gln == nil {
+			if gln, err = net.Listen("tcp", cfg.GRPCAddr); err != nil {
+				stopLoops()
+				return fmt.Errorf("listen grpc: %w", err)
+			}
 		}
 		srv := grpc.NewServer(grpc.Creds(creds))
 		s.GRPC(srv, pool)

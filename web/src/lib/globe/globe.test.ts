@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { COUNTRIES } from '../payouts.ts';
-import { arc, land, middle, seen } from './globe.ts';
+import { arc, blocks, middle, seen, turned } from './globe.ts';
 import world from './world.json';
 
 const close = (got: readonly number[], want: number[]) =>
@@ -15,12 +15,27 @@ test('places are where one looks for them', () => {
 	close(seen([10, 50], { lon: 10, lat: 50 }), [0, 0, 1]);
 });
 
-test('land on the far side is not drawn, and nothing leaves the globe', () => {
-	const square = [[-5, -5, 5, -5, 5, 5, -5, 5]];
-	expect(land(square, { lon: 180, lat: 0 })).toBe('');
-	const path = land(world.land, { lon: 110, lat: 10 });
-	const numbers = path.match(/-?[\d.]+ -?[\d.]+/g)!.map((p) => p.split(' ').map(Number));
-	expect(Math.max(...numbers.map(([x, y]) => Math.hypot(x!, y!)))).toBeLessThan(100.2);
+test('blocks stand where there is land, and nowhere else', () => {
+	const all = blocks(world.land);
+	const at = (lon: number, lat: number) => {
+		const see = turned({ lon, lat });
+		return all.find((b) => see(b.at)[2] > Math.cos((1.6 * Math.PI) / 180))?.kind;
+	};
+	expect(at(113, -1)).toBe('grass'); // Borneo
+	expect(at(10, 23)).toBe('sand'); // the Sahara
+	expect(at(0, -85)).toBe('snow');
+	expect(at(-150, 0)).toBeUndefined(); // the Pacific
+	expect(at(51, 42)).toBeUndefined(); // the Caspian Sea
+	expect(all.length).toBeWithin(1500, 2600);
+});
+
+test('turning many places is the same as looking at each', () => {
+	const view = { lon: 40, lat: -25 };
+	const [block] = blocks([[-5, -5, 5, -5, 5, 5, -5, 5]], 5);
+	const lonLat = [block!.at].map(([x, y, z]) =>
+		[Math.atan2(y, x), Math.asin(z)].map((r) => (r * 180) / Math.PI)
+	);
+	close(turned(view)(block!.at), seen(lonLat[0] as unknown as readonly [number, number], view));
 });
 
 test('an arc goes over the edge and ends behind it', () => {

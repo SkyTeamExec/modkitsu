@@ -42,9 +42,12 @@
 		border-top: 1px solid var(--line);
 	}
 	dt {
+		flex: none;
 		color: var(--ink-2);
 	}
 	dd {
+		min-width: 0;
+		overflow-wrap: anywhere;
 		text-align: end;
 	}
 </style>

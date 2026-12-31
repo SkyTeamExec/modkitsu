@@ -309,18 +309,10 @@
 		grid-template-rows: minmax(0, 1fr) auto;
 		min-height: 0;
 	}
-	/* What arrives later, such as what a search found, fades in; cards answer the cursor. */
+	/* Cards answer the cursor. What arrives later is simply there. */
 	@media (prefers-reduced-motion: no-preference) {
 		main :global(:is(ul, ol) > li) {
-			transition:
-				opacity 0.35s ease-out,
-				translate 0.35s var(--spring);
-		}
-		@starting-style {
-			main :global(:is(ul, ol) > li) {
-				opacity: 0;
-				translate: 0 0.6rem;
-			}
+			transition: translate 0.35s var(--spring);
 		}
 		main :global(:is(ul, ol) > li:hover) {
 			translate: 0 -2px;

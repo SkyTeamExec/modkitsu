@@ -3345,7 +3345,7 @@ components:
         at: {type: string, format: date-time}
         cpu_percent: {type: number}
         memory_mb: {type: number}
-        players: {type: number}
+        players: {type: integer, description: the most at once}
         received_bytes: {type: number, description: per second}
         sent_bytes: {type: number, description: per second}
         latency_ms: {type: [number, "null"], description: to ModKitsu}

@@ -494,7 +494,8 @@ func TestRelayMesh(t *testing.T) {
 	a.want(t, admin, "GET", "/v1/admin/fleet/relays/"+near.id+"/metrics?range=2y", "", 422, "invalid_range")
 	a.want(t, admin, "GET", "/v1/admin/fleet/relays/"+uuid.NewString()+"/metrics", "", 404, "")
 	// What the relays carry here stays inside the machine, which they do not count.
-	a.Exec(t, `UPDATE relay_samples SET received_bytes = received_bytes + 7000, sent_bytes = sent_bytes + 3000
+	a.Exec(t, `UPDATE relay_samples SET received_bytes = received_bytes + 7000, sent_bytes = sent_bytes + 3000,
+			players = 2, beats = 7
 		WHERE relay_id = $1 AND at = (SELECT min(at) FROM relay_samples WHERE relay_id = $1)`, near.id)
 	for _, span := range []string{"1h", "24h", "7d", "30d"} {
 		m := a.want(t, admin, "GET", "/v1/admin/fleet/relays/"+near.id+"/metrics?range="+span, "", 200, "")
@@ -504,6 +505,8 @@ func TestRelayMesh(t *testing.T) {
 		}
 		if i := items[0].(map[string]any); i["memory_mb"].(float64) <= 0 || i["latency_ms"].(float64) <= 0 {
 			t.Errorf("%s: %v", span, i)
+		} else if i["players"] != 2.0 {
+			t.Errorf("%s: %v players, want the most at once", span, i["players"])
 		}
 	}
 	relayPath := "/v1/admin/fleet/relays/" + near.id

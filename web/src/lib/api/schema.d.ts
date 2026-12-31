@@ -11303,6 +11303,7 @@ export interface components {
 			at: string;
 			cpu_percent: number;
 			memory_mb: number;
+			/** @description the most at once */
 			players: number;
 			/** @description per second */
 			received_bytes: number;

@@ -2392,7 +2392,11 @@ on('GET', '/v1/admin/fleet/relays/{id}/metrics', (call) => {
 	const wave = (i: number, over: number) => 1 + 0.6 * Math.sin(i / over) + (i % 5) / 20;
 	const items = Array.from({ length: relay.enrolled ? count! : 0 }, (_, i) => ({
 		at: new Date(Date.now() - (count! - 1 - i) * step! * 1000).toISOString(),
-		...{ cpu_percent: 9 * wave(i, 17), memory_mb: 320 + 30 * wave(i, 60), players: 3 * wave(i, 23) },
+		...{
+			cpu_percent: 9 * wave(i, 17),
+			memory_mb: 320 + 30 * wave(i, 60),
+			players: Math.round(3 * wave(i, 23))
+		},
 		...{ received_bytes: 140_000 * wave(i, 23), sent_bytes: 150_000 * wave(i, 23) },
 		latency_ms: i % 90 === 40 ? null : 14 * wave(i, 31)
 	}));

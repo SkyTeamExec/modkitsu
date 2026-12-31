@@ -2,10 +2,11 @@
 	import Head from '#lib/components/Head.svelte';
 	import HostHead from '#lib/components/HostHead.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import { now } from '#lib/beats.svelte.ts';
 	import { size, watch } from '#lib/fleet.ts';
 
 	let { data, children } = $props();
-	let n = $derived(data.node);
+	let n = $derived(now(data.node));
 </script>
 
 <Head title={n.name} />

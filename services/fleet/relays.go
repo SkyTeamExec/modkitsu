@@ -23,6 +23,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/UnknowUser0/modkitsu/platform/event"
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
 	"github.com/UnknowUser0/modkitsu/platform/nodeproto"
 )
@@ -387,6 +388,8 @@ func (a *api) serveRelay(w http.ResponseWriter, r *http.Request) error {
 		_ = c.Close(websocket.StatusPolicyViolation, "not signed in")
 		return nil
 	}
+	event.Tell(ctx, event.LiveFleet, nil)
+	defer event.Tell(ctx, event.LiveFleet, nil)
 	defer func() {
 		a.hub.mu.Lock()
 		defer a.hub.mu.Unlock()
@@ -416,6 +419,7 @@ func (a *api) serveRelay(w http.ResponseWriter, r *http.Request) error {
 				if err := a.measured(ctx, id, *m.Figures); err != nil {
 					slog.ErrorContext(ctx, "relay figures", "error", err)
 				}
+				event.Tell(ctx, event.LiveFleet, nil)
 			}
 		case m.Type == nodeproto.TypeNode:
 			go a.answerRelay(ctx, c, m, func(ctx context.Context) (out nodeproto.RelayMessage, err error) {

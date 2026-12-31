@@ -19,7 +19,7 @@ use modkitsu_core::{
     launch::{AuthMode, Launch, LaunchAuth, Play, explain},
     loader::{self, Build, Loader},
     meta::{Platform, Shared},
-    modkitsu::{Answered, Asked, Lines, Me, Skin},
+    modkitsu::{Answered, Asked, Heard, Lines, Me, Skin},
     offline::Status as LeaseStatus,
     pack,
     relay::Door,
@@ -97,6 +97,7 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         send_file,
         console,
         live,
+        ask_live,
         server_file,
         put_server_file,
         save_server_file,
@@ -961,10 +962,41 @@ async fn console(
     follow(&launcher.console, turn, asked, lines).await
 }
 
-/// The same for the news that something of whoever is signed in changed.
+/// The same for the news of what changed; it answers with the code the site ended it with.
 #[tauri::command]
-async fn live(launcher: Of<'_>, turn: u64, on: bool, lines: Channel<Vec<String>>) -> Answer<()> {
-    follow(&launcher.live, turn, on.then(|| launcher.modkitsu.live()), lines).await
+async fn live(launcher: Of<'_>, turn: u64, on: bool, lines: Channel<Vec<String>>) -> Answer<u16> {
+    launcher.live.send_modify(|now| *now = turn.max(*now));
+    if !on {
+        return Ok(0);
+    }
+    let mut turns = launcher.live.subscribe();
+    let talk = async {
+        let mut asks = launcher.asks.subscribe();
+        let mut site = launcher.modkitsu.live().await?;
+        lines.send(Vec::new())?;
+        loop {
+            tokio::select! {
+                _ = asks.changed() => {
+                    let what = asks.borrow_and_update().clone();
+                    site.ask(what).await?;
+                }
+                heard = site.next() => match heard? {
+                    Heard::News(news) => lines.send(vec![news])?,
+                    Heard::End(code) => return Ok(code),
+                },
+            }
+        }
+    };
+    tokio::select! {
+        done = talk => done,
+        _ = turns.wait_for(|now| *now != turn) => Ok(0),
+    }
+}
+
+/// Says over `live` what the page wants to hear of.
+#[tauri::command]
+fn ask_live(launcher: Of, what: String) {
+    launcher.asks.send_replace(what);
 }
 
 async fn follow(

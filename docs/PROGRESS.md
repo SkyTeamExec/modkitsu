@@ -269,8 +269,7 @@ Read: every endpoint, the calls between services, the web server, logs, erasure 
 
 ## Known gaps
 
-- WebTransport works per replica of notification: the ticket and the certificate are kept in memory. On k3s there is server-sent events only, since no UDP port is set up there.
-- News are missed while notification has lost its connection to PostgreSQL; pages that come back read everything anew.
+- News are missed while a service has lost its connection to PostgreSQL or NATS; pages that come back read everything anew.
 - After a project is deleted its comments and follows stay in community's database, where nothing reaches them.
 - Whether an address is free at Modrinth is asked when the project is made; somebody can take it there later.
 - Nobody is notified of an invitation to an organization: it is on their dashboard and organizations page.

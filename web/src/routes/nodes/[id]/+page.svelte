@@ -3,16 +3,18 @@
 	import Graph from '#lib/components/Graph.svelte';
 	import HostIcon from '#lib/components/HostIcon.svelte';
 	import Status from '#lib/components/Status.svelte';
+	import { hour, now } from '#lib/beats.svelte.ts';
 	import { formatAgo, formatDate } from '#lib/content.ts';
 	import { size, software } from '#lib/fleet.ts';
 
 	let { data } = $props();
-	let n = $derived(data.node);
+	let n = $derived(now(data.node));
+	let samples = $derived(hour(n.id, data.samples));
 	const mb = (value: number | undefined) => size((value ?? 0) * 2 ** 20);
 	const since = (bytes: number | undefined) =>
 		bytes ? `${size(bytes)} since the machine started` : undefined;
 	const of = (key: Exclude<keyof (typeof data.samples)[number], 'at' | `${string}_total`>) =>
-		data.samples.map((s) => ({ at: s.at, value: s[key] }));
+		samples.map((s) => ({ at: s.at, value: s[key] }));
 </script>
 
 <div class="split">
@@ -53,7 +55,7 @@
 		<section class="panel" aria-labelledby="servers">
 			<h2 id="servers">Servers on it</h2>
 			<ul>
-				{#each data.servers as s (s.id)}
+				{#each data.servers.map(now) as s (s.id)}
 					<li>
 						<HostIcon loader={s.loader} />
 						<div>

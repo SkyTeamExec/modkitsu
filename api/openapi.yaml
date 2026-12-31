@@ -1952,33 +1952,18 @@ paths:
         default: {$ref: "#/components/responses/problem"}
   /v1/live:
     get:
-      summary: A stream that says when something changed, never what (server-sent events)
+      summary: A WebSocket that says at once what changed
       description: |
-        "notifications" for a signed-in caller, "project" for the named one, "moderation" for moderators.
-        It ends after an hour at the latest; read everything anew when you connect again.
+        Send {"follow": ["project.<id>", "server.<id>", "servers", "launcher", "moderation", "fleet"]} to choose topics;
+        each message replaces the last, and the answer names the refused ones. What is a signed-in caller's own
+        comes by itself with the topic "user". Messages are {"topic", "data", "within"}: without data, read again
+        what the topic is about, at a random moment within that many milliseconds. "missed" means anything may
+        have changed. It ends after an hour at the latest; connect again and read everything anew.
       security: [{}, {session: []}]
-      parameters:
-        - {name: project, in: query, schema: {type: string, format: uuid}}
-        - {name: moderation, in: query, schema: {type: boolean}}
       responses:
-        "200": {description: "the stream", content: {text/event-stream: {schema: {type: string}}}}
-        "422": {description: "nothing to follow"}
+        "101": {description: "the WebSocket"}
+        "403": {description: "a page of another site"}
         "429": {description: "too many open pages"}
-        default: {$ref: "#/components/responses/problem"}
-  /v1/live/ticket:
-    get:
-      summary: Lets the caller open the same stream over WebTransport, once and within half a minute
-      security: [{}, {session: []}]
-      parameters:
-        - {name: project, in: query, schema: {type: string, format: uuid}}
-        - {name: moderation, in: query, schema: {type: boolean}}
-      responses:
-        "200":
-          description: where to connect
-          content:
-            application/json:
-              schema: {type: object, required: [url, certificate_hash], properties: {url: {type: string}, certificate_hash: {type: string, description: "SHA-256 of the certificate in base64, for serverCertificateHashes"}}}
-        "404": {description: "no WebTransport on this server"}
         default: {$ref: "#/components/responses/problem"}
   /v1/me/notification-preferences:
     get:

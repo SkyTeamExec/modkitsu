@@ -56,8 +56,6 @@ type settings struct {
 	NovuAccount, NovuPassword string
 	Mail                      mailServer
 	RetryDelay                time.Duration // before the second attempt; 0 for the default
-	// WebTransport is optional: the UDP address to listen on, and the https origin that reaches it.
-	LiveAddr, LiveURL string
 }
 
 func main() {
@@ -84,7 +82,6 @@ func loadSettings() (settings, error) {
 		CatalogAddr: os.Getenv("CATALOG_ADDR"), CommunityAddr: os.Getenv("COMMUNITY_ADDR"),
 		WebURL:  strings.TrimSuffix(os.Getenv("WEB_URL"), "/"),
 		NovuURL: strings.TrimSuffix(os.Getenv("NOVU_URL"), "/"), NovuKey: os.Getenv("NOVU_API_KEY"),
-		LiveAddr: os.Getenv("LIVE_ADDR"), LiveURL: strings.TrimSuffix(os.Getenv("LIVE_URL"), "/"),
 		NovuAccount: os.Getenv("NOVU_ACCOUNT"), NovuPassword: os.Getenv("NOVU_PASSWORD"),
 		Mail: mailServer{Host: os.Getenv("SMTP_HOST"), Port: cmp.Or(os.Getenv("SMTP_PORT"), "587"),
 			User: os.Getenv("SMTP_USER"), Password: os.Getenv("SMTP_PASSWORD"), From: os.Getenv("SMTP_FROM")},
@@ -99,9 +96,6 @@ func loadSettings() (settings, error) {
 		if u, err := url.Parse(v); (v != "" || name == "WEB_URL") && (err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https")) {
 			errs = append(errs, fmt.Errorf("%s must be an http(s) URL", name))
 		}
-	}
-	if u, err := url.Parse(s.LiveURL); (s.LiveURL == "") != (s.LiveAddr == "") || (s.LiveURL != "" && (err != nil || u.Scheme != "https" || u.Host == "" || u.Path != "")) {
-		errs = append(errs, errors.New("LIVE_ADDR and LIVE_URL go together, and LIVE_URL is https://host:port"))
 	}
 	if s.Mail.Host != "" && !strings.Contains(s.Mail.From, "@") {
 		errs = append(errs, errors.New("SMTP_FROM must be an email address when SMTP_HOST is set"))
@@ -135,7 +129,6 @@ func newService(s settings) (service.Service, error) {
 	default:
 		slog.Warn("no email is sent: NOVU_URL needs NOVU_API_KEY, or NOVU_PASSWORD and SMTP_HOST")
 	}
-	news := newLive(s, m.ClientIP)
 	n := &notifier{webURL: s.WebURL, novu: novu, retryDelay: s.RetryDelay}
 	if novu != nil && s.Mail.Host != "" {
 		n.prepare = func(ctx context.Context) error {
@@ -178,11 +171,11 @@ func newService(s settings) (service.Service, error) {
 		HandlerTimeout: 2 * time.Minute,
 		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
 			n.pool = pool // Routes runs before any event is consumed.
-			(&api{pool: pool, live: news}).register(mux, m)
+			(&api{pool: pool}).register(mux, m)
 		},
 		Background: func(ctx context.Context, pool *pgxpool.Pool, js jetstream.JetStream) {
 			var wg sync.WaitGroup
-			wg.Go(func() { news.run(ctx, pool, js.Conn()) })
+			wg.Go(func() { passOn(ctx, pool, js.Conn()) })
 			n.send(ctx, pool)
 			wg.Wait()
 		},

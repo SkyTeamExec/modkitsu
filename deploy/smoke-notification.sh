@@ -13,8 +13,6 @@ expect() {
 }
 
 expect 401 "$base/v1/me/notifications"
-# Signed out and about nothing.
-expect 422 "$base/v1/live"
 # A made-up session is checked with identity, so this fails without it.
 expect 401 -H 'Cookie: __Host-session=smoke' "$base/v1/me/notification-preferences"
 echo "smoke ok: notification"

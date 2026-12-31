@@ -19,7 +19,7 @@ type Config struct {
 }
 
 // Load reads the environment. The error names every missing required variable.
-func Load(service string) (Config, error) {
+func Load(service string, database bool) (Config, error) {
 	c := Config{
 		ServiceName:     service,
 		HTTPAddr:        cmp.Or(os.Getenv("HTTP_ADDR"), ":8080"),
@@ -31,7 +31,7 @@ func Load(service string) (Config, error) {
 		ShutdownTimeout: 15 * time.Second,
 	}
 	var missing []string
-	if c.DatabaseURL == "" {
+	if database && c.DatabaseURL == "" {
 		missing = append(missing, "DATABASE_URL")
 	}
 	if c.NATSURL == "" {

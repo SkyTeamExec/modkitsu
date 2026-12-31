@@ -246,6 +246,8 @@ mockIPC(async (command, args: any) => {
 			args.lines.onmessage([]);
 			args.lines.onmessage(['[Server thread/INFO]: Starting', '[Server thread/INFO]: Done (2.1s)!']);
 			return new Promise(() => {});
+		case 'ask_live':
+			return;
 		case 'live':
 			if (args.on) args.lines.onmessage([]);
 			return args.on && new Promise(() => {});

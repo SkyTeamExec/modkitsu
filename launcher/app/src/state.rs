@@ -85,6 +85,8 @@ pub struct Launcher {
     pub console: watch::Sender<u64>,
     /// The same for the news of changes.
     pub live: watch::Sender<u64>,
+    /// What the page wants to hear of there.
+    pub asks: watch::Sender<String>,
     /// Two jobs could write the same file, so they wait for each other.
     turn: tokio::sync::Mutex<()>,
     now: Mutex<Option<Now>>,
@@ -127,6 +129,7 @@ impl Launcher {
             link: Mutex::default(),
             console: watch::Sender::default(),
             live: watch::Sender::default(),
+            asks: watch::Sender::default(),
             turn: tokio::sync::Mutex::default(),
             now: Mutex::default(),
         })

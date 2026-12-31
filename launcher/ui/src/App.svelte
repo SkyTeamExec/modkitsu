@@ -11,7 +11,7 @@
 	import { veil } from '#web/lib/popup.ts';
 	import Waits from '#web/lib/components/Waits.svelte';
 	import Walker from '#web/lib/fox/Walker.svelte';
-	import { follow } from '#web/lib/live.ts';
+	import { follow, reconnect } from '#web/lib/live.ts';
 	import { loads } from '#web/lib/loads.svelte.ts';
 	import Account from './Account.svelte';
 	import { arrive } from './arrive.ts';
@@ -84,8 +84,12 @@
 		};
 	});
 	// What they change elsewhere, such as in the browser, is seen here at once.
+	let project = $derived((page.data.project as { id: string } | undefined)?.id);
+	$effect(() => follow('launcher', ...(project ? [`project.${project}`] : [])));
+	let before: string | undefined;
 	$effect(() => {
-		if (who) return follow('', false);
+		if (before !== undefined && before !== who) reconnect();
+		before = who;
 	});
 
 	/** No link may replace the launcher: it leads to a page of ours, or out through the browser. */

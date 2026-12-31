@@ -14,6 +14,7 @@
 	import Pages from '#lib/components/Pages.svelte';
 	import Pill from '#lib/components/Pill.svelte';
 	import TwoFactor from '#lib/components/TwoFactor.svelte';
+	import { now } from '#lib/beats.svelte.ts';
 	import { ONLINE_FILTER, send, size, watch } from '#lib/fleet.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 
@@ -66,7 +67,7 @@
 	{#if many}<Finder label="Name or place of a node" filters={[ONLINE_FILTER]} />{/if}
 	{#if data.nodes.length}
 		<HostCards>
-			{#each data.nodes as n (n.id)}
+			{#each data.nodes.map(now) as n (n.id)}
 				{const usage = $derived(n.online ? n.usage : null)}
 				{const disk = $derived((usage?.disk_total_mb ?? 0) - (usage?.disk_free_mb ?? 0))}
 				<HostCard

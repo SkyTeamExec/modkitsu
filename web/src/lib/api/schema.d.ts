@@ -6165,33 +6165,31 @@ export interface paths {
 			cookie?: never;
 		};
 		/**
-		 * A stream that says when something changed, never what (server-sent events)
-		 * @description "notifications" for a signed-in caller, "project" for the named one, "moderation" for moderators.
-		 *     It ends after an hour at the latest; read everything anew when you connect again.
+		 * A WebSocket that says at once what changed
+		 * @description Send {"follow": ["project.<id>", "server.<id>", "servers", "launcher", "moderation", "fleet"]} to choose topics;
+		 *     each message replaces the last, and the answer names the refused ones. What is a signed-in caller's own
+		 *     comes by itself with the topic "user". Messages are {"topic", "data", "within"}: without data, read again
+		 *     what the topic is about, at a random moment within that many milliseconds. "missed" means anything may
+		 *     have changed. It ends after an hour at the latest; connect again and read everything anew.
 		 */
 		get: {
 			parameters: {
-				query?: {
-					project?: string;
-					moderation?: boolean;
-				};
+				query?: never;
 				header?: never;
 				path?: never;
 				cookie?: never;
 			};
 			requestBody?: never;
 			responses: {
-				/** @description the stream */
-				200: {
+				/** @description the WebSocket */
+				101: {
 					headers: {
 						[name: string]: unknown;
 					};
-					content: {
-						'text/event-stream': string;
-					};
+					content?: never;
 				};
-				/** @description nothing to follow */
-				422: {
+				/** @description a page of another site */
+				403: {
 					headers: {
 						[name: string]: unknown;
 					};
@@ -6199,57 +6197,6 @@ export interface paths {
 				};
 				/** @description too many open pages */
 				429: {
-					headers: {
-						[name: string]: unknown;
-					};
-					content?: never;
-				};
-				default: components['responses']['problem'];
-			};
-		};
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	'/v1/live/ticket': {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		/** Lets the caller open the same stream over WebTransport, once and within half a minute */
-		get: {
-			parameters: {
-				query?: {
-					project?: string;
-					moderation?: boolean;
-				};
-				header?: never;
-				path?: never;
-				cookie?: never;
-			};
-			requestBody?: never;
-			responses: {
-				/** @description where to connect */
-				200: {
-					headers: {
-						[name: string]: unknown;
-					};
-					content: {
-						'application/json': {
-							url: string;
-							/** @description SHA-256 of the certificate in base64, for serverCertificateHashes */
-							certificate_hash: string;
-						};
-					};
-				};
-				/** @description no WebTransport on this server */
-				404: {
 					headers: {
 						[name: string]: unknown;
 					};

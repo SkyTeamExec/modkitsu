@@ -72,9 +72,9 @@ sends it through the pipeline: malicious files are rejected, a new project waits
 `GET /v1/moderation/queue` with its newest version, and once it is approved only versions with
 something suspicious wait there; the rest publish.
 
-Pages hear of changes over WebTransport (notification, UDP port 4433), or over server-sent events
-(`GET /v1/live`) where a browser or network has none. The page then reads its data again.
-`<html data-live>` says which one is in use.
+Pages and the launcher hear of changes over a WebSocket at `/v1/live` (realtime), and then read their data
+again; figures of servers and nodes come along with the news. `<html data-live>` says that it is open.
+A service tells of a change with `event.Changed` or `event.Tell` (`platform/event/live.go`).
 The whole flow, with EICAR and a clean file, is a script (needs curl, jq and python3):
 
     docker compose -f deploy/compose.yaml up -d --wait --build

@@ -2,51 +2,53 @@
 	import Facts from '#lib/components/Facts.svelte';
 	import Graph from '#lib/components/Graph.svelte';
 	import Join from '#lib/components/Join.svelte';
+	import { hour, now } from '#lib/beats.svelte.ts';
 	import { formatDate } from '#lib/content.ts';
 	import { size, software } from '#lib/fleet.ts';
 
 	let { data } = $props();
-	let s = $derived(data.server);
+	let s = $derived(now(data.server));
+	let samples = $derived(data.samples && hour(s.id, data.samples));
 	const RUNTIMES: Record<string, string> = { native: 'systemd', podman: 'Podman', docker: 'Docker' };
 	/** Known to whoever may see the node. */
-	let disk = $derived(data.node?.usage);
-	let last = $derived(data.samples?.at(-1));
+	let disk = $derived(data.node && now(data.node).usage);
+	let last = $derived(samples?.at(-1));
 	let set = $derived(s.properties);
 </script>
 
-<div class={{ split: data.samples }}>
-	{#if data.samples}
+<div class={{ split: samples }}>
+	{#if samples}
 		<section class="stack" aria-labelledby="usage">
 			<h2 id="usage">The last hour</h2>
 			<div class="graphs">
 				<Graph
 					title="Processor, where 100% is one core"
-					points={data.samples.map((x) => ({ at: x.at, value: x.cpu_percent }))}
+					points={samples.map((x) => ({ at: x.at, value: x.cpu_percent }))}
 					limit={s.cpu_percent || 100}
 					say={(v) => `${Math.round(v)}%`}
 				/>
 				<Graph
 					title="Memory, of {size(s.memory_mb * 2 ** 20)}"
-					points={data.samples.map((x) => ({ at: x.at, value: x.memory_mb }))}
+					points={samples.map((x) => ({ at: x.at, value: x.memory_mb }))}
 					limit={s.memory_mb}
 					say={(v) => size(v * 2 ** 20)}
 				/>
 				<Graph
 					title="Storage, with worlds and every file"
-					points={data.samples.map((x) => ({ at: x.at, value: x.disk_mb }))}
+					points={samples.map((x) => ({ at: x.at, value: x.disk_mb }))}
 					say={(v) => size(v * 2 ** 20)}
 					note={disk ? `${size((disk.disk_free_mb ?? 0) * 2 ** 20)} free on the machine` : undefined}
 				/>
 				{#if last?.received_total !== undefined}
 					<Graph
 						title="Received from the network"
-						points={data.samples.map((x) => ({ at: x.at, value: x.received_bytes }))}
+						points={samples.map((x) => ({ at: x.at, value: x.received_bytes }))}
 						say={(v) => `${size(v)}/s`}
 						note="{size(last.received_total)} since it started"
 					/>
 					<Graph
 						title="Sent to the network"
-						points={data.samples.map((x) => ({ at: x.at, value: x.sent_bytes }))}
+						points={samples.map((x) => ({ at: x.at, value: x.sent_bytes }))}
 						say={(v) => `${size(v)}/s`}
 						note="{size(last.sent_total ?? 0)} since it started"
 					/>

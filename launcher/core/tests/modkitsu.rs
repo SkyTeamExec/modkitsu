@@ -3,12 +3,14 @@
 
 use std::{env, fs};
 
+use futures_util::{SinkExt, StreamExt};
 use modkitsu_core::{
     download::small,
-    modkitsu::{Asked, Lines, ModKitsu},
+    modkitsu::{Asked, Heard, Lines, ModKitsu},
     secrets::Secrets,
 };
 use serde_json::{Value, json};
+use tokio_tungstenite::tungstenite::{Message, protocol::CloseFrame};
 
 mod common;
 use common::{Answer, ok, serve, status};
@@ -198,7 +200,8 @@ async fn servers_are_run_like_from_the_site() {
         .await
         .unwrap();
     assert!(site.console("s-1").await.is_ok());
-    assert!(site.live().await.is_ok());
+    // This one speaks no WebSocket.
+    assert!(site.live().await.is_err());
     let refused = site.console("s-2").await.unwrap_err().to_string();
     assert_eq!(refused, "ModKitsu refused: you may not do this.");
     let before = heard.lock().unwrap().len();
@@ -330,4 +333,39 @@ async fn signs_in_keeps_a_skin_and_signs_out() {
     assert_eq!(tell("PATCH", "me".into(), same).await["display_name"], "Launched");
     site.sign_out().await.unwrap();
     assert!(site.me().await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn news_come_over_a_websocket() {
+    let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", server.local_addr().unwrap());
+    let site = signed_in(url, true).await;
+    let serving = tokio::spawn(async move {
+        let (mut stream, _) = server.accept().await.unwrap();
+        // The cookie of the session goes along, so that the site knows whose news to tell.
+        let mut head = [0; 2048];
+        loop {
+            let n = stream.peek(&mut head).await.unwrap();
+            if head[..n].ends_with(b"\r\n\r\n") {
+                assert!(String::from_utf8_lossy(&head[..n]).contains("__Host-session="));
+                break;
+            }
+        }
+        let mut page = tokio_tungstenite::accept_async(&mut stream).await.unwrap();
+        let asked = page.next().await.unwrap().unwrap();
+        assert_eq!(asked.to_text().unwrap(), r#"{"follow":["launcher"]}"#);
+        page.send(Message::Ping(Vec::new().into())).await.unwrap();
+        page.send(Message::text("news")).await.unwrap();
+        page.close(Some(CloseFrame {
+            code: 1012.into(),
+            reason: "".into(),
+        }))
+        .await
+        .unwrap();
+    });
+    let mut live = site.live().await.unwrap();
+    live.ask(r#"{"follow":["launcher"]}"#.into()).await.unwrap();
+    assert_eq!(live.next().await.unwrap(), Heard::News("news".into()));
+    assert_eq!(live.next().await.unwrap(), Heard::End(1012));
+    serving.await.unwrap();
 }

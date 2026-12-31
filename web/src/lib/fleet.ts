@@ -3,6 +3,7 @@
 import { loaderName } from './tags.ts';
 import { refreshAll } from '$app/navigation';
 import { country } from '#lib/payouts.ts';
+import { live } from '#lib/live.ts';
 import { toast } from '#lib/toast.svelte.ts';
 
 export const TWO_FACTOR =
@@ -74,7 +75,8 @@ export const STATUS_FILTER = {
 		{ value: 'running', label: 'Running' },
 		{ value: 'installing,starting,stopping', label: 'Changing' },
 		{ value: 'stopped', label: 'Stopped' },
-		{ value: 'crashed,failed', label: 'In trouble' }
+		{ value: 'crashed,failed', label: 'In trouble' },
+		{ value: 'offline', label: 'Node is away' }
 	]
 };
 export const ONLINE_FILTER = {
@@ -95,10 +97,16 @@ export function leaveFor(url: string) {
 	link.remove();
 }
 
-/** For `{@attach}`: loads again every few seconds while the page is in view. */
+/**
+ * For `{@attach}`: loads again every few seconds while the page is in view. Once a minute is enough
+ * while changes are heard of as they happen.
+ */
 export const watch = (seconds: number) => () => {
+	let last = Date.now();
 	const timer = setInterval(() => {
-		if (document.visibilityState === 'visible') void refreshAll();
+		if (document.visibilityState !== 'visible' || (live() && Date.now() - last < 60_000)) return;
+		last = Date.now();
+		void refreshAll();
 	}, seconds * 1000);
 	return () => clearInterval(timer);
 };

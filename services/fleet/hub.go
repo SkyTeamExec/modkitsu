@@ -116,9 +116,11 @@ func (a *api) agent(w http.ResponseWriter, r *http.Request) error {
 	}
 	a.hub.join(node, c)
 	event.Changed(ctx, a.viewers(ctx, node)...)
+	event.Tell(ctx, event.LiveFleet, nil)
 	defer func() {
 		a.hub.leave(node, c)
 		event.Changed(ctx, a.viewers(ctx, node)...)
+		event.Tell(ctx, event.LiveFleet, nil)
 	}()
 	a.deliverQueued(ctx, node, c)
 	a.tellRelayed(ctx, node)
@@ -141,12 +143,14 @@ func (a *api) agent(w http.ResponseWriter, r *http.Request) error {
 				return nil
 			}
 			if u := m.Usage; u != nil {
-				a.metrics.add(node, sample{At: time.Now(), CPU: u.CPUPercent, MemoryMB: u.MemoryUsedMB,
+				samples := map[uuid.UUID]*sample{}
+				samples[node] = a.metrics.add(node, sample{At: time.Now(), CPU: u.CPUPercent, MemoryMB: u.MemoryUsedMB,
 					ReceivedBytes: u.ReceivedBytes, SentBytes: u.SentBytes, ReadBytes: u.ReadBytes, WrittenBytes: u.WrittenBytes,
 					DiskMB: max(u.DiskTotalMB-u.DiskFreeMB, 0)})
-				if err := a.states(ctx, node, m.Usage.Servers); err != nil {
+				if err := a.states(ctx, node, m.Usage.Servers, samples); err != nil {
 					slog.ErrorContext(ctx, "server states", "error", err)
 				}
+				a.tellBeat(ctx, node, figures(u), samples)
 			}
 		case m.Type == nodeproto.TypeLines && m.Stream != nil:
 			a.hub.lines(node, *m.Stream, m.Lines)

@@ -277,8 +277,9 @@ export const api = {
 	live: (turn: number, on: boolean, tell: (lines: string[]) => void) => {
 		const lines = new Channel<string[]>();
 		lines.onmessage = tell;
-		return invoke<void>('live', { turn, on, lines });
+		return invoke<number>('live', { turn, on, lines });
 	},
+	askLive: ask<void, { what: string }>('ask_live'),
 	serverFile: ask<ArrayBuffer, { server: string; query: string }>('server_file'),
 	putServerFile: (server: string, query: string, file: ArrayBuffer) =>
 		invoke<void>('put_server_file', file, { headers: { server, query } }),

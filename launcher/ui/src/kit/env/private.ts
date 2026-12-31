@@ -11,4 +11,4 @@ export const [
 	REVENUE_URL,
 	SEARCH_URL
 ] = Array<string>(10).fill('');
-export const [INGEST_TOKEN, LIVE_URL] = ['', ''];
+export const INGEST_TOKEN = '';

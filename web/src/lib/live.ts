@@ -1,140 +1,129 @@
 import { refresh } from '#lib/poll.ts';
 
-/** Passes on what the server says, until the connection ends. `open` is called once it stands. */
-type Way = (
-	query: string,
-	open: () => void,
-	heard: (name: string) => void,
-	end: AbortSignal
-) => Promise<void>;
+// One WebSocket for the whole visit, to the service realtime. It says that something changed, and the
+// page asks for its data again, or it brings the new figures along (lib/beats.svelte.ts).
+type News = { topic: string; data?: unknown; within?: number };
 
-/** Over HTTP/3, with a ticket because it sends no cookies, to a certificate that the ticket names. */
-const quic: Way = async (query, open, heard, end) => {
-	const answer = await fetch(`/v1/live/ticket?${query}`, { signal: end });
-	if (!answer.ok) throw new Error(`no ticket: ${answer.status}`);
-	const { url, certificate_hash } = (await answer.json()) as { url: string; certificate_hash: string };
-	const value = Uint8Array.from(atob(certificate_hash), (c) => c.charCodeAt(0));
-	const session = new WebTransport(url, { serverCertificateHashes: [{ algorithm: 'sha-256', value }] });
-	const close = () => session.close();
-	// It rejects when the connection is lost, which the reader below notices too.
-	session.closed.catch(() => {});
-	// Where UDP is blocked nothing answers at all.
-	const patience = setTimeout(close, 5000);
-	end.addEventListener('abort', close);
-	try {
-		await session.ready;
-		const { value: news } = await session.incomingUnidirectionalStreams.getReader().read();
-		if (!news) return;
-		clearTimeout(patience);
-		open();
-		const reader = (news as ReadableStream<Uint8Array<ArrayBuffer>>)
-			.pipeThrough(new TextDecoderStream())
-			.getReader();
-		for (let rest = ''; ;) {
-			const { value: text, done } = await reader.read();
-			if (done) return;
-			const lines = (rest + text).split('\n');
-			rest = lines.pop()!;
-			for (const name of lines) if (name) heard(name);
-		}
-	} finally {
-		clearTimeout(patience);
-		end.removeEventListener('abort', close);
-	}
+const RESTART = 1012; // what the server says when it goes away: everybody comes back, but not at once
+
+let socket: WebSocket | undefined;
+let up = false;
+let tries = 0;
+let missed = false;
+let again: ReturnType<typeof setTimeout> | undefined;
+let leaving: ReturnType<typeof setTimeout> | undefined;
+let due: ReturnType<typeof setTimeout> | undefined;
+const wishes = new Set<string[]>();
+const hearers = new Set<(topic: string, data: unknown) => void>();
+// Forms that somebody has begun to fill in: new data would undo choices that are not saved.
+const begun = new Set<HTMLFormElement>();
+
+/** Whether changes are heard of, so that nobody has to ask again and again. */
+export const live = () => up;
+
+/** Hears what comes with data. For modules: nobody leaves again. */
+export const hear = (tell: (topic: string, data: unknown) => void) => void hearers.add(tell);
+
+function renew() {
+	for (const form of begun) if (!form.isConnected) begun.delete(form);
+	const busy = document.hidden || begun.size || document.querySelector('form [aria-invalid]');
+	due = busy ? setTimeout(renew, 3000) : undefined;
+	if (busy) return;
+	void refresh();
+	// For what is not among the data of a page.
+	window.dispatchEvent(new Event('news'));
+}
+/** Several changes come together, and thousands who look at the same do not all ask at once. */
+const soon = (within = 0) => (due ??= setTimeout(renew, 150 + Math.random() * within));
+
+const ask = () => {
+	if (up) socket?.send(JSON.stringify({ follow: [...new Set([...wishes].flat())] }));
 };
 
-const events: Way = (query, open, heard, end) =>
-	new Promise((resolve) => {
-		const source = new EventSource(`/v1/live?${query}`);
-		const close = () => {
-			source.close();
-			end.removeEventListener('abort', close);
-			resolve();
-		};
-		end.addEventListener('abort', close);
-		source.onopen = open;
-		source.onmessage = (e) => heard(e.data);
-		// It would come back by itself, but all pages at the same time.
-		source.onerror = close;
-	});
-
-// Does not work on this network or in this browser; asked once per visit.
-let refused = false;
-
-/**
- * For `$effect`: keeps the page up to date with what the server says has changed, while it is on
- * screen. `query` names what the page shows, `fast` whether the server has WebTransport.
- */
-export function follow(query: string, fast: boolean) {
-	let connection: AbortController | undefined;
-	let due: ReturnType<typeof setTimeout> | undefined;
-	// Forms that somebody has begun to fill in: new data would undo choices that are not saved.
-	const begun = new Set<HTMLFormElement>();
-	const typed = ({ target }: Event) => {
-		const form = (target as Element).closest('form');
-		if (form?.method === 'post') begun.add(form);
+function open() {
+	clearTimeout(again);
+	again = undefined;
+	if (socket || document.hidden || !wishes.size) return;
+	const mine = (socket = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/v1/live`));
+	let stood = 0;
+	mine.onopen = () => {
+		up = true;
+		stood = Date.now();
+		document.documentElement.dataset.live = '';
+		ask();
+		// Whatever happened in between.
+		if (missed) soon(1000);
+		missed = false;
 	};
-	const sent = ({ target }: Event) => begun.delete(target as HTMLFormElement);
-	function renew() {
-		for (const form of begun) if (!form.isConnected) begun.delete(form);
-		const busy = begun.size || document.querySelector('form [aria-invalid]');
-		due = busy ? setTimeout(renew, 3000) : undefined;
-		if (busy) return;
-		void refresh();
-		// For what is not among the data of a page.
-		window.dispatchEvent(new Event('news'));
-	}
-	// Several changes come together. Everybody who looks at a project hears of it at once.
-	const heard = (name: string) => {
-		due ??= setTimeout(renew, name === 'project' ? 150 + Math.random() * 1500 : 150);
+	mine.onmessage = ({ data }) => {
+		const news = JSON.parse(data) as News;
+		if (news.topic === 'following') return;
+		if (news.data !== undefined) for (const tell of hearers) tell(news.topic, news.data);
+		else soon(news.within);
 	};
-	async function listen(end: AbortSignal, missed: boolean) {
-		for (let wait = 1000; !end.aborted; wait = Math.min(wait * 2, 60_000)) {
-			let stood = Infinity;
-			const open = () => {
-				stood = Date.now();
-				document.documentElement.dataset.live = way === quic ? 'webtransport' : 'events';
-				// Whatever happened in between.
-				if (missed) heard('missed');
-				missed = false;
-			};
-			const way = fast && !refused && 'WebTransport' in window ? quic : events;
-			try {
-				await way(query, open, heard, end);
-			} catch {
-				if (end.aborted) return;
-				if (way === quic && !document.documentElement.dataset.live) {
-					refused = true;
-					continue;
-				}
-			} finally {
-				delete document.documentElement.dataset.live;
-			}
-			if (end.aborted) return;
-			missed = true;
-			if (Date.now() - stood > 30_000) wait = 1000;
-			await new Promise((next) => setTimeout(next, wait * (1 + Math.random())));
-		}
-	}
-	function look(missed: boolean) {
-		connection?.abort();
-		connection = undefined;
-		if (document.hidden) return;
-		connection = new AbortController();
-		void listen(connection.signal, missed);
-	}
-	const turned = () => look(true);
-	look(false);
+	mine.onclose = ({ code }) => {
+		if (socket !== mine) return;
+		socket = undefined;
+		up = false;
+		missed = true;
+		delete document.documentElement.dataset.live;
+		if (stood && Date.now() - stood > 30_000) tries = 0;
+		const wait = code === RESTART ? 10_000 * Math.random() : Math.min(1000 * 2 ** tries++, 60_000);
+		again = setTimeout(open, wait * (1 + Math.random()));
+	};
+}
+function close() {
+	clearTimeout(again);
+	const old = socket;
+	socket = undefined;
+	up = false;
+	delete document.documentElement.dataset.live;
+	old?.close();
+	missed = true;
+}
+
+// Who looks away for a minute frees the place, and hears what was missed on coming back.
+function turned() {
+	clearTimeout(leaving);
+	if (document.hidden) leaving = setTimeout(close, 60_000);
+	else open();
+}
+const typed = ({ target }: Event) => {
+	const form = (target as Element).closest('form');
+	if (form?.method === 'post') begun.add(form);
+};
+const sent = ({ target }: Event) => begun.delete(target as HTMLFormElement);
+let listening = false;
+function listen() {
+	if (listening) return;
+	listening = true;
 	document.addEventListener('visibilitychange', turned);
 	document.addEventListener('input', typed);
 	document.addEventListener('change', typed);
 	document.addEventListener('submit', sent);
+}
+
+/**
+ * For `$effect`: keeps the page up to date with these topics, as api/openapi.yaml names them, and with
+ * what is a signed-in person's own.
+ */
+export function follow(...topics: string[]) {
+	listen();
+	wishes.add(topics);
+	clearTimeout(leaving);
+	open();
+	ask();
 	return () => {
-		document.removeEventListener('visibilitychange', turned);
-		document.removeEventListener('input', typed);
-		document.removeEventListener('change', typed);
-		document.removeEventListener('submit', sent);
-		connection?.abort();
-		clearTimeout(due);
+		wishes.delete(topics);
+		ask();
+		// The next page mostly follows something too.
+		if (!wishes.size) leaving = setTimeout(close, 1000);
 	};
+}
+
+/** Another person now, or nobody: the connection still speaks for the one before. */
+export function reconnect() {
+	close();
+	missed = false;
+	open();
 }

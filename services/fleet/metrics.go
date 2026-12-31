@@ -40,12 +40,13 @@ type metrics struct {
 
 func newMetrics() *metrics { return &metrics{of: map[uuid.UUID][]sample{}} }
 
-func (m *metrics) add(id uuid.UUID, s sample) {
+// add keeps s and returns it, or nil while the last one is too new.
+func (m *metrics) add(id uuid.UUID, s sample) *sample {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	have := m.of[id]
 	if n := len(have); n > 0 && s.At.Sub(have[n-1].At) < sampleEvery {
-		return
+		return nil
 	} else if n > 0 {
 		s.ReceivedBytes = cmp.Or(s.ReceivedBytes, speed(have[n-1], s, func(s sample) *int64 { return s.ReceivedTotal }))
 		s.SentBytes = cmp.Or(s.SentBytes, speed(have[n-1], s, func(s sample) *int64 { return s.SentTotal }))
@@ -54,6 +55,7 @@ func (m *metrics) add(id uuid.UUID, s sample) {
 		have = have[1:]
 	}
 	m.of[id] = append(have, s)
+	return &s
 }
 
 // speed is per second between two samples; 0 if the server started again in between.

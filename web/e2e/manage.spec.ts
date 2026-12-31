@@ -329,35 +329,25 @@ test('changes are asked for, then approved without a reload, then the project is
 	await createProject(page, slug, `${title} once more`);
 });
 
-test('news arrive while a page is open, with and without WebTransport', async ({ browser, page }) => {
+test('news arrive while a page is open', async ({ browser, page }) => {
 	const id = unique();
 	const slug = `live-${id}`;
 	await signIn(page, `live${id}`);
 	await createProject(page, slug, `Live ${id}`);
-	const [quic, plain] = [
-		await browser.newContext({ storageState: await page.context().storageState() }),
-		await browser.newContext({ storageState: await page.context().storageState() })
-	];
-	await plain.addInitScript(() => Reflect.deleteProperty(window, 'WebTransport'));
-	const windows = [
-		[await quic.newPage(), 'webtransport'],
-		[await plain.newPage(), 'events']
-	] as const;
-	for (const [other, way] of windows) {
-		await open(other, `/projects/${slug}`);
-		await expect(other.locator('html')).toHaveAttribute('data-live', way, { timeout: 15_000 });
-	}
+	const other = await browser.newContext({ storageState: await page.context().storageState() });
+	const looking = await other.newPage();
+	await open(looking, `/projects/${slug}`);
+	await expect(looking.locator('html')).toHaveAttribute('data-live', '', { timeout: 15_000 });
 	// What somebody has chosen and not saved outlives the news.
-	const editing = await quic.newPage();
+	const editing = await other.newPage();
 	await open(editing, `/dashboard/${slug}/tags`);
 	const choice = editing.getByRole('checkbox', { name: 'Adventure', exact: true }).first();
 	await choice.check();
-	await expect(editing.locator('html')).toHaveAttribute('data-live', 'webtransport');
+	await expect(editing.locator('html')).toHaveAttribute('data-live', '');
 	await open(page, `/dashboard/${slug}`);
 	await page.getByLabel('Title').fill(`Renamed ${id}`);
 	await page.getByRole('button', { name: 'Save' }).first().click();
-	for (const [other] of windows)
-		await expect(other.getByRole('heading', { level: 1 })).toHaveText(`Renamed ${id}`, { timeout: 15_000 });
+	await expect(looking.getByRole('heading', { level: 1 })).toHaveText(`Renamed ${id}`, { timeout: 15_000 });
 	await editing.waitForTimeout(2000);
 	await expect(choice).toBeChecked();
 });

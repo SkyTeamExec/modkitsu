@@ -31,7 +31,7 @@ async function sampleData(mode: string): Promise<Plugin | undefined> {
 	};
 	return {
 		name: 'sample-data',
-		config: () => ({ server: { proxy: { '/v1': origin } } }),
+		config: () => ({ server: { proxy: { '/v1': { target: origin, ws: true } } } }),
 		configureServer(server) {
 			server.config.logger.info('  Sample data: no .env found. Sign in as anyone; Ctrl+F5 starts over.');
 			server.middlewares.use((req, _, next) => {

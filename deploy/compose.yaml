@@ -8,7 +8,7 @@ services:
     build:
       context: ..
       dockerfile: deploy/dev/certs/Dockerfile
-    command: [/certs, identity, catalog, community, fleet, file, moderation, notification, analytics, revenue, search, botkitsu]
+    command: [/certs, identity, catalog, community, fleet, file, moderation, notification, analytics, revenue, search, realtime, botkitsu]
     user: "0" # the volume belongs to root
     network_mode: none
     volumes: ["certs:/certs"]
@@ -497,8 +497,6 @@ services:
       CATALOG_ADDR: catalog:9090
       COMMUNITY_ADDR: community:9090
       WEB_URL: http://localhost:8080
-      LIVE_ADDR: ":4433"
-      LIVE_URL: https://127.0.0.1:4433
       # Empty without the "novu" profile: the inbox works, no email is sent.
       NOVU_URL: ${NOVU_URL:-}
       NOVU_API_KEY: ${NOVU_API_KEY:-}
@@ -510,7 +508,7 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
-    ports: ["127.0.0.1:8088:8080", "127.0.0.1:4433:4433/udp"]
+    ports: ["127.0.0.1:8088:8080"]
     volumes: ["certs:/certs:ro"]
     depends_on:
       certs: {condition: service_completed_successfully}
@@ -520,6 +518,28 @@ services:
       identity: {condition: service_started}
       catalog: {condition: service_started}
       community: {condition: service_started}
+  realtime:
+    image: modkitsu-realtime
+    build:
+      context: ..
+      args: {SERVICE: realtime}
+    environment:
+      NATS_URL: nats://nats:4222
+      GRPC_TLS_CERT: /certs/realtime/tls.crt
+      GRPC_TLS_KEY: /certs/realtime/tls.key
+      GRPC_TLS_CA: /certs/realtime/ca.crt
+      REDIS_URL: redis://redis:6379
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+      TRUSTED_PROXY_HOPS: "1"
+      IDENTITY_ADDR: identity:9090
+      WEB_URL: http://localhost:8080
+    ports: ["127.0.0.1:8096:8080"]
+    volumes: ["certs:/certs:ro"]
+    depends_on:
+      certs: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      nats: {condition: service_started}
+      identity: {condition: service_started}
   # Novu, self-hosted, for email: docker compose --profile novu up. See docs/development.md.
   novu-mongo:
     profiles: [novu]
@@ -814,7 +834,6 @@ services:
       NOTIFICATION_URL: http://notification:8080
       ANALYTICS_URL: http://analytics:8080
       REVENUE_URL: http://revenue:8080
-      LIVE_URL: https://127.0.0.1:4433
       INGEST_TOKEN: dev-only-views-ingest-token # DEV ONLY
       IMAGES_URL: http://localhost:8086
       UPLOADS_URL: http://localhost:9000

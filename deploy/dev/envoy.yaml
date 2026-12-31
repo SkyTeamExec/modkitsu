@@ -95,8 +95,8 @@ static_resources:
                           route: {cluster: community, timeout: 30s}
                         - match: {safe_regex: {regex: "/v1/me/notification(s|-preferences)(/.*)?"}}
                           route: {cluster: notification, timeout: 30s}
-                        - match: {path_separated_prefix: /v1/live}
-                          route: {cluster: notification, timeout: 0s} # a stream without an end
+                        - match: {path: /v1/live}
+                          route: {cluster: realtime, timeout: 0s, upgrade_configs: [{upgrade_type: websocket}]}
                         - match: {safe_regex: {regex: "/v1/projects/[^/]+/stats"}}
                           route: {cluster: analytics, timeout: 30s}
                         - match: {path_separated_prefix: /v1/me/revenue}
@@ -178,6 +178,15 @@ static_resources:
       load_assignment:
         cluster_name: notification
         endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: notification, port_value: 8080}}}}]}]
+    - name: realtime
+      type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
+      connect_timeout: 2s
+      # Envoy's own limit is 1024 connections, and each open page is one for as long as it is open.
+      circuit_breakers: {thresholds: [{max_connections: 100000, max_requests: 100000, max_pending_requests: 10000}]}
+      load_assignment:
+        cluster_name: realtime
+        endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: realtime, port_value: 8080}}}}]}]
     - name: analytics
       type: STRICT_DNS
       dns_lookup_family: V4_ONLY

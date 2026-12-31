@@ -15,6 +15,8 @@ import {
 	type Tag
 } from './api.ts';
 import { untrack } from 'svelte';
+import { hear } from '#web/lib/live.ts';
+import { toast } from '#web/lib/toast.svelte.ts';
 import type { SiteView } from './kit/pages.svelte.ts';
 import { aboutLease, linked, type Sample } from './words.ts';
 
@@ -184,18 +186,31 @@ export async function start() {
 	({ version: app.version, os: app.os, site: app.site, settings: app.settings } = about);
 	wake();
 	// Without a connection, or while GitHub is down, this one goes on.
-	const newer = () =>
-		api
+	let looked = 0;
+	const newer = () => {
+		looked = Date.now();
+		return api
 			.newer()
 			.then((found) => (app.newer = found ?? app.newer))
 			.catch(console.warn);
+	};
 	void newer().then(() => {
 		// Only now, when nothing was begun yet: it starts the launcher again. One that somebody built is theirs.
 		const idle = !app.job && !Object.keys(app.busy).length;
 		if (app.newer?.installs && app.settings.renew && about.version !== '0.1.0' && idle) void renew();
 	});
-	// It may stay in the tray for days. Then the button says so.
-	setInterval(newer, 3 * 3600_000);
+	// It may stay in the tray for days. The site tells of a release (kit of web/src/lib/live.ts); should it
+	// not, this finds out by itself. Then the button says so.
+	hear((topic, data) => {
+		const { version } = data as { version?: string };
+		if (topic === 'launcher' && version && version !== about.version && version !== app.newer?.version)
+			void newer().then(() => app.newer && toast(`ModKitsu ${app.newer.version} is ready to install`));
+	});
+	const perhaps = () => {
+		if (Date.now() - looked > 3600_000) void newer();
+	};
+	setInterval(perhaps, 600_000);
+	window.addEventListener('focus', perhaps);
 	await Promise.all([
 		reload(),
 		api.accounts().then((players) => {

@@ -3,11 +3,12 @@
 	import HostHead from '#lib/components/HostHead.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import { now } from '#lib/beats.svelte.ts';
 	import { TAKES } from '#lib/content.ts';
 	import { change, software, watch } from '#lib/fleet.ts';
 
 	let { data, children } = $props();
-	let s = $derived(data.server);
+	let s = $derived(now(data.server));
 	let may = $derived(new Set(s.permissions ?? []));
 	let settling = $derived(['installing', 'starting', 'stopping'].includes(s.status));
 	let up = $derived(['starting', 'running', 'stopping'].includes(s.status));

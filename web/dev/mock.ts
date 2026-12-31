@@ -2,9 +2,10 @@
 // server's memory. vite.config.ts starts it; no build contains it. The types come from the API's
 // description, so `bun run check` fails when an answer no longer has the right shape.
 // shortcut: one set of data for everybody on this dev server, keep one per session if people ever share it.
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { Readable } from 'node:stream';
+import { Readable, type Duplex } from 'node:stream';
 import type { components, paths } from '../src/lib/api/schema.d.ts';
 import free from '../src/lib/skin/free.json' with { type: 'json' };
 import { fee } from '../src/lib/payouts.ts';
@@ -1423,9 +1424,12 @@ const html = (body: string) =>
 	);
 
 /** The pages that wait for news, and how they get them: after any change, whatever it was. */
-const looking = new Set<ReadableStreamDefaultController<string>>();
+const looking = new Set<Duplex>();
 function announce() {
-	for (const each of looking) each.enqueue('data: project\n\n');
+	const news = JSON.stringify({ topic: 'project' });
+	// One whole frame of text, as short as this one needs.
+	for (const each of looking)
+		each.write(Buffer.concat([Buffer.from([0x81, news.length]), Buffer.from(news)]));
 }
 
 /** A picture that is always the same for the same hash. */
@@ -1534,20 +1538,6 @@ async function other(
 		return Response.json(viewer ?? null, {
 			headers: { 'content-disposition': 'attachment; filename="export.json"' }
 		});
-	if (pathname === '/v1/live') {
-		let mine: ReadableStreamDefaultController<string>;
-		const stream = new ReadableStream<string>({
-			start(controller) {
-				mine = controller;
-				mine.enqueue(': still here\n\n');
-				looking.add(mine);
-			},
-			cancel: () => void looking.delete(mine)
-		});
-		return new Response(stream.pipeThrough(new TextEncoderStream()), {
-			headers: { 'content-type': 'text/event-stream' }
-		});
-	}
 	if (pathname === '/v1/views') return new Response(null, { status: 204 });
 }
 
@@ -2395,6 +2385,20 @@ export async function start() {
 			console.error('sample data', cause);
 			res.writeHead(500).end();
 		}
+	});
+	// The WebSocket at /v1/live. What a page asks for is not looked at: it hears of everything.
+	server.on('upgrade', (req, socket) => {
+		if (req.url !== '/v1/live') return socket.destroy();
+		const proof = createHash('sha1')
+			.update(`${req.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+			.digest('base64');
+		socket.write(
+			`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${proof}\r\n\r\n`
+		);
+		looking.add(socket);
+		// 8 is the page that leaves.
+		socket.on('data', (frame: Buffer) => (frame[0]! & 15) === 8 && socket.end());
+		socket.on('error', () => socket.destroy()).on('close', () => looking.delete(socket));
 	});
 	await new Promise<void>((resolve, reject) => {
 		server.once('error', reject);

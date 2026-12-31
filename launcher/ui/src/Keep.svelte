@@ -4,6 +4,7 @@
 	import Icon from '#web/lib/components/Icon.svelte';
 	import { stay } from '#web/lib/form.ts';
 	import type { Collection } from '#web/lib/shapes.ts';
+	import { follow } from '#web/lib/live.ts';
 	import { enhance } from './kit/forms.ts';
 	import { watch } from './kit/pages.svelte.ts';
 	// What the page of a project on the site also offers: to follow it, save it, talk about it or manage it.
@@ -12,10 +13,14 @@
 		open: boolean;
 		following?: boolean;
 		collections?: Collection[];
-		project: { member_role?: string };
+		project: { id: string; member_role?: string };
 	};
 	let about = $state.raw<About>();
 	$effect(() => watch(`/projects/${slug}`, (data) => (about = data as About)));
+	let id = $derived(about?.project.id);
+	$effect(() => {
+		if (id) return follow(`project.${id}`);
+	});
 	let saving = $state(false);
 	let saved = $derived(about?.collections?.some((c) => c.has_project));
 </script>

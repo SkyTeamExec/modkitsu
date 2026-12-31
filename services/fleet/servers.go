@@ -614,7 +614,7 @@ func (a *api) installed(ctx context.Context, r nodeproto.Result) error {
 }
 
 // states takes what a node says its servers are doing. It speaks only for its own.
-func (a *api) states(ctx context.Context, node uuid.UUID, servers []nodeproto.ServerState) error {
+func (a *api) states(ctx context.Context, node uuid.UUID, servers []nodeproto.ServerState, samples map[uuid.UUID]*sample) error {
 	for _, s := range servers {
 		if !slices.Contains([]string{nodeproto.Stopped, nodeproto.Starting, nodeproto.Running, nodeproto.Stopping, nodeproto.Crashed}, s.Status) {
 			continue
@@ -645,7 +645,7 @@ func (a *api) states(ctx context.Context, node uuid.UUID, servers []nodeproto.Se
 		if s.Traffic != nil {
 			now.ReceivedTotal, now.SentTotal = new(max(s.Traffic.Received, 0)), new(max(s.Traffic.Sent, 0))
 		}
-		a.metrics.add(s.ID, now)
+		samples[s.ID] = a.metrics.add(s.ID, now)
 		if s.Status == nodeproto.Crashed && !told {
 			if err := a.crashed(ctx, s.ID, s.Reason); err != nil {
 				return err

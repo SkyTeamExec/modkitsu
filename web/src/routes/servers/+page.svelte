@@ -9,6 +9,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Pages from '#lib/components/Pages.svelte';
 	import Pill from '#lib/components/Pill.svelte';
+	import { now } from '#lib/beats.svelte.ts';
 	import { change, size, software, STATUS_FILTER, watch } from '#lib/fleet.ts';
 
 	let { data } = $props();
@@ -76,7 +77,7 @@
 		{#if many}<Finder label="Name of a server" {filters} />{/if}
 		{#if data.servers.length}
 			<HostCards>
-				{#each data.servers as s (s.id)}
+				{#each data.servers.map(now) as s (s.id)}
 					{const up = $derived(['starting', 'running'].includes(s.status))}
 					<HostCard
 						id={s.id}

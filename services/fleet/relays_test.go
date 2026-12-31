@@ -381,6 +381,7 @@ func TestRelay(t *testing.T) {
 	within10s(t, "a relay did not come back with its keys", on)
 	_ = first.process.Process.Kill()
 	_ = first.process.Wait()
+	within10s(t, "a stopped relay stays online", func() bool { return !on() })
 	first.process = first.start("made-up")
 	within10s(t, "a wrong code cost a relay its keys", on)
 

@@ -42,6 +42,8 @@ func start(t *testing.T, natsURL string) app {
 	done := make(chan error, 1)
 	go func() { done <- service.Serve(ctx, cfg, ln, definition) }()
 	t.Cleanup(func() {
+		// A connection that was opened and never used would hold the server up for five seconds.
+		http.DefaultClient.CloseIdleConnections()
 		cancel()
 		select {
 		case err := <-done:

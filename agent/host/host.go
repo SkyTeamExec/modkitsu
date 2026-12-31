@@ -214,6 +214,20 @@ func (h Host) Apply(ctx context.Context, a nodeproto.Apply) error {
 	return err
 }
 
+// own gives the server's directory to its own user.
+func (h Host) own(ctx context.Context, id uuid.UUID, dir string) error {
+	name := account(id)
+	if _, err := run(ctx, "id", "-u", name); err != nil {
+		if _, err := run(ctx, "useradd", "--system", "--user-group", "--no-create-home", "--home-dir", dir,
+			"--shell", "/usr/sbin/nologin", name); err != nil {
+			return err
+		}
+	}
+	// -h changes links themselves, never what they point at.
+	_, err := run(ctx, "chown", "-R", "-h", name+":"+name, dir)
+	return err
+}
+
 func (h Host) writeUnits(s nodeproto.Server) error {
 	units, err := h.unitDir()
 	if err != nil {
@@ -229,20 +243,6 @@ func (h Host) writeUnits(s nodeproto.Server) error {
 		}
 	}
 	return nil
-}
-
-// own gives the server's directory to its own user.
-func (h Host) own(ctx context.Context, id uuid.UUID, dir string) error {
-	name := account(id)
-	if _, err := run(ctx, "id", "-u", name); err != nil {
-		if _, err := run(ctx, "useradd", "--system", "--user-group", "--no-create-home", "--home-dir", dir,
-			"--shell", "/usr/sbin/nologin", name); err != nil {
-			return err
-		}
-	}
-	// -h changes links themselves, never what they point at.
-	_, err := run(ctx, "chown", "-R", "-h", name+":"+name, dir)
-	return err
 }
 
 // writeProperties keeps what the server or its owner wrote and sets what

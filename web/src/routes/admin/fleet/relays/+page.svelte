@@ -4,6 +4,7 @@
 	import Dialog from '#lib/components/Dialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Field from '#lib/components/Field.svelte';
+	import Flag from '#lib/components/Flag.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import RelaySetup from '#lib/components/RelaySetup.svelte';
@@ -11,6 +12,7 @@
 	import Status from '#lib/components/Status.svelte';
 	import Switch from '#lib/components/Switch.svelte';
 	import Table from '#lib/components/Table.svelte';
+	import { formatAgo } from '#lib/content.ts';
 	import { millis, send, watch, whereabouts } from '#lib/fleet.ts';
 	import { COUNTRIES } from '#lib/payouts.ts';
 	import { setup } from '#lib/relay.ts';
@@ -22,6 +24,7 @@
 	let added = $state('');
 	let fresh = $derived(data.relays.find((r) => r.id === added));
 	let chosen = $state<string | null>(null);
+	let online = $derived(data.relays.filter((r) => r.online));
 	/** One mark for each country, however many relays are there. */
 	let places = $derived(
 		[...new Set(data.relays.map((r) => r.country).filter(Boolean))].map((country) => {
@@ -87,37 +90,60 @@
 				<p>The globe could not be loaded. The list has the same relays.</p>
 			{/await}
 		</section>
-		<ul class="panel">
-			{#each data.relays as r (r.id)}
-				<li class={{ chosen: !!r.country && chosen === r.country }}>
-					<div class="row">
-						<a class="title" href="/admin/fleet/relays/{r.id}">{r.name}</a>
-						<Status status={r.online ? 'online' : 'offline'} />
-					</div>
-					{#if r.country}
-						<button
-							class="quiet place"
-							aria-pressed={chosen === r.country}
-							onclick={() => (chosen = chosen === r.country ? null : r.country)}
-						>
-							<Icon name="globe" />{whereabouts(r.country)}<span class="visually-hidden">
-								, show on the globe
-							</span>
-						</button>
-					{:else}
-						<span class="muted">{whereabouts(r.country)}</span>
-					{/if}
-					{#if r.online}
-						<p class="muted">
-							{r.players}
-							{r.players === 1 ? 'player' : 'players'}, {r.nodes}
-							{r.nodes === 1 ? 'node' : 'nodes'}, connected to {r.peers.length} of
-							{data.relays.filter((x) => x.online).length - 1} other relays
-						</p>
-					{/if}
-				</li>
-			{/each}
-		</ul>
+		<section class="panel fleet" aria-labelledby="fleet">
+			<div class="sum">
+				<h2 id="fleet">Relays</h2>
+				<span class="muted">{online.length} of {data.relays.length} online</span>
+			</div>
+			<ul>
+				{#each data.relays as r (r.id)}
+					<li class={{ chosen: !!r.country && chosen === r.country }}>
+						<div class="who">
+							{#if r.country}<Flag code={r.country} />{:else}<Icon name="globe" />{/if}
+							<div>
+								<a class="title" href="/admin/fleet/relays/{r.id}">{r.name}</a>
+								<span class="muted">{whereabouts(r.country)}</span>
+							</div>
+							<Status status={r.online ? 'online' : 'offline'} />
+						</div>
+						{#if r.online}
+							<dl>
+								<div>
+									<dt>Players</dt>
+									<dd>{r.players}</dd>
+								</div>
+								<div>
+									<dt>Nodes</dt>
+									<dd>{r.nodes}</dd>
+								</div>
+								<div>
+									<dt>Processor</dt>
+									<dd>{r.figures ? `${Math.round(r.figures.cpu_percent)}%` : '–'}</dd>
+								</div>
+								<div>
+									<dt>Latency</dt>
+									<dd>{r.figures ? millis(r.figures.latency_ms) : '–'}</dd>
+								</div>
+							</dl>
+							{#if r.peers.length < online.length - 1}
+								<p class="alone">Connected to {r.peers.length} of {online.length - 1} other relays</p>
+							{/if}
+						{:else if r.last_seen_at}
+							<p class="muted">Last seen {formatAgo(r.last_seen_at)}</p>
+						{/if}
+						{#if r.country}
+							<!-- It covers the whole card, below the link of the name. -->
+							<button
+								class="show"
+								aria-pressed={chosen === r.country}
+								aria-label="Show {r.name} on the globe"
+								onclick={() => (chosen = chosen === r.country ? null : r.country)}
+							></button>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
 	</div>
 {:else if data.relays.length}
 	<Table
@@ -128,7 +154,9 @@
 		{#snippet row(r)}
 			<td>
 				<a class="title" href="/admin/fleet/relays/{r.id}">{r.name}</a>
-				<span class="muted region">{whereabouts(r.country)}</span>
+				<span class="muted region">
+					{#if r.country}<Flag code={r.country} />{/if}{whereabouts(r.country)}
+				</span>
 			</td>
 			<td data-label="Status">
 				{#if r.enrolled}<Status status={r.online ? 'online' : 'offline'} />{:else}Waiting for its first start{/if}
@@ -220,38 +248,103 @@
 	.split > .panel {
 		padding: 1rem;
 	}
-	ul {
+	.fleet,
+	.fleet ul {
 		display: grid;
 		align-content: start;
+		gap: 0.75rem;
+	}
+	.fleet ul {
+		padding: 0;
 		list-style: none;
 	}
-	li {
-		display: grid;
-		gap: 0.25rem;
-		padding: 0.75rem 0.6rem;
-		border-radius: var(--radius);
-	}
-	li + li {
-		border-top: 1px solid var(--line);
-	}
-	li > .row {
+	.sum {
+		display: flex;
+		align-items: baseline;
 		justify-content: space-between;
+		padding: 0.25rem 0.25rem 0;
+	}
+	h2 {
+		font-size: 1.125rem;
+	}
+	li {
+		position: relative;
+		display: grid;
+		gap: 0.75rem;
+		padding: 0.9rem;
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		background: var(--ground);
+	}
+	li:has(.show:hover) {
+		border-color: var(--ink-2);
+	}
+	.chosen,
+	.chosen:has(.show:hover) {
+		border-color: var(--accent);
+		box-shadow: inset 0 0 0 1px var(--accent);
 	}
 	li p {
 		font-size: var(--small);
 	}
-	.chosen {
-		background: var(--hover);
+	.who {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
 	}
-	.place {
+	.who > :global(img) {
+		width: 2.1rem;
+		height: 1.4rem;
+	}
+	.who > :global(svg) {
+		width: 2.1rem;
+	}
+	.who > div {
+		display: grid;
+		flex: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.who .muted {
+		font-size: var(--small);
+	}
+	.who .title {
+		position: relative;
+		z-index: 1;
 		justify-self: start;
-		min-height: 2rem;
-		margin-inline-start: -0.5rem;
-		padding: 0 0.5rem;
-		font-weight: 400;
+	}
+	dl {
+		display: grid;
+		grid-template-columns: repeat(4, auto);
+		justify-content: space-between;
+		gap: 0.5rem;
+		margin: 0;
+	}
+	dt {
+		color: var(--ink-2);
+		font-size: 0.8125rem;
+	}
+	dd {
+		margin: 0;
+		font-weight: 500;
+		font-variant-numeric: tabular-nums;
+	}
+	.alone {
+		color: var(--bad);
+	}
+	.show {
+		position: absolute;
+		inset: 0;
+		min-height: 0;
+		border: 0;
+		border-radius: inherit;
+		background: none;
+		box-shadow: none;
 	}
 	.region {
-		display: block;
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
 		font-size: var(--small);
 		font-weight: 400;
 	}

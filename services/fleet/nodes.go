@@ -44,6 +44,7 @@ type node struct {
 	Usage       json.RawMessage `json:"usage"`
 	Online      bool            `json:"online" db:"-"`
 	Servers     int             `json:"servers"`
+	Allocated   allocation      `json:"allocated" db:"-"`
 }
 
 const nodeColumns = `id, name, location, description, maintenance, last_seen_at, created_at, info, usage,
@@ -172,8 +173,11 @@ func (a *api) myNode(r *http.Request) (n node, err error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return n, httpx.ErrNotFound
 	}
+	if err != nil {
+		return n, err
+	}
 	n.Online = a.hub.conn(n.ID) != nil
-	return n, err
+	return n, a.given(r.Context(), &n)
 }
 
 func (a *api) listNodes(w http.ResponseWriter, r *http.Request) error {
@@ -202,6 +206,9 @@ func (a *api) listNodes(w http.ResponseWriter, r *http.Request) error {
 	}
 	for i := range items {
 		items[i].Online = a.hub.conn(items[i].ID) != nil
+		if err := a.given(r.Context(), &items[i]); err != nil {
+			return err
+		}
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": items, "next_cursor": next})
 	return nil
@@ -244,11 +251,11 @@ func (a *api) patchNode(w http.ResponseWriter, r *http.Request) error {
 		rows, _ := tx.Query(ctx, `UPDATE nodes SET name = coalesce($2, name), location = coalesce($3, location),
 			description = coalesce($4, description), maintenance = coalesce($5, maintenance)
 			WHERE id = $1 AND revoked_at IS NULL RETURNING `+nodeColumns, n.ID, in.Name, in.Location, in.Description, in.Maintenance)
-		online := n.Online
+		online, given := n.Online, n.Allocated
 		if n, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[node]); err != nil {
 			return err
 		}
-		n.Online = online
+		n.Online, n.Allocated = online, given
 		return audit(ctx, tx, caller(r).UserID, "node.update", n.ID, nil)
 	})
 	if err != nil {

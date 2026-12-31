@@ -92,7 +92,7 @@ The cluster has only been run in a sandbox: nothing below has been tried on a re
    signed-in pages in Cloudflare.
 8. **GitHub**: repository secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`
    for the deploy workflow; the SSH user needs helm, kubectl and the kubeconfig.
-9. Check: `deploy/smoke-web.sh https://<site>`, sign in with each provider, upload a file,
+9. Check: `deploy/smoke/web.sh https://<site>`, sign in with each provider, upload a file,
    then `deploy/backup/restore-test.sh`.
 
 ## Backups
@@ -115,7 +115,7 @@ apply `deploy/backup/test-store.yaml` and use bucket `modkitsu-test` with endpoi
       --set image.tag=<sha> --rollback-on-failure --timeout 5m
     kubectl -n envoy-gateway-system port-forward \
       "$(kubectl -n envoy-gateway-system get svc -l gateway.envoyproxy.io/owning-gateway-name=modkitsu -o name)" 8080:80 &
-    deploy/smoke.sh http://127.0.0.1:8080
+    deploy/smoke/ping.sh http://127.0.0.1:8080
 
 ## Without a server
 

@@ -6,9 +6,9 @@ import { post } from './pages.svelte.ts';
 
 const real = window.fetch.bind(window);
 
-/** Pictures of people and skins come as a path on the site. No text can hold this: its quotes are escaped. */
+/** Pictures of people, skins and servers come as a path on the site. No text can hold this: its quotes are escaped. */
 export const whole = (json: string, site: string) =>
-	json.replace(/"(avatar_url|url)":"(?=\/v1\/)/g, `"$1":"${site}`);
+	json.replace(/"(avatar_url|url|icon|banner)":"(?=\/v1\/)/g, `"$1":"${site}`);
 
 /** A file on a server, which can be any bytes: `ask` only carries text. */
 const fileOf = (url: URL) => /^\/v1\/servers\/([^/]+)\/files\/content$/.exec(url.pathname)?.[1];
@@ -29,7 +29,7 @@ export function save(link: HTMLAnchorElement): boolean {
 }
 
 let turn = Date.now();
-/** The console of a server or the news of changes, as lib of web/ opens them. There is one of each at a time. */
+/** The console of a server, as lib of web/ opens it. There is one at a time. */
 class Stream {
 	static readonly [Symbol.toStringTag] = 'EventSource';
 	static readonly CLOSED = 2;
@@ -41,7 +41,6 @@ class Stream {
 	#server?: string;
 	#again?: ReturnType<typeof setTimeout>;
 	constructor(path: string) {
-		// None for /v1/live.
 		this.#server = /^\/v1\/servers\/([^/]+)\/console$/.exec(path)?.[1];
 		// Whoever makes it says what to call only afterwards.
 		this.#again = setTimeout(() => void this.#read());
@@ -65,7 +64,8 @@ class Stream {
 			}
 			for (const data of lines) this.onmessage?.({ data });
 		};
-		await (this.#server ? api.console(mine, this.#server, tell) : api.live(mine, true, tell))
+		await api
+			.console(mine, this.#server ?? null, tell)
 			// What the site refused is not tried again; a connection that broke is.
 			.then(
 				() => over(0),
@@ -75,10 +75,38 @@ class Stream {
 	close() {
 		this.readyState = Stream.CLOSED;
 		clearTimeout(this.#again);
-		void (this.#server ? api.console(++turn, null, () => {}) : api.live(++turn, false, () => {}));
+		void api.console(++turn, null, () => {});
 	}
 }
 window.EventSource = Stream as unknown as typeof EventSource;
+
+/** The WebSocket of web/src/lib/live.ts. Rust holds it, as only Rust knows the session. */
+class Socket {
+	onopen?: () => void;
+	onmessage?: (e: { data: string }) => void;
+	onclose?: (e: { code: number }) => void;
+	#turn = ++turn;
+	constructor() {
+		let opened = false;
+		const tell = (news: string[]) => {
+			if (!opened) this.onopen?.();
+			opened = true;
+			for (const data of news) this.onmessage?.({ data });
+		};
+		// Whoever makes it says what to call only afterwards.
+		void Promise.resolve()
+			.then(() => api.live(this.#turn, true, tell))
+			.catch(() => 1006)
+			.then((code) => this.onclose?.({ code }));
+	}
+	send(what: string) {
+		void api.askLive({ what });
+	}
+	close() {
+		void api.live(++turn, false, () => {});
+	}
+}
+window.WebSocket = Socket as unknown as typeof WebSocket;
 
 window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 	// An action of the open page, from lib/upload.ts.

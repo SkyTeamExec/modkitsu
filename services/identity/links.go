@@ -6,7 +6,6 @@ import (
 	"net/url"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/UnknowUser0/modkitsu/platform/auth"
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
@@ -76,31 +75,7 @@ func (a *api) finishLink(w http.ResponseWriter, r *http.Request, f flow, prof pr
 		internalError(w, r, err)
 		return
 	}
-	problem := ""
-	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `INSERT INTO oauth_accounts (provider, provider_user_id, user_id, email) VALUES ($1, $2, $3, $4)
-			ON CONFLICT (provider, provider_user_id) DO NOTHING`, f.Provider, prof.id, f.Link, prof.email)
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() == 1 {
-			return audit(ctx, tx, &f.Link, "account.linked", &f.Link, map[string]string{"provider": f.Provider})
-		}
-		// Nobody's account is taken from them: it stays where it was.
-		var mine bool
-		if err := tx.QueryRow(ctx, "SELECT user_id = $3 FROM oauth_accounts WHERE provider = $1 AND provider_user_id = $2",
-			f.Provider, prof.id, f.Link).Scan(&mine); err != nil {
-			return err
-		}
-		if !mine {
-			problem = "taken"
-		}
-		return nil
-	})
-	if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.Code == "23505" {
-		// Another account of the same provider is linked already.
-		problem, err = "second", nil
-	}
+	problem, err := a.attach(ctx, f.Link, f.Provider, prof)
 	if err != nil {
 		internalError(w, r, err)
 		return

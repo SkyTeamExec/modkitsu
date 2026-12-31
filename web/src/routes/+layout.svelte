@@ -21,7 +21,7 @@
 	import { travel } from '#lib/travel.ts';
 	import { TYPES } from '#lib/content.ts';
 	import { drift } from '#lib/drift.svelte.ts';
-	import { follow } from '#lib/live.ts';
+	import { follow, reconnect } from '#lib/live.ts';
 	import { loads } from '#lib/loads.svelte.ts';
 	import { SEASONS } from '#lib/season.ts';
 
@@ -30,6 +30,7 @@
 		{ href: '/', label: 'Home', icon: 'home' },
 		{ href: '/search', label: 'Explore', icon: 'search' },
 		{ href: '/charts', label: 'Charts', icon: 'charts' },
+		{ href: '/server-list', label: 'Servers', icon: 'globe' },
 		{ href: '/launcher', label: 'Launcher', icon: 'download' }
 	];
 	const types: Entry[] = Object.entries(TYPES).map(([type, { many }]) => ({
@@ -75,7 +76,6 @@
 	);
 	const more: Entry[] = [
 		{ href: '/about', label: 'About', icon: 'fox' },
-		{ href: '/server-list', label: 'Server list', icon: 'server' },
 		{ href: '/news', label: 'News', icon: 'flag' },
 		{ href: '/changelog', label: 'Changelog', icon: 'calendar' },
 		{ href: '/creators', label: 'For creators', icon: 'upload' },
@@ -120,6 +120,7 @@
 		const type = page.url.searchParams.get('type');
 		// Reached from the servers, and not listed by themselves.
 		if (/^\/nodes(\/|$)/.test(page.url.pathname)) return '/servers/nodes';
+		if (page.url.pathname.startsWith('/play/')) return '/server-list';
 		return page.url.pathname + (page.url.pathname === '/search' && type ? `?type=${type}` : '');
 	});
 	const current = (href: string) =>
@@ -153,12 +154,24 @@
 	// What the page shows that others may change meanwhile.
 	let watched = $derived.by(() => {
 		const project = page.data.project as { id: string } | undefined | null;
-		if (!data.user && !project) return;
-		const moderating = staff.length && page.url.pathname.startsWith('/moderation');
-		return [project && `project=${project.id}`, moderating && 'moderation=true'].filter(Boolean).join('&');
+		const at = page.url.pathname;
+		return [
+			project && `project.${project.id}`,
+			page.data.topic as string | undefined,
+			staff.length && at.startsWith('/moderation') && 'moderation',
+			data.user?.role === 'admin' && at.startsWith('/admin/fleet') && 'fleet'
+		]
+			.filter(Boolean)
+			.join(' ');
 	});
+	let who = $derived(data.user?.username ?? '');
 	$effect(() => {
-		if (watched !== undefined) return follow(watched, data.quic);
+		if (who || watched) return follow(...watched.split(' ').filter(Boolean));
+	});
+	let before: string | undefined;
+	$effect(() => {
+		if (before !== undefined && before !== who) reconnect();
+		before = who;
 	});
 	travel(() => main);
 	$effect(() => pressable(document.body));

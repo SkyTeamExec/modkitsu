@@ -475,7 +475,7 @@ func TestSetupNovu(t *testing.T) {
 
 func TestOpenAPIDocumentsEveryRoute(t *testing.T) {
 	var patterns []string
-	for _, r := range (&api{live: &live{}}).routes() {
+	for _, r := range (&api{}).routes() {
 		patterns = append(patterns, r.pattern)
 	}
 	svctest.Documented(t, patterns...)

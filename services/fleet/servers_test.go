@@ -91,10 +91,14 @@ type fakeNode struct {
 	told  []nodeproto.Command
 	state map[uuid.UUID]string
 	fail  string
-	typed []chan string // open console streams
-	files map[string][]byte
-	shots []nodeproto.Snapshot
-	jars  map[string]bool // what is in the folder of mods or plugins; nil: there is no such folder
+	// reason goes along with every server's state.
+	reason string
+	typed  []chan string // open console streams
+	files  map[string][]byte
+	shots  []nodeproto.Snapshot
+	in     *nodeproto.Players
+	mods   []nodeproto.FileSum
+	jars   map[string]bool // what is in the folder of mods or plugins; nil: there is no such folder
 }
 
 func (n *fakeNode) ReadFile(_ context.Context, _ uuid.UUID, path string, send func(int64, io.Reader) error) error {
@@ -190,6 +194,9 @@ func (n *fakeNode) handle(_ context.Context, c nodeproto.Command) (any, error) {
 		if op.From != nil && op.From.SHA512 == "damaged" {
 			return nil, errors.New("the download does not match its hash")
 		}
+		if op.Op == "sums" {
+			return n.mods, nil
+		}
 		switch folder, name, _ := strings.Cut(op.Path, "/"); {
 		case folder != "plugins" && op.Op != "delete":
 		case op.Op == "list" && n.jars == nil:
@@ -242,8 +249,12 @@ func (n *fakeNode) handle(_ context.Context, c nodeproto.Command) (any, error) {
 func (n *fakeNode) usage() (u nodeproto.Usage) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	u.DiskTotalMB, u.DiskFreeMB = 20_000, 10_000
 	for id, s := range n.state {
-		state := nodeproto.ServerState{ID: id, Status: s, MemoryMB: 100}
+		state := nodeproto.ServerState{ID: id, Status: s, MemoryMB: 100, Reason: n.reason, Players: n.in}
+		if s == nodeproto.Running {
+			state.Since = new(time.Date(2026, 12, 31, 8, 0, 0, 0, time.UTC))
+		}
 		if s == nodeproto.Crashed {
 			state.Reason = nodeproto.CrashMemory
 		}
@@ -467,7 +478,7 @@ func TestPeopleAreToldOnce(t *testing.T) {
 func TestChangesAreTold(t *testing.T) {
 	a := start(t)
 	a.open(t)
-	owner, viewer, stranger := mfaUser(), mfaUser(), mfaUser()
+	owner, viewer, player, stranger := mfaUser(), mfaUser(), mfaUser(), mfaUser()
 	n := a.node(t, owner)
 	id := a.want(t, owner, "POST", "/v1/servers", server(n.id, ""), 201, "").S("id")
 	a.waitStatus(t, owner, id, "stopped")
@@ -476,12 +487,25 @@ func TestChangesAreTold(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer nc.Close()
-	told := map[string]int{}
+	told, beats := map[string]int{}, map[string]beat{}
 	var mu sync.Mutex
-	if _, err := nc.Subscribe(event.LiveSubject+"*", func(m *nats.Msg) {
+	if _, err := nc.Subscribe(event.LiveSubject+"user.*", func(m *nats.Msg) {
 		mu.Lock()
 		defer mu.Unlock()
-		told[strings.TrimPrefix(m.Subject, event.LiveSubject)]++
+		person := strings.TrimPrefix(m.Subject, event.LiveSubject+"user.")
+		if len(m.Data) > 0 {
+			var b beat
+			if err := json.Unmarshal(m.Data, &b); err != nil {
+				t.Errorf("a beat: %v", err)
+			}
+			// Samples are rarer than beats: keep the one that had one.
+			if had := beats[person]; len(b.Servers) == 1 && len(had.Servers) == 1 && b.Servers[0].Sample == nil {
+				b.Servers[0].Sample = had.Servers[0].Sample
+			}
+			beats[person] = b
+			return
+		}
+		told[person]++
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -514,6 +538,28 @@ func TestChangesAreTold(t *testing.T) {
 	n.mu.Unlock()
 	a.waitStatus(t, owner, id, "running") // the settings are told of once more when the node has them
 	hears("the start", owner, viewer)
+	// The figures reach everybody who may see the server, and those of the node only its owner.
+	a.invite(t, owner, player, "server", id, "player")
+	within10s(t, "figures", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, p := range []who{owner, viewer, player} {
+			b := beats[p.ID.String()]
+			if len(b.Servers) != 1 || b.Servers[0].ID.String() != id || b.Servers[0].Status != nodeproto.Running {
+				return false
+			}
+			if (b.Node != nil) != (p.ID == owner.ID) {
+				t.Fatalf("the node was shown to the wrong person: %+v", b)
+			}
+		}
+		if beats[player.ID.String()].Servers[0].Sample != nil {
+			t.Fatal("a player got the figures of the console")
+		}
+		if _, ok := beats[stranger.ID.String()]; ok {
+			t.Fatal("a stranger got figures")
+		}
+		return beats[viewer.ID.String()].Servers[0].Sample != nil
+	})
 	// What was refused, only read or typed into the console changes no page.
 	time.Sleep(500 * time.Millisecond)
 	mu.Lock()

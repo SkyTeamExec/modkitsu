@@ -35,6 +35,10 @@ Find, publish and download mods, plugins, modpacks, resource packs and data pack
 - **Moderate fairly.** Reports, reasons for each decision, and appeals that somebody else decides.
 - **Play it.** A small [launcher](launcher/README.md) for Windows, macOS and Linux installs the game with its mods,
   and wears the skin you drew.
+- **Run a server.** Add your own Linux machine as a node, then make servers with Paper, Fabric, Forge and more:
+  console, files, snapshots, mods, and `server.properties` as a form. A relay lets players in without an open port.
+- **Play together.** A list of public servers and invitations by link. The launcher makes an instance for the
+  server, installs its mods, warns of those that no site knows, and joins.
 - **Feel at home.** Light and dark, themes for four seasons, and a fox that walks along the page.
   It works with a keyboard, with reduced motion, and can be read without JavaScript.
 
@@ -69,9 +73,9 @@ flowchart LR
   envoy --> web[Web · SvelteKit on Bun]
   envoy --> services
   web --> services
-  subgraph services [Ten services in Go]
+  subgraph services [Twelve services in Go]
     direction TB
-    a[identity · catalog · file] ~~~ b[scan · moderation · search] ~~~ c[community · notification] ~~~ d[analytics · revenue]
+    a[identity · catalog · file] ~~~ b[scan · moderation · search] ~~~ c[community · notification] ~~~ d[analytics · revenue] ~~~ e[fleet · realtime]
   end
   services <-->|events| nats[(NATS JetStream)]
   services --> pg[(PostgreSQL, one database each)]
@@ -86,9 +90,11 @@ events. More in [docs/architecture.md](docs/architecture.md).
 | --- | --- |
 | [`services/`](services/) | one directory per service |
 | [`platform/`](platform/) | what the services share: configuration, HTTP, database, events, tests |
+| [`agent/`](agent/), [`relay/`](relay/) | what runs on the machines of servers, and what carries players to them |
 | [`web/`](web/) | the website |
+| [`launcher/`](launcher/) | the desktop launcher |
 | [`api/`](api/) | OpenAPI and protobuf, under the MIT license |
-| [`deploy/`](deploy/) | Compose, Dokploy, the Helm chart, backups, load tests |
+| [`deploy/`](deploy/) | Compose, Dokploy, the Helm chart, backups, smoke, end-to-end and load tests |
 | [`brand/`](brand/) | logo, mascot, pictures for sharing and for printing |
 
 ## Taking part

@@ -51,6 +51,8 @@ export default defineConfig({
 			'#lib/poll.ts': at('src/kit/poll.ts'),
 			'#lib/put.ts': at('src/kit/put.ts'),
 			'#lib/components/Join.svelte': at('src/Join.svelte'),
+			'#lib/components/Play.svelte': at('src/Play.svelte'),
+			'#flags': at('node_modules/country-flag-icons/3x2'),
 			// The components of web/ come from there, so that both look the same.
 			'#web': at('../../web/src'),
 			// What they ask of SvelteKit, which is not here.

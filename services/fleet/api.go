@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -29,7 +30,8 @@ type api struct {
 	agentDir     string
 	metrics      *metrics
 	offlineAfter time.Duration
-	paypal       *paypal // nil: plans cannot be paid for here
+	paypal       *paypal  // nil: plans cannot be paid for here
+	mods         sync.Map // server id -> *modsRead
 }
 
 type route struct {
@@ -95,6 +97,16 @@ func (a *api) routes() []route {
 		{"GET /v1/servers/{id}/console", user, a.readConsole},
 		{"POST /v1/servers/{id}/console", quiet, a.typeConsole},
 		{"POST /v1/servers/{id}/relay-ticket", quiet, a.joinServer},
+		{"GET /v1/servers/{id}/page", user, a.getPage},
+		{"PUT /v1/servers/{id}/page", user, a.putPage},
+		{"POST /v1/servers/{id}/page/code", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.recodePage},
+		{"PUT /v1/servers/{id}/pictures/{kind}", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.putPicture},
+		{"DELETE /v1/servers/{id}/pictures/{kind}", user, a.deletePicture},
+		{"GET /v1/play", nil, a.listPlayable},
+		{"GET /v1/play/{code}", nil, a.getPlayable},
+		{"GET /v1/play/{code}/mods", nil, a.listMods},
+		{"GET /v1/play/{code}/mods/{sha512}/content", user, a.downloadMod},
+		{"GET /v1/play/{code}/pictures/{kind}", nil, a.getPicture},
 		{"POST /v1/relay/enroll", nil, a.enrollRelay},
 		{"GET /v1/relay", nil, a.serveRelay},
 		{"GET /v1/admin/fleet/relays", admin, a.listRelays},
@@ -124,6 +136,7 @@ func (a *api) routes() []route {
 		{"GET /v1/admin/fleet/overview", admin, a.getOverview},
 		{"GET /v1/admin/fleet/nodes", admin, a.allNodes},
 		{"GET /v1/admin/fleet/servers", admin, a.allServers},
+		{"PATCH /v1/admin/fleet/servers/{id}", admin, a.hideServer},
 		{"GET /v1/admin/fleet/holders", admin, a.listHolders},
 		{"GET /v1/admin/fleet/payments", admin, a.listPayments},
 		{"GET /v1/admin/fleet/plans", admin, a.listPlans},

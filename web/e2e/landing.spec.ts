@@ -206,11 +206,13 @@ test('small interactions are short, and off with reduced motion', async ({ page,
 	};
 	const seen = await act();
 	const kinds = new Set(seen.map(({ what }) => what));
-	// Pressed links and buttons, rows that settle, markers that glide, the sheet.
-	for (const what of ['a', 'button', 'li', 'span', ...(viewport!.width < 768 ? ['nav'] : [])])
+	// Pressed links and buttons, markers that glide, the sheet.
+	for (const what of ['a', 'button', 'span', ...(viewport!.width < 768 ? ['nav'] : [])])
 		expect(kinds).toContain(what);
 	// Pages change over with a view transition, not as an element.
 	expect(kinds).not.toContain('main');
+	// Results are there at once: nothing moves because of a search or its next page.
+	expect(kinds).not.toContain('li');
 	// A spring is given until it rests; what is seen of it is over much sooner.
 	for (const { what, ms } of seen) {
 		expect(ms, what).toBeGreaterThanOrEqual(150);

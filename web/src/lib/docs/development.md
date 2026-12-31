@@ -72,9 +72,6 @@ sends it through the pipeline: malicious files are rejected, a new project waits
 `GET /v1/moderation/queue` with its newest version, and once it is approved only versions with
 something suspicious wait there; the rest publish.
 
-Pages hear of changes over WebTransport (notification, UDP port 4433), or over server-sent events
-(`GET /v1/live`) where a browser or network has none. The page then reads its data again.
-`<html data-live>` says which one is in use.
 The whole flow, with EICAR and a clean file, is a script (needs curl, jq and python3):
 
     docker compose -f deploy/compose.yaml up -d --wait --build
@@ -86,6 +83,13 @@ again (this also retries files whose scans kept failing):
     docker compose -f deploy/compose.yaml exec scan /app rescan
 
 In the cluster: `kubectl -n modkitsu exec deploy/scan -- /app rescan`.
+
+## Open pages (realtime)
+
+Pages and the launcher hear of changes over a WebSocket at `/v1/live` (realtime), and then read their data
+again; figures of servers and nodes come along with the news. `<html data-live>` says that it is open.
+A service tells of a change with `event.Changed` or `event.Tell` (`platform/event/live.go`).
+`TestLoad` in `services/realtime` opens thousands of connections at once.
 
 ## Search
 
@@ -132,6 +136,12 @@ and run it, restart notification, then
 To take a changed template, delete the `modkitsu-*` workflows in the Novu dashboard and run it
 again, or edit the email body there. Workflows made by an earlier version need
 `{{payload.message | escape}}` in the email body: project titles are typed by creators.
+
+## Game servers (fleet)
+
+With the sample data, `/servers`, `/nodes` and `/server-list` show servers that pretend to run. A real one needs a node:
+`deploy/e2e/fleet.sh` starts one in a container beside the compose stack, makes a server on it and joins. The tests of
+`services/fleet` run the agent itself in a container when `MODKITSU_NODE_E2E` names an image, such as `debian:13`.
 
 ## Statistics and revenue
 
@@ -187,4 +197,5 @@ Without local Docker, `scripts/sbx.sh 'go test -race ./...'` runs them in a Dock
 
 ## New service
 
-Copy `services/ping`, then change the name, routes, events and migrations.
+Copy `services/ping`, then change the name, routes, events and migrations. It also needs its values in
+`deploy/values`, a check in `deploy/smoke`, and a place in the compose files and in Envoy's routes.

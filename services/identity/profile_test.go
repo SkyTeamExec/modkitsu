@@ -15,9 +15,10 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/UnknowUser0/modkitsu/platform/auth"
+	"github.com/UnknowUser0/modkitsu/platform/picture"
 )
 
-func picture(t *testing.T, w, h int) string {
+func drawn(t *testing.T, w, h int) string {
 	t.Helper()
 	img := image.NewNRGBA(image.Rect(0, 0, w, h))
 	for y := range h {
@@ -160,7 +161,7 @@ func TestAvatar(t *testing.T) {
 		t.Errorf("me = %s", me.raw)
 	}
 
-	c.want(t, "PUT", "/v1/me/avatar", picture(t, 600, 300), 200, "")
+	c.want(t, "PUT", "/v1/me/avatar", drawn(t, 600, 300), 200, "")
 	_, img := get()
 	if b := img.Bounds(); b.Dx() != 256 || b.Dy() != 256 {
 		t.Fatalf("size %v", b)
@@ -173,13 +174,13 @@ func TestAvatar(t *testing.T) {
 		t.Error("the right is not blue")
 	}
 	// Small ones are not blown up.
-	c.want(t, "PUT", "/v1/me/avatar", picture(t, 40, 64), 200, "")
+	c.want(t, "PUT", "/v1/me/avatar", drawn(t, 40, 64), 200, "")
 	if _, img = get(); img.Bounds().Dx() != 40 {
 		t.Errorf("size %v", img.Bounds())
 	}
 	c.want(t, "PUT", "/v1/me/avatar", "<svg onload=alert(1)>", 422, "invalid_image")
-	c.want(t, "PUT", "/v1/me/avatar", picture(t, 4000, 2000), 422, "invalid_image")
-	c.want(t, "PUT", "/v1/me/avatar", strings.Repeat("x", maxAvatarBytes+1), 413, "body_too_large")
+	c.want(t, "PUT", "/v1/me/avatar", drawn(t, 4000, 2000), 422, "invalid_image")
+	c.want(t, "PUT", "/v1/me/avatar", strings.Repeat("x", picture.MaxBytes+1), 413, "body_too_large")
 
 	c.want(t, "DELETE", "/v1/me/avatar", "", 204, "")
 	if _, img = get(); img != nil {

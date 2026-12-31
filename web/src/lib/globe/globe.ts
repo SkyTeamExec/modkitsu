@@ -15,21 +15,73 @@ export function seen([lon, lat]: Point, view: View, height = 1): [x: number, y: 
 
 const at = (x: number, y: number) => `${(x * 100).toFixed(1)} ${(y * 100).toFixed(1)}`;
 
-/** The outlines of land as an SVG path. What reaches over the edge is laid along it. */
-export function land(rings: number[][], view: View): string {
-	let path = '';
-	for (const ring of rings) {
-		let part = '';
-		let front = false;
-		for (let i = 0; i < ring.length; i += 2) {
-			const [x, y, z] = seen([ring[i]!, ring[i + 1]!], view);
-			front ||= z > 0;
-			const edge = z > 0 ? 1 : Math.hypot(x, y) || 1;
-			part += `${i ? 'L' : 'M'}${at(x / edge, y / edge)}`;
-		}
-		if (front) path += `${part}Z`;
+/** Whether a point lies in a ring of [lon, lat, lon, lat, ...]. */
+function within(ring: number[], lon: number, lat: number): boolean {
+	let odd = false;
+	for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+		const [x, y, u, v] = [ring[i]!, ring[i + 1]!, ring[j]!, ring[j + 1]!];
+		if (y > lat !== v > lat && lon < ((u - x) * (lat - y)) / (v - y) + x) odd = !odd;
 	}
-	return path;
+	return odd;
+}
+
+type Vector = readonly [x: number, y: number, z: number];
+/** A block of land: its middle and its four corners, as places in space, and what grows on it. */
+export type Block = { at: Vector; corners: readonly Vector[]; kind: 'grass' | 'sand' | 'snow' };
+
+/** The dry parts of the world, roughly: [west, east, south, north]. */
+const DRY = [
+	[-17, 35, 15, 31],
+	[35, 60, 14, 32],
+	[52, 75, 36, 45],
+	[80, 110, 38, 44],
+	[118, 142, -30, -20],
+	[14, 24, -28, -18]
+] as const;
+
+/** The land as blocks of the same size everywhere, `size` degrees wide. */
+export function blocks(rings: number[][], size = 2.5): Block[] {
+	const boxes = rings.map((ring) => {
+		const [lons, lats] = [ring.filter((_, i) => i % 2 === 0), ring.filter((_, i) => i % 2)];
+		return [Math.min(...lons), Math.max(...lons), Math.min(...lats), Math.max(...lats)] as const;
+	});
+	const made: Block[] = [];
+	for (let lat = -90 + size / 2; lat < 90; lat += size) {
+		const count = Math.max(1, Math.round((360 * Math.cos(lat * RAD)) / size));
+		for (let i = 0; i < count; i++) {
+			const [wide, lon] = [360 / count, -180 + ((i + 0.5) * 360) / count];
+			let odd = false;
+			rings.forEach((ring, n) => {
+				const [west, east, south, north] = boxes[n]!;
+				if (lon >= west && lon <= east && lat >= south && lat <= north && within(ring, lon, lat)) odd = !odd;
+			});
+			if (!odd) continue;
+			const dry = DRY.some(([w, e, s, n]) => lon > w && lon < e && lat > s && lat < n);
+			const cold = lat > 68 || lat < -60 || (lat > 61 && lon < -20 && lon > -55);
+			made.push({
+				at: vector([lon, lat]),
+				// A little apart, so that each is seen as a block.
+				corners: [
+					[-0.46, -0.46],
+					[0.46, -0.46],
+					[0.46, 0.46],
+					[-0.46, 0.46]
+				].map(([x, y]) => vector([lon + x! * wide, lat + y! * size])),
+				kind: cold ? 'snow' : dry ? 'sand' : 'grass'
+			});
+		}
+	}
+	return made;
+}
+
+/** Turns places in space the way `seen` does, for many of them at once. */
+export function turned(view: View): (v: Vector) => [x: number, y: number, z: number] {
+	const [cl, sl] = [Math.cos(view.lon * RAD), Math.sin(view.lon * RAD)];
+	const [cp, sp] = [Math.cos(view.lat * RAD), Math.sin(view.lat * RAD)];
+	return ([x, y, z]) => {
+		const front = x * cl + y * sl;
+		return [y * cl - x * sl, sp * front - cp * z, cp * front + sp * z];
+	};
 }
 
 /** A line of points, only where the globe does not hide it. */
@@ -44,23 +96,10 @@ function line(points: [x: number, y: number, z: number][]): string {
 	return path;
 }
 
-/** Every 30 degrees. */
-export function grid(view: View): string {
-	const steps = (from: number, to: number) =>
-		Array.from({ length: (to - from) / 5 + 1 }, (_, i) => from + i * 5);
-	const meridians = steps(-180, 175).filter((lon) => lon % 30 === 0);
-	return [
-		...meridians.map((lon) => line(steps(-90, 90).map((lat) => seen([lon, lat], view)))),
-		...[-60, -30, 0, 30, 60].map((lat) => line(steps(-180, 180).map((lon) => seen([lon, lat], view))))
-	].join('');
+function vector([lon, lat]: Point): Vector {
+	const flat = Math.cos(lat * RAD);
+	return [flat * Math.cos(lon * RAD), flat * Math.sin(lon * RAD), Math.sin(lat * RAD)];
 }
-
-const vector = ([lon, lat]: Point) =>
-	[
-		Math.cos(lat * RAD) * Math.cos(lon * RAD),
-		Math.cos(lat * RAD) * Math.sin(lon * RAD),
-		Math.sin(lat * RAD)
-	] as const;
 const point = ([x, y, z]: readonly [number, number, number]): Point => [
 	Math.atan2(y, x) / RAD,
 	Math.atan2(z, Math.hypot(x, y)) / RAD
@@ -87,5 +126,5 @@ export function middle(points: Point[]): View {
 	const sum = points.map(vector).reduce(([a, b, c], [x, y, z]) => [a + x, b + y, c + z] as const, [0, 0, 0]);
 	if (Math.hypot(...sum) < 0.01) return { lon: 110, lat: 10 };
 	const [lon, lat] = point(sum as readonly [number, number, number]);
-	return { lon, lat: Math.max(-50, Math.min(50, lat)) };
+	return { lon, lat: Math.max(-25, Math.min(25, lat)) };
 }

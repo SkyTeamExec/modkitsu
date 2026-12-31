@@ -8,7 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -49,6 +51,13 @@ func (h *hub) conn(node uuid.UUID) *websocket.Conn {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.nodes[node]
+}
+
+// connected are the nodes that are; never nil, which SQL would take for "not known".
+func (h *hub) connected() []uuid.UUID {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.AppendSeq(make([]uuid.UUID, 0, len(h.nodes)), maps.Keys(h.nodes))
 }
 
 // join makes c the connection of node; a node has one.
@@ -99,7 +108,7 @@ func (a *api) agent(w http.ResponseWriter, r *http.Request) error {
 	// The request context says nothing once the connection is hijacked.
 	ctx := context.WithoutCancel(r.Context())
 
-	node, err := a.signIn(ctx, c)
+	node, err := a.signIn(ctx, c, countryOf(r))
 	if err != nil {
 		slog.InfoContext(ctx, "agent refused", "error", err)
 		_ = c.Close(websocket.StatusPolicyViolation, "not signed in")
@@ -107,9 +116,11 @@ func (a *api) agent(w http.ResponseWriter, r *http.Request) error {
 	}
 	a.hub.join(node, c)
 	event.Changed(ctx, a.viewers(ctx, node)...)
+	event.Tell(ctx, event.LiveFleet, nil)
 	defer func() {
 		a.hub.leave(node, c)
 		event.Changed(ctx, a.viewers(ctx, node)...)
+		event.Tell(ctx, event.LiveFleet, nil)
 	}()
 	a.deliverQueued(ctx, node, c)
 	a.tellRelayed(ctx, node)
@@ -132,12 +143,14 @@ func (a *api) agent(w http.ResponseWriter, r *http.Request) error {
 				return nil
 			}
 			if u := m.Usage; u != nil {
-				a.metrics.add(node, sample{At: time.Now(), CPU: u.CPUPercent, MemoryMB: u.MemoryUsedMB,
+				samples := map[uuid.UUID]*sample{}
+				samples[node] = a.metrics.add(node, sample{At: time.Now(), CPU: u.CPUPercent, MemoryMB: u.MemoryUsedMB,
 					ReceivedBytes: u.ReceivedBytes, SentBytes: u.SentBytes, ReadBytes: u.ReadBytes, WrittenBytes: u.WrittenBytes,
 					DiskMB: max(u.DiskTotalMB-u.DiskFreeMB, 0)})
-				if err := a.states(ctx, node, m.Usage.Servers); err != nil {
+				if err := a.states(ctx, node, m.Usage.Servers, samples); err != nil {
 					slog.ErrorContext(ctx, "server states", "error", err)
 				}
+				a.tellBeat(ctx, node, figures(u), samples)
 			}
 		case m.Type == nodeproto.TypeLines && m.Stream != nil:
 			a.hub.lines(node, *m.Stream, m.Lines)
@@ -151,7 +164,7 @@ func (a *api) agent(w http.ResponseWriter, r *http.Request) error {
 	}
 }
 
-func (a *api) signIn(ctx context.Context, c *websocket.Conn) (uuid.UUID, error) {
+func (a *api) signIn(ctx context.Context, c *websocket.Conn, country string) (uuid.UUID, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	nonce := make([]byte, 32)
@@ -179,7 +192,7 @@ func (a *api) signIn(ctx context.Context, c *websocket.Conn) (uuid.UUID, error) 
 		_ = c.Close(nodeproto.RevokedStatus, "removed")
 		return uuid.Nil, errors.New("removed node")
 	}
-	if _, err := a.pool.Exec(ctx, "UPDATE nodes SET info = $2, last_seen_at = now() WHERE id = $1", *m.NodeID, m.Hello); err != nil {
+	if _, err := a.pool.Exec(ctx, "UPDATE nodes SET info = $2, last_seen_at = now(), country = $3 WHERE id = $1", *m.NodeID, m.Hello, country); err != nil {
 		return uuid.Nil, err
 	}
 	return *m.NodeID, wsjson.Write(ctx, c, nodeproto.Message{Type: nodeproto.TypeWelcome})

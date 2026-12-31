@@ -1,4 +1,5 @@
 import { onMount } from 'svelte';
+import { leaving } from '../state.svelte.ts';
 import { arrivals, open } from './pages.svelte.ts';
 
 export { refreshAll } from './pages.svelte.ts';
@@ -14,6 +15,19 @@ export const afterNavigate = (then: (navigation: From) => void) =>
 		arrived();
 		arrivals.add(arrived);
 		return () => arrivals.delete(arrived);
+	});
+
+type Going = { cancel: () => void; willUnload: boolean };
+/** Asked before another page takes the place of this one. The window itself only goes to the tray. */
+export const beforeNavigate = (ask: (navigation: Going) => void) =>
+	onMount(() => {
+		const may = () => {
+			let stays = false;
+			ask({ cancel: () => void (stays = true), willUnload: false });
+			return !stays;
+		};
+		leaving.add(may);
+		return () => leaving.delete(may);
 	});
 
 /** The quick search closes on the click that chooses; there is nothing else to wait for here. */

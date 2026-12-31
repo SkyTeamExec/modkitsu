@@ -378,7 +378,9 @@ func TestContentOfCurseforge(t *testing.T) {
 		"GET /v1/mods/40":             `{"data":{"id":40,"gameId":1,"name":"Of another game"}}`,
 		"GET /v1/mods/39/files": `{"pagination":{"totalCount":3},"data":[` + file("1", "1", `"https://edge.forgecdn.net/1"`, "") + "," +
 			file("3", "2", "null", "") + "," + file("4", "1", "null", `,"isServerPack":true`) + `]}`,
-		"POST /v1/mods/files": `{"data":[` + file("1", "1", "null", "") + `]}`,
+		"POST /v1/mods/files":       `{"data":[` + file("1", "1", "null", "") + `]}`,
+		"POST /v2/version_files":    `{}`,
+		"POST /v1/fingerprints/432": `{"data":{"exactMatches":[{"id":39,"file":` + file("1", "1", "null", `,"fileFingerprint":4000000000`) + `}]}}`,
 		"POST /v1/mods": `{"data":[{"id":39,"classId":6,"latestFilesIndexes":[
 			{"gameVersion":"1.21.1","fileId":9,"releaseType":2,"modLoader":4},{"gameVersion":"1.21.1","fileId":1,"releaseType":1,"modLoader":4},
 			{"gameVersion":"1.21.1","fileId":8,"releaseType":1,"modLoader":6},{"gameVersion":"1.20","fileId":7,"releaseType":1,"modLoader":4}]}]}`,
@@ -393,6 +395,13 @@ func TestContentOfCurseforge(t *testing.T) {
 	call(t, api, "GET", "curseforge/projects/40", "", 404, nil)
 	for _, bad := range []string{"..%2Fgames", "0", "39x", "39%3Fa"} {
 		call(t, api, "GET", "curseforge/projects/"+bad, "", 404, nil)
+	}
+	// It is asked by its own sum, which comes with the hash that everything else uses.
+	asked, other := strings.Repeat("a", 128), strings.Repeat("b", 128)
+	var files struct{ Items []known }
+	call(t, api, "POST", "lookup", `{"sha512s":["`+asked+`","`+other+`"],"fingerprints":{"`+asked+`":4000000000,"`+other+`":5}}`, 200, &files)
+	if len(files.Items) != 1 || files.Items[0].Source != "curseforge" || files.Items[0].SHA512 != asked || files.Items[0].Project.ID != "39" || files.Items[0].Version.ID != "1" {
+		t.Errorf("lookup = %+v", files.Items)
 	}
 	var list struct{ Items []contentVersion }
 	call(t, api, "GET", "curseforge/projects/39/versions?game_version=1.21.1", "", 200, &list)

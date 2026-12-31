@@ -17,25 +17,21 @@ import (
 
 type api struct {
 	pool *pgxpool.Pool
-	live *live
 }
 
 type route struct {
 	pattern string
-	open    bool // also for who is not signed in
 	handle  func(http.ResponseWriter, *http.Request) error
 }
 
 // routes is the single list of endpoints; the OpenAPI test walks it. All are
-// the caller's own, for sessions only, except news about a public project.
+// the caller's own, for sessions only.
 func (a *api) routes() []route {
 	return []route{
-		{"GET /v1/me/notifications", false, a.inbox},
-		{"POST /v1/me/notifications/read", false, a.read},
-		{"GET /v1/me/notification-preferences", false, a.preferences},
-		{"PUT /v1/me/notification-preferences", false, a.setPreferences},
-		{"GET /v1/live", true, a.live.events},
-		{"GET /v1/live/ticket", true, a.live.ticket},
+		{"GET /v1/me/notifications", a.inbox},
+		{"POST /v1/me/notifications/read", a.read},
+		{"GET /v1/me/notification-preferences", a.preferences},
+		{"PUT /v1/me/notification-preferences", a.setPreferences},
 	}
 }
 
@@ -46,20 +42,7 @@ func (a *api) register(mux *http.ServeMux, m *auth.Middleware) {
 			w.Header().Set("Cache-Control", "no-store")
 			h(w, req)
 		}
-		mine := m.Protect(auth.Rule{Role: auth.RoleUser}, serve)
-		if !r.open {
-			mux.Handle(r.pattern, mine)
-			continue
-		}
-		anyone := m.Public(0, serve)
-		mux.HandleFunc(r.pattern, func(w http.ResponseWriter, req *http.Request) {
-			// A sign-in that has ended is an error, so that the page finds out.
-			if _, err := req.Cookie(auth.SessionCookie); err == nil {
-				mine.ServeHTTP(w, req)
-				return
-			}
-			anyone.ServeHTTP(w, req)
-		})
+		mux.Handle(r.pattern, m.Protect(auth.Rule{Role: auth.RoleUser}, serve))
 	}
 }
 
@@ -130,7 +113,7 @@ func (a *api) read(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	// The count in this person's other tabs.
-	if err := announce(r.Context(), a.pool, "user:"+userID(r).String()); err != nil {
+	if err := announce(r.Context(), a.pool, "user."+userID(r).String()); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -1405,24 +1405,16 @@ form[aria-busy='true'] button {
 ::view-transition-new(page) {
 	height: auto;
 }
-:root[data-move='next'] {
-	--from: 4rem 0;
-	--to: -4rem 0;
-}
-:root[data-move='back'] {
-	--from: -4rem 0;
-	--to: 4rem 0;
-}
 @keyframes page-out {
 	to {
 		opacity: 0;
-		translate: var(--to, 0 -0.75rem);
+		translate: 0 -0.75rem;
 	}
 }
 @keyframes page-in {
 	from {
 		opacity: 0;
-		translate: var(--from, 0 2.5rem);
+		translate: 0 2.5rem;
 	}
 }
 /* The other theme opens like a door from the switch (lib/theme.ts moves the circle). */

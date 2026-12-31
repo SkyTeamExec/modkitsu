@@ -5,7 +5,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { formatAgo, formatCount, formatDate, TYPES, VISIBILITIES, type ProjectType } from '#lib/content.ts';
-	import { play } from '#lib/motion.ts';
 	import { category, loader } from '#lib/tags.ts';
 	import type { Card } from '#lib/shapes.ts';
 	import Badge from './Badge.svelte';
@@ -35,27 +34,6 @@
 		lead = ({ slug }) => ({ href: `${manage ? '/dashboard' : '/projects'}/${slug}${query}` })
 	}: Props = $props();
 
-	// When a filter changes the list, projects that stay move to their new place and new ones fade in.
-	let list = $state<HTMLElement>();
-	let before: Map<string | undefined, [number, number]> | undefined;
-	const rows = () => [...(list?.children ?? [])] as HTMLElement[];
-	$effect.pre(() => {
-		if (items && list)
-			before = new Map(rows().map((row) => [row.dataset.id, [row.offsetLeft, row.offsetTop]]));
-	});
-	$effect(() => {
-		if (!items || !before) return;
-		for (const row of rows()) {
-			const from = before.get(row.dataset.id);
-			if (from === undefined) play(row, { opacity: [0, 1] });
-			else {
-				const [x, y] = [from[0] - row.offsetLeft, from[1] - row.offsetTop];
-				if (x || y) play(row, { transform: [`translate(${x}px, ${y}px)`, 'translate(0px, 0px)'] }, 'soft');
-			}
-		}
-		before = undefined;
-	});
-
 	/** What it is, then what it is about: the loader decides whether somebody can use it at all. */
 	const facts = (item: Card): Fact[] => [
 		{ label: TYPES[item.type]?.one ?? item.type, icon: item.type },
@@ -65,7 +43,7 @@
 	let keep = $derived(cards ? 3 : 5);
 </script>
 
-<ul bind:this={list} class={{ cards }}>
+<ul class={{ cards }}>
 	{#each items as item (item.id)}
 		{let all = $derived(facts(item))}
 		{let rest = $derived(all.slice(keep).map((f) => f.label))}

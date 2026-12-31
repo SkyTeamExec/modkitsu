@@ -117,17 +117,6 @@ export function join(shown: Project[], more: Project[]): Project[] {
 export const there = (items: Item[], p: Pick<Project, 'sources' | 'marks'>) =>
 	items.find((i) => p.sources.some((s) => s.id === i.project) || shares(i, p));
 
-/** The instances that can join a server, the one played last first. */
-export const fits = (all: Instance[], { loader, game_version }: { loader: string; game_version: string }) =>
-	all
-		.filter(
-			(i) =>
-				i.game === game_version &&
-				// Mods have to be on both sides; Paper and its like take anybody.
-				(!Object.hasOwn(LOADERS, loader) || loader === 'vanilla' || i.loader === loader)
-		)
-		.sort((a, b) => (b.played ?? 0) - (a.played ?? 0));
-
 /** The page of the launcher's own that shows what an address on ModKitsu does, if there is one. */
 export function inside({ pathname, searchParams }: URL): View | undefined {
 	if (pathname === '/') return { page: 'home' };
@@ -139,6 +128,12 @@ export function inside({ pathname, searchParams }: URL): View | undefined {
 	}
 	const [, site, id] = /^\/projects\/(?:(modrinth|curseforge):)?([\w-]{1,64})\/?$/.exec(pathname) ?? [];
 	return id ? { page: 'project', source: (site as Source | undefined) ?? 'modkitsu', id } : undefined;
+}
+
+/** The server a `modkitsu://server/<code>` link means, as its page on the site. */
+export function invited(link: string): string | undefined {
+	const code = /^modkitsu:\/\/server\/([\w-]{1,64})\/?$/i.exec(link)?.[1];
+	return code && `/play/${code}`;
 }
 
 /** The project a `modkitsu://project/<name>` link means. A link only ever opens a page. */

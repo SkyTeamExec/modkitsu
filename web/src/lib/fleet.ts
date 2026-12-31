@@ -3,6 +3,7 @@
 import { loaderName } from './tags.ts';
 import { refreshAll } from '$app/navigation';
 import { country } from '#lib/payouts.ts';
+import { held, live } from '#lib/live.ts';
 import { toast } from '#lib/toast.svelte.ts';
 
 export const TWO_FACTOR =
@@ -74,7 +75,8 @@ export const STATUS_FILTER = {
 		{ value: 'running', label: 'Running' },
 		{ value: 'installing,starting,stopping', label: 'Changing' },
 		{ value: 'stopped', label: 'Stopped' },
-		{ value: 'crashed,failed', label: 'In trouble' }
+		{ value: 'crashed,failed', label: 'In trouble' },
+		{ value: 'offline', label: 'Node is away' }
 	]
 };
 export const ONLINE_FILTER = {
@@ -87,6 +89,9 @@ export const ONLINE_FILTER = {
 	]
 };
 
+/** 100 is one core. */
+export const cores = (percent: number) => `${percent / 100} ${percent === 100 ? 'core' : 'cores'}`;
+
 /** Goes to a page of another site. As a link, which the launcher opens in the browser. */
 export function leaveFor(url: string) {
 	const link = Object.assign(document.createElement('a'), { href: url });
@@ -95,10 +100,31 @@ export function leaveFor(url: string) {
 	link.remove();
 }
 
-/** For `{@attach}`: loads again every few seconds while the page is in view. */
+/** Opens the page of the server in the launcher. A browser does not say whether there is one, but then
+ * it asks or gives way, and this page is not in front any more. Without one, `missing` is next. */
+export function inLauncher(code: string, missing: () => void) {
+	const given = new AbortController();
+	const { signal } = given;
+	addEventListener('blur', () => given.abort(), { signal });
+	document.addEventListener('visibilitychange', () => given.abort(), { signal });
+	const timer = setTimeout(() => {
+		given.abort();
+		missing();
+	}, 2500);
+	signal.addEventListener('abort', () => clearTimeout(timer));
+	leaveFor(`modkitsu://server/${code}`);
+}
+
+/**
+ * For `{@attach}`: loads again every few seconds while the page is in view. Once a minute is enough
+ * while changes are heard of as they happen.
+ */
 export const watch = (seconds: number) => () => {
+	let last = Date.now();
 	const timer = setInterval(() => {
-		if (document.visibilityState === 'visible') void refreshAll();
+		if (document.visibilityState !== 'visible' || held() || (live() && Date.now() - last < 60_000)) return;
+		last = Date.now();
+		void refreshAll();
 	}, seconds * 1000);
 	return () => clearInterval(timer);
 };

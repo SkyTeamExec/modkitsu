@@ -11,6 +11,7 @@ use modkitsu_core::{
     content::Sites,
     download::Progress,
     instance::{Installer, Instances},
+    launch::{AuthMode, LaunchAuth},
     modkitsu::ModKitsu,
     offline::{KEY, Offline},
     secrets::Secrets,
@@ -85,6 +86,8 @@ pub struct Launcher {
     pub console: watch::Sender<u64>,
     /// The same for the news of changes.
     pub live: watch::Sender<u64>,
+    /// What the page wants to hear of there.
+    pub asks: watch::Sender<String>,
     /// Two jobs could write the same file, so they wait for each other.
     turn: tokio::sync::Mutex<()>,
     now: Mutex<Option<Now>>,
@@ -127,6 +130,7 @@ impl Launcher {
             link: Mutex::default(),
             console: watch::Sender::default(),
             live: watch::Sender::default(),
+            asks: watch::Sender::default(),
             turn: tokio::sync::Mutex::default(),
             now: Mutex::default(),
         })
@@ -178,6 +182,23 @@ impl Launcher {
             stage: now.progress.stage(),
             done: now.progress.done.load(Relaxed),
             total: now.progress.total.load(Relaxed),
+        })
+    }
+
+    /// On whose word the game is started. Nothing starts without one.
+    pub async fn who(&self, mode: AuthMode) -> Answer<LaunchAuth> {
+        Ok(match mode {
+            AuthMode::Microsoft => LaunchAuth::Microsoft(self.auth.player().await?),
+            AuthMode::Offline => {
+                let bound = self.offline.player(&self.auth, &self.modkitsu)?;
+                LaunchAuth::ModKitsuOfflineBound(Box::new(bound))
+            }
+            AuthMode::Demo if cfg!(feature = "demo") => LaunchAuth::Demo,
+            AuthMode::Demo => {
+                return Err(Problem(
+                    "This build of the launcher does not start the demo.".into(),
+                ));
+            }
         })
     }
 

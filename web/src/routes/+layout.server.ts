@@ -1,4 +1,3 @@
-import { LIVE_URL } from '$app/env/private';
 import { api } from '#lib/server/api.ts';
 import { season } from '#lib/server/season.ts';
 import { me } from '#lib/server/session.ts';
@@ -11,7 +10,7 @@ export async function load(event) {
 		tags(event, 'category'),
 		season.get(event)
 	]);
-	const lists = { loaders, categories, season: wears, quic: !!LIVE_URL };
+	const lists = { loaders, categories, season: wears };
 	if (!session) return { ...lists, user: null, owesCode: false };
 	if ('mfa_required' in session) return { ...lists, user: null, owesCode: true };
 	const { username, display_name, avatar_url, role } = session;

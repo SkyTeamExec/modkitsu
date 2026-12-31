@@ -28,6 +28,16 @@ test('every call of the web app has an answer', async () => {
 			))
 				calls.add(`${method} ${path}`);
 	expect(calls.size).toBeGreaterThan(50);
+	// These are the files themselves, which no table of JSON answers has.
+	const { items } = (await as('kitsune', 'GET', '/v1/servers')).body;
+	const file = await handle(
+		new Request(`${site}/v1/servers/${items[0].id}/files/content?path=server.properties`, {
+			headers: { cookie: '__Host-session=kitsune' }
+		})
+	);
+	expect(await file.text()).toContain('server-port=');
+	calls.delete('GET /v1/servers/{id}/files/content');
+	calls.delete('GET /v1/users/{user}/skins/{id}');
 	expect([...calls].filter((call) => !(call in routes))).toEqual([]);
 });
 

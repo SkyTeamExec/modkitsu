@@ -1,7 +1,7 @@
 // The pages of web/ that are about one's own things, run here as they are: their loaders and actions ask
 // the API through bridge.ts, and Site.svelte shows them. So they are written once and look the same.
 import { api } from '../api.ts';
-import { act, app, go, view } from '../state.svelte.ts';
+import { act, app, free, show, view } from '../state.svelte.ts';
 import { inside } from '../words.ts';
 import { Failure, HttpError, Redirect, type Data, type File, type RequestEvent } from './kit.ts';
 import { above, actionOf, router } from './routes.ts';
@@ -9,7 +9,7 @@ import { above, actionOf, router } from './routes.ts';
 // Left to the browser: what only administrators and moderators do, and the pages that present ModKitsu.
 // The launcher has a search, a page for projects and one for skins of its own (`inside` in words.ts).
 const files = import.meta.glob<File>([
-	'../../../../web/src/routes/{changelog,charts,collections,dashboard,help,legal,library,news,nodes,notifications,organizations,projects,revenue,servers,settings,users}/**/+{page,layout}{.svelte,.server.ts}',
+	'../../../../web/src/routes/{changelog,charts,collections,dashboard,help,legal,library,news,nodes,notifications,organizations,play,projects,revenue,server-list,servers,settings,users}/**/+{page,layout}{.svelte,.server.ts}',
 	'../../../../web/src/routes/signin/2fa/+page{.svelte,.server.ts}',
 	'../../../../web/src/routes/+layout.server.ts',
 	'!../../../../web/src/routes/settings/skins/*'
@@ -192,7 +192,8 @@ export async function open(to: string, { replace = false, fresh = false, reset =
 	const ours = url.origin === new URL(app.site).origin;
 	const own = ours ? inside(url) : undefined;
 	if (!own && (!ours || !has(url.pathname))) return void act('page', () => api.openPage({ url: url.href }));
-	if (own) return go(own);
+	if (!free()) return;
+	if (own) return show(own);
 	const now = view();
 	const address = url.pathname + url.search;
 	// The page stays and only what is new in it changes. Whoever goes from part to part does not want to
@@ -209,7 +210,7 @@ export async function open(to: string, { replace = false, fresh = false, reset =
 	if (fresh) app.views = [];
 	else if (before >= 0) return void app.views.splice(before + 1);
 	else if (replace && now.page === 'site') app.views.pop();
-	go(new SiteView(address));
+	show(new SiteView(address));
 }
 
 const watched = new Set<() => Promise<void>>();

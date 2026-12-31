@@ -5,7 +5,7 @@ with Fabric, Quilt, Forge or NeoForge and the Java it needs, finds and updates c
 CurseForge, imports and exports modpacks, and draws skins. What a ModKitsu account is for (projects, organizations,
 library, inbox, settings) are the pages of the site itself, built into it: `ui/src/kit` stands in for SvelteKit and runs
 the files of `../web/src/routes`. Only administration, moderation, linking other accounts and the download of one's own
-data open the browser. It asks only ModKitsu, whose server asks the other two. The plan and what was measured: [stage 21](../docs/plans/stage-21-launcher.md).
+data open the browser. It asks only ModKitsu, whose server asks the other two.
 
 Playing needs a Microsoft account that owns Minecraft: Java Edition. The launcher asks Microsoft and Mojang for the
 licence and does not start the game without it. Next to such an account it can also [play offline](#playing-offline).
@@ -55,10 +55,17 @@ On Linux this needs `libayatana-appindicator` (the `.deb` asks for it). A deskto
 
 ## Game servers
 
-**Servers** shows the servers and nodes of the account, with the pages of the site. **Join** there takes an instance that
-fits the server, or makes one, and starts the game on that server. If the server is behind a relay, the launcher asks
-ModKitsu for a ticket and opens a door on `127.0.0.1` that leads there for as long as the game runs
-(`core/src/relay.rs`). It enters at the fastest relay, and goes on over another one when that is gone. Other programs on the computer can use that door meanwhile.
+**Servers** lists the public servers that run now, and a link `modkitsu://server/<code>` opens the page of any other.
+**Play** makes an instance that belongs to that server alone, with its version, loader and mods, and brings it up to date
+each time (`core/src/server.rs`). Mods that no site knows are named first, and nothing is downloaded until the person
+trusts them. A server with `online-mode=true` refuses the offline name of ModKitsu before the game starts.
+
+If the server is behind a relay, the launcher asks ModKitsu for a ticket and opens a door on `127.0.0.1` that leads there
+for as long as the game runs (`core/src/relay.rs`). The door has the same port each time, so the server also stays in the
+list of the game's own multiplayer menu; it answers there only while the launcher started the game. It enters at the fastest
+relay, and goes on over another one when that is gone. Other programs on the computer can use that door meanwhile.
+
+**Your servers** shows the servers and nodes of the account, with the pages of the site.
 
 ## Playing offline
 
@@ -84,7 +91,7 @@ What it asks of ModKitsu (`services/identity/offline.go`):
     200
     {
       "account_id": "<id of GET /v1/me>",
-      "handle": "kitsune_fox",         3 to 16 of A-Z a-z 0-9 _, made of the user name at the first question, then it stays
+      "handle": "kitsune_fox",         3 to 16 of A-Z a-z 0-9 _, made of the user name, and follows it when it changes
       "epoch": 1,                      goes up when the handle changes; an older one is refused
       "issued_at": 1798400000,         seconds since 1970
       "expires_at": 1799004800,        a week later
@@ -124,6 +131,7 @@ All are optional.
   ask for the Minecraft API at <https://aka.ms/mce-reviewappid>; until that is granted, Mojang answers 403.
 - **Updates:** `scripts/update-key.ps1` (run it yourself, once) makes both keys and stores all three names. Keep the private one safe: launchers that are
   out there accept no other. With them a launcher renews itself when it is opened, or by a button where that is
-  switched off in its settings. It asks again every three hours, and then only shows the button. One that somebody
+  switched off in its settings. One that is open hears of a release from ModKitsu within minutes, asks by itself every
+  hour, and then only shows the button. One that somebody
   built (version 0.1.0) never replaces itself unasked. A new key belongs in `app/update.pub` too.
 - Windows and macOS warn before they open an installer without a certificate, which costs money at both.

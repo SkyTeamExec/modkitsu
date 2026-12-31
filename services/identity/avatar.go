@@ -1,17 +1,11 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"image"
-	"image/color"
-	_ "image/gif" // register the decoders
-	"image/jpeg"
-	_ "image/png"
 	"io"
 	"log/slog"
 	"net/http"
@@ -23,50 +17,13 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
+	"github.com/UnknowUser0/modkitsu/platform/picture"
 )
 
-const (
-	avatarSize      = 256
-	maxAvatarBytes  = 1 << 20
-	maxAvatarPixels = 1 << 22 // bounds what decoding allocates; a small file can claim any size
-)
+const avatarSize = 256
 
-var errNotAnImage = errors.New("not a PNG, JPEG or GIF of at most 4 megapixels")
-
-// makeAvatar cuts the middle square out of an image and scales it down. Coding it
-// anew drops everything else a file can carry, such as where a photo was taken.
-func makeAvatar(raw []byte) ([]byte, error) {
-	c, _, err := image.DecodeConfig(bytes.NewReader(raw))
-	if err != nil || c.Width < 1 || c.Height < 1 || int64(c.Width)*int64(c.Height) > maxAvatarPixels {
-		return nil, errNotAnImage
-	}
-	src, _, err := image.Decode(bytes.NewReader(raw))
-	if err != nil {
-		return nil, errNotAnImage
-	}
-	b := src.Bounds()
-	side := min(b.Dx(), b.Dy())
-	left, top := b.Min.X+(b.Dx()-side)/2, b.Min.Y+(b.Dy()-side)/2
-	size := min(side, avatarSize)
-	dst := image.NewRGBA(image.Rect(0, 0, size, size))
-	for y := range size {
-		for x := range size {
-			// The mean of the pixels that fall into this one, on white where they are transparent.
-			var r, g, bl, n uint64
-			for sy := top + y*side/size; sy < top+(y+1)*side/size; sy++ {
-				for sx := left + x*side/size; sx < left+(x+1)*side/size; sx++ {
-					pr, pg, pb, pa := src.At(sx, sy).RGBA()
-					white := uint64(0xffff - pa)
-					r, g, bl, n = r+uint64(pr)+white, g+uint64(pg)+white, bl+uint64(pb)+white, n+1
-				}
-			}
-			dst.SetRGBA(x, y, color.RGBA{uint8(r / n >> 8), uint8(g / n >> 8), uint8(bl / n >> 8), 255})
-		}
-	}
-	var out bytes.Buffer
-	err = jpeg.Encode(&out, dst, &jpeg.Options{Quality: 85})
-	return out.Bytes(), err
-}
+// makeAvatar cuts the middle square out of an image and scales it down.
+func makeAvatar(raw []byte) ([]byte, error) { return picture.Cover(raw, avatarSize, avatarSize) }
 
 // avatarHosts are where the providers keep pictures, next to their own API.
 var avatarHosts = []string{"avatars.githubusercontent.com", "cdn.discordapp.com", "secure.gravatar.com", "cdn.modrinth.com",
@@ -112,15 +69,15 @@ func (a *api) importAvatar(ctx context.Context, user uuid.UUID, p providerConfig
 		if res.StatusCode != http.StatusOK {
 			return fmt.Errorf("status %d", res.StatusCode)
 		}
-		raw, err := io.ReadAll(io.LimitReader(res.Body, maxAvatarBytes))
+		raw, err := io.ReadAll(io.LimitReader(res.Body, picture.MaxBytes))
 		if err != nil {
 			return err
 		}
-		picture, err := makeAvatar(raw)
+		small, err := makeAvatar(raw)
 		if err != nil {
 			return err
 		}
-		_, err = a.saveAvatar(ctx, user, picture)
+		_, err = a.saveAvatar(ctx, user, small)
 		return err
 	}()
 	if err != nil {
@@ -151,7 +108,7 @@ func (a *api) saveAvatar(ctx context.Context, user uuid.UUID, picture []byte) (p
 }
 
 func (a *api) putAvatar(w http.ResponseWriter, r *http.Request) {
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxAvatarBytes))
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, picture.MaxBytes))
 	if err != nil {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			httpx.WriteProblem(w, http.StatusRequestEntityTooLarge, "body_too_large", "the picture may have at most 1 MiB")
@@ -160,12 +117,12 @@ func (a *api) putAvatar(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteProblem(w, http.StatusBadRequest, "invalid_body", "could not read the picture")
 		return
 	}
-	picture, err := makeAvatar(raw)
+	small, err := makeAvatar(raw)
 	if err != nil {
 		invalid(w, "invalid_image", "the picture must be a PNG, JPEG or GIF of at most 4 megapixels")
 		return
 	}
-	path, err := a.saveAvatar(r.Context(), caller(r).UserID, picture)
+	path, err := a.saveAvatar(r.Context(), caller(r).UserID, small)
 	if err != nil {
 		internalError(w, r, err)
 		return

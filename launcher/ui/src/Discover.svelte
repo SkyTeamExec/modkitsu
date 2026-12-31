@@ -117,6 +117,8 @@
 		more = found.more;
 		after = found.next;
 		page = next;
+		// The next part is kept ready (`remember`), so that whoever scrolls does not wait for the sites.
+		if (more) api.search({ query: { ...asked, page: next + 1, after } }).catch(() => {});
 	}
 	let timer: ReturnType<typeof setTimeout>;
 	function type() {
@@ -222,7 +224,7 @@
 			([entry]) => {
 				if (entry!.isIntersecting && !waiting && !failed) void look(page + 1);
 			},
-			{ root: end.closest('main'), rootMargin: '0px 0px 600px' }
+			{ root: end.closest('main'), rootMargin: '0px 0px 1200px' }
 		);
 		watch.observe(end);
 		return () => watch.disconnect();
@@ -500,12 +502,6 @@
 	}
 	.on .quiet {
 		border-color: transparent;
-	}
-	.list {
-		transition: opacity 0.2s;
-	}
-	[aria-busy='true'] {
-		opacity: 0.6;
 	}
 	.do {
 		display: flex;

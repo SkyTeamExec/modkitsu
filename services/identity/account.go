@@ -98,6 +98,7 @@ func (a *api) export(w http.ResponseWriter, r *http.Request) {
 		'skins', (SELECT coalesce(jsonb_agg(jsonb_build_object('name', name, 'slim', slim, 'cape', cape, 'active', active, 'created_at', created_at,
 			'png_base64', translate(encode(png, 'base64'), E'\\n', '')) ORDER BY id), '[]') FROM user_skins WHERE user_id = $1),
 		'offline_player', (SELECT jsonb_build_object('name', name, 'uuid', uuid, 'renamed_at', renamed_at) FROM offline_players WHERE user_id = $1),
+		'former_offline_names', (SELECT coalesce(jsonb_agg(name), '[]') FROM former_offline_names WHERE user_id = $1),
 		'former_names', (SELECT coalesce(jsonb_agg(jsonb_build_object('name', name, 'held_until', held_until)), '[]') FROM former_names WHERE user_id = $1),
 		'two_factor_enabled', EXISTS (SELECT 1 FROM mfa_credentials WHERE user_id = $1 AND confirmed_at IS NOT NULL),
 		'audit_log', (SELECT coalesce(jsonb_agg(jsonb_build_object('action', action, 'at', at, 'data', data) ORDER BY at), '[]')
@@ -119,7 +120,7 @@ func (a *api) deleteMe(w http.ResponseWriter, r *http.Request) {
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}
-		for _, table := range []string{"oauth_accounts", "user_avatars", "sessions", "mfa_credentials", "api_tokens", "former_names", "user_skins", "offline_players"} {
+		for _, table := range []string{"oauth_accounts", "user_avatars", "sessions", "mfa_credentials", "api_tokens", "former_names", "user_skins", "offline_players", "former_offline_names"} {
 			if _, err := tx.Exec(ctx, "DELETE FROM "+table+" WHERE user_id = $1", id); err != nil {
 				return fmt.Errorf("delete %s: %w", table, err)
 			}

@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -344,4 +345,43 @@ func (c curseforge) updates(ctx context.Context, items []held, game string, load
 		}
 	}
 	return out, err
+}
+
+// lookup finds files by their fingerprints, which are given by SHA-512.
+func (c curseforge) lookup(ctx context.Context, prints map[string]uint32) ([]known, error) {
+	var found struct {
+		Data struct {
+			ExactMatches []struct {
+				File struct {
+					curseFile
+					FileFingerprint uint32
+				}
+			}
+		}
+	}
+	if err := c.do(ctx, http.MethodPost, "/v1/fingerprints/"+strconv.Itoa(curseMinecraft),
+		map[string]any{"fingerprints": slices.Collect(maps.Values(prints))}, &found); err != nil || len(found.Data.ExactMatches) == 0 {
+		return nil, err
+	}
+	var ids []int
+	for _, m := range found.Data.ExactMatches {
+		ids = append(ids, m.File.ModID)
+	}
+	var mods struct{ Data []curseMod }
+	if err := c.do(ctx, http.MethodPost, "/v1/mods", map[string]any{"modIds": ids}, &mods); err != nil {
+		return nil, err
+	}
+	var out []known
+	for sum, print := range prints {
+		for _, m := range found.Data.ExactMatches {
+			i := slices.IndexFunc(mods.Data, func(about curseMod) bool { return about.ID == m.File.ModID })
+			if m.File.FileFingerprint != print || i < 0 || m.File.FileStatus != curseApproved {
+				continue
+			}
+			v, _ := m.File.version()
+			out = append(out, known{Source: "curseforge", SHA512: sum, Project: mods.Data[i].content(), Version: v})
+			break
+		}
+	}
+	return out, nil
 }

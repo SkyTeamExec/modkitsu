@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
@@ -31,7 +32,7 @@ async function sampleData(mode: string): Promise<Plugin | undefined> {
 	};
 	return {
 		name: 'sample-data',
-		config: () => ({ server: { proxy: { '/v1': origin } } }),
+		config: () => ({ server: { proxy: { '/v1': { target: origin, ws: true } } } }),
 		configureServer(server) {
 			server.config.logger.info('  Sample data: no .env found. Sign in as anyone; Ctrl+F5 starts over.');
 			server.middlewares.use((req, _, next) => {
@@ -50,6 +51,10 @@ export default defineConfig(async ({ command, mode, isPreview }) => ({
 		assetsInlineLimit: 0,
 		// GSAP's licence does not allow its notice to be removed.
 		rolldownOptions: { output: { comments: { legal: true } } }
+	},
+	// The launcher has its own copy of the flags: launcher/ui/vite.config.ts.
+	resolve: {
+		alias: { '#flags': fileURLToPath(new URL('node_modules/country-flag-icons/3x2', import.meta.url)) }
 	},
 	plugins: [
 		command === 'serve' && !isPreview && (await sampleData(mode)),

@@ -60,7 +60,7 @@ func (a *api) measured(ctx context.Context, id uuid.UUID, f nodeproto.Figures) e
 	_, err := a.pool.Exec(ctx, `INSERT INTO relay_samples AS s VALUES ($1, date_trunc('minute', now()), 1, $2, $3, $4, $5, $6, $7, $8, $9)
 		ON CONFLICT (relay_id, at) DO UPDATE SET beats = s.beats + 1, seconds = s.seconds + excluded.seconds,
 			cpu_percent = s.cpu_percent + excluded.cpu_percent, memory_mb = s.memory_mb + excluded.memory_mb,
-			players = s.players + excluded.players, received_bytes = s.received_bytes + excluded.received_bytes,
+			players = greatest(s.players, excluded.players), received_bytes = s.received_bytes + excluded.received_bytes,
 			sent_bytes = s.sent_bytes + excluded.sent_bytes, latency_ms = s.latency_ms + excluded.latency_ms,
 			latencies = s.latencies + excluded.latencies`,
 		id, f.Seconds, f.CPUPercent, f.MemoryMB, players, f.ReceivedBytes, f.SentBytes, f.LatencyMS, latencies)
@@ -127,7 +127,7 @@ type relaySample struct {
 	At            time.Time `json:"at"`
 	CPU           float64   `json:"cpu_percent" db:"cpu_percent"`
 	MemoryMB      float64   `json:"memory_mb" db:"memory_mb"`
-	Players       float64   `json:"players"`
+	Players       int64     `json:"players"`                            // the most at once
 	ReceivedBytes float64   `json:"received_bytes" db:"received_bytes"` // per second
 	SentBytes     float64   `json:"sent_bytes" db:"sent_bytes"`         // per second
 	LatencyMS     *float64  `json:"latency_ms" db:"latency_ms"`
@@ -162,7 +162,7 @@ func (a *api) relayMetrics(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	rows, _ := a.pool.Query(ctx, `SELECT date_bin($3::interval, at, 'epoch') AS at, sum(cpu_percent) / sum(beats) AS cpu_percent,
-			(sum(memory_mb) / sum(beats))::float8 AS memory_mb, (sum(players) / sum(beats))::float8 AS players,
+			(sum(memory_mb) / sum(beats))::float8 AS memory_mb, max(players) AS players,
 			(sum(received_bytes) / greatest(sum(seconds), 1))::float8 AS received_bytes,
 			(sum(sent_bytes) / greatest(sum(seconds), 1))::float8 AS sent_bytes,
 			sum(latency_ms) / nullif(sum(latencies), 0) AS latency_ms

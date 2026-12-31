@@ -115,8 +115,21 @@ type ServerState struct {
 	DiskMB int `json:"disk_mb"`
 	// Traffic is what it received and sent since it started; nil if that is not known.
 	Traffic *Traffic `json:"traffic,omitempty"`
-	// Reason is why it crashed: CrashMemory or CrashError, else empty.
+	// Reason is why it crashed, CrashMemory or CrashError, or DiskFull while it may not run for that; else empty.
 	Reason string `json:"reason,omitempty"`
+	// Since is when it was started; nil while it does not run.
+	Since *time.Time `json:"since,omitempty"`
+	// Players is what it tells everybody who asks; nil until it answers.
+	Players *Players `json:"players,omitempty"`
+	// OnlineMode is whether only accounts of Microsoft may join.
+	OnlineMode bool `json:"online_mode"`
+}
+
+// Players are those in a server. Names are at most the twelve that a server tells.
+type Players struct {
+	Online int      `json:"online"`
+	Most   int      `json:"most"`
+	Names  []string `json:"names,omitempty"`
 }
 
 // Traffic counts bytes.
@@ -129,6 +142,7 @@ type Traffic struct {
 const (
 	CrashMemory = "memory"
 	CrashError  = "error"
+	DiskFull    = "disk"
 )
 
 // Download is a file a node fetches itself, checked against the hash if any.
@@ -145,7 +159,8 @@ type Server struct {
 	ID          uuid.UUID         `json:"id"`
 	Runtime     string            `json:"runtime"` // "native", "podman" or "docker"
 	MemoryMB    int               `json:"memory_mb"`
-	CPUPercent  int               `json:"cpu_percent"` // 100 is one core; 0 is no limit
+	CPUPercent  int               `json:"cpu_percent"`       // 100 is one core; 0 is no limit
+	DiskMB      int               `json:"disk_mb,omitempty"` // the most its folder may hold; 0 is no limit
 	Port        int               `json:"port"`
 	JavaMajor   int               `json:"java_major"`
 	Java        Download          `json:"java"` // a tar.gz of a JRE, for the native runtime
@@ -219,8 +234,9 @@ type Console struct {
 }
 
 // FileOp is one operation of the file manager. Paths are relative to the server's
-// folder. Op is "list", "mkdir", "rename", "copy", "delete", "zip", "unzip" or "fetch",
-// which only fleet asks for: a mod or plugin that the node downloads itself.
+// folder. Op is "list", "mkdir", "rename", "copy", "delete", "zip", "unzip", or one of two that
+// only fleet asks for: "fetch", a mod or plugin that the node downloads itself, and "sums", which
+// answers with a FileSum for each file of a folder.
 type FileOp struct {
 	ID    uuid.UUID `json:"id"`
 	Op    string    `json:"op"`
@@ -237,6 +253,15 @@ type FileEntry struct {
 	Link     bool      `json:"link,omitempty"`
 	Size     int64     `json:"size"`
 	Modified time.Time `json:"modified"`
+}
+
+// FileSum is what a file is recognised by.
+type FileSum struct {
+	Name   string `json:"name"`
+	Size   int64  `json:"size"`
+	SHA512 string `json:"sha512"`
+	// Fingerprint is how CurseForge names it: MurmurHash2 of all but white space.
+	Fingerprint uint32 `json:"fingerprint"`
 }
 
 // Transfer moves one file through ModKitsu without it being stored there.

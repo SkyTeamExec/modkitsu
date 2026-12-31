@@ -13,7 +13,7 @@ cd "$root"
 export KUBECONFIG=${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}
 export TAG=${TAG:-sbx}
 ns=modkitsu
-services="ping identity catalog file scan moderation search community notification analytics revenue fleet web"
+services="ping identity catalog file scan moderation search community notification analytics revenue fleet realtime web"
 s3=s3.$ns.svc.cluster.local
 k() { kubectl -n "$ns" "$@"; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -197,9 +197,8 @@ smoke() {
   base=http://$(envoy)
   for s in $services; do
     case $s in
-      ping) deploy/smoke.sh "$base" ;;
       scan) k rollout status deployment/scan --timeout=1m >/dev/null && echo "smoke ok: scan (worker, ready)" ;;
-      *) bash "deploy/smoke-$s.sh" "$base" ;;
+      *) bash "deploy/smoke/$s.sh" "$base" ;;
     esac
   done
 }

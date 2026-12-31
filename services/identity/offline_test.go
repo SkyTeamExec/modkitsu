@@ -83,25 +83,30 @@ func TestOfflineLease(t *testing.T) {
 	}
 	c.want(t, "PUT", "/v1/me/offline-player", `{"name":"Notch"}`, 404, "")
 
-	// The name stays when the user name changes, and somebody who takes the old one gets another.
+	// The name goes with the user name, and nobody else ever plays under the old one.
 	c.want(t, "PATCH", "/v1/me", `{"username":"kitsune"}`, 200, "")
-	if l := ask(c); l.Handle != "alice" {
-		t.Errorf("the name became %s", l.Handle)
+	if l := ask(c); l.Handle != "kitsune" || l.Epoch != 2 {
+		t.Errorf("after the change: %+v", l)
+	}
+	if l := ask(c); l.Handle != "kitsune" || l.Epoch != 2 {
+		t.Errorf("asked again: %+v", l)
 	}
 	a.exec(t, "DELETE FROM former_names")
-	a.exec(t, "DELETE FROM offline_players WHERE name = 'bob'")
 	bob.want(t, "PATCH", "/v1/me", `{"username":"alice"}`, 200, "")
-	if l := ask(bob); !strings.HasPrefix(l.Handle, "alice_") || !offlineHandlePattern.MatchString(l.Handle) {
-		t.Errorf("bob plays as %s", l.Handle)
+	taken := ask(bob)
+	if !strings.HasPrefix(taken.Handle, "alice_") || !offlineHandlePattern.MatchString(taken.Handle) {
+		t.Errorf("bob plays as %s", taken.Handle)
 	}
-	a.exec(t, "UPDATE offline_players SET epoch = epoch + 1 WHERE name = 'alice'")
-	if l := ask(c); l.Epoch != 2 {
-		t.Errorf("epoch = %d", l.Epoch)
+	if l := ask(bob); l.Handle != taken.Handle {
+		t.Errorf("the name of bob became %s", l.Handle)
 	}
-	if r := c.want(t, "GET", "/v1/me/export", "", 200, ""); !strings.Contains(r.raw, offlineUUID("alice").String()) {
-		t.Errorf("the export lacks the name: %s", r.raw)
+	if r := c.want(t, "GET", "/v1/me/export", "", 200, ""); !strings.Contains(r.raw, offlineUUID("kitsune").String()) || !strings.Contains(r.raw, `"former_offline_names":["alice"]`) {
+		t.Errorf("the export lacks a name: %s", r.raw)
 	}
 	c.want(t, "DELETE", "/v1/me", "", 204, "")
+	if n := a.str(t, "SELECT count(*)::text FROM former_offline_names WHERE name IN ('alice', 'kitsune')"); n != "0" {
+		t.Error("a deleted account keeps its names")
+	}
 }
 
 // Two launchers of one account that ask at once get the same name.

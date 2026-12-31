@@ -23,6 +23,7 @@ pub mod offline;
 pub mod pack;
 pub mod relay;
 pub mod secrets;
+pub mod server;
 pub mod settings;
 pub mod versions;
 

@@ -28,7 +28,7 @@
 	const mb = (value: number | undefined) => size((value ?? 0) * 2 ** 20);
 	const RANGES = { '1h': '1 hour', '24h': '24 hours', '7d': '7 days', '30d': '30 days' };
 	let span = $derived(`in ${RANGES[data.range]}`);
-	const players = (n: number) => `${Number(n.toFixed(1))} ${n === 1 ? 'player' : 'players'}`;
+	const players = (n: number) => `${n} ${n === 1 ? 'player' : 'players'}`;
 
 	async function renew() {
 		if (!(await send(data.csrf, 'POST', `${path}/token`)).ok) return;
@@ -99,7 +99,7 @@
 			note="{size(m.sent_total)} {span}"
 		/>
 		<Graph title="Latency to ModKitsu" step={m.step_seconds} points={of('latency_ms')} say={millis} />
-		<Graph title="Players" step={m.step_seconds} points={of('players')} say={players} />
+		<Graph title="Players at once" step={m.step_seconds} points={of('players')} say={players} />
 	</section>
 	<div class="stack">
 		<Facts
@@ -168,7 +168,7 @@
 			{#if r.enrolled && !r.token}
 				<button onclick={() => (moving = true)}>Move it to another machine</button>
 			{/if}
-			<button onclick={() => (leaving = true)}>Remove the relay</button>
+			<button class="destroy" onclick={() => (leaving = true)}><Icon name="trash" />Remove the relay</button>
 		</section>
 	</div>
 </div>

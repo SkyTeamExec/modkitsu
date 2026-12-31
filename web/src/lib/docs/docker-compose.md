@@ -139,7 +139,7 @@ Open the site and sign in, turn on two-factor in the settings, then make yoursel
 
     docker exec "$(c identity)" /app grant-admin <username>
 
-Check it from outside with `deploy/smoke-web.sh https://example.com`. Uploads wait for ClamAV,
+Check it from outside with `deploy/smoke/web.sh https://example.com`. Uploads wait for ClamAV,
 which takes a few minutes to load on the first start.
 
 ## Email
@@ -173,21 +173,13 @@ nobody can, and an administrator gives plans by hand at `/admin/fleet`.
 4. Set prices at `/admin/fleet/plans`, and buy one plan yourself. A full refund at PayPal takes back the time
    that was paid; after a partial one, change the plan by hand.
 
-## WebTransport
+## News on open pages
 
-Open pages show news by themselves: over HTTPS from the start, and over WebTransport (HTTP/3, QUIC)
-once a UDP port leads to the server. Neither Traefik nor Envoy passes WebTransport on, so browsers
-connect to the notification service itself. It makes its own certificate, which the page trusts by its
-fingerprint, so there is none to install.
-
-1. Open UDP port 4433 in the firewall of the server and of its provider.
-2. In the environment of the app stack set `LIVE_URL=https://example.com:4433` and `LIVE_BIND=0.0.0.0`,
-   then deploy it. An environment made before this feature has neither; without them nothing is open.
-3. Open a project page in Chrome. `<html data-live="webtransport">` says that it works, `events` that
-   the page took the other way.
-
-The name in `LIVE_URL` must lead straight to the server. Cloudflare's proxy does not pass this port on:
-behind it use a name that is "DNS only", as in `https://live.example.com:4433`.
+Open pages and launchers keep a WebSocket to `/v1/live`, which the service realtime answers. It needs no
+port and no setting of its own; `<html data-live>` says that a page has one. One replica takes 20,000
+connections (`MAX_CONNECTIONS`) in at most 1 GB. A proxy in front must pass WebSockets on, as Traefik and
+Cloudflare do. `LIVE_URL`, `LIVE_BIND` and `LIVE_PORT` of older environments do nothing any more: take them
+out, and close UDP port 4433.
 
 ## Cloudflare
 

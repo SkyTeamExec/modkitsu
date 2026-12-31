@@ -2,9 +2,10 @@
 // server's memory. vite.config.ts starts it; no build contains it. The types come from the API's
 // description, so `bun run check` fails when an answer no longer has the right shape.
 // shortcut: one set of data for everybody on this dev server, keep one per session if people ever share it.
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { Readable } from 'node:stream';
+import { Readable, type Duplex } from 'node:stream';
 import type { components, paths } from '../src/lib/api/schema.d.ts';
 import free from '../src/lib/skin/free.json' with { type: 'json' };
 import { fee } from '../src/lib/payouts.ts';
@@ -145,6 +146,16 @@ on('GET', '/v1/me', (call) => {
 on('GET', '/v1/auth/providers', () => ({
 	items: [...(['github', 'discord', 'google', 'gitlab', 'microsoft', 'modrinth', 'steam'] as const)]
 }));
+// As if somebody came from Discord for the first time, with the address of an account: /signin/link.
+on('GET', '/v1/auth/pending', () => ({
+	provider: 'discord' as const,
+	email: 'kitsune@example.com',
+	with: ['github' as const, 'google' as const]
+}));
+on('POST', '/v1/me/accounts/pending', (call) => {
+	call.user();
+	return { redirect: '/settings/accounts' };
+});
 on('PATCH', '/v1/me', (call) => {
 	const me = call.user();
 	const { username = me.username, display_name = me.display_name } = call.body;
@@ -1423,9 +1434,12 @@ const html = (body: string) =>
 	);
 
 /** The pages that wait for news, and how they get them: after any change, whatever it was. */
-const looking = new Set<ReadableStreamDefaultController<string>>();
+const looking = new Set<Duplex>();
 function announce() {
-	for (const each of looking) each.enqueue('data: project\n\n');
+	const news = JSON.stringify({ topic: 'project' });
+	// One whole frame of text, as short as this one needs.
+	for (const each of looking)
+		each.write(Buffer.concat([Buffer.from([0x81, news.length]), Buffer.from(news)]));
 }
 
 /** A picture that is always the same for the same hash. */
@@ -1471,6 +1485,8 @@ async function other(
 			}
 		});
 	}
+	if (pathname === '/v1/auth/pending' && request.method === 'POST')
+		return new Response(null, { status: 303, headers: { location: '/', 'set-cookie': cookie('player') } });
 	const upload = /^\/uploads\/([^/]+)$/.exec(pathname);
 	if (upload) {
 		if (request.method === 'OPTIONS')
@@ -1534,20 +1550,6 @@ async function other(
 		return Response.json(viewer ?? null, {
 			headers: { 'content-disposition': 'attachment; filename="export.json"' }
 		});
-	if (pathname === '/v1/live') {
-		let mine: ReadableStreamDefaultController<string>;
-		const stream = new ReadableStream<string>({
-			start(controller) {
-				mine = controller;
-				mine.enqueue(': still here\n\n');
-				looking.add(mine);
-			},
-			cancel: () => void looking.delete(mine)
-		});
-		return new Response(stream.pipeThrough(new TextEncoderStream()), {
-			headers: { 'content-type': 'text/event-stream' }
-		});
-	}
 	if (pathname === '/v1/views') return new Response(null, { status: 204 });
 }
 
@@ -1579,6 +1581,8 @@ type Fleet = {
 	/** Of the person who looks: everybody has the same plan here. */
 	invoices: Schemas['fleetInvoice'][];
 	renews: boolean;
+	/** What owners say of their servers, by the id. */
+	pages: Map<string, Partial<Schemas['ServerPage']>>;
 	/** By the id of the server. */
 	snapshots: Map<string, Schemas['serverSnapshots']>;
 };
@@ -1589,9 +1593,10 @@ const allowed = [
 	...['backup.create', 'backup.restore', 'backup.delete', 'backup.download']
 ];
 const days = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
+const none = { memory_mb: 0, cpu_percent: 0, disk_mb: 0 };
 const newNode = (name: string): Schemas['fleetNode'] => ({
 	...{ id: newId(), name, location: '', description: '', maintenance: false, online: true, servers: 0 },
-	...{ last_seen_at: now(), created_at: now() },
+	...{ last_seen_at: now(), created_at: now(), allocated: { ...none, free: none } },
 	info: {
 		...{ version: '1', os: 'debian 13', arch: 'amd64', cpus: 4, memory_mb: 16384 },
 		runtimes: ['native', 'podman', 'docker']
@@ -1605,15 +1610,29 @@ const newNode = (name: string): Schemas['fleetNode'] => ({
 const newServer = (owner: string, node: string, more: Partial<Host>): Host => ({
 	...{ id: newId(), owner_id: owner, node_id: node, name: '', permissions: allowed },
 	...{ loader: 'paper', game_version: '1.21.4', build: '232', runtime: 'native', memory_mb: 2048 },
-	...{ cpu_percent: 0, port: 25565, properties: {}, auto_restart: true, relay: false },
+	...{ cpu_percent: 0, disk_mb: 0, port: 25565, properties: {}, auto_restart: true, relay: false },
 	...{ status: 'stopped', error: '', memory_used_mb: 0, disk_used_mb: 1460, snapshots: null },
+	...{ code: hash(newId()).slice(0, 12), public: false, online_mode: true, players: 0, players_most: 20 },
 	created_at: now(),
 	...more
 });
+const propertiesOf = (s: Host) =>
+	Object.entries({
+		...{ 'accepts-transfers': false, 'allow-flight': false, difficulty: 'easy', 'enable-status': true },
+		...{ 'enforce-whitelist': false, 'force-gamemode': false, gamemode: 'survival', hardcore: false },
+		...{ 'generate-structures': true, 'level-name': 'world', 'level-seed': '' },
+		...{ 'level-type': 'minecraft\\:normal', 'log-ips': true, 'max-players': 20, motd: 'A Minecraft Server' },
+		...{ 'online-mode': true, 'pause-when-empty-seconds': 60, 'player-idle-timeout': 0, pvp: true },
+		...{ 'region-file-compression': 'deflate', 'resource-pack': '', 'server-port': s.port },
+		...{ 'simulation-distance': 10, 'spawn-protection': 16, 'view-distance': 10, 'white-list': false },
+		...s.properties
+	})
+		.map(([key, value]) => `${key}=${value}\n`)
+		.join('');
 const newFiles = (s: Host) =>
 	new Map<string, Entry>(
 		Object.entries({
-			'server.properties': `motd=${s.properties.motd ?? 'A Minecraft Server'}\nmax-players=20\ndifficulty=normal\n`,
+			'server.properties': propertiesOf(s),
 			'eula.txt': 'eula=true\n',
 			'server.jar': 'PK sample',
 			logs: null,
@@ -1630,7 +1649,8 @@ function fleet(): Fleet {
 	const servers = [
 		newServer(kitsune.id, node.id, {
 			...{ name: 'Kebun', properties: { motd: 'Hello' }, relay: true },
-			...{ status: 'running', memory_used_mb: 1210 }
+			...{ status: 'running', memory_used_mb: 1210, loader: 'fabric', build: '0.16.10' },
+			...{ code: 'a1b2c3d4e5f6', public: true, online_mode: false, players: 3 }
 		}),
 		newServer(kitsune.id, node.id, {
 			...{ name: 'Copper Valley', loader: 'fabric', memory_mb: 4096, port: 25566, build: '0.16.10' }
@@ -1740,6 +1760,20 @@ function fleet(): Fleet {
 			...{ id: newId(), plan_id: plans[1]!.id, plan: 'Village', cents: 500, period_months: 1, status },
 			...{ due_at: days(due), created_at: days(made), paid_at: status === 'paid' ? days(due) : null }
 		})),
+		pages: new Map([
+			[
+				servers[0]!.id,
+				{
+					title: 'Kebun, the slow farm',
+					description:
+						'A small world where everybody has a garden. Bring seeds, not swords.\n\nNew people start at the harbour and get a plot from whoever is there.',
+					...{ discord: 'https://discord.gg/sample', website: 'https://kebun.example.net/' },
+					links: ['https://www.youtube.com/@sample'],
+					player_names: ['kitsune', 'maple', 'Notch'],
+					...{ since: days(-2.3), country: 'ID', location: 'Jakarta' }
+				}
+			]
+		]),
 		snapshots: new Map()
 	};
 	// One that is there from the beginning, and one put there by hand.
@@ -1891,13 +1925,14 @@ on('DELETE', '/v1/servers/{id}/snapshots/{name}', (call) =>
 );
 on('POST', '/v1/servers', (call) => {
 	const { name, node_id, loader, game_version, memory_mb, port, relay, eula } = call.body;
+	const { cpu_percent = 0, disk_mb = 0 } = call.body;
 	const f = fleet();
 	check(eula, 'eula_required', 'accept the Minecraft EULA first');
 	check(name?.trim(), 'invalid_name', 'give it a name');
 	const taken = f.servers.some((s) => s.node_id === node_id && s.port === port);
 	check(!taken, 'port_taken', 'another server of this node has this port', 409);
 	const made = newServer(call.user().id, node_id, {
-		...{ name, loader, game_version, memory_mb, port, relay: !!relay },
+		...{ name, loader, game_version, memory_mb, cpu_percent, disk_mb, port, relay: !!relay },
 		runtime: call.body.runtime ?? 'native'
 	});
 	f.servers.unshift(made);
@@ -1911,6 +1946,7 @@ on('PATCH', '/v1/servers/{id}', (call) => {
 	const s = server(call);
 	if (snapshots) s.snapshots = snapshots.every_hours ? snapshots : null;
 	Object.assign(s, rest, properties && { properties: { ...s.properties, ...properties } });
+	if (properties) filesOf(s.id).set('server.properties', { text: propertiesOf(s), modified: now() });
 	return s;
 });
 on('DELETE', '/v1/servers/{id}', (call) => {
@@ -2116,10 +2152,20 @@ on('GET', '/v1/content/search', (call) => {
 
 const counted = () => {
 	const { nodes, servers } = fleet();
-	return nodes.map((n) => ({ ...n, servers: servers.filter((s) => s.node_id === n.id).length }));
+	return nodes.map((n) => {
+		const on = servers.filter((s) => s.node_id === n.id);
+		const sum = (key: keyof typeof none) => on.reduce((all, s) => all + s[key], 0);
+		const given = { memory_mb: sum('memory_mb'), cpu_percent: sum('cpu_percent'), disk_mb: sum('disk_mb') };
+		const free = {
+			memory_mb: n.info!.memory_mb! - given.memory_mb,
+			cpu_percent: 100 * n.info!.cpus! - given.cpu_percent,
+			disk_mb: n.usage!.disk_free_mb! - given.disk_mb
+		};
+		return { ...n, servers: on.length, allocated: { ...given, free } };
+	});
 };
 on('GET', '/v1/nodes', (call) => (call.user(), all(narrowed(counted(), call.query))));
-on('GET', '/v1/nodes/{id}', node);
+on('GET', '/v1/nodes/{id}', (call) => counted().find((n) => n.id === node(call).id)!);
 on('POST', '/v1/nodes/enrollments', (call) => {
 	call.user();
 	// As if the command was run a few seconds later.
@@ -2152,6 +2198,110 @@ on('GET', '/v1/loaders/{id}/versions', () => ({
 	items: ['1.21.4', '1.21.1', '1.20.1'].map((id) => ({ id, stable: true }))
 }));
 on('GET', '/v1/listings', () => all([]));
+
+/** What others see of a server, and whether whoever looks may join. */
+const pageOf = (s: Host, viewer?: Person): Schemas['ServerPage'] => {
+	const { members, pages } = fleet();
+	const running = s.status === 'running';
+	const mine = s.owner_id === viewer?.id || !!members.get(s.id)?.some((m) => m.user_id === viewer?.id);
+	const page = {
+		...{ title: s.name, description: '', address: '', discord: '', website: '', links: [], hidden: false },
+		...{ icon: '', banner: '', player_names: [], since: null, country: '', location: '', ...pages.get(s.id) }
+	};
+	return {
+		...{ id: s.id, code: s.code, public: s.public, owner_id: s.owner_id, online_mode: s.online_mode },
+		...{ loader: s.loader, game_version: s.game_version, relay: s.relay, running },
+		...{ players: running ? s.players : 0, players_most: running ? s.players_most : 0 },
+		...page,
+		...(!running && { player_names: [], since: null }),
+		may_join: mine || (s.public && !page.hidden)
+	};
+};
+const coded = (code: string | undefined) => {
+	const found = fleet().servers.find((s) => s.code === code);
+	if (!found) throw missing();
+	return found;
+};
+on('GET', '/v1/play', ({ query, viewer }) =>
+	all(
+		fleet()
+			.servers.map((s) => pageOf(s, viewer))
+			.filter(
+				(p) =>
+					p.public &&
+					!p.hidden &&
+					p.running &&
+					p.title.toLowerCase().includes((query.get('q') ?? '').toLowerCase()) &&
+					(!query.get('accounts') || p.online_mode === (query.get('accounts') === 'microsoft'))
+			)
+	)
+);
+on('GET', '/v1/play/{code}', ({ ids, viewer }) => pageOf(coded(ids[0]), viewer));
+on('GET', '/v1/play/{code}/mods', ({ ids }) => {
+	coded(ids[0]);
+	const none = {
+		source: '' as const,
+		project_id: '',
+		version_id: '',
+		title: '',
+		icon: '',
+		slug: '',
+		version: ''
+	};
+	const listed = offered('mod').slice(0, 3);
+	return {
+		items: [
+			...listed.map((c, i) => {
+				const { file, title, icon, version, project_id, version_id } = contentOf(c) as unknown as Record<
+					string,
+					string
+				>;
+				return {
+					...{ ...none, file: file!, size: 210_000 + i, sha512: hash(file!).padEnd(128, '0') },
+					...{
+						source: 'modkitsu' as const,
+						project_id: project_id!,
+						version_id: version_id!,
+						title: title!,
+						icon: icon!
+					},
+					...{
+						version: version!,
+						client_side: i === 2 ? 'unsupported' : 'required',
+						url: '/v1/versions/sample/download'
+					}
+				};
+			}),
+			{ ...none, file: 'garden-tweaks.jar', size: 48_213, sha512: '0'.repeat(128), client_side: '', url: '' }
+		]
+	} as never;
+});
+on('GET', '/v1/servers/{id}/page', (call) => pageOf(server(call), call.viewer));
+on('PUT', '/v1/servers/{id}/page', (call) => {
+	const s = server(call);
+	const { public: open, ...page } = call.body;
+	check(!open || page.title, 'invalid_title', 'a public server needs a title');
+	check(!open || page.description, 'invalid_description', 'a public server needs a description');
+	check(!open || s.relay || page.address, 'address_required', 'say at which address players join');
+	s.public = open;
+	fleet().pages.set(s.id, { ...fleet().pages.get(s.id), ...page });
+	return pageOf(s, call.viewer);
+});
+on('POST', '/v1/servers/{id}/page/code', (call) => {
+	const s = server(call);
+	s.code = hash(newId()).slice(0, 12);
+	return pageOf(s, call.viewer);
+});
+on('PATCH', '/v1/admin/fleet/servers/{id}', (call) => {
+	run(call);
+	const s = server(call);
+	fleet().pages.set(s.id, { ...fleet().pages.get(s.id), ...call.body });
+});
+on('DELETE', '/v1/servers/{id}/pictures/{kind}', (call) => {
+	const s = server(call);
+	fleet().pages.set(s.id, { ...fleet().pages.get(s.id), [call.ids[1]!]: '' });
+	return pageOf(s, call.viewer);
+});
 
 /** For administrators only. */
 const run = (call: Call | Call<never>) => (staff(call, 'admin'), fleet());
@@ -2242,7 +2392,11 @@ on('GET', '/v1/admin/fleet/relays/{id}/metrics', (call) => {
 	const wave = (i: number, over: number) => 1 + 0.6 * Math.sin(i / over) + (i % 5) / 20;
 	const items = Array.from({ length: relay.enrolled ? count! : 0 }, (_, i) => ({
 		at: new Date(Date.now() - (count! - 1 - i) * step! * 1000).toISOString(),
-		...{ cpu_percent: 9 * wave(i, 17), memory_mb: 320 + 30 * wave(i, 60), players: 3 * wave(i, 23) },
+		...{
+			cpu_percent: 9 * wave(i, 17),
+			memory_mb: 320 + 30 * wave(i, 60),
+			players: Math.round(3 * wave(i, 23))
+		},
 		...{ received_bytes: 140_000 * wave(i, 23), sent_bytes: 150_000 * wave(i, 23) },
 		latency_ms: i % 90 === 40 ? null : 14 * wave(i, 31)
 	}));
@@ -2289,6 +2443,20 @@ on('DELETE', '/v1/admin/fleet/relays/{id}', (call) => without(run(call).relays, 
 
 /** What no table of JSON answers fits: the console, which stays open, and files as they are. */
 async function hosted(request: Request, url: URL, viewer?: Person): Promise<Response | undefined> {
+	const drawn = /^\/v1\/play\/[^/]+\/pictures\/(?:icon|banner)$/.test(url.pathname);
+	const blob = drawn && db.blobs.get(url.searchParams.get('v') ?? '');
+	if (drawn && !blob) throw missing();
+	if (blob) return new Response(blob as Uint8Array<ArrayBuffer>);
+	const [, pictured, kind] = /^\/v1\/servers\/([^/]+)\/pictures\/(icon|banner)$/.exec(url.pathname) ?? [];
+	if (pictured && request.method === 'PUT') {
+		const s = fleet().servers.find((x) => x.id === pictured);
+		if (!s) throw missing();
+		const data = new Uint8Array(await request.arrayBuffer());
+		db.blobs.set(hash(data), data);
+		const at = `/v1/play/${s.code}/pictures/${kind}?v=${hash(data)}`;
+		fleet().pages.set(s.id, { ...fleet().pages.get(s.id), [kind!]: at });
+		return Response.json(pageOf(s, viewer));
+	}
 	const [, id, what] =
 		/^\/v1\/servers\/([^/]+)\/(console|files\/content|snapshots\/[^/]+\/content)$/.exec(url.pathname) ?? [];
 	if (!id || (what === 'console' && request.method !== 'GET')) return;
@@ -2395,6 +2563,20 @@ export async function start() {
 			console.error('sample data', cause);
 			res.writeHead(500).end();
 		}
+	});
+	// The WebSocket at /v1/live. What a page asks for is not looked at: it hears of everything.
+	server.on('upgrade', (req, socket) => {
+		if (req.url !== '/v1/live') return socket.destroy();
+		const proof = createHash('sha1')
+			.update(`${req.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+			.digest('base64');
+		socket.write(
+			`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${proof}\r\n\r\n`
+		);
+		looking.add(socket);
+		// 8 is the page that leaves.
+		socket.on('data', (frame: Buffer) => (frame[0]! & 15) === 8 && socket.end());
+		socket.on('error', () => socket.destroy()).on('close', () => looking.delete(socket));
 	});
 	await new Promise<void>((resolve, reject) => {
 		server.once('error', reject);

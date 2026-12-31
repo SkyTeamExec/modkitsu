@@ -2,9 +2,18 @@
 
 use std::time::Duration;
 
+use futures_util::{SinkExt, StreamExt};
 use reqwest::{Client, Method, StatusCode, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tokio_tungstenite::{
+    WebSocketStream,
+    tungstenite::{
+        Message,
+        handshake::{client::generate_key, derive_accept_key},
+        protocol::Role,
+    },
+};
 
 use crate::{Error, Result, loopback::Loopback, offline::Lease, relay::Ticket, said, secrets::Secrets};
 
@@ -139,6 +148,9 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("organizations/*/projects/*", &["PUT", "DELETE"]),
     ("organizations/*/uploads", &["POST"]),
     ("plans", &["GET"]),
+    ("play", &["GET"]),
+    ("play/*", &["GET"]),
+    ("play/*/mods", &["GET"]),
     ("projects", &["GET", "POST"]),
     ("projects/*", &["GET", "PATCH", "DELETE"]),
     ("projects/*/comments", &["GET", "POST"]),
@@ -163,11 +175,17 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("servers/*/members", &["GET", "POST"]),
     ("servers/*/members/*", &["PATCH", "DELETE"]),
     ("servers/*/metrics", &["GET"]),
+    ("servers/*/page", &["GET", "PUT"]),
+    ("servers/*/page/code", &["POST"]),
+    ("servers/*/pictures/*", &["PUT", "DELETE"]),
     ("servers/*/power", &["POST"]),
     ("servers/*/reinstall", &["POST"]),
     ("servers/*/snapshots", &["GET", "POST"]),
     ("servers/*/snapshots/*", &["DELETE"]),
     ("servers/*/snapshots/*/restore", &["POST"]),
+    ("listings", &["GET", "POST"]),
+    ("listings/*", &["DELETE"]),
+    ("listings/*/verify", &["POST"]),
     ("tags", &["GET"]),
     ("uploads/*/complete", &["POST"]),
     ("users/*", &["GET"]),
@@ -194,7 +212,7 @@ fn allowed(method: &str, path: &str) -> bool {
 }
 
 /// An answer that is what was asked for, or what the site has against it.
-async fn well(answer: reqwest::Response) -> Result<reqwest::Response> {
+pub(crate) async fn well(answer: reqwest::Response) -> Result<reqwest::Response> {
     if answer.status() == StatusCode::UNAUTHORIZED {
         return said("Sign in to ModKitsu first.");
     }
@@ -228,6 +246,41 @@ impl Lines {
             .lines()
             .filter_map(|line| Some(line.strip_prefix("data: ")?.to_owned()))
             .collect()
+    }
+}
+
+/// The open connection of `ModKitsu::live`.
+pub struct Live(WebSocketStream<reqwest::Upgraded>);
+
+/// What came over it.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Heard {
+    News(String),
+    /// The site ended it, with this code.
+    End(u16),
+}
+
+impl Live {
+    pub async fn ask(&mut self, what: String) -> Result<()> {
+        let sent = self.0.send(Message::text(what)).await;
+        sent.map_err(|e| Error::Said(e.to_string()))
+    }
+
+    /// Nothing is lost if this is given up while it waits.
+    pub async fn next(&mut self) -> Result<Heard> {
+        loop {
+            // The site says at least every 25 seconds that it is still there.
+            let came = tokio::time::timeout(Duration::from_secs(60), self.0.next()).await;
+            match came.map_err(|_| Error::Said("ModKitsu went silent.".into()))? {
+                Some(Ok(Message::Text(text))) => return Ok(Heard::News(text.to_string())),
+                Some(Ok(Message::Close(why))) => {
+                    return Ok(Heard::End(why.map_or(1005, |why| why.code.into())));
+                }
+                Some(Ok(_)) => {}
+                Some(Err(cause)) => return said(cause.to_string()),
+                None => return Ok(Heard::End(1006)),
+            }
+        }
     }
 }
 
@@ -321,6 +374,16 @@ impl ModKitsu {
         self.as_page(method, url).await
     }
 
+    /// What others see of a server, by its code. `part` is ours and begins with a slash.
+    pub(crate) async fn about_server(&self, code: &str, part: &str) -> Result<reqwest::RequestBuilder> {
+        if !name(code) {
+            return said("This is no server of ModKitsu.");
+        }
+        let url = Url::parse(&self.url(&format!("/v1/play/{code}{part}")));
+        self.as_page(Method::GET, url.map_err(|e| Error::Said(e.to_string()))?)
+            .await
+    }
+
     /// The way into a server through a relay, once.
     pub(crate) async fn ticket(&self, server: &str) -> Result<Ticket> {
         let request = self.of_server(Method::POST, server, "relay-ticket", "").await?;
@@ -339,10 +402,36 @@ impl ModKitsu {
         .await
     }
 
-    /// Says each time that something of whoever is signed in changed, but not what.
-    pub async fn live(&self) -> Result<reqwest::Response> {
-        let url = Url::parse(&self.url("/v1/live")).map_err(|e| Error::Said(e.to_string()))?;
-        well(self.as_page(Method::GET, url).await?.send().await?).await
+    /// Hears what changes, of whoever is signed in and of what is asked for.
+    pub async fn live(&self) -> Result<Live> {
+        // The way through a proxy and the certificates are those of all else, so reqwest opens it.
+        // Over HTTP/2, which the site would choose, there is no such upgrade.
+        let client = reqwest::Client::builder()
+            .http1_only()
+            .connect_timeout(Duration::from_secs(15))
+            .build()?;
+        let key = generate_key();
+        let mut request = client
+            .get(self.url("/v1/live"))
+            .header("connection", "Upgrade")
+            .header("upgrade", "websocket")
+            .header("sec-websocket-version", "13")
+            .header("sec-websocket-key", &key);
+        if let Some(session) = self.secrets.get(SESSION) {
+            request = request.header("cookie", format!("{COOKIE}={session}"));
+        }
+        let answer = tokio::time::timeout(Duration::from_secs(30), request.send())
+            .await
+            .map_err(|_| Error::Said("ModKitsu does not answer.".into()))??;
+        let proof = answer.headers().get("sec-websocket-accept");
+        let proven = proof.is_some_and(|p| p.as_bytes() == derive_accept_key(key.as_bytes()).as_bytes());
+        if answer.status() != StatusCode::SWITCHING_PROTOCOLS || !proven {
+            return said("ModKitsu tells of no changes now.");
+        }
+        let stream = answer.upgrade().await?;
+        Ok(Live(
+            WebSocketStream::from_raw_socket(stream, Role::Client, None).await,
+        ))
     }
 
     /// A file on a server. `query` names it, as `path=`.

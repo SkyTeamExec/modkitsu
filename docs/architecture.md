@@ -1,7 +1,6 @@
 # Architecture
 
-Eleven small services in Go, a website in SvelteKit, and engines that each do one thing. This page is the
-short version; [design.md](design.md) (in Indonesian) has the reasons and the database schemas.
+Twelve small services in Go, a website in SvelteKit, and engines that each do one thing.
 
 ## Services
 
@@ -14,10 +13,11 @@ short version; [design.md](design.md) (in Indonesian) has the reasons and the da
 | moderation | reviews, reports, appeals | the queue and its decisions |
 | search | nothing; its indexes can be rebuilt | words from Meilisearch and meaning from Qdrant, fused |
 | community | follows, collections, comments | what people say about projects |
-| notification | inbox and preferences | tells people; email goes through Novu, which is optional, to the address identity has. Tells open pages that something changed, over WebTransport or server-sent events |
+| notification | inbox and preferences | tells people; email goes through Novu, which is optional, to the address identity has |
+| realtime | none | keeps a WebSocket to every open page and launcher, and tells them what other services say changed |
 | analytics | views and downloads in ClickHouse | daily numbers without bots |
 | revenue | a ledger that is only added to | shares of advertising income, withdrawals that a person sends |
-| fleet | nodes, game servers, their members, plans and relays | sends typed commands to the agents on people's own machines, and keeps no files, worlds, snapshots or logs of them. Plans are paid for at PayPal |
+| fleet | nodes, game servers, their public pages, members, plans and relays | sends typed commands to the agents on people's own machines, and keeps no files, worlds, snapshots or logs of them. Plans are paid for at PayPal |
 
 Two more programs run elsewhere. The **agent** (`agent/`) is on a machine that somebody added as a node; it only
 connects outwards, and does only what is in `platform/nodeproto`. A **relay** (`relay/`) carries players to servers

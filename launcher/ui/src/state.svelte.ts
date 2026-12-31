@@ -4,6 +4,7 @@ import {
 	type Crash,
 	type Instance,
 	type Job,
+	type Joining,
 	type Kind,
 	type Lease,
 	type Me,
@@ -15,8 +16,10 @@ import {
 	type Tag
 } from './api.ts';
 import { untrack } from 'svelte';
-import type { SiteView } from './kit/pages.svelte.ts';
-import { aboutLease, linked, type Sample } from './words.ts';
+import { hear } from '#web/lib/live.ts';
+import { toast } from '#web/lib/toast.svelte.ts';
+import { open, type SiteView } from './kit/pages.svelte.ts';
+import { aboutLease, invited, linked, type Sample } from './words.ts';
 
 export type View =
 	| { page: 'home' | 'skins' | 'settings' }
@@ -32,8 +35,15 @@ export type View =
 	/** One of the site, as kit/pages.svelte.ts runs it. */
 	| SiteView;
 
-/** Where in the game somebody wants to be at once: a world here, or a server on ModKitsu by its id. */
-export type To = { world?: string; server?: string };
+/** What somebody wants to play: an instance, perhaps with a world of it, or a server on ModKitsu by its code. */
+export type ToServer = {
+	code: string;
+	/** Whether only accounts of Microsoft get in, where that is known. */
+	microsoft?: boolean;
+	/** The mods that no site knows and that the person wants all the same. */
+	trusted?: string[];
+};
+export type To = { id: string; world?: string } | ToServer;
 
 export const app = $state({
 	views: [{ page: 'home' }] as View[],
@@ -50,7 +60,9 @@ export const app = $state({
 	/** The site wants a code before it shows what is one's own. */
 	owesCode: false,
 	/** What is to be played as soon as there is an account for it. */
-	asks: null as { id: string; to: To } | null,
+	asks: null as To | null,
+	/** What a server needs an answer for before it can be joined. */
+	joining: null as (Joining & { to: ToServer }) | null,
 	/** A launcher newer than this one. */
 	newer: null as Newer | null,
 	job: null as Job | null,
@@ -63,13 +75,19 @@ export const app = $state({
 });
 
 export const view = () => app.views.at(-1)!;
-export function go(next: View) {
+/** Pages that may want to hold somebody back, such as over what is not saved. */
+export const leaving = new Set<() => boolean>();
+/** Whether what is seen may be left. */
+export const free = () => [...leaving].every((may) => may());
+export const go = (next: View) => void (free() && show(next));
+/** As `go`, for who has asked already. */
+export function show(next: View) {
 	// From the sidebar one starts anew; there is nothing to go back to.
 	if (['home', 'skins', 'settings'].includes(next.page) || (next.page === 'discover' && !next.into))
 		app.views = [next];
 	else app.views.push(next);
 }
-export const back = () => app.views.length > 1 && app.views.pop();
+export const back = () => app.views.length > 1 && free() && app.views.pop();
 
 let asked: Promise<void> | undefined;
 /** What projects can be filtered by. It hardly changes, so it is asked for once. */
@@ -130,20 +148,37 @@ export const lookAtLease = async () => void (app.lease = await api.offlineLease(
 /** Whether the button can be offered. The launcher itself looks again before it starts the game. */
 export const playsOffline = () => aboutLease(app.lease).valid && !!app.players?.all.length;
 
-export async function play(id: string, to: To = {}) {
-	let mode: AuthMode = 'microsoft';
-	if (app.players && !app.players.active) {
-		await lookAtLease();
-		mode = playsOffline() ? 'offline' : 'demo';
-	}
-	if (mode === 'demo' && !app.players?.demo) {
-		app.problem = '';
-		app.asks = { id, to };
-		return;
-	}
+/** With which account it is played, or nothing, and then the person is asked. */
+async function mode(to: To): Promise<AuthMode | undefined> {
+	if (!app.players || app.players.active) return 'microsoft';
+	await lookAtLease();
+	const server = 'code' in to;
+	if (playsOffline() && !(server && to.microsoft)) return 'offline';
+	if (app.players.demo && !server) return 'demo';
+	app.problem = '';
+	app.asks = to;
+}
+
+export async function play(id: string, world?: string) {
+	const server = instanceOf(id)?.server;
+	// Only the launcher can open the way to it, so its instance starts there.
+	if (server?.code && !world) return joinServer({ code: server.code });
+	const as = await mode({ id, world });
+	if (!as) return;
 	await act(`play ${id}`, async () => {
-		await api.play({ id, mode, ...to });
+		await api.play({ id, mode: as, world });
 		await reload();
+	});
+}
+
+/** Plays on a server, in an instance that is only for it. */
+export async function joinServer(to: ToServer) {
+	const as = await mode(to);
+	if (!as) return;
+	await act('join', async () => {
+		const answer = await api.joinServer({ code: to.code, mode: as, trusted: to.trusted ?? [] });
+		await reload();
+		if (answer.strangers.length || answer.by_hand.length) app.joining = { ...answer, to };
 	});
 }
 
@@ -163,6 +198,8 @@ async function look() {
 		const ended = Object.keys(app.games).some((id) => !now.games.some(([other]) => other === id));
 		app.games = Object.fromEntries(now.games);
 		if (now.crash) app.crash = now.crash;
+		const server = now.link && invited(now.link);
+		if (server) void open(server);
 		const project = now.link && linked(now.link);
 		if (project) go({ page: 'project', source: 'modkitsu', id: project });
 		if (ended) await reload();
@@ -184,18 +221,31 @@ export async function start() {
 	({ version: app.version, os: app.os, site: app.site, settings: app.settings } = about);
 	wake();
 	// Without a connection, or while GitHub is down, this one goes on.
-	const newer = () =>
-		api
+	let looked = 0;
+	const newer = () => {
+		looked = Date.now();
+		return api
 			.newer()
 			.then((found) => (app.newer = found ?? app.newer))
 			.catch(console.warn);
+	};
 	void newer().then(() => {
 		// Only now, when nothing was begun yet: it starts the launcher again. One that somebody built is theirs.
 		const idle = !app.job && !Object.keys(app.busy).length;
 		if (app.newer?.installs && app.settings.renew && about.version !== '0.1.0' && idle) void renew();
 	});
-	// It may stay in the tray for days. Then the button says so.
-	setInterval(newer, 3 * 3600_000);
+	// It may stay in the tray for days. The site tells of a release (kit of web/src/lib/live.ts); should it
+	// not, this finds out by itself. Then the button says so.
+	hear((topic, data) => {
+		const { version } = data as { version?: string };
+		if (topic === 'launcher' && version && version !== about.version && version !== app.newer?.version)
+			void newer().then(() => app.newer && toast(`ModKitsu ${app.newer.version} is ready to install`));
+	});
+	const perhaps = () => {
+		if (Date.now() - looked > 3600_000) void newer();
+	};
+	setInterval(perhaps, 600_000);
+	window.addEventListener('focus', perhaps);
 	await Promise.all([
 		reload(),
 		api.accounts().then((players) => {

@@ -88,8 +88,6 @@ test('routes like the gateway', () => {
 	expect(upstream('/v1/versions/x/submit')).toBe('http://catalog');
 	expect(upstream('/v1/versions/x/test-download')).toBe('http://file');
 	expect(upstream('/v1/versions/x/download')).toBe('http://catalog');
-	expect(upstream('/v1/live')).toBe('http://notification');
-	expect(upstream('/v1/live/ticket')).toBe('http://notification');
 	expect(upstream('/v1/moderation/queue')).toBe('http://moderation');
 	expect(upstream('/v1/reports')).toBe('http://moderation');
 	expect(upstream('/v1/users/x')).toBe('http://identity');

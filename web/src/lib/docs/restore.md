@@ -21,7 +21,7 @@ Not yet rehearsed as written here. It keeps the damaged cluster until you are su
 3. `kubectl -n modkitsu wait --for=condition=Ready cluster.postgresql.cnpg.io/pg-restore --timeout=30m`
 4. Set `DB_HOST=pg-restore-rw` in Infisical and run `secrets.sh` ([Secrets](../deploy-k3s.md#secrets)).
    Passwords are restored with the data.
-5. Scale the services up again, then `deploy/smoke-<service>.sh <url>`.
+5. Scale the services up again, then `deploy/smoke/<service>.sh <url>`.
 6. `pg-restore` has no backups of its own yet: enable them under another `serverName`
    before relying on it, and add it to `deploy/cluster/postgres.yaml`.
 7. Search is derived data: `kubectl -n modkitsu exec deploy/search -- /app reindex`

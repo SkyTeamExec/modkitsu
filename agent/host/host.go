@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -312,6 +313,9 @@ func (h Host) Power(ctx context.Context, p nodeproto.Power) error {
 		if err != nil {
 			return err
 		}
+		if err := h.space(s); err != nil {
+			return err
+		}
 		if err := h.writeUnits(s); err != nil { // those of an older agent may lack what this one knows
 			return err
 		}
@@ -450,7 +454,7 @@ func (h Host) States(ctx context.Context) ([]nodeproto.ServerState, error) {
 
 func (h Host) state(ctx context.Context, id uuid.UUID) (nodeproto.ServerState, error) {
 	out := nodeproto.ServerState{ID: id, Status: nodeproto.Stopped}
-	shown, err := h.systemctl(ctx, "show", unit(id)+".service", "-p", "ActiveState", "-p", "Result", "-p", "ExecMainStatus", "-p", "ControlGroup", "-p", "InvocationID",
+	shown, err := h.systemctl(ctx, "show", unit(id)+".service", "-p", "ActiveState", "-p", "Result", "-p", "ExecMainStatus", "-p", "ControlGroup", "-p", "InvocationID", "-p", "ActiveEnterTimestampMonotonic",
 		"-p", "IPIngressBytes", "-p", "IPEgressBytes")
 	if err != nil {
 		return out, err
@@ -461,7 +465,14 @@ func (h Host) state(ctx context.Context, id uuid.UUID) (nodeproto.ServerState, e
 		property[k] = v
 	}
 	s, err := h.read(id)
-	out.Port, out.DiskMB = s.Port, h.folderMB(id)
+	out.Port, out.DiskMB, out.OnlineMode = s.Port, h.folderMB(id), h.onlineMode(id)
+	if s.DiskMB > 0 && out.DiskMB > s.DiskMB {
+		out.Reason = nodeproto.DiskFull
+		if property["ActiveState"] == "active" {
+			slog.WarnContext(ctx, "a server filled its storage and is stopped", "server", id, "mb", out.DiskMB)
+			go func() { _ = h.Power(context.WithoutCancel(ctx), nodeproto.Power{ID: id, Action: "stop"}) }()
+		}
+	}
 	if property["ActiveState"] == "active" {
 		group := property["ControlGroup"]
 		if err == nil && s.Runtime != "native" {
@@ -478,7 +489,11 @@ func (h Host) state(ctx context.Context, id uuid.UUID) (nodeproto.ServerState, e
 	}
 	switch property["ActiveState"] {
 	case "failed":
-		out.Status, out.Reason = nodeproto.Crashed, nodeproto.CrashError
+		out.Status = nodeproto.Crashed
+		if out.Reason == nodeproto.DiskFull {
+			break
+		}
+		out.Reason = nodeproto.CrashError
 		// An engine reports the kill of its container as status 137.
 		if property["Result"] == "oom-kill" || property["ExecMainStatus"] == "137" {
 			out.Reason = nodeproto.CrashMemory
@@ -488,12 +503,12 @@ func (h Host) state(ctx context.Context, id uuid.UUID) (nodeproto.ServerState, e
 	case "deactivating":
 		out.Status = nodeproto.Stopping
 	case "active":
-		out.Status = nodeproto.Starting
+		out.Status, out.Since = nodeproto.Starting, startedAt(property["ActiveEnterTimestampMonotonic"])
 		// Minecraft says "Done (" when the world is loaded and players may join.
 		// No --lines: before systemd 252 it limits what is searched, not what is found.
 		start := property["InvocationID"]
 		if _, ready := readyStarts.Load(start); ready {
-			out.Status = nodeproto.Running
+			out.Status, out.Players = nodeproto.Running, players(ctx, s.Port)
 			break
 		}
 		args := []string{"--quiet", "--output=cat", "--grep=Done \\(", "_SYSTEMD_INVOCATION_ID=" + start}

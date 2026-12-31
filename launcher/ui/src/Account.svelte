@@ -5,7 +5,7 @@
 	import { place } from '#web/lib/popup.ts';
 	import { enter, enterCode, open } from './kit/pages.svelte.ts';
 	import Offline from './Offline.svelte';
-	import { app, choose, go, lookAtLease, microsoft, play, playsOffline } from './state.svelte.ts';
+	import { app, choose, go, joinServer, lookAtLease, microsoft, play, playsOffline } from './state.svelte.ts';
 	// The account that is used, and the way to another one. That of ModKitsu plays offline, one of Microsoft online.
 	let { narrow }: { narrow: boolean } = $props();
 	let menu: HTMLElement;
@@ -33,6 +33,8 @@
 		void app.me?.id;
 		lookAtLease();
 	});
+	/** The other accounts would be turned away, after all was downloaded. */
+	let onlyMicrosoft = $derived(!!app.asks && 'code' in app.asks && !!app.asks.microsoft);
 	const then = (work: () => unknown) => () => {
 		menu.hidePopover();
 		work();
@@ -44,7 +46,8 @@
 		// The dialog may have been closed while the browser was open.
 		if (!waits || app.asks !== waits || (uuid !== null && !app.players?.active)) return;
 		app.asks = null;
-		play(waits.id, waits.to);
+		if ('code' in waits) joinServer(waits);
+		else play(waits.id, waits.world);
 	}
 </script>
 
@@ -123,6 +126,7 @@
 		title={all.length ? 'Who plays?' : 'To play, add your Minecraft'}
 	>
 		<div class="stack">
+			{#if onlyMicrosoft}<p>This server only lets Microsoft accounts in.</p>{/if}
 			<p>
 				Minecraft: Java Edition starts with a Microsoft account that owns it, or offline next to one, with the
 				name of your ModKitsu account.
@@ -147,9 +151,11 @@
 					</button>
 				</div>
 			{:else}<p class="muted">Not possible yet: this build is not registered with Microsoft.</p>{/if}
-			<hr />
-			<h3>Play offline</h3>
-			<Offline play={() => start(null)} />
+			{#if !onlyMicrosoft}
+				<hr />
+				<h3>Play offline</h3>
+				<Offline play={() => start(null)} />
+			{/if}
 			{#if app.problem}<p class="problem" role="alert">{app.problem}</p>{/if}
 		</div>
 	</Dialog>

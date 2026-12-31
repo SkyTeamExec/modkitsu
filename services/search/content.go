@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -713,22 +714,35 @@ func (a *api) contentUpdates(w http.ResponseWriter, r *http.Request) error {
 
 var sha512Pattern = regexp.MustCompile(`^[0-9a-f]{128}$`)
 
-// contentLookup says what files are. CurseForge knows files by a sum of its own.
-// shortcut: files from there that somebody adds by hand stay nameless; have the launcher send that
-// sum (MurmurHash2 without white space) to /v1/fingerprints if people ask.
+// contentLookup says what files are. CurseForge knows files by a sum of its own, a fingerprint.
+// shortcut: the launcher sends none, so files from there that somebody adds to an instance by hand
+// stay nameless; have it send them as the agent does if people ask.
 func (a *api) contentLookup(w http.ResponseWriter, r *http.Request) error {
 	in, ok := httpx.DecodeJSON[struct {
-		SHA512s []string `json:"sha512s"`
+		SHA512s      []string          `json:"sha512s"`
+		Fingerprints map[string]uint32 `json:"fingerprints"` // by SHA-512
 	}](w, r)
 	if !ok {
 		return nil
 	}
+	maps.DeleteFunc(in.Fingerprints, func(sum string, _ uint32) bool { return !slices.Contains(in.SHA512s, sum) })
 	if n := len(in.SHA512s); n < 1 || n > 100 || slices.ContainsFunc(in.SHA512s, func(s string) bool { return !sha512Pattern.MatchString(s) }) {
 		return httpx.Invalid("invalid_hashes", "1 to 100 SHA-512 hashes in lower case hex")
 	}
 	found, err := a.modrinth.lookup(r.Context(), in.SHA512s)
 	if err != nil {
 		return told(r, "modrinth", err)
+	}
+	for i := range found {
+		found[i].Source = "modrinth"
+		delete(in.Fingerprints, found[i].SHA512)
+	}
+	if c, ok := a.sites["curseforge"].(curseforge); ok && len(in.Fingerprints) > 0 {
+		more, err := c.lookup(r.Context(), in.Fingerprints)
+		if err != nil {
+			return told(r, "curseforge", err)
+		}
+		found = append(found, more...)
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": append([]known{}, found...)})
 	return nil

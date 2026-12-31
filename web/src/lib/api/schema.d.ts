@@ -120,6 +120,86 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/auth/pending': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Who a provider just confirmed, while they choose between a new account and one they have
+		 * @description Somebody who signs in with a provider for the first time, and whose confirmed address an account has
+		 *     already, is sent to /signin/link of the web app with a cookie. The address alone opens nothing.
+		 */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description what to ask */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							provider: components['schemas']['provider'];
+							/** @description as the provider confirmed it */
+							email: string;
+							/** @description the ways into the accounts with this address */
+							with: components['schemas']['provider'][];
+						};
+					};
+				};
+				/** @description nobody is waiting */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		/** Make a new account all the same and sign in; the form of a browser */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description signed in */
+				303: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description nobody is waiting */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/auth/{provider}/start': {
 		parameters: {
 			query?: never;
@@ -947,6 +1027,62 @@ export interface paths {
 		};
 		put?: never;
 		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/accounts/pending': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Link the provider that waits (GET /v1/auth/pending) to the account that is signed in */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description linked */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							/** @description path on the web app where they wanted to go */
+							redirect: string;
+						};
+					};
+				};
+				/** @description nobody is waiting */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description account_taken or second_account */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -3344,7 +3480,7 @@ export interface paths {
 		};
 		get?: never;
 		put?: never;
-		/** Identify files of Modrinth by SHA-512 */
+		/** Identify files of Modrinth by SHA-512, and of CurseForge by fingerprint */
 		post: {
 			parameters: {
 				query?: never;
@@ -3356,11 +3492,15 @@ export interface paths {
 				content: {
 					'application/json': {
 						sha512s: string[];
+						/** @description by SHA-512: MurmurHash2 of the bytes that are not white space */
+						fingerprints?: {
+							[key: string]: number;
+						};
 					};
 				};
 			};
 			responses: {
-				/** @description items: sha512, project and version */
+				/** @description items: source, sha512, project and version */
 				200: {
 					headers: {
 						[name: string]: unknown;
@@ -6165,33 +6305,31 @@ export interface paths {
 			cookie?: never;
 		};
 		/**
-		 * A stream that says when something changed, never what (server-sent events)
-		 * @description "notifications" for a signed-in caller, "project" for the named one, "moderation" for moderators.
-		 *     It ends after an hour at the latest; read everything anew when you connect again.
+		 * A WebSocket that says at once what changed
+		 * @description Send {"follow": ["project.<id>", "server.<id>", "servers", "launcher", "moderation", "fleet"]} to choose topics;
+		 *     each message replaces the last, and the answer names the refused ones. What is a signed-in caller's own
+		 *     comes by itself with the topic "user". Messages are {"topic", "data", "within"}: without data, read again
+		 *     what the topic is about, at a random moment within that many milliseconds. "missed" means anything may
+		 *     have changed. It ends after an hour at the latest; connect again and read everything anew.
 		 */
 		get: {
 			parameters: {
-				query?: {
-					project?: string;
-					moderation?: boolean;
-				};
+				query?: never;
 				header?: never;
 				path?: never;
 				cookie?: never;
 			};
 			requestBody?: never;
 			responses: {
-				/** @description the stream */
-				200: {
+				/** @description the WebSocket */
+				101: {
 					headers: {
 						[name: string]: unknown;
 					};
-					content: {
-						'text/event-stream': string;
-					};
+					content?: never;
 				};
-				/** @description nothing to follow */
-				422: {
+				/** @description a page of another site */
+				403: {
 					headers: {
 						[name: string]: unknown;
 					};
@@ -6199,57 +6337,6 @@ export interface paths {
 				};
 				/** @description too many open pages */
 				429: {
-					headers: {
-						[name: string]: unknown;
-					};
-					content?: never;
-				};
-				default: components['responses']['problem'];
-			};
-		};
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	'/v1/live/ticket': {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		/** Lets the caller open the same stream over WebTransport, once and within half a minute */
-		get: {
-			parameters: {
-				query?: {
-					project?: string;
-					moderation?: boolean;
-				};
-				header?: never;
-				path?: never;
-				cookie?: never;
-			};
-			requestBody?: never;
-			responses: {
-				/** @description where to connect */
-				200: {
-					headers: {
-						[name: string]: unknown;
-					};
-					content: {
-						'application/json': {
-							url: string;
-							/** @description SHA-256 of the certificate in base64, for serverCertificateHashes */
-							certificate_hash: string;
-						};
-					};
-				};
-				/** @description no WebTransport on this server */
-				404: {
 					headers: {
 						[name: string]: unknown;
 					};
@@ -8242,6 +8329,484 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/servers/{id}/page': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** What others see of the server, for its people */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the page */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['ServerPage'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		/** Say what others see, and whether everybody may join */
+		put: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': components['schemas']['ServerAbout'];
+				};
+			};
+			responses: {
+				/** @description the page */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['ServerPage'];
+					};
+				};
+				/** @description invalid_title, invalid_description, invalid_address, address_required, invalid_discord, invalid_website or invalid_links */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/page/code': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Make a new invitation; the link before leads nowhere any more */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the page */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['ServerPage'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/pictures/{kind}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				kind: 'icon' | 'banner';
+			};
+			cookie?: never;
+		};
+		get?: never;
+		/** Set the icon (256 by 256) or the banner (1280 by 360); the middle is kept */
+		put: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+					kind: 'icon' | 'banner';
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'image/*': string;
+				};
+			};
+			responses: {
+				/** @description the page */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['ServerPage'];
+					};
+				};
+				/** @description too large */
+				413: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description not such an image */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		/** Remove the picture; a drawn one is shown instead */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+					kind: 'icon' | 'banner';
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the page */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['ServerPage'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/play': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Public servers that run now, most players first; at most 200 */
+		get: {
+			parameters: {
+				query?: {
+					q?: string;
+					/** @description any: online-mode is off, so ModKitsu names may join too */
+					accounts?: 'any' | 'microsoft';
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the servers */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['ServerPage'][];
+							next_cursor: string | null;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/play/{code}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				code: string;
+			};
+			cookie?: never;
+		};
+		/** A server by the code of its invitation, public or not */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					code: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the page */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['ServerPage'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/play/{code}/mods': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				code: string;
+			};
+			cookie?: never;
+		};
+		/** The mods in the server's folder, recognised by content */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					code: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the mods; an empty source means that ModKitsu, Modrinth and CurseForge do not know the file */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: components['schemas']['ServerMod'][];
+							next_cursor: string | null;
+						};
+					};
+				};
+				/** @description node_offline: its machine is not connected */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/play/{code}/mods/{sha512}/content': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				code: string;
+				sha512: string;
+			};
+			cookie?: never;
+		};
+		/** A mod that no site knows, straight from the server; for whoever may join it */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					code: string;
+					sha512: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the file */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/octet-stream': string;
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/play/{code}/pictures/{kind}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The icon or banner of a server */
+		get: {
+			parameters: {
+				query?: {
+					/** @description as in icon and banner; with it the answer may be cached for good */
+					v?: string;
+				};
+				header?: never;
+				path: {
+					code: string;
+					kind: 'icon' | 'banner';
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description a JPEG */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'image/jpeg': string;
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/admin/fleet/servers/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		/** Take a server off the public list, or let it back */
+		patch: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						hidden: boolean;
+					};
+				};
+			};
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		trace?: never;
+	};
 	'/v1/relay/enroll': {
 		parameters: {
 			query?: never;
@@ -8747,6 +9312,7 @@ export interface paths {
 						runtime: 'native' | 'podman' | 'docker';
 						memory_mb: number;
 						cpu_percent?: number;
+						disk_mb?: number;
 						port: number;
 						eula: boolean;
 						properties?: Record<string, never>;
@@ -8850,6 +9416,7 @@ export interface paths {
 						name?: string;
 						memory_mb?: number;
 						cpu_percent?: number;
+						disk_mb?: number;
 						properties?: {
 							[key: string]: string;
 						};
@@ -10585,6 +11152,73 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
+		ServerAbout: {
+			public: boolean;
+			title: string;
+			description: string;
+			/** @description where players join without the relay; empty for those who may not */
+			address?: string;
+			/** @description an invitation of Discord */
+			discord?: string;
+			website?: string;
+			links?: string[];
+		};
+		ServerPage: {
+			/** Format: uuid */
+			id: string;
+			code: string;
+			public: boolean;
+			title: string;
+			description: string;
+			/** @description where players join without the relay; empty for those who may not */
+			address: string;
+			/** @description an invitation of Discord */
+			discord: string;
+			website: string;
+			links: string[];
+			/** @description an admin took it off the list */
+			hidden: boolean;
+			/** Format: uuid */
+			owner_id: string;
+			/** @description a path on this host, or empty */
+			icon: string;
+			/** @description a path on this host, or empty */
+			banner: string;
+			loader: string;
+			game_version: string;
+			/** @description whether only accounts of Microsoft may join */
+			online_mode: boolean;
+			relay: boolean;
+			running: boolean;
+			players: number;
+			players_most: number;
+			/** @description at most the twelve a server tells */
+			player_names: string[];
+			/** Format: date-time */
+			since: string | null;
+			/** @description two letters, or empty */
+			country: string;
+			location: string;
+			may_join: boolean;
+		};
+		ServerMod: {
+			file: string;
+			/** Format: int64 */
+			size: number;
+			sha512: string;
+			/** @enum {unknown} */
+			source: '' | 'modkitsu' | 'modrinth' | 'curseforge';
+			project_id: string;
+			version_id: string;
+			title: string;
+			icon: string;
+			slug: string;
+			version: string;
+			/** @description unsupported: only for servers */
+			client_side: string;
+			/** @description empty for one of no site, or if its site does not let others hand it out */
+			url: string;
+		};
 		gameServer: {
 			/** Format: uuid */
 			id: string;
@@ -10599,7 +11233,10 @@ export interface components {
 			build: string;
 			runtime: string;
 			memory_mb: number;
+			/** @description 100 is one core; 0 shares what the other servers leave */
 			cpu_percent: number;
+			/** @description storage of its own; 0 shares what the other servers leave */
+			disk_mb: number;
 			port: number;
 			properties: {
 				[key: string]: string;
@@ -10611,6 +11248,13 @@ export interface components {
 			error: string;
 			memory_used_mb: number;
 			disk_used_mb: number;
+			/** @description of its invitation */
+			code: string;
+			public: boolean;
+			/** @description whether only accounts of Microsoft may join */
+			online_mode: boolean;
+			players: number;
+			players_most: number;
 			/** @description null when none are made by themselves */
 			snapshots: components['schemas']['snapshotRule'] | null;
 			/** Format: date-time */
@@ -10659,6 +11303,7 @@ export interface components {
 			at: string;
 			cpu_percent: number;
 			memory_mb: number;
+			/** @description the most at once */
 			players: number;
 			/** @description per second */
 			received_bytes: number;
@@ -10668,6 +11313,10 @@ export interface components {
 			latency_ms: number | null;
 		};
 		fleetNode: {
+			/** @description what its servers were given, and what another one can still be given */
+			allocated: components['schemas']['amounts'] & {
+				free: components['schemas']['amounts'];
+			};
 			/** @description how many are on it */
 			servers: number;
 			/** Format: uuid */
@@ -10701,6 +11350,12 @@ export interface components {
 				written_bytes?: number;
 			} | null;
 			online: boolean;
+		};
+		amounts: {
+			memory_mb: number;
+			/** @description 100 is one core */
+			cpu_percent: number;
+			disk_mb: number;
 		};
 		usageSample: {
 			/** Format: date-time */

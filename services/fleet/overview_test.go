@@ -78,3 +78,36 @@ func TestAdminSeesPlatformAndIncome(t *testing.T) {
 	})
 	svctest.AppendOnly(t, a.App, "audit_log")
 }
+
+// With no node connected at all, the lists still answer, and nothing on a node
+// that is away is said to run.
+func TestNodeThatLeaves(t *testing.T) {
+	a := start(t)
+	a.open(t)
+	owner, admin := mfaUser(), newAdmin()
+	n := a.node(t, owner)
+	id := a.want(t, owner, "POST", "/v1/servers", server(n.id, ""), 201, "").S("id")
+	a.waitStatus(t, owner, id, "stopped")
+	a.want(t, owner, "POST", "/v1/servers/"+id+"/power", `{"action":"start"}`, 202, "")
+	a.waitStatus(t, owner, id, "running")
+	n.stop()
+	a.waitStatus(t, owner, id, "offline")
+	if r := a.want(t, admin, "GET", "/v1/admin/fleet/nodes", "", 200, ""); len(r.Body["items"].([]any)) != 1 {
+		t.Errorf("nodes: %s", r.Raw)
+	}
+	for path, want := range map[string]int{
+		"/v1/nodes?online=false": 1, "/v1/nodes?online=true": 0, "/v1/servers?status=running": 0, "/v1/servers?status=offline": 1,
+	} {
+		if r := a.want(t, owner, "GET", path, "", 200, ""); len(r.Body["items"].([]any)) != want {
+			t.Errorf("%s: %s", path, r.Raw)
+		}
+	}
+	for path, want := range map[string]int{"/v1/admin/fleet/servers?status=running": 0, "/v1/admin/fleet/servers?status=offline": 1} {
+		if r := a.want(t, admin, "GET", path, "", 200, ""); len(r.Body["items"].([]any)) != want {
+			t.Errorf("%s: %s", path, r.Raw)
+		}
+	}
+	if o := a.want(t, admin, "GET", "/v1/admin/fleet/overview", "", 200, ""); o.Body["servers_running"] != 0.0 || o.Body["memory_mb"] != 0.0 {
+		t.Errorf("overview: %s", o.Raw)
+	}
+}

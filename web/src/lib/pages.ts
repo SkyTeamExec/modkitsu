@@ -48,13 +48,6 @@ export function visit(url: Address, next: string | null): string[] {
 }
 
 const part = (url?: URL | null) => url?.pathname.split('/').slice(1, 3).join('/');
-const pageOf = (url?: URL | null) => Number(url?.searchParams.get('page') ?? 1);
 
-/** Where a trip leads: another page, the next or the previous part of a list, or nowhere new. */
-export function direction(from: URL, to: URL, seen: string[] = []): 'page' | 'next' | 'back' | undefined {
-	if (part(from) !== part(to)) return 'page';
-	if (from.pathname !== to.pathname) return;
-	if (pageOf(from) !== pageOf(to)) return pageOf(to) > pageOf(from) ? 'next' : 'back';
-	const [old, next] = [from, to].map((url) => url.searchParams.get('cursor') ?? '');
-	if (old !== next) return seen.indexOf(next!) < seen.indexOf(old!) ? 'back' : 'next';
-}
+/** Whether a trip leads to another page, not to other results or another tab of the same one. */
+export const elsewhere = (from: URL, to: URL) => part(from) !== part(to);

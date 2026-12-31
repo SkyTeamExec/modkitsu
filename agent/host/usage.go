@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -123,6 +124,20 @@ func (h Host) folderMB(id uuid.UUID) int {
 		}()
 	}
 	return have.mb
+}
+
+// space refuses to let a server that filled its storage write more. Its folder is
+// measured anew: somebody may have just made room.
+func (h Host) space(s nodeproto.Server) error {
+	if s.DiskMB == 0 {
+		return nil
+	}
+	now := measured{int(folderSize(h.dir(s.ID)) >> 20), time.Now().Add(time.Minute)}
+	folders.Store(s.ID, now)
+	if now.mb > s.DiskMB {
+		return fmt.Errorf("the server has filled its %d MB of storage; delete files, or give it more", s.DiskMB)
+	}
+	return nil
 }
 
 // folderSize adds up the files below dir. Links are not followed, and what

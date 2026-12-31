@@ -28,9 +28,6 @@ When something goes wrong, the runbooks have the steps:
 - [api/openapi.yaml](../api/openapi.yaml): every public route
 - [modpack-format.md](modpack-format.md): the manifest inside a modpack
 
-## Behind the scenes
+## The launcher
 
-- [design.md](design.md): the full product design and its reasons, in Indonesian
-- [PROGRESS.md](PROGRESS.md): what is done, decided and not yet verified
-- [plans/](plans/): the latest plans
 - [launcher/README.md](../launcher/README.md): the desktop launcher, and how to release it

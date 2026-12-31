@@ -37,6 +37,7 @@ export type Versions = {
 };
 export type Build = { version: string; stable: boolean };
 export type Item = {
+	sha512: string;
 	kind: Kind;
 	file: string;
 	on: boolean;
@@ -72,6 +73,8 @@ export type Instance = {
 		release: string;
 		number: string;
 	} | null;
+	/** The server it is for. */
+	server: { id: string; code: string; address: string } | null;
 };
 export type Project = {
 	source: Source;
@@ -165,6 +168,10 @@ export type Lease = {
 };
 /** Online with Microsoft, offline with the name of ModKitsu, or the demo in builds for trying. */
 export type AuthMode = 'microsoft' | 'offline' | 'demo';
+/** A mod that needs a word from the person before somebody can join, as in core/src/server.rs. */
+type Asks = { file: string; title: string; size: number; sha512: string; source: string; project: string };
+/** What stands between somebody and a server. Nothing of it means that the game started. */
+export type Joining = { instance: string | null; strangers: Asks[]; by_hand: Asks[] };
 export type Players = {
 	ready: boolean;
 	demo: boolean;
@@ -227,7 +234,8 @@ export const api = {
 	delete: ask<void, One>('delete'),
 	moveTo: ask<Instance, One & OfVersion>('move_to'),
 	install: ask<Instance, One & { repair: boolean }>('install'),
-	play: ask<void, One & { mode: AuthMode; world?: string; server?: string }>('play'),
+	play: ask<void, One & { mode: AuthMode; world?: string }>('play'),
+	joinServer: ask<Joining, { code: string; mode: AuthMode; trusted: string[] }>('join_server'),
 	stopGame: ask<void, One>('stop_game'),
 	switch: ask<Instance, OfFile & { on: boolean }>('switch'),
 	remove: ask<Instance, OfFile>('remove'),
@@ -277,8 +285,9 @@ export const api = {
 	live: (turn: number, on: boolean, tell: (lines: string[]) => void) => {
 		const lines = new Channel<string[]>();
 		lines.onmessage = tell;
-		return invoke<void>('live', { turn, on, lines });
+		return invoke<number>('live', { turn, on, lines });
 	},
+	askLive: ask<void, { what: string }>('ask_live'),
 	serverFile: ask<ArrayBuffer, { server: string; query: string }>('server_file'),
 	putServerFile: (server: string, query: string, file: ArrayBuffer) =>
 		invoke<void>('put_server_file', file, { headers: { server, query } }),

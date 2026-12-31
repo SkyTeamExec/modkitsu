@@ -129,10 +129,23 @@ func (h Host) WriteFile(ctx context.Context, id uuid.UUID, name string, r io.Rea
 		return err
 	}
 	defer func() { _ = root.Close() }()
+	if err := h.mayWrite(id); err != nil {
+		return err
+	}
 	if err := create(root, name, r); err != nil {
 		return err
 	}
 	return h.hand(ctx, id)
+}
+
+// mayWrite refuses new files for a server that is over its storage. What is
+// written is not counted meanwhile, so one file can still go past the limit.
+func (h Host) mayWrite(id uuid.UUID) error {
+	s, err := h.read(id)
+	if err != nil || s.DiskMB == 0 || h.folderMB(id) <= s.DiskMB {
+		return err
+	}
+	return h.space(s)
 }
 
 // Files does one operation of the file manager.
@@ -142,9 +155,16 @@ func (h Host) Files(ctx context.Context, op nodeproto.FileOp) (any, error) {
 		return nil, err
 	}
 	defer func() { _ = root.Close() }()
+	if slices.Contains([]string{"copy", "zip", "unzip", "fetch"}, op.Op) {
+		if err := h.mayWrite(op.ID); err != nil {
+			return nil, err
+		}
+	}
 	switch op.Op {
 	case "list":
 		return list(root, op.Path)
+	case "sums":
+		return h.sums(root, op.Path)
 	case "mkdir":
 		p, err := below(op.Path)
 		if err != nil {

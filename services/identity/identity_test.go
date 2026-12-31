@@ -299,6 +299,8 @@ func TestLogin(t *testing.T) {
 		ids[me.s("id")] = true
 		// The flow cookie and the provider code are single use.
 		c.want(t, "GET", cb, "", 400, "")
+		// Only the name is the same for the next one; TestSameAddress is about the address.
+		a.exec(t, "UPDATE oauth_accounts SET email = ''")
 	}
 	if len(ids) != 3 {
 		t.Error("accounts of different providers must not be merged by name")
@@ -595,6 +597,7 @@ func TestAccessMatrix(t *testing.T) {
 		"POST /v1/auth/mfa":                 people,
 		"DELETE /v1/me/mfa/totp":            people,
 		"GET /v1/me/accounts":               people,
+		"POST /v1/me/accounts/pending":      people,
 		"POST /v1/me/accounts/{provider}":   people,
 		"DELETE /v1/me/accounts/{provider}": people,
 		"GET /v1/me/sessions":               people,

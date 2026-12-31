@@ -34,7 +34,7 @@ import (
 // Service is what differs between services.
 type Service struct {
 	Name       string
-	Migrations fs.FS                    // *.sql files under "migrations/"
+	Migrations fs.FS                    // *.sql files under "migrations/"; nil: a service without a database
 	Publishes  []string                 // subjects this service enqueues
 	Consumes   map[string]event.Handler // by subject
 	// HandlerTimeout, if set, lets one event take longer than the default.
@@ -71,9 +71,12 @@ func run(s Service, args []string) error {
 		usage = append(usage, slices.Sorted(maps.Keys(s.Commands))...)
 		return fmt.Errorf("usage: %s %s", s.Name, strings.Join(usage, "|"))
 	}
-	cfg, err := config.Load(s.Name)
+	cfg, err := config.Load(s.Name, s.Migrations != nil)
 	if err != nil {
 		return err
+	}
+	if s.Migrations == nil && args[0] != "serve" {
+		return fmt.Errorf("%s has no database", s.Name)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -126,6 +129,14 @@ func Serve(ctx context.Context, cfg config.Config, ln net.Listener, s Service) e
 			slog.Warn("telemetry shutdown", "error", err)
 		}
 	}()
+	nc, js, err := event.Connect(cfg.NATSURL)
+	if err != nil {
+		return err
+	}
+	defer nc.Close()
+	if s.Migrations == nil {
+		return serveAlone(ctx, cfg, ln, s, js)
+	}
 	pool, err := db.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
@@ -134,11 +145,6 @@ func Serve(ctx context.Context, cfg config.Config, ln net.Listener, s Service) e
 	if err := db.CheckRuntime(ctx, pool); err != nil {
 		return err
 	}
-	nc, js, err := event.Connect(cfg.NATSURL)
-	if err != nil {
-		return err
-	}
-	defer nc.Close()
 
 	mux := http.NewServeMux()
 	httpx.RegisterHealth(mux, func(ctx context.Context) error {
@@ -215,6 +221,27 @@ func Serve(ctx context.Context, cfg config.Config, ln net.Listener, s Service) e
 	for e := range errs {
 		err = errors.Join(err, e)
 	}
+	return err
+}
+
+// serveAlone is Serve for a service without a database, and so without events of its own.
+func serveAlone(ctx context.Context, cfg config.Config, ln net.Listener, s Service, js jetstream.JetStream) error {
+	mux := http.NewServeMux()
+	httpx.RegisterHealth(mux, func(context.Context) error {
+		if !js.Conn().IsConnected() {
+			return errors.New("not connected to NATS")
+		}
+		return nil
+	})
+	s.Routes(mux, nil)
+	loops, stop := context.WithCancel(context.WithoutCancel(ctx))
+	var wg sync.WaitGroup
+	if s.Background != nil {
+		wg.Go(func() { s.Background(loops, nil, js) })
+	}
+	err := httpx.Run(ctx, ln, event.Live(js.Conn(), httpx.Problems(mux)), cfg.ShutdownTimeout)
+	stop()
+	wg.Wait()
 	return err
 }
 

@@ -160,6 +160,11 @@ func (a *api) download(w http.ResponseWriter, r *http.Request, need, kind, path 
 	if err := a.note(r.Context(), caller(r).UserID, s.ID, action, map[string]string{"path": clip(path, 500)}); err != nil {
 		return err
 	}
+	return a.passOn(w, r, s, kind, path)
+}
+
+// passOn asks the node for a file and hands it to whoever may have it.
+func (a *api) passOn(w http.ResponseWriter, r *http.Request, s gameServer, kind, path string) error {
 	c, answer, done, err := a.start(r, s, kind, path)
 	if err != nil {
 		return err

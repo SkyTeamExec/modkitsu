@@ -44,6 +44,31 @@
 			]
 		],
 		[
+			'Game servers',
+			[
+				[
+					'How do I play on a server from the list?',
+					'Press Play. That opens ModKitsu Launcher, which makes an instance for this server alone, installs the mods it needs and joins. Without the launcher you are led to its download.'
+				],
+				[
+					'What does "Microsoft only" mean?',
+					'The server asks Mojang who you are (online-mode is on), so the offline name of your ModKitsu account cannot join. Choose your Microsoft account in the launcher.'
+				],
+				[
+					'The launcher warns me about mods. What should I do?',
+					'Those files were put on the server by hand and are at none of ModKitsu, Modrinth and CurseForge, so nobody checked them. A mod can do anything on your computer that you can. Go on only if you trust the owner of the server.'
+				],
+				[
+					'How do I put my server on the list?',
+					'Open your server, then Public page: give it a title and a description and make it public. It is listed while it runs. A private server is not listed; its invitation shows the page, and only people you added as members can join.'
+				],
+				[
+					'Why do I join from the launcher, not from the menu of the game?',
+					'Servers behind a relay have no address of their own. The launcher opens the way to them when it starts the game, and the server is then in the menu of its instance too.'
+				]
+			]
+		],
+		[
 			'Your account',
 			[
 				[
@@ -60,7 +85,7 @@
 				],
 				[
 					'Can I use several ways to sign in for one account?',
-					'Yes. In Settings, under Linked accounts, you can add one account of each provider. Do that before you sign in with another one, or it gets an account of its own.'
+					'Yes. In Settings, under Linked accounts, you can add one account of each provider. If you sign in with a new one whose confirmed email address your account has already, you are asked whether to link the two. Two accounts cannot be merged later.'
 				],
 				[
 					'How do I turn on two-factor sign-in?',

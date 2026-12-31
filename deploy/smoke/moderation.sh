@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# End-to-end check of the notification service. usage: deploy/smoke-notification.sh <base-url>
+# End-to-end check of the moderation service. usage: deploy/smoke/moderation.sh <base-url>
 set -euo pipefail
-base=${1:?usage: smoke-notification.sh <base-url>}
+base=${1:?usage: moderation.sh <base-url>}
 base=${base%/}
 
 # expect <status> <curl args...>
@@ -12,7 +12,8 @@ expect() {
   [ "$got" = "$want" ] || { echo "want $want, got $got: $*" >&2; exit 1; }
 }
 
-expect 401 "$base/v1/me/notifications"
+expect 401 "$base/v1/moderation/queue"
+expect 401 -X POST "$base/v1/reports"
 # A made-up session is checked with identity, so this fails without it.
-expect 401 -H 'Cookie: __Host-session=smoke' "$base/v1/me/notification-preferences"
-echo "smoke ok: notification"
+expect 401 -H 'Cookie: __Host-session=smoke' "$base/v1/moderation/appeals"
+echo "smoke ok: moderation"

@@ -139,7 +139,7 @@ Open the site and sign in, turn on two-factor in the settings, then make yoursel
 
     docker exec "$(c identity)" /app grant-admin <username>
 
-Check it from outside with `deploy/smoke-web.sh https://example.com`. Uploads wait for ClamAV,
+Check it from outside with `deploy/smoke/web.sh https://example.com`. Uploads wait for ClamAV,
 which takes a few minutes to load on the first start.
 
 ## Email

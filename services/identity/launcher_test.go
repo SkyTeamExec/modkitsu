@@ -259,6 +259,8 @@ func TestNamesAreHeld(t *testing.T) {
 	rename(c, "alicia", 200, "")
 	rename(bob, "alice", 409, "username_taken")
 	rename(c, "alison", 409, "renamed_recently")
+	// With the address of the other alice they would be asked whether to link the two (pending_test.go).
+	a.exec(t, "UPDATE oauth_accounts SET email = ''")
 	if name := a.login(t, "discord", "alice").want(t, "GET", "/v1/me", "", 200, "").s("username"); !strings.HasPrefix(name, "alice-") {
 		t.Errorf("a new account got the held name %q", name)
 	}

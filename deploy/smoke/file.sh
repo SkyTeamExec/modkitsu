@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# End-to-end check of the file service. usage: deploy/smoke-file.sh <base-url>
+# End-to-end check of the file service. usage: deploy/smoke/file.sh <base-url>
 set -euo pipefail
-base=${1:?usage: smoke-file.sh <base-url>}
+base=${1:?usage: file.sh <base-url>}
 base=${base%/}
 
 # expect <status> <curl args...>

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# End-to-end check of the analytics service. usage: deploy/smoke-analytics.sh <base-url>
+# End-to-end check of the analytics service. usage: deploy/smoke/analytics.sh <base-url>
 set -euo pipefail
-base=${1:?usage: smoke-analytics.sh <base-url>}
+base=${1:?usage: analytics.sh <base-url>}
 base=${base%/}
 
 # expect <status> <curl args...>

@@ -10,7 +10,6 @@ groups:
         for: 5m
         labels: {severity: critical}
         annotations: {summary: "{{ $labels.service_name }} answers more than 5% of requests with a 5xx"}
-      # The targets of docs/design.md.
       - alert: SlowReads
         expr: |
           histogram_quantile(0.95, sum by (service_name, le) (rate(http_server_request_duration_seconds_bucket{http_request_method="GET",service_name!="search"}[5m]))) > 0.2

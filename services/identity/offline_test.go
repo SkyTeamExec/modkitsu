@@ -100,10 +100,13 @@ func TestOfflineLease(t *testing.T) {
 	if l := ask(bob); l.Handle != taken.Handle {
 		t.Errorf("the name of bob became %s", l.Handle)
 	}
-	if r := c.want(t, "GET", "/v1/me/export", "", 200, ""); !strings.Contains(r.raw, offlineUUID("kitsune").String()) {
-		t.Errorf("the export lacks the name: %s", r.raw)
+	if r := c.want(t, "GET", "/v1/me/export", "", 200, ""); !strings.Contains(r.raw, offlineUUID("kitsune").String()) || !strings.Contains(r.raw, `"former_offline_names":["alice"]`) {
+		t.Errorf("the export lacks a name: %s", r.raw)
 	}
 	c.want(t, "DELETE", "/v1/me", "", 204, "")
+	if n := a.str(t, "SELECT count(*)::text FROM former_offline_names WHERE name IN ('alice', 'kitsune')"); n != "0" {
+		t.Error("a deleted account keeps its names")
+	}
 }
 
 // Two launchers of one account that ask at once get the same name.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# End-to-end check of the ping service. usage: deploy/smoke.sh <base-url>
+# End-to-end check of the ping service. usage: deploy/smoke/ping.sh <base-url>
 set -euo pipefail
-base=${1:?usage: smoke.sh <base-url>}
+base=${1:?usage: ping.sh <base-url>}
 base=${base%/}
 out=$(mktemp)
 trap 'rm -f "$out"' EXIT

@@ -1,3 +1,28 @@
+## 2026-12-31
+
+### Added
+
+- A list of public game servers that run now, each with a page of its own: mods, players, uptime, country, and links to its Discord and site.
+- Invitations: a link or code that shows a server, public or not.
+- The launcher joins a server with an instance made for it alone, installs its mods, and warns before it downloads one that no site knows.
+- Every setting of `server.properties` on a page, with words for what each does.
+- Memory, processor and disk that a server is given are taken from its node, so the next one can only have what is left.
+- Whoever signs in with a new provider is asked whether to link the account that has the same confirmed email address.
+- A planet of blocks shows where the relays are, and flags stand beside countries.
+
+### Changed
+
+- Pages and the launcher show changes by themselves, over one connection that is made for many people at once.
+- The launcher hears of a new version while it is open.
+- Search results change at once, without moving.
+- The name for playing offline follows your user name.
+
+### Fixed
+
+- A server on a node that went away is shown as offline, not as running.
+- What Discover has loaded no longer fades while more comes, and the next part is there sooner.
+- The number of players on a relay is counted in whole people.
+
 ## 2026-12-30
 
 ### Added

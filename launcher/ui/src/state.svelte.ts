@@ -75,13 +75,19 @@ export const app = $state({
 });
 
 export const view = () => app.views.at(-1)!;
-export function go(next: View) {
+/** Pages that may want to hold somebody back, such as over what is not saved. */
+export const leaving = new Set<() => boolean>();
+/** Whether what is seen may be left. */
+export const free = () => [...leaving].every((may) => may());
+export const go = (next: View) => void (free() && show(next));
+/** As `go`, for who has asked already. */
+export function show(next: View) {
 	// From the sidebar one starts anew; there is nothing to go back to.
 	if (['home', 'skins', 'settings'].includes(next.page) || (next.page === 'discover' && !next.into))
 		app.views = [next];
 	else app.views.push(next);
 }
-export const back = () => app.views.length > 1 && app.views.pop();
+export const back = () => app.views.length > 1 && free() && app.views.pop();
 
 let asked: Promise<void> | undefined;
 /** What projects can be filtered by. It hardly changes, so it is asked for once. */

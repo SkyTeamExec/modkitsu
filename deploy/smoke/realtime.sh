@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# End-to-end check of the realtime service. usage: deploy/smoke-realtime.sh <base-url>
+# End-to-end check of the realtime service. usage: deploy/smoke/realtime.sh <base-url>
 set -euo pipefail
-base=${1:?usage: smoke-realtime.sh <base-url>}
+base=${1:?usage: realtime.sh <base-url>}
 base=${base%/}
 
 # It opens a WebSocket for whoever comes, and then waits: curl ends that by its time limit.

@@ -1,5 +1,7 @@
 .idea/
 .superpowers/
+# Plans and notes of whoever works on it, not part of what is published
+docs/internal/
 *.env
 .env*
 !.env.example

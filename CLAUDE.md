@@ -2,9 +2,10 @@
 
 Open source platform for Minecraft: Java Edition content. License AGPL-3.0.
 
-- Product/architecture source of truth: [docs/design.md](docs/design.md)
-- Current plan: [docs/plans/](docs/plans/) · Status and decisions: [docs/PROGRESS.md](docs/PROGRESS.md)
-- All documentation: [docs/README.md](docs/README.md) · Logo and mascot: [brand/README.md](brand/README.md)
+- Architecture: [docs/architecture.md](docs/architecture.md) · All documentation: [docs/README.md](docs/README.md)
+- Design, plans, status and decisions are in `docs/internal/`, which only the maintainer has (ignored by git).
+  Never put plans, known gaps or audits in the public documents.
+- Logo and mascot: [brand/README.md](brand/README.md)
 - Talk to the user in Indonesian. Code, commits, API, repo docs and web UI are English.
 
 ## Commands
@@ -16,7 +17,9 @@ Open source platform for Minecraft: Java Edition content. License AGPL-3.0.
 
     platform/   shared packages (config, httpx, db, event, telemetry, testkit)
     services/   one directory per service, copied from services/ping
-    deploy/     compose, Helm chart, cluster manifests
+    agent/      runs on the machine of whoever adds a node
+    relay/      carries players to servers that no port was opened for
+    deploy/     compose, Helm chart, cluster manifests, smoke and end-to-end tests
     web/        SvelteKit frontend (Bun)
     launcher/   desktop launcher: Rust core, Tauri window, Svelte pages that share web/
     brand/      logo, mascot and pictures; made by `bun run brand` in web/, never by hand

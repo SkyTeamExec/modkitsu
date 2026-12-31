@@ -127,7 +127,7 @@ type relaySample struct {
 	At            time.Time `json:"at"`
 	CPU           float64   `json:"cpu_percent" db:"cpu_percent"`
 	MemoryMB      float64   `json:"memory_mb" db:"memory_mb"`
-	Players       int64     `json:"players"` // the most at once
+	Players       int64     `json:"players"`                            // the most at once
 	ReceivedBytes float64   `json:"received_bytes" db:"received_bytes"` // per second
 	SentBytes     float64   `json:"sent_bytes" db:"sent_bytes"`         // per second
 	LatencyMS     *float64  `json:"latency_ms" db:"latency_ms"`

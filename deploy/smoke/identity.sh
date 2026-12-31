@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# End-to-end check of the identity service. usage: deploy/smoke-identity.sh <base-url>
+# End-to-end check of the identity service. usage: deploy/smoke/identity.sh <base-url>
 set -euo pipefail
-base=${1:?usage: smoke-identity.sh <base-url>}
+base=${1:?usage: identity.sh <base-url>}
 base=${base%/}
 
 # expect <status> <curl args...>

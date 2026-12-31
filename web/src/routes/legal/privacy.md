@@ -6,7 +6,7 @@ From every provider except Steam we also store your email address if it is confi
 
 When you open the page for copying projects from Modrinth, we ask Modrinth which projects belong to the account you linked. What you copy is stored here like anything you upload.
 
-When you look for mods in ModKitsu Launcher, our server passes your words on to Modrinth and CurseForge, without your account or your address on the internet. We keep neither the question nor the answer. The pictures and files of their projects come to your computer straight from them. The page for skins shows Steve and Alex, whose pictures your browser or the launcher gets straight from Mojang, so Mojang sees your address on the internet then. If you play offline with it, we keep the name that we gave you for that.
+When you look for mods in ModKitsu Launcher, our server passes your words on to Modrinth and CurseForge, without your account or your address on the internet. We keep neither the question nor the answer. The pictures and files of their projects come to your computer straight from them. The page for skins shows Steve and Alex, whose pictures your browser or the launcher gets straight from Mojang, so Mojang sees your address on the internet then. If you play offline with it, we keep the name that we gave you for that, and those you had before, so that nobody else enters a server as you.
 
 We also store:
 
@@ -16,7 +16,7 @@ We also store:
 - which versions you downloaded while signed in, to warn you if one turns out to be malicious;
 - your two-factor secret, encrypted, if you turn two-factor on;
 - what you earned and withdrew. Where a withdrawal goes, such as an email address or a wallet, is kept until it is sent or refused, then only shortened so that you recognize it;
-- the machines you add as nodes, with their name, system and size, and your game servers: their settings, who may manage them and how much they use, for the last hour. Their files, worlds, snapshots and logs stay on your machine and only pass through when you open them;
+- the machines you add as nodes, with their name, system and size, and your game servers: their settings, who may manage them and how much they use, for the last hour. Their files, worlds, snapshots and logs stay on your machine and only pass through when you open them. If you make a server public or give somebody its invitation, its page shows your user name, its country, its mods, and the names and heads of up to twelve players who are on it;
 - the plan you have and what you paid for it. You pay at PayPal, which tells us that you did, but not your card or bank account;
 - a record of security, moderation and money actions.
 

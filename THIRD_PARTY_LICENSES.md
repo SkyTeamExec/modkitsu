@@ -32,6 +32,7 @@ launcher shows it in its settings.
 | --- | --- | --- | --- |
 | svelte | 5.63.0 | MIT | 2016-2026 Svelte Contributors |
 | @sveltejs/kit | 3.7.0 | MIT | 2020 SvelteKit contributors |
+| country-flag-icons, the flags | 1.6.22 | MIT | 2020 @catamphetamine |
 | devalue | 6.0.4 | MIT | 2018-19 devalue contributors |
 | motion (framer-motion, motion-dom 15.0.3, motion-utils 15.0.0) | 15.0.3 | MIT | Motion B.V. |
 | Host Grotesk, variable font (@fontsource-variable/host-grotesk) | 6.0.0 | SIL OFL 1.1 | 2023 The Host Grotesk Project Authors |
@@ -74,4 +75,4 @@ The outlines and points of countries (`web/src/lib/globe/world.json`) are made f
 ## Artwork
 
 The logo, the mascot, the icons and all illustrations were drawn for ModKitsu. They, and the name,
-are not covered by the code's licence (see docs/design.md, "Lisensi").
+are not covered by the code's licence.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# End-to-end check of the web app. usage: deploy/smoke-web.sh <base-url>
+# End-to-end check of the web app. usage: deploy/smoke/web.sh <base-url>
 set -euo pipefail
-base=${1:?usage: smoke-web.sh <base-url>}
+base=${1:?usage: web.sh <base-url>}
 base=${base%/}
 
 # expect <status> <curl args...>

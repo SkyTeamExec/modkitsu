@@ -1,6 +1,6 @@
 # Load test
 
-k6 against the compose stack with synthetic data: the targets of docs/design.md "Testing"
+k6 against the compose stack with synthetic data: the targets
 (search p95 < 300 ms, read API p95 < 200 ms with 1 million projects and 100 million events).
 
 Everything runs in its own compose project, `modkitsu-load`, on top of `deploy/compose.yaml`.

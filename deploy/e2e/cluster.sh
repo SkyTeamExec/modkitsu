@@ -197,9 +197,8 @@ smoke() {
   base=http://$(envoy)
   for s in $services; do
     case $s in
-      ping) deploy/smoke.sh "$base" ;;
       scan) k rollout status deployment/scan --timeout=1m >/dev/null && echo "smoke ok: scan (worker, ready)" ;;
-      *) bash "deploy/smoke-$s.sh" "$base" ;;
+      *) bash "deploy/smoke/$s.sh" "$base" ;;
     esac
   done
 }

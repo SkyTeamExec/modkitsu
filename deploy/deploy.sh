@@ -13,9 +13,7 @@ export KUBECONFIG=${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}
 worker=
 ! grep -q '^worker: true' "$dir/values/$service.yaml" || worker=1
 
-# smoke.sh is ping's; every other service brings smoke-<service>.sh.
-check=smoke-$service.sh
-[ "$service" != ping ] || check=smoke.sh
+check=smoke/$service.sh
 [ -n "$worker" ] || [ -f "$dir/$check" ] || { echo "no smoke test: deploy/$check" >&2; exit 1; }
 
 # The revision serving now; the newest history entry may be a failed one.

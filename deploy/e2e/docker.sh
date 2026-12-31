@@ -117,7 +117,7 @@ test_all() {
     [ "$(code "$base/") $(code "$base/v1/me") $(code "https://files.$site/health")" = "200 401 200" ] && break
     sleep 2
   done
-  for i in $(seq 10); do "$root/deploy/smoke-web.sh" "$base" >/dev/null; done # never the decoy
+  for i in $(seq 10); do "$root/deploy/smoke/web.sh" "$base" >/dev/null; done # never the decoy
   [ "$(curl -sS -m 10 "https://img.$site/health")" = "imgproxy is running" ] || fail "imgproxy does not answer on its host"
   [ "$(code "$base/health")" = 404 ] || fail "imgproxy answers on the site's host"
   [ "$(code -H 'Host: other.test' http://127.0.0.1:8080/)" = 404 ] || fail "Envoy answers for an unknown host"

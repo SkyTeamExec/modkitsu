@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# End-to-end check of the community service. usage: deploy/smoke-community.sh <base-url>
+# End-to-end check of the community service. usage: deploy/smoke/community.sh <base-url>
 set -euo pipefail
-base=${1:?usage: smoke-community.sh <base-url>}
+base=${1:?usage: community.sh <base-url>}
 base=${base%/}
 
 # expect <status> <curl args...>

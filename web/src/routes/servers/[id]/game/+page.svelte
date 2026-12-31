@@ -64,8 +64,15 @@
 		busy = false;
 	}
 
+	let warned = 0;
 	beforeNavigate(({ cancel, willUnload }) => {
-		if (count && !busy && (willUnload || !confirm('Leave without saving your changes?'))) cancel();
+		if (!count || busy) return;
+		if (willUnload) return cancel();
+		// Not confirm(): the window of the launcher has none on macOS, and nobody could leave.
+		if (Date.now() - warned < 8000) return;
+		warned = Date.now();
+		cancel();
+		toast('Your changes are not saved. Do that again to leave without them.');
 	});
 </script>
 

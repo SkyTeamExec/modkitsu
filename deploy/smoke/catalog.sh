@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# End-to-end check of the catalog service. usage: deploy/smoke-catalog.sh <base-url>
+# End-to-end check of the catalog service. usage: deploy/smoke/catalog.sh <base-url>
 set -euo pipefail
-base=${1:?usage: smoke-catalog.sh <base-url>}
+base=${1:?usage: catalog.sh <base-url>}
 base=${base%/}
 
 # expect <status> <curl args...>

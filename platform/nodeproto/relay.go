@@ -43,6 +43,7 @@ const (
 	TypeAnswer = "answer" // fleet answers node and redeem
 	TypeLeft   = "left"   // relay says: this player left
 	TypeDrop   = "drop"   // fleet says: end these
+	TypePeers  = "peers"  // fleet says: the other relays, to stay connected to
 )
 
 // RelayMessage is one WebSocket frame between a relay and fleet.
@@ -61,6 +62,13 @@ type RelayMessage struct {
 	Server *uuid.UUID `json:"server,omitempty"`
 	Slot   *uuid.UUID `json:"slot,omitempty"`
 	Error  string     `json:"error,omitempty"` // for the player to read
+	// Session is what a launcher calls a connection that can go on over another relay.
+	Session *uuid.UUID `json:"session,omitempty"`
+	// Ways to the node, the fastest first: the relay to go through, or the asking one itself.
+	Ways []uuid.UUID `json:"ways,omitempty"`
+
+	Peers   []Relay  `json:"peers,omitempty"`
+	Figures *Figures `json:"figures,omitempty"` // with a heartbeat
 
 	// What the relay holds, said when it signs in: fleet may have forgotten.
 	Nodes []uuid.UUID `json:"nodes,omitempty"`
@@ -72,6 +80,22 @@ type Slot struct {
 	ID     uuid.UUID `json:"id"`
 	Server uuid.UUID `json:"server"`
 	User   uuid.UUID `json:"user"`
+	// Session is what the node knows the connection as; zero: it ends with its way.
+	Session uuid.UUID `json:"session,omitzero"`
+}
+
+// Figures are what a relay measured since its last heartbeat. Latencies are round
+// trips in milliseconds.
+type Figures struct {
+	Seconds       float64               `json:"seconds"`
+	CPUPercent    float64               `json:"cpu_percent"`
+	MemoryMB      int                   `json:"memory_mb"`
+	MemoryTotalMB int                   `json:"memory_total_mb"`
+	ReceivedBytes int64                 `json:"received_bytes"`
+	SentBytes     int64                 `json:"sent_bytes"`
+	LatencyMS     float64               `json:"latency_ms"` // to ModKitsu
+	NodeMS        map[uuid.UUID]float64 `json:"node_ms,omitempty"`
+	PeerMS        map[uuid.UUID]float64 `json:"peer_ms,omitempty"`
 }
 
 func relayProof(relay uuid.UUID, nonce []byte) []byte {

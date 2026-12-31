@@ -3,36 +3,53 @@
 package tunnel
 
 import (
+	"context"
 	"crypto"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"errors"
 	"io"
+	"log/slog"
 	"math/big"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/quic-go/quic-go"
+
+	"github.com/UnknowUser0/modkitsu/platform/nodeproto"
 )
 
-// ALPN names the protocol between node and relay. The relay opens a stream with the
-// 16 bytes of a server's id; the node answers Ready or NotRunning, and from then on
-// the stream is the player's connection.
-const ALPN = "modkitsu-node/1"
+// The protocols a relay speaks on its UDP port. It opens a stream to a node with a Call;
+// the node answers with one byte, and from then on the stream is the player's connection:
+// the frames of a session if the call has one. Between relays the same, with the id of
+// the node in front.
+const (
+	ALPN      = "modkitsu-node/2"
+	RelayALPN = "modkitsu-relay/1"
+)
 
-// Answers of a node to a new stream.
+// Answers to a new stream.
 const (
 	Ready      byte = 0
 	NotRunning byte = 1
+	NoWay      byte = 2 // a relay cannot reach the node
 )
+
+// Call is what a stream begins with.
+type Call struct {
+	Server  uuid.UUID
+	Session uuid.UUID // zero for a connection that ends with its way
+}
 
 // linger is how long the second direction may go on when the first has ended.
 const linger = 10 * time.Second
 
 // Config is the QUIC of both ends.
 func Config() *quic.Config {
-	return &quic.Config{HandshakeIdleTimeout: 10 * time.Second, MaxIdleTimeout: 30 * time.Second,
-		KeepAlivePeriod: 10 * time.Second, MaxIncomingStreams: 2000, MaxIncomingUniStreams: -1}
+	return &quic.Config{HandshakeIdleTimeout: 10 * time.Second, MaxIdleTimeout: 10 * time.Second,
+		KeepAlivePeriod: 2 * time.Second, MaxIncomingStreams: 2000, MaxIncomingUniStreams: -1}
 }
 
 // Certificate carries the public half of key. Nobody vouches for it: each end knows
@@ -43,6 +60,40 @@ func Certificate(key crypto.Signer) (tls.Certificate, error) {
 		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}}
 	der, err := x509.CreateCertificate(rand.Reader, of, of, key.Public(), key)
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, err
+}
+
+// Dial connects to the relay at address, as the holder of me. Exactly the certificate
+// with this pin is right, as nobody vouches for it.
+func Dial(ctx context.Context, address, pin, alpn string, me tls.Certificate) (*quic.Conn, error) {
+	return quic.DialAddr(ctx, address, &tls.Config{MinVersion: tls.VersionTLS13, NextProtos: []string{alpn},
+		Certificates:       []tls.Certificate{me},
+		InsecureSkipVerify: true, //nolint:gosec // VerifyPeerCertificate below
+		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
+			if len(raw) == 0 || nodeproto.Pin(raw[0]) != pin {
+				return errors.New("this is not the relay ModKitsu named")
+			}
+			return nil
+		}}, Config())
+}
+
+// Keep calls connect again and again until ctx ends, with longer waits while it fails.
+func Keep(ctx context.Context, relay string, connect func(context.Context) error) {
+	for attempt := 0; ; attempt++ {
+		started := time.Now()
+		err := connect(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		slog.WarnContext(ctx, "relay lost", "relay", relay, "error", err)
+		if time.Since(started) > time.Minute {
+			attempt = 0
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(min(time.Second<<min(attempt, 5), 30*time.Second)):
+		}
+	}
 }
 
 // End is one side of a pipe, as *net.TCPConn and *tls.Conn are.

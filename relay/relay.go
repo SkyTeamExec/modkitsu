@@ -41,7 +41,9 @@ type relay struct {
 	asked   uint64
 	answers map[uint64]chan nodeproto.RelayMessage
 	nodes   map[uuid.UUID]*quic.Conn
-	players map[uuid.UUID]player // by slot
+	peers   map[uuid.UUID]*quic.Conn // connected relays
+	known   map[uuid.UUID]known      // relays there are
+	players map[uuid.UUID]player     // by slot
 }
 
 type player struct {
@@ -52,7 +54,7 @@ type player struct {
 func newRelay(s state) (*relay, error) {
 	cert, err := s.certificate()
 	return &relay{state: s, cert: cert, beat: 5 * time.Second, answers: map[uint64]chan nodeproto.RelayMessage{},
-		nodes: map[uuid.UUID]*quic.Conn{}, players: map[uuid.UUID]player{}}, err
+		nodes: map[uuid.UUID]*quic.Conn{}, peers: map[uuid.UUID]*quic.Conn{}, known: map[uuid.UUID]known{}, players: map[uuid.UUID]player{}}, err
 }
 
 // serve runs until ctx ends or the relay is removed.
@@ -62,7 +64,7 @@ func (r *relay) serve(ctx context.Context, address string) error {
 		return err
 	}
 	defer func() { _ = tcp.Close() }()
-	udp, err := quic.ListenAddr(tcp.Addr().String(), &tls.Config{MinVersion: tls.VersionTLS13, NextProtos: []string{tunnel.ALPN},
+	udp, err := quic.ListenAddr(tcp.Addr().String(), &tls.Config{MinVersion: tls.VersionTLS13, NextProtos: []string{tunnel.ALPN, tunnel.RelayALPN},
 		Certificates: []tls.Certificate{r.cert}, ClientAuth: tls.RequireAnyClientCert}, tunnel.Config())
 	if err != nil {
 		return err
@@ -85,7 +87,11 @@ func (r *relay) run(ctx context.Context, tcp net.Listener, udp *quic.Listener) e
 			if err != nil {
 				return
 			}
-			go r.node(ctx, c)
+			if c.ConnectionState().TLS.NegotiatedProtocol == tunnel.RelayALPN {
+				go r.called(ctx, c)
+			} else {
+				go r.node(ctx, c)
+			}
 		}
 	}()
 	go func() {
@@ -131,6 +137,7 @@ func (r *relay) keep(ctx context.Context) error {
 }
 
 func (r *relay) link(ctx context.Context) error {
+	life := ctx // the other relays stay without ModKitsu
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	dial, done := context.WithTimeout(ctx, 20*time.Second)
@@ -182,7 +189,16 @@ func (r *relay) link(ctx context.Context) error {
 	go func() {
 		tick := time.NewTicker(r.beat)
 		defer tick.Stop()
-		for wsjson.Write(ctx, c, nodeproto.RelayMessage{Type: nodeproto.TypeHeartbeat}) == nil {
+		var g gauge
+		g.start()
+		for {
+			figures, sent := g.read()
+			figures.LatencyMS = r.ping(ctx, c)
+			figures.NodeMS, figures.PeerMS = r.latencies()
+			if wsjson.Write(ctx, c, nodeproto.RelayMessage{Type: nodeproto.TypeHeartbeat, Figures: &figures}) != nil {
+				break
+			}
+			sent()
 			select {
 			case <-ctx.Done():
 				return
@@ -195,6 +211,10 @@ func (r *relay) link(ctx context.Context) error {
 		var m nodeproto.RelayMessage
 		if err := wsjson.Read(ctx, c, &m); err != nil {
 			return err
+		}
+		if m.Type == nodeproto.TypePeers {
+			r.meet(life, m.Peers)
+			continue
 		}
 		r.mu.Lock()
 		switch m.Type {
@@ -318,7 +338,16 @@ func (r *relay) node(ctx context.Context, c *quic.Conn) {
 	}
 }
 
-// arrive takes a launcher: its ticket on one line, then the player's connection.
+// Answers to a launcher that comes with a session. Words for the player follow the
+// last two.
+const (
+	comeIn    byte = 0
+	refused   byte = 1
+	elsewhere byte = 2 // another relay may do better
+)
+
+// arrive takes a launcher: its ticket on one line, then the player's connection. With
+// the id of a session behind the ticket, what follows is that: see tunnel.Session.
 func (r *relay) arrive(ctx context.Context, raw net.Conn, inside func()) {
 	defer inside()
 	c := tls.Server(raw, &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{r.cert}})
@@ -331,11 +360,19 @@ func (r *relay) arrive(ctx context.Context, raw net.Conn, inside func()) {
 	if err != nil || len(line) > 100 {
 		return
 	}
-	ticket := strings.TrimSpace(string(line))
-	first, login, err := handshake(in)
-	if err != nil {
+	ticket, name, resumable := strings.Cut(strings.TrimSpace(string(line)), " ")
+	question := nodeproto.RelayMessage{Type: nodeproto.TypeRedeem, Ticket: ticket, Login: true}
+	var first []byte
+	if resumable {
+		session, err := uuid.Parse(name)
+		if err != nil || session == uuid.Nil {
+			return
+		}
+		question.Session = &session
+	} else if first, question.Login, err = handshake(in); err != nil {
 		return
 	}
+	login := question.Login
 
 	var slot uuid.UUID
 	defer func() {
@@ -347,41 +384,54 @@ func (r *relay) arrive(ctx context.Context, raw net.Conn, inside func()) {
 		r.mu.Unlock()
 		r.tell(nodeproto.RelayMessage{Type: nodeproto.TypeLeft, Slot: &slot})
 	}()
-	var node *quic.Conn
-	m, err := r.ask(nodeproto.RelayMessage{Type: nodeproto.TypeRedeem, Ticket: ticket, Login: login}, func(m nodeproto.RelayMessage) {
-		if m.Node != nil {
-			node = r.nodes[*m.Node]
-		}
+	var call tunnel.Call
+	m, err := r.ask(question, func(m nodeproto.RelayMessage) {
 		if m.Slot != nil && len(m.Slots) == 1 {
+			call.Session = m.Slots[0].Session
 			slot = *m.Slot
 			r.players[slot] = player{m.Slots[0], c}
 		}
 	})
 	inside()
 	// refuse tells the player why. The server list has no place for it.
-	refuse := func(why string) {
+	refuse := func(code byte, why string) {
 		if login {
 			_ = c.SetDeadline(time.Now().Add(hello))
-			_, _ = c.Write(disconnect(why))
+			if resumable {
+				_, _ = c.Write(append([]byte{code}, why...))
+			} else {
+				_, _ = c.Write(disconnect(why))
+			}
 			_ = c.CloseWrite()
 			_, _ = io.Copy(io.Discard, io.LimitReader(in, 1<<16)) // closing on unread bytes would lose the message
 		}
 	}
 	switch {
 	case err != nil:
-		refuse("The relay cannot reach ModKitsu right now. Try again soon.")
+		refuse(elsewhere, "The relay cannot reach ModKitsu right now. Try again soon.")
 		return
 	case m.Error != "":
-		refuse(m.Error)
+		refuse(refused, m.Error)
 		return
-	case node == nil || m.Server == nil || login && slot == uuid.Nil:
-		refuse("The server's machine is not connected to this relay right now.")
+	case m.Node == nil || m.Server == nil || login && slot == uuid.Nil || resumable != (call.Session != uuid.Nil):
+		refuse(elsewhere, "The server's machine is not connected to this relay right now.")
 		return
 	}
-	s, err := r.open(ctx, node, *m.Server)
-	if err != nil {
-		refuse("The server is not running.")
+	call.Server = *m.Server
+	s, err := r.reach(ctx, *m.Node, m.Ways, call)
+	if errors.Is(err, errNotRunning) {
+		refuse(refused, "The server is not running.")
 		return
+	}
+	if err != nil {
+		refuse(elsewhere, "The server's machine is not connected to this relay right now.")
+		return
+	}
+	if resumable {
+		if _, err := c.Write([]byte{comeIn}); err != nil {
+			_ = s.Close()
+			return
+		}
 	}
 	// What was read ahead goes first.
 	ahead, _ := in.Peek(in.Buffered())
@@ -395,28 +445,4 @@ func (r *relay) arrive(ctx context.Context, raw net.Conn, inside func()) {
 		_ = c.SetDeadline(time.Now().Add(looking))
 	}
 	tunnel.Pipe(c, s)
-}
-
-// open gets a stream to a server through its node.
-func (r *relay) open(ctx context.Context, node *quic.Conn, server uuid.UUID) (tunnel.Stream, error) {
-	ctx, cancel := context.WithTimeout(ctx, hello)
-	defer cancel()
-	raw, err := node.OpenStreamSync(ctx)
-	if err != nil {
-		return tunnel.Stream{}, err
-	}
-	s := tunnel.Stream{Stream: raw}
-	_ = s.SetDeadline(time.Now().Add(hello))
-	answer := []byte{tunnel.NotRunning}
-	if _, err = s.Write(server[:]); err == nil {
-		_, err = io.ReadFull(s, answer)
-	}
-	if err == nil && answer[0] != tunnel.Ready {
-		err = errors.New("not running")
-	}
-	if err != nil {
-		_ = s.Close()
-		return s, err
-	}
-	return s, s.SetDeadline(time.Time{})
 }

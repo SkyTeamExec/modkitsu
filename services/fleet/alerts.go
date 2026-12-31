@@ -92,5 +92,8 @@ func (a *api) watch(ctx context.Context) {
 			slog.ErrorContext(ctx, "invoices", "error", err)
 		}
 		a.metrics.prune(time.Now())
+		if err := a.pruneRelaySamples(ctx); err != nil && ctx.Err() == nil {
+			slog.ErrorContext(ctx, "old relay samples", "error", err)
+		}
 	}
 }

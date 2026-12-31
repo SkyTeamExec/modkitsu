@@ -66,6 +66,11 @@ Built into the `fleet` service and the node agent (`agent/`), which the owner of
 | source-map-js | 1.3.0 | BSD-3-Clause | 2009-2011 Mozilla Foundation and contributors |
 | uqr | 0.1.3 | MIT | Project Nayuki and Anthony Fu |
 
+## Data
+
+The outlines and points of countries (`web/src/lib/globe/world.json`) are made from
+[Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) 5.1.2, which is in the public domain.
+
 ## Artwork
 
 The logo, the mascot, the icons and all illustrations were drawn for ModKitsu. They, and the name,

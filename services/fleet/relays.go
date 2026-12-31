@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,21 +30,36 @@ import (
 const ticketLife = time.Minute // the launcher asks for one for each connection
 
 type relay struct {
-	ID       uuid.UUID  `json:"id"`
-	Name     string     `json:"name"`
-	Region   string     `json:"region"`
-	Address  string     `json:"address"`
-	Version  string     `json:"version"`
-	Draining bool       `json:"draining"`
-	Enrolled bool       `json:"enrolled"`
-	LastSeen *time.Time `json:"last_seen_at" db:"last_seen_at"`
-	Created  time.Time  `json:"created_at" db:"created_at"`
-	Online   bool       `json:"online" db:"-"`
-	Nodes    int        `json:"nodes" db:"-"`
-	Players  int        `json:"players" db:"-"`
+	ID       uuid.UUID     `json:"id"`
+	Name     string        `json:"name"`
+	Country  string        `json:"country"`                          // two letters; empty: not known
+	Fixed    bool          `json:"country_fixed" db:"country_fixed"` // chosen by an admin
+	Address  string        `json:"address"`
+	Version  string        `json:"version"`
+	Draining bool          `json:"draining"`
+	Enrolled bool          `json:"enrolled"`
+	LastSeen *time.Time    `json:"last_seen_at" db:"last_seen_at"`
+	Created  time.Time     `json:"created_at" db:"created_at"`
+	Online   bool          `json:"online" db:"-"`
+	Nodes    int           `json:"nodes" db:"-"`
+	Players  int           `json:"players" db:"-"`
+	Figures  *relayFigures `json:"figures" db:"-"`
+	Peers    []distance    `json:"peers" db:"-"` // relays it is connected to
 }
 
-const relayColumns = "id, name, region, address, version, draining, sign_key IS NOT NULL AS enrolled, last_seen_at, created_at"
+type relayFigures struct {
+	CPU           float64 `json:"cpu_percent"`
+	MemoryMB      int     `json:"memory_mb"`
+	MemoryTotalMB int     `json:"memory_total_mb"`
+	LatencyMS     float64 `json:"latency_ms"` // to ModKitsu; 0: not measured
+}
+
+type distance struct {
+	ID        uuid.UUID `json:"id"`
+	LatencyMS float64   `json:"latency_ms"`
+}
+
+const relayColumns = "id, name, country, country_fixed, address, version, draining, sign_key IS NOT NULL AS enrolled, last_seen_at, created_at"
 
 type ticket struct {
 	server, user uuid.UUID
@@ -59,6 +75,9 @@ type slot struct {
 type relayLink struct {
 	conn  *websocket.Conn
 	nodes map[uuid.UUID]bool // connected to it
+	// country is where it connects from, and figures what it said last; nil: nothing yet.
+	country string
+	figures *nodeproto.Figures
 }
 
 // relayHub is what goes on in the relays now. Relays say it again when they
@@ -72,6 +91,28 @@ type relayHub struct {
 
 func newRelayHub() relayHub {
 	return relayHub{links: map[uuid.UUID]*relayLink{}, tickets: map[string]ticket{}, slots: map[uuid.UUID]slot{}}
+}
+
+// fill adds what a relay does now. It expects the lock of hub.
+func (h *relayHub) fill(r *relay) {
+	r.Peers = []distance{}
+	if l := h.links[r.ID]; l != nil {
+		r.Online, r.Nodes = true, len(l.nodes)
+		if f := l.figures; f != nil {
+			r.Figures = &relayFigures{f.CPUPercent, f.MemoryMB, f.MemoryTotalMB, f.LatencyMS}
+			for id, ms := range f.PeerMS {
+				if h.links[id] != nil {
+					r.Peers = append(r.Peers, distance{id, bounded(ms, 60_000)})
+				}
+			}
+			slices.SortFunc(r.Peers, func(x, y distance) int { return slices.Compare(x.ID[:], y.ID[:]) })
+		}
+	}
+	for _, s := range h.slots {
+		if s.relay == r.ID {
+			r.Players++
+		}
+	}
 }
 
 // kick ends the connections of the players that match.
@@ -147,8 +188,32 @@ func (a *api) tellRelayed(ctx context.Context, nodes ...uuid.UUID) {
 	}
 }
 
+// tellPeers names all relays to each connected one, or to those given.
+func (a *api) tellPeers(ctx context.Context, relays ...uuid.UUID) {
+	ctx = context.WithoutCancel(ctx)
+	rows, _ := a.pool.Query(ctx, "SELECT id, address, pin FROM relays WHERE sign_key IS NOT NULL ORDER BY id")
+	all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[nodeproto.Relay])
+	if err != nil {
+		slog.ErrorContext(ctx, "relays not told of each other", "error", err)
+		return
+	}
+	a.hub.mu.Lock()
+	defer a.hub.mu.Unlock()
+	for id, l := range a.hub.relays.links {
+		if len(relays) == 0 || slices.Contains(relays, id) {
+			go tellRelay(l.conn, nodeproto.RelayMessage{Type: nodeproto.TypePeers, Peers: all})
+		}
+	}
+}
+
+// entry is a relay to join through, and how far the server is behind it.
+type entry struct {
+	nodeproto.Relay
+	OnwardMS float64 `json:"onward_ms"`
+}
+
 // joinServer gives whoever may play a ticket and the relays to use it at, the
-// least busy first.
+// least busy first. The launcher adds its own way to each and takes the shortest.
 func (a *api) joinServer(w http.ResponseWriter, r *http.Request) error {
 	s, err := a.myServer(r, permJoin)
 	if err != nil {
@@ -158,7 +223,11 @@ func (a *api) joinServer(w http.ResponseWriter, r *http.Request) error {
 		return httpx.Conflict("relay_off", "this server does not use the relay; join it at its address")
 	}
 	rows, _ := a.pool.Query(r.Context(), "SELECT id, address, pin FROM relays WHERE sign_key IS NOT NULL AND NOT draining ORDER BY id")
-	relays, err := pgx.CollectRows(rows, pgx.RowToStructByPos[nodeproto.Relay])
+	all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[nodeproto.Relay])
+	if err != nil {
+		return err
+	}
+	draining, err := a.draining(r.Context())
 	if err != nil {
 		return err
 	}
@@ -174,11 +243,16 @@ func (a *api) joinServer(w http.ResponseWriter, r *http.Request) error {
 	for _, s := range h.slots {
 		players[s.relay]++
 	}
-	relays = slices.DeleteFunc(relays, func(x nodeproto.Relay) bool { return h.links[x.ID] == nil || !h.links[x.ID].nodes[s.NodeID] })
+	var relays []entry
+	for _, x := range all {
+		if ways, ms := h.ways(x.ID, s.NodeID, draining); len(ways) > 0 {
+			relays = append(relays, entry{x, ms})
+		}
+	}
 	if len(relays) == 0 {
 		return httpx.Conflict("not_connected", "the server is not connected to a relay right now")
 	}
-	slices.SortStableFunc(relays, func(x, y nodeproto.Relay) int { return players[x.ID] - players[y.ID] })
+	slices.SortStableFunc(relays, func(x, y entry) int { return players[x.ID] - players[y.ID] })
 	for k, t := range h.tickets {
 		if time.Now().After(t.until) {
 			delete(h.tickets, k)
@@ -218,9 +292,20 @@ func (a *api) redeem(ctx context.Context, relay uuid.UUID, m nodeproto.RelayMess
 	if !slices.Contains(may, permJoin) {
 		return nodeproto.RelayMessage{Error: staleTicket}, nil
 	}
-	out = nodeproto.RelayMessage{Node: &s.node, Server: &t.server}
+	draining, err := a.draining(ctx)
+	if err != nil {
+		return out, err
+	}
+	a.hub.mu.Lock()
+	ways, _ := a.hub.relays.ways(relay, s.node, draining)
+	a.hub.mu.Unlock()
+	out = nodeproto.RelayMessage{Node: &s.node, Server: &t.server, Ways: ways}
 	if !m.Login {
 		return out, nil
+	}
+	if m.Session != nil {
+		// Of this user only: knowing the session of somebody else is worth nothing.
+		s.Session = uuid.NewSHA1(t.user, m.Session[:])
 	}
 	p, err := planOf(ctx, a.pool, s.owner)
 	if err != nil {
@@ -231,6 +316,14 @@ func (a *api) redeem(ctx context.Context, relay uuid.UUID, m nodeproto.RelayMess
 	}
 	a.hub.mu.Lock()
 	defer a.hub.mu.Unlock()
+	if s.Session != uuid.Nil {
+		// They come back over another way, so the place they had is this one.
+		for k, old := range a.hub.relays.slots {
+			if old.Session == s.Session && old.Server == s.Server {
+				a.hub.dropSlot(k, old)
+			}
+		}
+	}
 	if limit := p.Limits.RelayPlayers; limit != nil {
 		have := 0
 		for _, other := range a.hub.relays.slots {
@@ -247,6 +340,20 @@ func (a *api) redeem(ctx context.Context, relay uuid.UUID, m nodeproto.RelayMess
 	return out, nil
 }
 
+// dropSlot expects the lock.
+func (h *hub) dropSlot(k uuid.UUID, s slot) {
+	delete(h.relays.slots, k)
+	if l := h.relays.links[s.relay]; l != nil {
+		go tellRelay(l.conn, nodeproto.RelayMessage{Type: nodeproto.TypeDrop, Slots: []nodeproto.Slot{s.Slot}})
+	}
+}
+
+// deaf is how long a relay may be silent: shorter than a node, as players wait for
+// another way.
+const deaf = 15 * time.Second
+
+var countryCode = regexp.MustCompile(`^[A-Z]{2}$`)
+
 // serveRelay is the endpoint a relay keeps open.
 func (a *api) serveRelay(w http.ResponseWriter, r *http.Request) error {
 	c, err := websocket.Accept(w, r, nil)
@@ -256,7 +363,11 @@ func (a *api) serveRelay(w http.ResponseWriter, r *http.Request) error {
 	defer func() { _ = c.CloseNow() }()
 	c.SetReadLimit(4 << 20)
 	ctx := context.WithoutCancel(r.Context())
-	id, err := a.signInRelay(ctx, c)
+	country := r.Header.Get("CF-IPCountry")
+	if !countryCode.MatchString(country) || country == "XX" { // not known
+		country = ""
+	}
+	id, err := a.signInRelay(ctx, c, country)
 	if err != nil {
 		slog.InfoContext(ctx, "relay refused", "error", err)
 		_ = c.Close(websocket.StatusPolicyViolation, "not signed in")
@@ -269,9 +380,10 @@ func (a *api) serveRelay(w http.ResponseWriter, r *http.Request) error {
 			a.hub.forgetRelay(id)
 		}
 	}()
+	a.tellPeers(ctx, id)
 	for {
 		var m nodeproto.RelayMessage
-		read, cancel := context.WithTimeout(ctx, silence)
+		read, cancel := context.WithTimeout(ctx, deaf)
 		err := wsjson.Read(read, c, &m)
 		cancel()
 		if err != nil {
@@ -285,6 +397,11 @@ func (a *api) serveRelay(w http.ResponseWriter, r *http.Request) error {
 			} else if tag.RowsAffected() == 0 {
 				_ = c.Close(nodeproto.RevokedStatus, "removed")
 				return nil
+			}
+			if m.Figures != nil {
+				if err := a.measured(ctx, id, *m.Figures); err != nil {
+					slog.ErrorContext(ctx, "relay figures", "error", err)
+				}
 			}
 		case m.Type == nodeproto.TypeNode:
 			go a.answerRelay(ctx, c, m, func(ctx context.Context) (out nodeproto.RelayMessage, err error) {
@@ -332,6 +449,17 @@ func (h *hub) forgetRelay(id uuid.UUID) {
 	}
 }
 
+// elsewhere says that a player went on over another relay since held was given; ids
+// of slots grow with time. It expects the lock.
+func (h *relayHub) elsewhere(held nodeproto.Slot) bool {
+	for _, s := range h.slots {
+		if held.Session != uuid.Nil && s.Session == held.Session && s.Server == held.Server && slices.Compare(s.ID[:], held.ID[:]) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *api) answerRelay(ctx context.Context, c *websocket.Conn, m nodeproto.RelayMessage, find func(context.Context) (nodeproto.RelayMessage, error)) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -346,7 +474,7 @@ func (a *api) answerRelay(ctx context.Context, c *websocket.Conn, m nodeproto.Re
 	}
 }
 
-func (a *api) signInRelay(ctx context.Context, c *websocket.Conn) (id uuid.UUID, err error) {
+func (a *api) signInRelay(ctx context.Context, c *websocket.Conn, country string) (id uuid.UUID, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	nonce := make([]byte, 32)
@@ -374,7 +502,8 @@ func (a *api) signInRelay(ctx context.Context, c *websocket.Conn) (id uuid.UUID,
 	if !nodeproto.VerifyRelay(key, id, nonce, m.Signature) {
 		return id, errors.New("wrong signature")
 	}
-	if _, err := a.pool.Exec(ctx, "UPDATE relays SET version = $2, last_seen_at = now() WHERE id = $1", id, m.Version); err != nil {
+	if _, err := a.pool.Exec(ctx, `UPDATE relays SET version = $2, last_seen_at = now(),
+		country = CASE WHEN country_fixed OR $3::text = '' THEN country ELSE $3 END WHERE id = $1`, id, m.Version, country); err != nil {
 		return id, err
 	}
 	// What it still carries; servers that are gone meanwhile are dropped.
@@ -398,14 +527,14 @@ func (a *api) signInRelay(ctx context.Context, c *websocket.Conn) (id uuid.UUID,
 	a.hub.mu.Lock()
 	old := a.hub.relays.links[id]
 	a.hub.forgetRelay(id)
-	link := &relayLink{conn: c, nodes: map[uuid.UUID]bool{}}
+	link := &relayLink{conn: c, nodes: map[uuid.UUID]bool{}, country: country}
 	for _, n := range nodes {
 		link.nodes[n] = true
 	}
 	var stale []nodeproto.Slot
 	for _, held := range m.Slots {
 		s, ok := known[held.Server]
-		if !ok {
+		if !ok || a.hub.relays.elsewhere(held) {
 			stale = append(stale, held)
 			continue
 		}
@@ -455,6 +584,7 @@ func (a *api) enrollRelay(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	a.tellRelayed(r.Context())
+	a.tellPeers(r.Context())
 	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"relay_id": id})
 	return nil
 }
@@ -469,14 +599,7 @@ func (a *api) listRelays(w http.ResponseWriter, r *http.Request) error {
 	a.hub.mu.Lock()
 	defer a.hub.mu.Unlock()
 	for i := range items {
-		if l := a.hub.relays.links[items[i].ID]; l != nil {
-			items[i].Online, items[i].Nodes = true, len(l.nodes)
-		}
-		for _, s := range a.hub.relays.slots {
-			if s.relay == items[i].ID {
-				items[i].Players++
-			}
-		}
+		a.hub.relays.fill(&items[i])
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": items, "next_cursor": nil})
 	return nil
@@ -484,7 +607,7 @@ func (a *api) listRelays(w http.ResponseWriter, r *http.Request) error {
 
 type relayInput struct {
 	Name     *string `json:"name"`
-	Region   *string `json:"region"`
+	Country  *string `json:"country"` // empty: where it connects from
 	Address  *string `json:"address"`
 	Draining *bool   `json:"draining"`
 }
@@ -496,8 +619,8 @@ func (in *relayInput) check() error {
 			return httpx.Invalid("invalid_name", "name must be 1 to 60 characters")
 		}
 	}
-	if in.Region != nil && !text(*in.Region, 0, 60) {
-		return httpx.Invalid("invalid_region", "region is at most 60 characters")
+	if in.Country != nil && *in.Country != "" && !countryCode.MatchString(*in.Country) {
+		return httpx.Invalid("invalid_country", "country is two letters, such as ID")
 	}
 	if in.Address != nil {
 		host, port, err := net.SplitHostPort(strings.TrimSpace(*in.Address))
@@ -531,8 +654,8 @@ func (a *api) createRelay(w http.ResponseWriter, r *http.Request) error {
 	hash := sha256.Sum256([]byte(token))
 	ctx := r.Context()
 	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO relays (id, name, region, address, token_hash, token_until)
-			VALUES ($1, $2, coalesce($3, ''), $4, $5, now() + interval '1 hour')`, id, in.Name, in.Region, in.Address, hash[:]); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO relays (id, name, country, country_fixed, address, token_hash, token_until)
+			VALUES ($1, $2, coalesce($3, ''), coalesce($3, '') <> '', $4, $5, now() + interval '1 hour')`, id, in.Name, in.Country, in.Address, hash[:]); err != nil {
 			return err
 		}
 		return audit(ctx, tx, caller(r).UserID, "relay.create", id, nil)
@@ -557,9 +680,16 @@ func (a *api) patchRelay(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
+	seen := "" // where it connects from, if it is connected
+	a.hub.mu.Lock()
+	if l := a.hub.relays.links[id]; l != nil {
+		seen = l.country
+	}
+	a.hub.mu.Unlock()
 	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE relays SET name = coalesce($2, name), region = coalesce($3, region),
-			address = coalesce($4, address), draining = coalesce($5, draining) WHERE id = $1`, id, in.Name, in.Region, in.Address, in.Draining)
+		tag, err := tx.Exec(ctx, `UPDATE relays SET name = coalesce($2, name),
+			country = CASE $3::text WHEN '' THEN $6 ELSE coalesce($3, country) END, country_fixed = coalesce($3 <> '', country_fixed),
+			address = coalesce($4, address), draining = coalesce($5, draining) WHERE id = $1`, id, in.Name, in.Country, in.Address, in.Draining, seen)
 		if err != nil {
 			return err
 		}
@@ -573,6 +703,7 @@ func (a *api) patchRelay(w http.ResponseWriter, r *http.Request) error {
 	}
 	if in.Address != nil {
 		a.tellRelayed(ctx)
+		a.tellPeers(ctx)
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
@@ -605,6 +736,7 @@ func (a *api) deleteRelay(w http.ResponseWriter, r *http.Request) error {
 		go func() { _ = l.conn.Close(nodeproto.RevokedStatus, "removed") }()
 	}
 	a.tellRelayed(ctx)
+	a.tellPeers(ctx)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

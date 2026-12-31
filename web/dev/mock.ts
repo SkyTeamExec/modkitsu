@@ -1640,6 +1640,7 @@ function fleet(): Fleet {
 			error: 'The server stopped by itself three times in a row. Its console says why.'
 		})
 	];
+	const relayIds = Array.from({ length: 4 }, newId);
 	const limits = { nodes: 1, servers: 2, relay_players: 10 };
 	const plan = (name: string, description: string, more: Partial<Schemas['fleetPlan']>) => ({
 		...{ id: newId(), name, description, limits, is_default: false, active: true },
@@ -1694,12 +1695,26 @@ function fleet(): Fleet {
 		),
 		listeners: new Map(),
 		relays: [
-			{
-				...{ id: newId(), name: 'Jakarta', region: 'Indonesia', address: 'relay.example.net:25560' },
-				...{ version: '1', draining: false, enrolled: true, online: true, nodes: 1, players: 3 },
-				...{ last_seen_at: now(), created_at: now() }
-			}
-		],
+			['Jakarta', 'ID', 3],
+			['Singapore', 'SG', 1],
+			['Frankfurt', 'DE', 2],
+			['Virginia', 'US', 0]
+		].map(([name, country, players], i, all) => ({
+			...{ id: relayIds[i]!, name: String(name), country: String(country), country_fixed: i === 3 },
+			...{ address: `${String(country).toLowerCase()}.relay.example.net:25560`, version: '1' },
+			...{ draining: false, enrolled: true, online: i < 3, nodes: i < 3 ? 1 : 0, players: Number(players) },
+			figures:
+				i < 3
+					? { cpu_percent: 7 + i * 4, memory_mb: 310 + i * 60, memory_total_mb: 960, latency_ms: 14 + i * 71 }
+					: null,
+			peers:
+				i < 3
+					? all
+							.slice(0, 3)
+							.flatMap((_, n) => (n === i ? [] : [{ id: relayIds[n]!, latency_ms: 12 + (n + i) * 58 }]))
+					: [],
+			...{ last_seen_at: i < 3 ? now() : days(-2), created_at: days(-40 + i * 9) }
+		})),
 		holders: [maple, rowan].map((u, i) => ({
 			...{ user_id: u.id, plan_id: plans[1]!.id, plan: 'Village' },
 			...{ given_at: days(-24 + i * 12), expires_at: days(6 + i * 12) }
@@ -2200,9 +2215,46 @@ on('PATCH', '/v1/admin/fleet/plans/{id}', (call) => {
 	);
 });
 on('GET', '/v1/admin/fleet/relays', (call) => all(run(call).relays));
+on('GET', '/v1/admin/fleet/relays/{id}', (call) => {
+	const node = run(call).nodes[0]!;
+	const relay = one((f) => f.relays, call);
+	const node_list = relay.online
+		? [{ id: node.id, name: node.name, latency_ms: relay.figures!.latency_ms / 2 }]
+		: [];
+	return { ...relay, node_list };
+});
+on('GET', '/v1/admin/fleet/relays/{id}/metrics', (call) => {
+	const relay = one((f) => f.relays, call);
+	const [step, count] = { '1h': [60, 60], '24h': [300, 288], '7d': [1800, 336], '30d': [7200, 360] }[
+		call.query.get('range') ?? '1h'
+	]!;
+	const wave = (i: number, over: number) => 1 + 0.6 * Math.sin(i / over) + (i % 5) / 20;
+	const items = Array.from({ length: relay.enrolled ? count! : 0 }, (_, i) => ({
+		at: new Date(Date.now() - (count! - 1 - i) * step! * 1000).toISOString(),
+		...{ cpu_percent: 9 * wave(i, 17), memory_mb: 320 + 30 * wave(i, 60), players: 3 * wave(i, 23) },
+		...{ received_bytes: 140_000 * wave(i, 23), sent_bytes: 150_000 * wave(i, 23) },
+		latency_ms: i % 90 === 40 ? null : 14 * wave(i, 31)
+	}));
+	const sum = (key: 'received_bytes' | 'sent_bytes') =>
+		Math.round(items.reduce((all, s) => all + s[key] * step!, 0));
+	return {
+		...{ items, next_cursor: null, step_seconds: step! },
+		...{ received_total: sum('received_bytes'), sent_total: sum('sent_bytes') }
+	};
+});
 on('POST', '/v1/admin/fleet/relays', (call) => {
 	const made = {
-		...{ id: newId(), region: '', ...call.body, version: '', draining: false, enrolled: false },
+		...{
+			id: newId(),
+			country: '',
+			country_fixed: !!call.body.country,
+			figures: null,
+			peers: [],
+			...call.body,
+			version: '',
+			draining: false,
+			enrolled: false
+		},
 		...{ online: false, nodes: 0, players: 0, last_seen_at: null, created_at: now() }
 	} as Items<'/v1/admin/fleet/relays'>;
 	run(call).relays.push(made);

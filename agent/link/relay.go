@@ -5,12 +5,9 @@ package link
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
+	"encoding/binary"
 	"errors"
-	"io"
 	"log/slog"
-	"math"
 	"net"
 	"slices"
 	"strconv"
@@ -18,7 +15,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/quic-go/quic-go"
 
 	"github.com/UnknowUser0/modkitsu/platform/nodeproto"
 	"github.com/UnknowUser0/modkitsu/platform/tunnel"
@@ -28,6 +24,13 @@ type relays struct {
 	mu      sync.Mutex
 	servers []uuid.UUID
 	open    map[nodeproto.Relay]context.CancelFunc
+	// The players who came with a session, and which of the ways they took is the latest.
+	sessions map[tunnel.Call]*held
+}
+
+type held struct {
+	*tunnel.Session
+	turn int
 }
 
 // relay makes the tunnels those that ModKitsu named, and leaves the ones that stay.
@@ -49,26 +52,7 @@ func (c *Client) relay(ctx context.Context, now nodeproto.Relayed) {
 		if r.open[to] == nil {
 			tunnels, stop := context.WithCancel(ctx)
 			r.open[to] = stop
-			go c.keepRelay(tunnels, to)
-		}
-	}
-}
-
-func (c *Client) keepRelay(ctx context.Context, to nodeproto.Relay) {
-	for attempt := 0; ; attempt++ {
-		started := time.Now()
-		err := c.tunnel(ctx, to)
-		if ctx.Err() != nil {
-			return
-		}
-		slog.WarnContext(ctx, "relay lost", "relay", to.Address, "error", err)
-		if time.Since(started) > time.Minute {
-			attempt = 0
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(min(time.Duration(math.Pow(2, float64(min(attempt, 10))))*time.Second, time.Minute)):
+			go tunnel.Keep(tunnels, to.Address, func(ctx context.Context) error { return c.tunnel(ctx, to) })
 		}
 	}
 }
@@ -78,16 +62,7 @@ func (c *Client) tunnel(ctx context.Context, to nodeproto.Relay) error {
 	if err != nil {
 		return err
 	}
-	conn, err := quic.DialAddr(ctx, to.Address, &tls.Config{MinVersion: tls.VersionTLS13, NextProtos: []string{tunnel.ALPN},
-		Certificates: []tls.Certificate{me},
-		// Not less strict: exactly the one certificate that ModKitsu named is right.
-		InsecureSkipVerify: true, //nolint:gosec // VerifyPeerCertificate below
-		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-			if len(raw) == 0 || nodeproto.Pin(raw[0]) != to.Pin {
-				return errors.New("this is not the relay ModKitsu named")
-			}
-			return nil
-		}}, tunnel.Config())
+	conn, err := tunnel.Dial(ctx, to.Address, to.Pin, tunnel.ALPN, me)
 	if err != nil {
 		return err
 	}
@@ -102,28 +77,99 @@ func (c *Client) tunnel(ctx context.Context, to nodeproto.Relay) error {
 	}
 }
 
+// away is how long a player's connection to the server is kept for when they come back
+// over another relay. Minecraft itself gives up after 30 seconds of silence.
+const away = 30 * time.Second
+
 // player connects one stream to the server it names.
 func (c *Client) player(ctx context.Context, s tunnel.Stream) {
+	defer func() { _ = s.Close() }()
 	_ = s.SetDeadline(time.Now().Add(10 * time.Second))
-	var id uuid.UUID
-	if _, err := io.ReadFull(s, id[:]); err != nil {
-		_ = s.Close()
+	var call tunnel.Call
+	if err := binary.Read(s, binary.BigEndian, &call); err != nil {
 		return
 	}
-	server, err := c.local(ctx, id)
-	answer := tunnel.Ready
-	if err != nil {
-		answer = tunnel.NotRunning
+	if call.Session != uuid.Nil {
+		c.resume(ctx, s, call)
+		return
 	}
-	if _, wrote := s.Write([]byte{answer}); wrote != nil || err != nil {
-		_ = s.Close()
+	server, err := c.local(ctx, call.Server)
+	if err != nil {
+		_, _ = s.Write([]byte{tunnel.NotRunning})
+		return
+	}
+	defer func() { _ = server.Close() }()
+	if _, err := s.Write([]byte{tunnel.Ready}); err != nil {
+		return
+	}
+	_ = s.SetDeadline(time.Time{})
+	tunnel.Pipe(server, s)
+}
+
+// resume goes on with a session, or begins it.
+func (c *Client) resume(ctx context.Context, way tunnel.Stream, call tunnel.Call) {
+	r := &c.relays
+	r.mu.Lock()
+	known := r.sessions[call] != nil
+	r.mu.Unlock()
+	var server *net.TCPConn
+	if !known {
+		var err error
+		if server, err = c.local(ctx, call.Server); err != nil {
+			_, _ = way.Write([]byte{tunnel.NotRunning})
+			return
+		}
+	}
+	greeting := tunnel.Greeting{}
+	_, err := way.Write([]byte{tunnel.Ready})
+	if err == nil {
+		greeting, err = tunnel.ReadGreeting(way)
+	}
+
+	if err != nil { // another way was faster
 		if server != nil {
 			_ = server.Close()
 		}
 		return
 	}
-	_ = s.SetDeadline(time.Time{})
-	tunnel.Pipe(server, s)
+	r.mu.Lock()
+	h := r.sessions[call]
+	if h == nil && server != nil && greeting.Fresh() {
+		h = &held{Session: tunnel.NewSession(server)}
+		server = nil
+		if r.sessions == nil {
+			r.sessions = map[tunnel.Call]*held{}
+		}
+		r.sessions[call] = h
+	}
+	turn := 0
+	if h != nil {
+		h.turn++
+		turn = h.turn
+	}
+	r.mu.Unlock()
+	if server != nil {
+		_ = server.Close()
+	}
+	if h == nil {
+		_ = tunnel.Refuse(way)
+		return
+	}
+	err = h.Answer(way, greeting)
+	forget := func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if h.turn == turn { // nobody came back since
+			delete(r.sessions, call)
+			h.Close()
+		}
+	}
+	if h.Done() {
+		forget()
+		return
+	}
+	slog.InfoContext(ctx, "player lost their way", "server", call.Server, "error", err)
+	time.AfterFunc(away, forget)
 }
 
 // local connects to a server on this machine, if it is one that uses the relay.

@@ -2,6 +2,7 @@
 // the same origin, so the session cookie goes along.
 import { loaderName } from './tags.ts';
 import { refreshAll } from '$app/navigation';
+import { country } from '#lib/payouts.ts';
 import { toast } from '#lib/toast.svelte.ts';
 
 export const TWO_FACTOR =
@@ -101,6 +102,13 @@ export const watch = (seconds: number) => () => {
 	}, seconds * 1000);
 	return () => clearInterval(timer);
 };
+
+/** Where a relay is, from its two letters. */
+export const whereabouts = (code: string) => (code ? country(code) : 'Country not known yet');
+
+/** A round trip. 0 stands for one that was not measured. */
+export const millis = (ms: number) =>
+	ms ? `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms` : 'Not measured yet';
 
 export const size = (bytes: number) => {
 	const units = ['B', 'KB', 'MB', 'GB', 'TB'];

@@ -1,5 +1,5 @@
 <script lang="ts">
-	// One figure over the last hour. The line says how it went; the words say it to
+	// One figure over time. The line says how it went; the words say it to
 	// everyone, so nothing depends on seeing or hovering the line.
 	type Props = {
 		title: string;
@@ -7,8 +7,9 @@
 		/** The top of the scale, if there is a natural one. */ limit?: number;
 		say: (value: number) => string;
 		/** What it comes to beside the line, such as a total. */ note?: string;
+		/** Seconds between two samples. */ step?: number;
 	};
-	let { title, points, limit, say, note }: Props = $props();
+	let { title, points, limit, say, note, step = 10 }: Props = $props();
 	const W = 300;
 	const H = 80;
 	let at = $state<number | null>(null);
@@ -19,12 +20,13 @@
 	let xy = $derived(
 		points.map((p) => [((Date.parse(p.at) - first) / span) * W, H - (p.value / top) * (H - 4) - 1] as const)
 	);
-	// Samples come every ten seconds; a longer silence is a gap, not a slope.
+	// A silence of some samples is a gap, not a slope.
+	let gap = $derived(Math.max(step * 2.5, 60) * 1000);
 	let line = $derived(
 		xy
 			.map(([x, y], i) => {
-				const gap = i > 0 && Date.parse(points[i]!.at) - Date.parse(points[i - 1]!.at) > 60_000;
-				return `${i === 0 || gap ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
+				const apart = i > 0 && Date.parse(points[i]!.at) - Date.parse(points[i - 1]!.at) > gap;
+				return `${i === 0 || apart ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
 			})
 			.join('')
 	);
@@ -34,7 +36,11 @@
 			: ''
 	);
 	let shown = $derived(points[at ?? points.length - 1] ?? points.at(-1));
-	const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+	const clock = (iso: string) =>
+		new Date(iso).toLocaleString([], {
+			...(span > 20 * 3600_000 && { day: 'numeric', month: 'short' }),
+			...{ hour: '2-digit', minute: '2-digit' }
+		});
 
 	function point(e: PointerEvent & { currentTarget: SVGElement }) {
 		const box = e.currentTarget.getBoundingClientRect();
@@ -49,7 +55,9 @@
 		{#if shown}
 			<p>
 				<strong>{say(shown.value)}</strong>
-				<span class="muted">{at === null ? 'now' : clock(shown.at)}, highest {say(highest)}</span>
+				<span class="muted">
+					{at === null ? (step > 60 ? 'lately' : 'now') : clock(shown.at)}, highest {say(highest)}
+				</span>
 			</p>
 		{:else}
 			<p class="muted">Nothing measured yet.</p>

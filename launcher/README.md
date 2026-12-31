@@ -58,7 +58,7 @@ On Linux this needs `libayatana-appindicator` (the `.deb` asks for it). A deskto
 **Servers** shows the servers and nodes of the account, with the pages of the site. **Join** there takes an instance that
 fits the server, or makes one, and starts the game on that server. If the server is behind a relay, the launcher asks
 ModKitsu for a ticket and opens a door on `127.0.0.1` that leads there for as long as the game runs
-(`core/src/relay.rs`). Other programs on the computer can use that door meanwhile.
+(`core/src/relay.rs`). It enters at the fastest relay, and goes on over another one when that is gone. Other programs on the computer can use that door meanwhile.
 
 ## Playing offline
 

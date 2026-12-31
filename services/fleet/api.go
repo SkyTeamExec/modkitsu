@@ -98,6 +98,8 @@ func (a *api) routes() []route {
 		{"GET /v1/relay", nil, a.serveRelay},
 		{"GET /v1/admin/fleet/relays", admin, a.listRelays},
 		{"POST /v1/admin/fleet/relays", admin, a.createRelay},
+		{"GET /v1/admin/fleet/relays/{id}", admin, a.getRelay},
+		{"GET /v1/admin/fleet/relays/{id}/metrics", admin, a.relayMetrics},
 		{"PATCH /v1/admin/fleet/relays/{id}", admin, a.patchRelay},
 		{"DELETE /v1/admin/fleet/relays/{id}", admin, a.deleteRelay},
 		{"GET /agent.sh", nil, a.getInstaller},

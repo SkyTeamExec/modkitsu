@@ -4,13 +4,12 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import Pager from '#lib/components/Pager.svelte';
 	import Ranking from '#lib/components/Ranking.svelte';
+	import Switch from '#lib/components/Switch.svelte';
 	import Types from '#lib/components/Types.svelte';
 	import { TYPES, type ProjectType } from '#lib/content.ts';
-	import { glide } from '#lib/motion.ts';
 
 	let { data } = $props();
 	let what = $derived(data.type ? TYPES[data.type as ProjectType].many.toLowerCase() : 'projects');
-	const slide = glide();
 	const link = (change: Record<string, string>) => {
 		const now = { period: data.all ? 'all' : '', type: data.type, ...change };
 		const pairs = Object.entries(now).filter(([, value]) => value);
@@ -33,18 +32,13 @@
 					: `The most downloaded ${what} of the last seven days. The list changes every day.`}
 			</p>
 		</div>
-		<nav aria-label="Period">
-			{#each [['', 'This week'], ['all', 'All time']] as [period, label] (period)}
-				{const on = $derived(data.all === !!period)}
-				<a
-					href={link({ period: period! })}
-					aria-current={on ? 'true' : undefined}
-					data-sveltekit-reset="false"
-				>
-					{#if on}<span {@attach slide}></span>{/if}{label}
-				</a>
-			{/each}
-		</nav>
+		<Switch
+			label="Period"
+			options={[
+				[link({ period: '' }), 'This week', !data.all],
+				[link({ period: 'all' }), 'All time', data.all]
+			]}
+		/>
 	</div>
 	<Types type={data.type} href={(type) => link({ type })} />
 	<h2 class="visually-hidden">Ranking</h2>
@@ -69,34 +63,5 @@
 	.head {
 		align-items: end;
 		justify-content: space-between;
-	}
-	nav {
-		display: flex;
-		padding: 0.25rem;
-		border: 1px solid var(--line);
-		border-radius: 0.9rem;
-		background: var(--panel);
-	}
-	nav a {
-		position: relative;
-		isolation: isolate;
-		display: grid;
-		place-items: center;
-		min-height: 2.5rem;
-		padding: 0 1rem;
-		color: inherit;
-		text-decoration: none;
-	}
-	nav [aria-current] {
-		color: var(--on-accent);
-		font-weight: 500;
-	}
-	span {
-		position: absolute;
-		z-index: -1;
-		inset: 0;
-		border-radius: 0.65rem;
-		background: var(--accent);
-		transform-origin: 0 0;
 	}
 </style>

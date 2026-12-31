@@ -19,13 +19,13 @@ import (
 	"os/user"
 	"runtime"
 	"strconv"
-	"strings"
 	"syscall"
 	"time"
 
 	"github.com/UnknowUser0/modkitsu/agent/host"
 	"github.com/UnknowUser0/modkitsu/agent/link"
 	"github.com/UnknowUser0/modkitsu/agent/update"
+	"github.com/UnknowUser0/modkitsu/platform/machine"
 	"github.com/UnknowUser0/modkitsu/platform/nodeproto"
 )
 
@@ -171,20 +171,5 @@ func helper(ctx context.Context, socket string) error {
 
 func hello(node host.Node) nodeproto.Hello {
 	return nodeproto.Hello{Version: update.Version, OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(),
-		MemoryMB: memory("MemTotal:"), Runtimes: node.Runtimes()}
-}
-
-// memory reads one figure of /proc/meminfo, in MB.
-func memory(name string) int {
-	b, err := os.ReadFile("/proc/meminfo")
-	if err != nil {
-		return 0
-	}
-	for line := range strings.Lines(string(b)) {
-		if f := strings.Fields(line); len(f) > 1 && f[0] == name {
-			kb, _ := strconv.Atoi(f[1])
-			return kb / 1024
-		}
-	}
-	return 0
+		MemoryMB: machine.Memory("MemTotal:"), Runtimes: node.Runtimes()}
 }

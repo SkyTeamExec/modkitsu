@@ -3,7 +3,7 @@
 use std::{
     process::Command,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
     },
     time::Duration,
@@ -21,8 +21,8 @@ use tokio_native_tls::{TlsAcceptor, native_tls};
 mod common;
 use common::{Answer, ok, serve, status};
 
-/// A relay that hears a ticket and then repeats what it is told, until "bye". Returns its address and its pin.
-async fn relay() -> (String, String) {
+/// What a relay shows, and its pin.
+fn identity() -> (TlsAcceptor, String) {
     let dir = tempfile::tempdir().unwrap();
     // Made here, so that no key lies in the repository. The same kind as relay/main.go makes.
     let openssl = |words: &str| {
@@ -45,7 +45,15 @@ async fn relay() -> (String, String) {
     let pin = Sha256::digest(certificate.to_der().unwrap());
     let pin = pin.iter().map(|b| format!("{b:02x}")).collect();
     let identity = native_tls::Identity::from_pkcs12(&read("id.p12"), "x").unwrap();
-    let acceptor = TlsAcceptor::from(native_tls::TlsAcceptor::new(identity).unwrap());
+    (
+        TlsAcceptor::from(native_tls::TlsAcceptor::new(identity).unwrap()),
+        pin,
+    )
+}
+
+/// A relay that hears a ticket and then repeats what it is told, until "bye". Returns its address and its pin.
+async fn relay() -> (String, String) {
+    let (acceptor, pin) = identity();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap().to_string();
     tokio::spawn(async move {
@@ -145,6 +153,108 @@ async fn every_connection_brings_a_ticket_of_its_own() {
     })
     .await;
     assert_eq!(given.load(Ordering::SeqCst), 4);
+}
+
+/// What a node remembers of a player: see platform/tunnel/session.go, which it is a small version of.
+#[derive(Default)]
+struct Node {
+    heard: Vec<u8>,
+    /// Of what was heard, how much the launcher has back.
+    returned: usize,
+    ways: Vec<String>,
+}
+
+/// A relay with a node behind it that says everything again, and breaks each way after `most` bytes.
+async fn breaking(most: usize) -> (String, String, Arc<Mutex<Node>>) {
+    let (acceptor, pin) = identity();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    let node = Arc::new(Mutex::new(Node::default()));
+    let kept = node.clone();
+    tokio::spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (acceptor, node) = (acceptor.clone(), kept.clone());
+            tokio::spawn(async move {
+                let mut way = acceptor.accept(stream).await.ok()?;
+                let mut line = Vec::new();
+                while !line.ends_with(b"\n") {
+                    line.push(way.read_u8().await.ok()?);
+                }
+                way.write_u8(0).await.ok()?;
+                let received = way.read_u64().await.ok()? as usize;
+                let _oldest = way.read_u64().await.ok()?;
+                let have = {
+                    let mut node = node.lock().unwrap();
+                    node.ways.push(String::from_utf8(line).unwrap().trim().to_owned());
+                    assert!(received >= node.returned && received <= node.heard.len());
+                    node.returned = received;
+                    node.heard.len()
+                };
+                way.write_u8(0).await.ok()?;
+                way.write_u64(have as u64).await.ok()?;
+                let (mut at, mut passed) = (received, 0);
+                loop {
+                    let again = node.lock().unwrap().heard[at..].to_vec();
+                    if !again.is_empty() {
+                        way.write_u8(0).await.ok()?;
+                        way.write_u32(again.len() as u32).await.ok()?;
+                        way.write_all(&again).await.ok()?;
+                        at += again.len();
+                    }
+                    let kind = way.read_u8().await.ok()?;
+                    let mut data = vec![0; way.read_u32().await.ok()? as usize];
+                    way.read_exact(&mut data).await.ok()?;
+                    passed += data.len();
+                    if passed > most {
+                        return None::<()>; // without having taken this one
+                    }
+                    match kind {
+                        0 => {
+                            node.lock().unwrap().heard.extend(data);
+                            let have = node.lock().unwrap().heard.len() as u64;
+                            way.write_u8(1).await.ok()?;
+                            way.write_u32(8).await.ok()?;
+                            way.write_u64(have).await.ok()?;
+                        }
+                        1 => {
+                            node.lock().unwrap().returned =
+                                u64::from_be_bytes(data.try_into().unwrap()) as usize
+                        }
+                        _ => return None,
+                    }
+                }
+            });
+        }
+    });
+    (address, pin, node)
+}
+
+#[tokio::test]
+async fn a_player_stays_in_when_the_way_breaks() {
+    let (address, pin, node) = breaking(100_000).await;
+    let (site, _) = tickets(vec![(address, pin)]).await;
+    // The first packet of a client that joins, and then what it plays.
+    let mut said = [&[16, 0, 0x80, 6, 9][..], b"localhost", &[0x63, 0xdd, 2]].concat();
+    said.extend((0..300_000_u32).map(|i| (i * 7 / 3) as u8));
+    let heard = during(&site, async |address| {
+        let game = TcpStream::connect(address).await.unwrap();
+        let (mut read, mut write) = game.into_split();
+        let mut heard = vec![0; said.len()];
+        let (wrote, got) = tokio::join!(write.write_all(&said), read.read_exact(&mut heard));
+        wrote.unwrap();
+        got.unwrap();
+        heard
+    })
+    .await;
+    assert!(heard == said, "not what was said");
+    let node = node.lock().unwrap();
+    assert!(node.ways.len() >= 3, "{:?}", node.ways);
+    // Each way with a ticket of its own, and all with the same session.
+    let mut parts: Vec<_> = node.ways.iter().map(|w| w.split_once(' ').unwrap()).collect();
+    assert!(parts.iter().all(|p| p.1 == parts[0].1 && p.1.len() == 32));
+    parts.dedup();
+    assert_eq!(parts.len(), node.ways.len());
 }
 
 #[tokio::test]

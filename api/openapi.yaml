@@ -2498,7 +2498,7 @@ paths:
       responses:
         "201":
           description: a ticket for one use, and where to use it, the least busy first
-          content: {application/json: {schema: {type: object, required: [ticket, expires_at, relays], properties: {ticket: {type: string}, expires_at: {type: string, format: date-time}, relays: {type: array, items: {type: object, required: [id, address, pin], properties: {id: {type: string, format: uuid}, address: {type: string}, pin: {type: string, description: SHA-256 of its certificate}}}}}}}}
+          content: {application/json: {schema: {type: object, required: [ticket, expires_at, relays], properties: {ticket: {type: string}, expires_at: {type: string, format: date-time}, relays: {type: array, items: {type: object, required: [id, address, pin, onward_ms], properties: {id: {type: string, format: uuid}, address: {type: string}, pin: {type: string, description: SHA-256 of its certificate}, onward_ms: {type: number, description: how long it takes from there to the server and back}}}}}}}}
         default: {$ref: "#/components/responses/problem"}
   /v1/relay/enroll:
     post:
@@ -2531,7 +2531,7 @@ paths:
       security: [{session: []}]
       requestBody:
         required: true
-        content: {application/json: {schema: {type: object, required: [name, address], properties: {name: {type: string, maxLength: 60}, region: {type: string, maxLength: 60}, address: {type: string, description: "host:port"}}}}}
+        content: {application/json: {schema: {type: object, required: [name, address], properties: {name: {type: string, maxLength: 60}, country: {type: string, pattern: "^([A-Z]{2})?$", description: "two letters; empty for where it connects from"}, address: {type: string, description: "host:port"}}}}}
       responses:
         "201":
           description: created
@@ -2540,12 +2540,25 @@ paths:
   /v1/admin/fleet/relays/{id}:
     parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: One relay, with how far the nodes and the other relays are from it
+      security: [{session: []}]
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: "#/components/schemas/relay"}
+                  - {type: object, required: [node_list], properties: {node_list: {type: array, items: {type: object, required: [id, name, latency_ms], properties: {id: {type: string, format: uuid}, name: {type: string}, latency_ms: {type: number, description: 0 when not measured yet}}}}}}
+        default: {$ref: "#/components/responses/problem"}
     patch:
       summary: Change a relay; one that is draining gets no new players
       security: [{session: []}]
       requestBody:
         required: true
-        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 60}, region: {type: string, maxLength: 60}, address: {type: string, description: "host:port"}, draining: {type: boolean}}}}}
+        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 60}, country: {type: string, pattern: "^([A-Z]{2})?$", description: "two letters; empty for where it connects from"}, address: {type: string, description: "host:port"}, draining: {type: boolean}}}}}
       responses:
         "204": {description: changed}
         default: {$ref: "#/components/responses/problem"}
@@ -2554,6 +2567,18 @@ paths:
       security: [{session: []}]
       responses:
         "204": {description: removed}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/fleet/relays/{id}/metrics:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: range, in: query, schema: {type: string, enum: [1h, 24h, 7d, 30d], default: 1h}}
+    get:
+      summary: What a relay used and carried; kept for 30 days
+      security: [{session: []}]
+      responses:
+        "200":
+          description: samples, oldest first, and what was carried in the whole range
+          content: {application/json: {schema: {type: object, required: [items, step_seconds, received_total, sent_total], properties: {items: {type: array, items: {$ref: "#/components/schemas/relaySample"}}, step_seconds: {type: integer}, received_total: {type: integer, format: int64}, sent_total: {type: integer, format: int64}}}}}
         default: {$ref: "#/components/responses/problem"}
   /v1/loaders:
     get:
@@ -3050,11 +3075,18 @@ components:
         created_at: {type: string, format: date-time}
     relay:
       type: object
-      required: [id, name, region, address, version, draining, enrolled, last_seen_at, created_at, online, nodes, players]
+      required: [id, name, country, country_fixed, figures, peers, address, version, draining, enrolled, last_seen_at, created_at, online, nodes, players]
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
-        region: {type: string}
+        country: {type: string, description: two letters; empty while it is not known}
+        country_fixed: {type: boolean, description: chosen by an admin rather than by where it connects from}
+        figures:
+          description: what it said last; null while it is offline
+          oneOf:
+            - {type: object, required: [cpu_percent, memory_mb, memory_total_mb, latency_ms], properties: {cpu_percent: {type: number}, memory_mb: {type: integer}, memory_total_mb: {type: integer}, latency_ms: {type: number, description: to ModKitsu; 0 when not measured}}}
+            - {type: "null"}
+        peers: {type: array, description: relays it is connected to, items: {type: object, required: [id, latency_ms], properties: {id: {type: string, format: uuid}, latency_ms: {type: number}}}}
         address: {type: string}
         version: {type: string}
         draining: {type: boolean}
@@ -3064,6 +3096,17 @@ components:
         online: {type: boolean}
         nodes: {type: integer}
         players: {type: integer}
+    relaySample:
+      type: object
+      required: [at, cpu_percent, memory_mb, players, received_bytes, sent_bytes, latency_ms]
+      properties:
+        at: {type: string, format: date-time}
+        cpu_percent: {type: number}
+        memory_mb: {type: number}
+        players: {type: number}
+        received_bytes: {type: number, description: per second}
+        sent_bytes: {type: number, description: per second}
+        latency_ms: {type: [number, "null"], description: to ModKitsu}
     fleetNode:
       type: object
       required: [id, name, location, description, maintenance, last_seen_at, created_at, info, usage, online, servers]

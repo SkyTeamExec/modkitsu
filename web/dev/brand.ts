@@ -1,4 +1,4 @@
-// Draws everything in brand/ and the icons in static/, from the hills the site itself uses and the
+// Draws everything in brand/, the icons in static/ and the pictures of the launcher's installer, from the hills the site itself uses and the
 // pictures of the mascot that `bun run mascot` made. Run `bun run brand` after changing one of them; it needs Google Chrome.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -114,6 +114,7 @@ const drawn = async (name: string) =>
 const girl = async (name: string) =>
 	svg('9 0 74 104', `<image href="${await drawn(name)}" width="${(110 * SHAPE).toFixed(2)}" height="110"/>`);
 
+let edges = 0;
 const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage();
 const save = async (path: string, data: string | Buffer) => {
@@ -273,6 +274,51 @@ const wide = (width: number, height: number): Scene => ({
 await scene(out('social/header-x.png'), wide(1500, 500));
 await scene(out('social/banner-discord.png'), wide(960, 540));
 
+// ---- The installer of the launcher for Windows, which reads nothing but .bmp
+const app = (path: string) => resolve(import.meta.dirname, '../../launcher/app/icons', path);
+async function bmp(picture: Buffer, width: number, height: number) {
+	const rgba = await page.evaluate(
+		async ([url, w, h]) => {
+			const image = new Image();
+			image.src = url;
+			await image.decode();
+			const brush = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext(
+				'2d'
+			)!;
+			brush.drawImage(image, 0, 0);
+			return [...brush.getImageData(0, 0, w, h).data];
+		},
+		[`data:image/png;base64,${picture.toString('base64')}`, width, height] as const
+	);
+	// 24 bits a pixel, blue first, from the bottom row up, each row filled to four bytes.
+	const row = Math.ceil((width * 3) / 4) * 4;
+	const file = Buffer.alloc(54 + row * height);
+	file.write('BM');
+	file.writeUInt32LE(file.length, 2);
+	file.writeUInt32LE(54, 10);
+	file.writeUInt32LE(40, 14);
+	file.writeInt32LE(width, 18);
+	file.writeInt32LE(height, 22);
+	file.writeUInt16LE(1, 26);
+	file.writeUInt16LE(24, 28);
+	for (let y = 0; y < height; y++)
+		for (let x = 0; x < width; x++) {
+			const from = (y * width + x) * 4;
+			file.set([rgba[from + 2]!, rgba[from + 1]!, rgba[from]!], 54 + (height - 1 - y) * row + x * 3);
+		}
+	return file;
+}
+// White, as the bar it stands in.
+const bar = svg('0 0 150 57', p('#ffffff', 'M0 0h150v57H0z') + place(lockup(NIGHT), 8, 15, 134));
+await save(app('installer-header.bmp'), await bmp(await png(bar, 150), 150, 57));
+const side: Scene = {
+	...{ width: 164, height: 314, ground: 0.3 },
+	content:
+		put('left:27px;top:22px;width:110px', stacked(NIGHT)) +
+		put('left:27px;bottom:14px;width:110px', cut.hello!)
+};
+await save(app('installer-side.bmp'), await bmp(await paint(side), 164, 314));
+
 // ---- The banner of each post in the news, named after its address
 const post = (slug: string) => site(`news/${slug}.png`);
 const size = { width: 1200, height: 630, ground: 0.46 };
@@ -373,7 +419,6 @@ await scene(post('organizations-and-tags'), {
 });
 
 // ---- For printing
-let edges = 0;
 /** Placed on a sheet: the drawing `w` wide with its corner at x, y. */
 function place(drawing: string, x: number, y: number, w: number, edge = 0) {
 	const [bx, by, bw] = shape(drawing) as [number, number, number, number];

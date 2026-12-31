@@ -43,7 +43,8 @@ func Service(t *testing.T, def service.Service) Running {
 		t.Fatal(err)
 	}
 	grpcAddr := grpcLn.Addr().String()
-	_ = grpcLn.Close()
+	t.Cleanup(func() { _ = grpcLn.Close() }) // for services without gRPC
+	def.GRPCListener = grpcLn
 	cfg := config.Config{ServiceName: def.Name, DatabaseURL: testkit.Postgres(t), NATSURL: natsURL,
 		GRPCAddr: grpcAddr, ShutdownTimeout: 5 * time.Second}
 	owner := cfg.DatabaseURL

@@ -45,7 +45,6 @@ func start(t *testing.T, tweak ...func(*settings)) app {
 
 	ln, grpcLn := listen(t), listen(t)
 	grpcAddr := grpcLn.Addr().String()
-	_ = grpcLn.Close()
 
 	s := settings{
 		Key: []byte(strings.Repeat("k", 32)), PublicURL: "http://" + ln.Addr().String(), WebURL: web, RedisURL: redisURL,
@@ -67,6 +66,7 @@ func start(t *testing.T, tweak ...func(*settings)) app {
 	if err != nil {
 		t.Fatal(err)
 	}
+	def.GRPCListener = grpcLn
 	cfg := config.Config{ServiceName: "identity", DatabaseURL: testkit.Postgres(t), NATSURL: natsURL,
 		GRPCAddr: grpcAddr, ShutdownTimeout: 5 * time.Second}
 	owner := cfg.DatabaseURL

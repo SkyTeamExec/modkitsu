@@ -187,6 +187,11 @@ async fn voice_chat_goes_along_and_comes_back_after_a_break() {
                 way.write_all(&packet).await.unwrap();
             }
             let _ = way.shutdown().await;
+            // Read to the end: Linux resets a way that closes with something unread, and what
+            // was said back is then thrown away.
+            tokio::spawn(async move {
+                let _ = way.read_to_end(&mut Vec::new()).await;
+            });
         }
     });
     // Free a moment ago.

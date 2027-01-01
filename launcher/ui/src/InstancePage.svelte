@@ -11,6 +11,7 @@
 	import Content from './Content.svelte';
 	import Export from './Export.svelte';
 	import Face from './Face.svelte';
+	import Lan from './Lan.svelte';
 	import Logs from './Logs.svelte';
 	import Options from './Options.svelte';
 	import PlayButton from './PlayButton.svelte';
@@ -30,6 +31,7 @@
 	let exporting = $state(false);
 	let restoring = $state(false);
 	let sharing = $state(false);
+	let friends = $state(false);
 	/** The owner of the code it was copied from changed it since. */
 	let news = $state(false);
 	let followed = $derived(instance?.share);
@@ -147,6 +149,11 @@
 			</div>
 			<div class="row">
 				<PlayButton {instance} />
+				{#if id in app.games}
+					<button type="button" onclick={() => (friends = true)}>
+						<Icon name="people" />Play with friends
+					</button>
+				{/if}
 				<button type="button" onclick={() => act('folder', () => api.openFolder({ id, folder: '' }))}>
 					<Icon name="folder" />Folder
 				</button>
@@ -271,6 +278,7 @@
 	</Confirm>
 	<Restore {instance} bind:open={restoring} />
 	{#if sharing}<Share {instance} bind:open={sharing} />{/if}
+	{#if friends}<Lan {id} bind:open={friends} />{/if}
 	{#if exporting}<Export {instance} bind:open={exporting} />{/if}
 {/if}
 

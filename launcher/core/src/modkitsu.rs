@@ -16,7 +16,14 @@ use tokio_tungstenite::{
 };
 
 use crate::{
-    share::{Contents, Entry},Error, Result, loopback::Loopback, offline::Lease, relay::Ticket, said, secrets::Secrets};
+    Error, Result,
+    loopback::Loopback,
+    offline::Lease,
+    relay::{Ticket, WORLD},
+    said,
+    secrets::Secrets,
+    share::{Contents, Entry},
+};
 
 const TOKEN: &str = "modkitsu";
 /// What tokens may not do, such as changing the nickname, needs a session as in a browser.
@@ -393,9 +400,22 @@ impl ModKitsu {
 
     /// The way into a server through a relay, once.
     pub(crate) async fn ticket(&self, server: &str) -> Result<Ticket> {
-        let request = self.of_server(Method::POST, server, "relay-ticket", "").await?;
+        let request = match server.strip_prefix(WORLD) {
+            Some(code) if name(code) => {
+                self.of_shared(Method::POST, &format!("/v1/worlds/{code}/join"))
+                    .await?
+            }
+            Some(_) => return said("This is no code of a world."),
+            None => self.of_server(Method::POST, server, "relay-ticket", "").await?,
+        };
         let answer = request.timeout(Duration::from_secs(15)).send().await?;
         Ok(well(answer).await?.json().await?)
+    }
+
+    /// A code for a world of this computer, and the way to open it.
+    pub(crate) async fn open_world(&self) -> Result<Ticket> {
+        let request = self.of_shared(Method::POST, "/v1/worlds").await?;
+        Ok(well(request.send().await?).await?.json().await?)
     }
 
     /// What a server writes, for as long as somebody reads it: `Lines` takes it apart.

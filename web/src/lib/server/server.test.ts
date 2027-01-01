@@ -99,7 +99,8 @@ test('routes like the gateway', () => {
 		'plans',
 		'me/plan',
 		'me/subscription',
-		'me/invoices/x/pay'
+		'me/invoices/x/pay',
+		'worlds/x/join'
 	])
 		expect(upstream(`/v1/${path}`)).toBe('http://fleet');
 	expect(upstream('/v1/me/projects')).toBe('http://catalog');

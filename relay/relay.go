@@ -44,6 +44,8 @@ type relay struct {
 	peers   map[uuid.UUID]*quic.Conn // connected relays
 	known   map[uuid.UUID]known      // relays there are
 	players map[uuid.UUID]player     // by slot
+	worlds  map[uuid.UUID]*hostLine
+	coming  map[string]chan arrival // lines of hosts on their way, by what they were asked with
 }
 
 type player struct {
@@ -54,7 +56,7 @@ type player struct {
 func newRelay(s state) (*relay, error) {
 	cert, err := s.certificate()
 	return &relay{state: s, cert: cert, beat: 5 * time.Second, answers: map[uint64]chan nodeproto.RelayMessage{},
-		nodes: map[uuid.UUID]*quic.Conn{}, peers: map[uuid.UUID]*quic.Conn{}, known: map[uuid.UUID]known{}, players: map[uuid.UUID]player{}}, err
+		nodes: map[uuid.UUID]*quic.Conn{}, peers: map[uuid.UUID]*quic.Conn{}, known: map[uuid.UUID]known{}, players: map[uuid.UUID]player{}, worlds: map[uuid.UUID]*hostLine{}, coming: map[string]chan arrival{}}, err
 }
 
 // serve runs until ctx ends or the relay is removed.
@@ -168,6 +170,9 @@ func (r *relay) link(ctx context.Context) error {
 	for _, p := range r.players {
 		auth.Slots = append(auth.Slots, p.Slot)
 	}
+	for id := range r.worlds {
+		auth.Worlds = append(auth.Worlds, id)
+	}
 	r.mu.Unlock()
 	defer func() {
 		r.mu.Lock()
@@ -228,6 +233,9 @@ func (r *relay) link(ctx context.Context) error {
 		case nodeproto.TypeDrop:
 			if m.Node != nil && r.nodes[*m.Node] != nil {
 				go func(c *quic.Conn) { _ = c.CloseWithError(0, "removed") }(r.nodes[*m.Node])
+			}
+			if m.World != nil && r.worlds[*m.World] != nil {
+				go func(c net.Conn) { _ = c.Close() }(r.worlds[*m.World].conn)
 			}
 			for _, s := range m.Slots {
 				if p, ok := r.players[s.ID]; ok {
@@ -368,7 +376,13 @@ func (r *relay) arrive(ctx context.Context, raw net.Conn, inside func()) {
 	var first []byte
 	var call tunnel.Call
 	voice := name == "voice"
-	if voice {
+	if name == "for" {
+		r.answerGuest(ticket, c, in, inside)
+		return
+	}
+	if name == "host" {
+		question.Host, question.Login = true, false
+	} else if voice {
 		call.Session, question.Login = tunnel.Voice, false
 	} else if resumable {
 		session, err := uuid.Parse(name)
@@ -412,7 +426,22 @@ func (r *relay) arrive(ctx context.Context, raw net.Conn, inside func()) {
 			_, _ = io.Copy(io.Discard, io.LimitReader(in, 1<<16)) // closing on unread bytes would lose the message
 		}
 	}
+	if question.Host && (err != nil || m.Error != "" || m.World == nil) {
+		why := m.Error
+		if err != nil {
+			why = "The relay cannot reach ModKitsu right now. Try again soon."
+		}
+		_, _ = c.Write(append([]byte{refused}, why...))
+		return
+	}
 	switch {
+	case err == nil && m.Error == "" && m.World != nil:
+		if question.Host {
+			r.hold(*m.World, c, in)
+		} else {
+			r.visit(*m.World, c, in, first, login, refuse)
+		}
+		return
 	case err != nil:
 		refuse(elsewhere, "The relay cannot reach ModKitsu right now. Try again soon.")
 		return

@@ -8,6 +8,7 @@
 	import Banner from '#web/lib/components/Banner.svelte';
 	import Create from './Create.svelte';
 	import Face from './Face.svelte';
+	import JoinWorld from './JoinWorld.svelte';
 	import PlayButton from './PlayButton.svelte';
 	import UseCode from './UseCode.svelte';
 	import { act, app, go, keep, microsoft, playsOffline } from './state.svelte.ts';
@@ -15,6 +16,7 @@
 
 	let creating = $state(false);
 	let coding = $state(false);
+	let joining = $state(false);
 	let edition = $state(localStorage.getItem('edition') === 'bedrock' ? 'bedrock' : 'java');
 
 	// What was played last stands first; what was never played by when it was made.
@@ -74,6 +76,7 @@
 			From another launcher
 		</button>
 		<button type="button" onclick={() => (coding = true)}>Use a code</button>
+		<button type="button" onclick={() => (joining = true)}>Join a friend</button>
 	</div>
 {/snippet}
 
@@ -211,6 +214,7 @@
 
 {#if creating}<Create bind:open={creating} />{/if}
 {#if coding}<UseCode bind:open={coding} />{/if}
+{#if joining}<JoinWorld bind:open={joining} />{/if}
 
 <style>
 	/* The sky is behind them. */

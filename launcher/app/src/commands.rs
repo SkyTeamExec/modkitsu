@@ -16,13 +16,13 @@ use modkitsu_core::{
     content::{Found, Kind, Project, Query, Release, Source, Tag, Update},
     download::{self, File, Progress, small},
     instance::{Dropped, Instance, Options, Pack, World, split},
-    launch::{Join, Launch, LaunchAuth, Play, explain},
+    launch::{AuthMode, Join, Launch, LaunchAuth, Play, explain},
     loader::{self, Build, Loader},
     meta::{Platform, Shared},
     modkitsu::{Answered, Asked, Heard, Lines, Me, Skin},
     offline::Status as LeaseStatus,
     pack,
-    relay::Door,
+    relay::{self, Door},
     server::{Asks, Home, by_hand, strangers},
     settings::Settings,
     versions::{self, Versions},
@@ -36,7 +36,7 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::{Notify, watch};
 
-use crate::state::{Answer, Crash, Game, Job, Launcher, Problem, lock};
+use crate::state::{Answer, Crash, Game, Hosted, Job, Launcher, Problem, lock};
 use crate::{
     discord,
     local::{self as here},
@@ -71,6 +71,10 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         here::remove_screenshot,
         here::shortcut,
         here::may_play,
+        world_open,
+        world_code,
+        world_close,
+        world_join,
         here::share,
         here::unshare,
         here::my_shared,
@@ -489,6 +493,71 @@ async fn join_server(window: WebviewWindow, launcher: Of<'_>, request: Request<'
         .await
 }
 
+/// Lets friends into the world that this game opened to its network. Returns the code for them.
+#[tauri::command]
+async fn world_open(launcher: Of<'_>, id: String) -> Answer<String> {
+    if let Some(code) = world_code(launcher.clone(), id.clone()) {
+        return Ok(code);
+    }
+    let log = launcher.instances.log(&id, "logs/launcher.log")?;
+    let Some(port) = relay::lan_port(&log) else {
+        return Err(Problem(
+            "Open your world first: press Esc in the game, then Open to LAN.".into(),
+        ));
+    };
+    let hosting = relay::host(&launcher.modkitsu, port).await?;
+    let code = hosting.code.clone();
+    let task = tauri::async_runtime::spawn(hosting.keep());
+    let hosted = Hosted {
+        code: code.clone(),
+        task,
+    };
+    match lock(&launcher.games).get_mut(&id) {
+        Some(game) => game.hosted = Some(hosted),
+        None => return Err(Problem("The game is not running.".into())),
+    }
+    Ok(code)
+}
+
+/// The code under which friends can come in now, if they can.
+#[tauri::command]
+fn world_code(launcher: Of, id: String) -> Option<String> {
+    let games = lock(&launcher.games);
+    let hosted = games.get(&id)?.hosted.as_ref()?;
+    let open = !hosted.task.inner().is_finished();
+    open.then(|| hosted.code.clone())
+}
+
+#[tauri::command]
+fn world_close(launcher: Of, id: String) {
+    if let Some(game) = lock(&launcher.games).get_mut(&id) {
+        game.hosted = None;
+    }
+}
+
+/// Starts an instance in the world of a friend.
+#[tauri::command]
+async fn world_join(
+    window: WebviewWindow,
+    launcher: Of<'_>,
+    id: String,
+    code: String,
+    mode: AuthMode,
+) -> Answer<()> {
+    launcher.idle(&id)?;
+    let progress = Arc::<Progress>::default();
+    let work = async {
+        launcher.idle(&id)?;
+        let who = launcher.who(mode).await?;
+        let code = code.trim().to_ascii_uppercase();
+        let door = Door::open(&launcher.modkitsu, &format!("{}{code}", relay::WORLD)).await?;
+        let to = To::Server(door.address()?, Some(door));
+        begin(&window, &launcher, &id, &progress, &who, to).await
+    };
+    let title = "Joining a friend".into();
+    launcher.job(title, Some(&id), &progress, work).await
+}
+
 enum To {
     World(Option<String>),
     /// Where the game finds it, and the door that has to stay open for that.
@@ -553,6 +622,7 @@ async fn begin(
         Game {
             started: now(),
             stop: stop.clone(),
+            hosted: None,
         },
     );
     tauri::async_runtime::spawn(watch(

@@ -302,6 +302,10 @@ export const api = {
 	shortcut: ask<string, One>('shortcut'),
 	/** Whether the key of a link to play is that of the instance. */
 	mayPlay: ask<boolean, One & { key: string }>('may_play'),
+	worldOpen: ask<string, One>('world_open'),
+	worldCode: ask<string | null, One>('world_code'),
+	worldClose: ask<void, One>('world_close'),
+	worldJoin: ask<void, One & { code: string; mode: AuthMode }>('world_join'),
 	share: ask<Instance, One>('share'),
 	unshare: ask<Instance, One>('unshare'),
 	myShared: ask<Shared[]>('my_shared'),

@@ -112,6 +112,8 @@ func (a *api) routes() []route {
 		{"GET /v1/play/{code}/mods", nil, a.listMods},
 		{"GET /v1/play/{code}/mods/{sha512}/content", user, a.downloadMod},
 		{"GET /v1/play/{code}/pictures/{kind}", nil, a.getPicture},
+		{"POST /v1/worlds", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.hostWorld},
+		{"POST /v1/worlds/{code}/join", &auth.Rule{Role: auth.RoleUser, PerIP: 30}, a.joinWorld},
 		{"POST /v1/relay/enroll", nil, a.enrollRelay},
 		{"GET /v1/relay", nil, a.serveRelay},
 		{"GET /v1/admin/fleet/relays", admin, a.listRelays},

@@ -6105,6 +6105,113 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/worlds': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Open a code under which friends reach a game that was opened to its network, through a relay */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the code to tell friends, and a ticket for the line that keeps the world open, good for a minute */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							code: string;
+							ticket: string;
+							/** Format: date-time */
+							expires_at: string;
+							relays: components['schemas']['worldRelay'][];
+						};
+					};
+				};
+				/** @description no relay is reachable */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/worlds/{code}/join': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				code: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** A ticket into somebody's world; players count against the plan of the host */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					code: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description a ticket good for a minute and one use, at the relay of the host */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							ticket: string;
+							/** Format: date-time */
+							expires_at: string;
+							relays: components['schemas']['worldRelay'][];
+						};
+					};
+				};
+				/** @description nobody is playing under this code */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/followers': {
 		parameters: {
 			query?: never;
@@ -12591,6 +12698,13 @@ export interface components {
 			created_at: string;
 			/** Format: date-time */
 			updated_at: string;
+		};
+		worldRelay: {
+			/** Format: uuid */
+			id: string;
+			address: string;
+			pin: string;
+			onward_ms: number;
 		};
 		sharedInstance: {
 			/** Format: uuid */

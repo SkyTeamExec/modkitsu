@@ -46,7 +46,7 @@ export function upstream(path: string): string {
 		return COMMUNITY_URL;
 	if (/^\/v1\/me\/notification(s|-preferences)(\/|$)/.test(path)) return NOTIFICATION_URL;
 	if (
-		/^\/v1\/(nodes|servers|play|listings|loaders|plans|billing|me\/(plan|subscription|invoices|server-invitations)|admin\/fleet)(\/|$)/.test(
+		/^\/v1\/(nodes|servers|play|worlds|listings|loaders|plans|billing|me\/(plan|subscription|invoices|server-invitations)|admin\/fleet)(\/|$)/.test(
 			path
 		)
 	)

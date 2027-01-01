@@ -352,6 +352,13 @@ mockIPC(async (command, args: any) => {
 			brush.fillRect(0, 110, 320, 70);
 			return (await canvas.convertToBlob()).arrayBuffer();
 		}
+		case 'world_code':
+			return null;
+		case 'world_open':
+			return 'Q7MX3KPD';
+		case 'world_close':
+		case 'world_join':
+			return;
 		case 'share':
 			one().share = { id: 's', code: 'KJ7M2Q9P', revision: 1, mine: true };
 			return { ...one() };

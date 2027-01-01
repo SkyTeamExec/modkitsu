@@ -62,6 +62,10 @@ type RelayMessage struct {
 	Server *uuid.UUID `json:"server,omitempty"`
 	Slot   *uuid.UUID `json:"slot,omitempty"`
 	Error  string     `json:"error,omitempty"` // for the player to read
+	// Host says that the ticket came to open a world; World is that world.
+	Host   bool        `json:"host,omitempty"`
+	World  *uuid.UUID  `json:"world,omitempty"`
+	Worlds []uuid.UUID `json:"worlds,omitempty"` // those a relay holds, said when it signs in
 	// Session is what a launcher calls a connection that can go on over another relay.
 	Session *uuid.UUID `json:"session,omitempty"`
 	// Ways to the node, the fastest first: the relay to go through, or the asking one itself.

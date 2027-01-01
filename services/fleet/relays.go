@@ -79,6 +79,8 @@ const relayColumns = "id, name, country, country_fixed, address, version, draini
 type ticket struct {
 	server, user uuid.UUID
 	until        time.Time
+	// world says that server is one of the worlds; host, that this opens it.
+	world, host bool
 }
 
 // slot is a player in a server; owner is whose plan it counts for.
@@ -102,10 +104,11 @@ type relayHub struct {
 	links   map[uuid.UUID]*relayLink
 	tickets map[string]ticket
 	slots   map[uuid.UUID]slot
+	worlds  map[uuid.UUID]world
 }
 
 func newRelayHub() relayHub {
-	return relayHub{links: map[uuid.UUID]*relayLink{}, tickets: map[string]ticket{}, slots: map[uuid.UUID]slot{}}
+	return relayHub{links: map[uuid.UUID]*relayLink{}, tickets: map[string]ticket{}, slots: map[uuid.UUID]slot{}, worlds: map[uuid.UUID]world{}}
 }
 
 // fill adds what a relay does now. It expects the lock of hub.
@@ -273,7 +276,7 @@ func (a *api) joinServer(w http.ResponseWriter, r *http.Request) error {
 			delete(h.tickets, k)
 		}
 	}
-	h.tickets[token] = ticket{s.ID, caller(r).UserID, until}
+	h.tickets[token] = ticket{server: s.ID, user: caller(r).UserID, until: until}
 	// A voice chat mod sends the player's packets to this port, where the launcher waits for them.
 	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"ticket": token, "expires_at": until, "relays": relays, "port": s.Port})
 	return nil
@@ -290,6 +293,9 @@ func (a *api) redeem(ctx context.Context, relay uuid.UUID, m nodeproto.RelayMess
 	a.hub.mu.Unlock()
 	if !ok || time.Now().After(t.until) {
 		return nodeproto.RelayMessage{Error: staleTicket}, nil
+	}
+	if t.world {
+		return a.redeemWorld(ctx, relay, t, m)
 	}
 	s := slot{relay: relay, Slot: nodeproto.Slot{Server: t.server, User: t.user}}
 	var on bool
@@ -323,6 +329,12 @@ func (a *api) redeem(ctx context.Context, relay uuid.UUID, m nodeproto.RelayMess
 		// Of this user only: knowing the session of somebody else is worth nothing.
 		s.Session = uuid.NewSHA1(t.user, m.Session[:])
 	}
+	return a.takePlace(ctx, s, out)
+}
+
+// takePlace gives a player one of the places that the plan of s.owner has, across
+// all relays, and says no where they are all taken.
+func (a *api) takePlace(ctx context.Context, s slot, out nodeproto.RelayMessage) (nodeproto.RelayMessage, error) {
 	p, err := planOf(ctx, a.pool, s.owner)
 	if err != nil {
 		return out, err
@@ -452,6 +464,12 @@ func (a *api) serveRelay(w http.ResponseWriter, r *http.Request) error {
 				delete(l.nodes, *m.Node)
 			}
 			a.hub.mu.Unlock()
+		case m.Type == nodeproto.TypeGone && m.World != nil:
+			a.hub.mu.Lock()
+			if a.hub.relays.worlds[*m.World].relay == id {
+				a.hub.dropWorld(*m.World)
+			}
+			a.hub.mu.Unlock()
 		case m.Type == nodeproto.TypeLeft && m.Slot != nil:
 			a.hub.mu.Lock()
 			if a.hub.relays.slots[*m.Slot].relay == id {
@@ -555,6 +573,16 @@ func (a *api) signInRelay(ctx context.Context, c *websocket.Conn, country string
 	for _, n := range nodes {
 		link.nodes[n] = true
 	}
+	// The worlds it still holds stay open; any other of this relay is over.
+	for k, w := range a.hub.relays.worlds {
+		if w.relay == id {
+			if slices.Contains(m.Worlds, k) {
+				known[k] = slot{owner: w.owner}
+			} else {
+				delete(a.hub.relays.worlds, k)
+			}
+		}
+	}
 	var stale []nodeproto.Slot
 	for _, held := range m.Slots {
 		s, ok := known[held.Server]
@@ -576,6 +604,11 @@ func (a *api) signInRelay(ctx context.Context, c *websocket.Conn, country string
 	for _, n := range m.Nodes {
 		if !link.nodes[n] {
 			tellRelay(c, nodeproto.RelayMessage{Type: nodeproto.TypeDrop, Node: &n})
+		}
+	}
+	for _, held := range m.Worlds {
+		if _, ok := known[held]; !ok { // ModKitsu has restarted since: its host opens it again
+			tellRelay(c, nodeproto.RelayMessage{Type: nodeproto.TypeDrop, World: &held})
 		}
 	}
 	if len(stale) > 0 {

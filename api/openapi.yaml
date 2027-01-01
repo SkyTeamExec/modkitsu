@@ -1947,6 +1947,49 @@ paths:
             application/json:
               schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {$ref: "#/components/schemas/sharedInstance"}}}}
         default: {$ref: "#/components/responses/problem"}
+  /v1/worlds:
+    post:
+      summary: Open a code under which friends reach a game that was opened to its network, through a relay
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "201":
+          description: "the code to tell friends, and a ticket for the line that keeps the world open, good for a minute"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, ticket, expires_at, relays]
+                properties:
+                  code: {type: string}
+                  ticket: {type: string}
+                  expires_at: {type: string, format: date-time}
+                  relays: {type: array, items: {$ref: "#/components/schemas/worldRelay"}}
+        "409": {description: "no relay is reachable"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/worlds/{code}/join:
+    parameters:
+      - {name: code, in: path, required: true, schema: {type: string}}
+    post:
+      summary: A ticket into somebody's world; players count against the plan of the host
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "201":
+          description: "a ticket good for a minute and one use, at the relay of the host"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket, expires_at, relays]
+                properties:
+                  ticket: {type: string}
+                  expires_at: {type: string, format: date-time}
+                  relays: {type: array, items: {$ref: "#/components/schemas/worldRelay"}}
+        "404": {description: "nobody is playing under this code"}
+        default: {$ref: "#/components/responses/problem"}
   /v1/followers:
     get:
       summary: How many people follow each of up to 100 projects; 0 for one that does not exist
@@ -3994,6 +4037,14 @@ components:
         has_project: {type: boolean, description: only in a list that was asked with project}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
+    worldRelay:
+      type: object
+      required: [id, address, pin, onward_ms]
+      properties:
+        id: {type: string, format: uuid}
+        address: {type: string}
+        pin: {type: string}
+        onward_ms: {type: number}
     sharedInstance:
       type: object
       required: [id, code, name, game, loader, revision, updated_at]

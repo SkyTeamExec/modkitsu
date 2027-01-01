@@ -66,6 +66,8 @@ static_resources:
                         # A mod that no site has streams from its server.
                         - match: {safe_regex: {regex: "/v1/play/[^/]+/mods(/[^/]+/content)?"}}
                           route: {cluster: fleet, timeout: 0s}
+                        - match: {path_separated_prefix: /v1/worlds}
+                          route: {cluster: fleet, timeout: 30s}
                         - match: {path_separated_prefix: /v1/play}
                           route: {cluster: fleet, timeout: 30s}
                         - match: {path_separated_prefix: /v1/servers}

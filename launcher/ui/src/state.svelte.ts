@@ -8,6 +8,7 @@ import {
 	type Kind,
 	type Lease,
 	type Me,
+	type Saved,
 	type Newer,
 	type Players,
 	type At,
@@ -57,6 +58,8 @@ export const app = $state({
 	/** Until when ModKitsu signed for the offline name. */
 	lease: null as Lease | null,
 	me: undefined as Me | null | undefined,
+	/** Every ModKitsu account signed in here. */
+	accounts: [] as Saved[],
 	unread: 0,
 	/** The site wants a code before it shows what is one's own. */
 	owesCode: false,
@@ -84,7 +87,7 @@ export const go = (next: View) => void (free() && show(next));
 /** As `go`, for who has asked already. */
 export function show(next: View) {
 	// From the sidebar one starts anew; there is nothing to go back to.
-	if (['home', 'skins', 'settings'].includes(next.page) || (next.page === 'discover' && !next.into))
+	if (['home', 'friends', 'skins', 'settings'].includes(next.page) || (next.page === 'discover' && !next.into))
 		app.views = [next];
 	else app.views.push(next);
 }
@@ -269,9 +272,13 @@ export async function start() {
 		}),
 		lookAtLease(),
 		// Without a connection nobody is signed in to the site, and all else works.
-		api.me().then(
-			(me) => (app.me = me),
-			() => (app.me = null)
-		)
+		lookAtAccounts()
 	]);
+}
+
+/** Who is signed in to ModKitsu, the one in use and those who wait. */
+export async function lookAtAccounts() {
+	// Without a connection nobody is signed in to the site, and all else works.
+	app.me = await api.me().catch(() => null);
+	app.accounts = await api.modkitsuAccounts().catch(() => []);
 }

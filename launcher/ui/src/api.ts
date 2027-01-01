@@ -69,7 +69,11 @@ export type Friend = {
 	online: boolean;
 	playing: string;
 	code: string;
+	/** The id of the ModKitsu account that knows them. */
+	via: string;
 };
+/** Added in the game, read from a Microsoft account. */
+export type GameFriend = { uuid: string; name: string; via: string };
 export type Screenshot = { name: string; taken: number };
 /** A shared instance, as core/src/share.rs reads it. */
 export type Shared = {
@@ -219,6 +223,8 @@ export type Players = {
 	active: string | null;
 	all: Account[];
 };
+/** A ModKitsu account that is signed in here. */
+export type Saved = Me & { active: boolean };
 export type Me = {
 	id: string;
 	username: string;
@@ -313,8 +319,9 @@ export const api = {
 	/** Whether the key of a link to play is that of the instance. */
 	mayPlay: ask<boolean, One & { key: string }>('may_play'),
 	friends: ask<Friend[]>('friends'),
-	befriend: ask<void, { name: string }>('befriend'),
-	unfriend: ask<void, { id: string }>('unfriend'),
+	gameFriends: ask<GameFriend[]>('game_friends'),
+	befriend: ask<void, { name: string; via?: string }>('befriend'),
+	unfriend: ask<void, { id: string; via?: string }>('unfriend'),
 	worldOpen: ask<string, One>('world_open'),
 	worldCode: ask<string | null, One>('world_code'),
 	worldClose: ask<void, One>('world_close'),
@@ -359,6 +366,8 @@ export const api = {
 	me: ask<Me | null>('me'),
 	modkitsuSignIn: ask<Me>('modkitsu_sign_in'),
 	modkitsuSignOut: ask<void>('modkitsu_sign_out'),
+	modkitsuAccounts: ask<Saved[]>('modkitsu_accounts'),
+	modkitsuSwitch: ask<void, { id: string }>('modkitsu_switch'),
 	ask: ask<{ status: number; body: string }, { of: Asked }>('ask'),
 	/** Sends a file of a project to the address the site gave for it. */
 	sendFile: (to: string, file: ArrayBuffer) => invoke<void>('send_file', file, { headers: { to } }),

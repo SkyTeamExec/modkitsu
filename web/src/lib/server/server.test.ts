@@ -35,7 +35,7 @@ const { load: review } = await import('../../routes/moderation/items/[id]/+page.
 afterEach(() => mock.restore());
 
 /** Signs out against services that answer with these statuses, and returns what the action threw. */
-async function signOut(cookie: string | undefined, me: number, logout = 204) {
+async function signOut(cookie: string | undefined, me: number, logout = 204, next = '') {
 	const calls: string[] = [];
 	spyOn(console, 'error').mockImplementation(() => {});
 	spyOn(globalThis, 'fetch').mockImplementation((async (request: Request) => {
@@ -45,9 +45,14 @@ async function signOut(cookie: string | undefined, me: number, logout = 204) {
 		if (status === 0) throw new TypeError('connection refused');
 		return status === 204 ? new Response(null, { status }) : Response.json({ csrf_token: 'x' }, { status });
 	}) as unknown as typeof fetch);
-	const event = { cookies: { get: () => cookie, set: () => {} }, getClientAddress: () => '192.0.2.1' };
+	const event = {
+		url: new URL(`http://localhost/signin?${new URLSearchParams(next ? { next } : {})}`),
+		cookies: { get: () => cookie, set: () => {} },
+		getClientAddress: () => '192.0.2.1'
+	};
 	const thrown = await actions.signout(event as never).catch((e: unknown) => e);
-	return { status: (thrown as { status: number }).status, calls };
+	const { status, location } = thrown as { status: number; location?: string };
+	return { status, location, calls };
 }
 
 test('signing out never pretends', async () => {
@@ -61,6 +66,13 @@ test('signing out never pretends', async () => {
 		expect((await signOut('s', status)).status).toBe(503);
 		expect((await signOut('s', 200, status)).status).toBe(503);
 	}
+});
+
+test('signing out for another account leads back, and only to this site', async () => {
+	const to = async (next: string) => (await signOut('s', 200, 204, next)).location;
+	expect(await to('')).toBe('/');
+	expect(await to('/launcher/connect?port=1')).toBe('/signin?next=%2Flauncher%2Fconnect%3Fport%3D1');
+	expect(await to('https://example.com/x')).toBe('/signin?next=%2F');
 });
 
 test('sends every path of the API where the gateway sends it', async () => {

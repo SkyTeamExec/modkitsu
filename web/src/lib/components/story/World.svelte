@@ -5,6 +5,10 @@
 	import type { Season } from '#lib/season.ts';
 
 	let { season = 'none', seed = 7 }: { season?: Season; seed?: number } = $props();
+	// Only a change of value draws again: new page data with the same season would otherwise run the
+	// attachment again on the same canvas, whose context was just given up.
+	let dress = $derived(season);
+	let island = $derived(seed);
 
 	// The same answer as theme() in lib/theme.ts, which the launcher cannot take along with its imports.
 	const dark = () =>
@@ -83,8 +87,8 @@
 </script>
 
 <!-- A new canvas for a new island: a context that was given up cannot be had again from the same one. -->
-{#key `${seed} ${season}`}
-	<canvas aria-hidden="true" {@attach draw(seed, season)}></canvas>
+{#key `${island} ${dress}`}
+	<canvas aria-hidden="true" {@attach draw(island, dress)}></canvas>
 {/key}
 
 <style>

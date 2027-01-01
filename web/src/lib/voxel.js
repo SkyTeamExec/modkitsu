@@ -580,7 +580,9 @@ class Renderer {
 			preserveDrawingBuffer: !!opts.still,
 			premultipliedAlpha: true
 		}));
-		if (!gl) return;
+		// A context that is lost compiles nothing, and getContext still hands it out.
+		if (gl?.isContextLost()) this.gl = null;
+		if (!this.gl) return;
 		this.sky = program(gl, SKY_V, SKY_F);
 		this.vox = program(gl, VOX_V, VOX_F);
 		this.wat = program(gl, WAT_V, WAT_F);

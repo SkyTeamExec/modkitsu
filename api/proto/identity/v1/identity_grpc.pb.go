@@ -23,6 +23,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	IdentityService_Introspect_FullMethodName         = "/identity.v1.IdentityService/Introspect"
 	IdentityService_GetEmail_FullMethodName           = "/identity.v1.IdentityService/GetEmail"
+	IdentityService_GetRole_FullMethodName            = "/identity.v1.IdentityService/GetRole"
 	IdentityService_GetModrinthID_FullMethodName      = "/identity.v1.IdentityService/GetModrinthID"
 	IdentityService_GetUserByDiscordID_FullMethodName = "/identity.v1.IdentityService/GetUserByDiscordID"
 )
@@ -37,6 +38,9 @@ type IdentityServiceClient interface {
 	Introspect(ctx context.Context, in *IntrospectRequest, opts ...grpc.CallOption) (*IntrospectResponse, error)
 	// GetEmail tells where to write to a person, for notification alone. Empty: nowhere.
 	GetEmail(ctx context.Context, in *GetEmailRequest, opts ...grpc.CallOption) (*GetEmailResponse, error)
+	// GetRole tells the role of an account, for fleet alone: administrators have
+	// no plan limits, also while they are away. Empty: no such account.
+	GetRole(ctx context.Context, in *GetRoleRequest, opts ...grpc.CallOption) (*GetRoleResponse, error)
 	// GetModrinthID tells who a person is at Modrinth, for catalog alone. Empty: not linked.
 	GetModrinthID(ctx context.Context, in *GetModrinthIDRequest, opts ...grpc.CallOption) (*GetModrinthIDResponse, error)
 	// GetUserByDiscordID tells whose Discord account this is, for the Discord bot
@@ -66,6 +70,16 @@ func (c *identityServiceClient) GetEmail(ctx context.Context, in *GetEmailReques
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetEmailResponse)
 	err := c.cc.Invoke(ctx, IdentityService_GetEmail_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) GetRole(ctx context.Context, in *GetRoleRequest, opts ...grpc.CallOption) (*GetRoleResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetRoleResponse)
+	err := c.cc.Invoke(ctx, IdentityService_GetRole_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -102,6 +116,9 @@ type IdentityServiceServer interface {
 	Introspect(context.Context, *IntrospectRequest) (*IntrospectResponse, error)
 	// GetEmail tells where to write to a person, for notification alone. Empty: nowhere.
 	GetEmail(context.Context, *GetEmailRequest) (*GetEmailResponse, error)
+	// GetRole tells the role of an account, for fleet alone: administrators have
+	// no plan limits, also while they are away. Empty: no such account.
+	GetRole(context.Context, *GetRoleRequest) (*GetRoleResponse, error)
 	// GetModrinthID tells who a person is at Modrinth, for catalog alone. Empty: not linked.
 	GetModrinthID(context.Context, *GetModrinthIDRequest) (*GetModrinthIDResponse, error)
 	// GetUserByDiscordID tells whose Discord account this is, for the Discord bot
@@ -122,6 +139,9 @@ func (UnimplementedIdentityServiceServer) Introspect(context.Context, *Introspec
 }
 func (UnimplementedIdentityServiceServer) GetEmail(context.Context, *GetEmailRequest) (*GetEmailResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetEmail not implemented")
+}
+func (UnimplementedIdentityServiceServer) GetRole(context.Context, *GetRoleRequest) (*GetRoleResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetRole not implemented")
 }
 func (UnimplementedIdentityServiceServer) GetModrinthID(context.Context, *GetModrinthIDRequest) (*GetModrinthIDResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetModrinthID not implemented")
@@ -186,6 +206,24 @@ func _IdentityService_GetEmail_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IdentityService_GetRole_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetRoleRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).GetRole(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_GetRole_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).GetRole(ctx, req.(*GetRoleRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IdentityService_GetModrinthID_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetModrinthIDRequest)
 	if err := dec(in); err != nil {
@@ -236,6 +274,10 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetEmail",
 			Handler:    _IdentityService_GetEmail_Handler,
+		},
+		{
+			MethodName: "GetRole",
+			Handler:    _IdentityService_GetRole_Handler,
 		},
 		{
 			MethodName: "GetModrinthID",

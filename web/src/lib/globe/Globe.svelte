@@ -4,7 +4,7 @@
 	import { cubicOut } from 'svelte/easing';
 	import Flag from '#lib/components/Flag.svelte';
 	import Icon from '#lib/components/Icon.svelte';
-	import { arc, blocks, middle, seen, turned, type Point } from './globe.ts';
+	import { arc, blocks, middle, seen, shownLinks, type Point } from './globe.ts';
 	import world from './world.json';
 	// Places on a planet of blocks. It turns by itself until somebody takes hold of it, looks closer at a
 	// place or stops it. It is loaded only by who looks at it: the map is 40 KB.
@@ -18,6 +18,8 @@
 	let { places, links, chosen = $bindable() }: Props = $props();
 	const points = world.points as unknown as Record<string, Point>;
 	const land = blocks(world.land);
+	/** Smaller blocks for a closer look; made when first asked for. */
+	let finer: typeof land | undefined;
 
 	let view = $state.raw(untrack(() => middle(places.map((p) => points[p.country]!).filter(Boolean))));
 	let zoom = $state(1);
@@ -41,21 +43,38 @@
 	});
 	$effect(() => {
 		let last = performance.now();
+		let owed = 0;
+		// Out of sight it stands still: nothing is drawn that nobody sees.
+		let shown = true;
+		const watch = new IntersectionObserver(([entry]) => (shown = entry!.isIntersecting));
+		watch.observe(ball);
 		let frame = requestAnimationFrame(function step(now) {
 			frame = requestAnimationFrame(step);
 			// After a while in another tab it goes on, it does not jump.
 			const passed = Math.min(now - last, 100);
 			last = now;
+			if (!shown) return;
 			if (way) {
 				const t = cubicOut(Math.min(1, Math.max(0, now - way.since) / TRIP));
 				look(way.from.lon + way.by.lon * t, way.from.lat + way.by.lat * t);
 				if (t === 1) way = null;
-			} else if (turning && !held && !chosen) look(view.lon - (SPEED * passed) / 1000, view.lat);
+			} else if (turning && !held && !chosen) {
+				// It turns slowly: thirty pictures a second are enough.
+				owed += passed;
+				if (owed < 33) return;
+				look(view.lon - (SPEED * owed) / 1000, view.lat);
+				owed = 0;
+			}
 		});
-		return () => cancelAnimationFrame(frame);
+		return () => {
+			cancelAnimationFrame(frame);
+			watch.disconnect();
+		};
 	});
 
 	const SHADES = 7;
+	/** How far above the sea the tops of the blocks are. */
+	const LIFT = 1.022;
 	const COLOURS = {
 		grass: [122, 200, 92],
 		sand: [233, 209, 140],
@@ -91,31 +110,45 @@
 			ctx.fill();
 
 			// Blocks of one colour are drawn as one shape. The light comes from the upper left.
+			// This runs for thousands of blocks in every frame of a turning globe, so nothing is made
+			// anew for each: the turning of lib `turned` is written out here.
 			const tops: Record<string, Path2D> = {};
-			const sides = new Path2D();
-			const turn = turned(view);
-			for (const block of land) {
-				const [x, y, z] = turn(block.at);
+			const [lon, lat] = [(view.lon * Math.PI) / 180, (view.lat * Math.PI) / 180];
+			const [cl, sl, cp, sp] = [Math.cos(lon), Math.sin(lon), Math.cos(lat), Math.sin(lat)];
+			const corners = new Float64Array(8);
+			for (const block of zoom < 2 ? land : (finer ??= blocks(world.land, 1))) {
+				const [bx, by, bz] = block.at;
+				const front = bx * cl + by * sl;
+				const z = cp * front + sp * bz;
 				if (z < 0.02) continue;
+				const x = by * cl - bx * sl;
+				const y = sp * front - cp * bz;
 				const lit = Math.max(0, -0.45 * x - 0.5 * y + 0.74 * z);
 				const key = `${block.kind} ${Math.round(lit * SHADES)}`;
 				const top = (tops[key] ??= new Path2D());
-				const corners = block.corners.map(turn);
-				// What a block stands on, then its top a little above.
-				for (const [path, height] of [[sides, 1] as const, [top, 1.022] as const]) {
-					corners.forEach(([u, v], i) => {
-						const [px, py] = [mid + u * r * height, mid + v * r * height];
-						if (i) path.lineTo(px, py);
-						else path.moveTo(px, py);
-					});
-					path.closePath();
+				for (let i = 0; i < 4; i++) {
+					const c = block.corners[i]!;
+					corners[i * 2] = c[1] * cl - c[0] * sl;
+					corners[i * 2 + 1] = sp * (c[0] * cl + c[1] * sl) - cp * c[2];
 				}
+				const out = r * LIFT;
+				top.moveTo(mid + corners[0]! * out, mid + corners[1]! * out);
+				for (let i = 2; i < 8; i += 2) top.lineTo(mid + corners[i]! * out, mid + corners[i + 1]! * out);
+				top.closePath();
 			}
+			// What the blocks stand on is their tops again, a little nearer to the middle.
+			const under = new Path2D();
+			for (const path of Object.values(tops)) under.addPath(path);
+			ctx.save();
+			ctx.translate(mid, mid);
+			ctx.scale(1 / LIFT, 1 / LIFT);
+			ctx.translate(-mid, -mid);
 			ctx.fillStyle = 'rgb(7 20 50 / 0.55)';
-			ctx.fill(sides);
+			ctx.fill(under);
+			ctx.restore();
 			for (const [key, path] of Object.entries(tops)) {
 				const [kind, shade] = key.split(' ') as [keyof typeof COLOURS, string];
-				ctx.fillStyle = paint(kind, 0.35 + (0.65 * Number(shade)) / SHADES);
+				ctx.fillStyle = paint(kind, 0.55 + (0.45 * Number(shade)) / SHADES);
 				ctx.fill(path);
 			}
 		});
@@ -137,7 +170,7 @@
 		places
 			.filter((p) => points[p.country])
 			.map((p) => {
-				const [x, y, z] = seen(points[p.country]!, view, 1.022);
+				const [x, y, z] = seen(points[p.country]!, view, LIFT);
 				// The picture is 250 wide, and the globe 200.
 				const share = (n: number) => 50 + n * 40 * zoom;
 				return { ...p, left: share(x), top: share(y), front: z > 0.08 };
@@ -164,7 +197,7 @@
 	>
 		<canvas {@attach planet} aria-hidden="true"></canvas>
 		<svg viewBox="{-125 / zoom} {-125 / zoom} {250 / zoom} {250 / zoom}" aria-hidden="true">
-			{#each links as l (`${l.from} ${l.to}`)}
+			{#each shownLinks(links, chosen) as l (`${l.from} ${l.to}`)}
 				{const d = $derived(points[l.from] && points[l.to] ? arc(points[l.from]!, points[l.to]!, view) : '')}
 				<path class={{ link: true, strong: chosen === l.from || chosen === l.to }} {d} />
 				<path class="carried" {d} />
@@ -189,6 +222,9 @@
 			</button>
 		{/each}
 	</div>
+	{#if links.length > shownLinks(links, null).length && !chosen}
+		<p class="muted hint">Press a place to see what it is connected to.</p>
+	{/if}
 	<div class="tools">
 		<button
 			type="button"
@@ -215,6 +251,11 @@
 <style>
 	.globe {
 		position: relative;
+	}
+	.hint {
+		margin: 0.5rem 3.5rem 0;
+		text-align: center;
+		font-size: var(--small);
 	}
 	.ball {
 		position: relative;
@@ -274,7 +315,8 @@
 		border-radius: 50%;
 		background: none;
 		box-shadow: none;
-		transform: translate(-50%, -50%);
+		/* Not `transform`: pressing a button animates that, and the mark would move off its place. */
+		translate: -50% -50%;
 	}
 	.mark::before {
 		content: '';

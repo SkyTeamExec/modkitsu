@@ -3,26 +3,24 @@
 	import Head from '#lib/components/Head.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Loading from '#lib/components/Loading.svelte';
+	import Uptime from '#lib/components/Uptime.svelte';
+	import { millis } from '#lib/fleet.ts';
+	import { placeName, placesOf } from '#lib/globe/globe.ts';
+	import { poll } from '#lib/poll.ts';
 
 	let { data } = $props();
-	const regions = new Intl.DisplayNames('en', { type: 'region' });
-	const place = (country: string) => (country ? regions.of(country)! : 'Place unknown');
-
 	let partsDown = $derived(data.parts.filter((p) => !p.up).length);
 	let relaysDown = $derived(data.relays.filter((r) => !r.online).length);
 	let working = $derived(data.relays.length - relaysDown);
 
-	/** One mark for each country; it is good when every relay there is. */
-	let places = $derived(
-		[...Map.groupBy(data.relays, (r) => r.country)]
-			.filter(([country]) => country)
-			.map(([country, there]) => {
-				const good = there.every((r) => r.online);
-				const many = there.length > 1 ? `, ${there.length} relays` : '';
-				return { country, good, label: `${place(country)}${many}, ${good ? 'working' : 'not working'}` };
-			})
-	);
+	let places = $derived(placesOf(data.relays));
 	let chosen = $state<string | null>(null);
+	let links = $derived(data.links.map(([from, to]) => ({ from: from!, to: to! })));
+	/** With their numbers, and those that do not work first: nobody looks through a hundred for them. */
+	let listed = $derived(
+		data.relays.map((r, i) => ({ ...r, number: i + 1 })).sort((a, b) => Number(a.online) - Number(b.online))
+	);
+	$effect(() => poll(15_000));
 </script>
 
 <Head title="Status" />
@@ -38,10 +36,9 @@
 			<p class="muted">
 				{data.parts.length - partsDown} of {data.parts.length} parts of the site
 				{#if data.relays.length}and {working} of {data.relays.length} relays{/if} work. Checked at
-				{new Date(data.checked).toISOString().slice(11, 16)} UTC.
+				{new Date(data.checked).toISOString().slice(11, 19)} UTC; this page updates by itself.
 			</p>
 		</div>
-		<a class="button" href="/status" data-sveltekit-reload>Check again</a>
 	</div>
 
 	{#if data.relays.length}
@@ -53,25 +50,37 @@
 					{#await import('#lib/globe/Globe.svelte')}
 						<Loading />
 					{:then { default: Globe }}
-						<Globe {places} links={[]} bind:chosen />
+						<Globe {places} {links} bind:chosen />
 					{:catch}
 						<p>The globe could not be loaded. The list has the same relays.</p>
 					{/await}
 				</div>
-				<ul>
-					{#each data.relays as relay, i (i)}
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls) -->
+				<ul tabindex="0" aria-label="Relays and how they did">
+					{#each listed as relay (relay.number)}
 						<li class={{ chosen: !!relay.country && chosen === relay.country }}>
 							{#if relay.country}<Flag code={relay.country} />{:else}<Icon name="globe" />{/if}
 							<span class="name">
-								Relay {i + 1}
-								<span class="muted">{place(relay.country)}</span>
+								Relay {relay.number}
+								<span class="muted">{placeName(relay.country)}</span>
 							</span>
 							<span class={relay.online ? 'up' : 'down'}>{relay.online ? 'Working' : 'Not working'}</span>
+							{#if data.relays.length > 1}
+								<span class="reaches muted">
+									<Icon name="link" />
+									{relay.reaches
+										? `Connected to ${relay.reaches} of ${data.relays.length - 1} other relays${
+												relay.latency_ms ? `, ${millis(relay.latency_ms)}` : ''
+											}`
+										: 'Not connected to another relay'}
+								</span>
+							{/if}
+							<Uptime days={relay.days} now={data.checked} />
 							{#if relay.country}
 								<button
 									type="button"
 									aria-pressed={chosen === relay.country}
-									aria-label="Show relay {i + 1} on the globe"
+									aria-label="Show relay {relay.number} on the globe"
 									onclick={() => (chosen = chosen === relay.country ? null : relay.country)}
 								></button>
 							{/if}
@@ -91,6 +100,7 @@
 					<span class={['state', part.up ? 'up' : 'down']}>
 						<Icon name={part.up ? 'check' : 'warning'} />{part.up ? 'Working' : 'Not working'}
 					</span>
+					<Uptime days={part.days} now={data.checked} />
 				</li>
 			{/each}
 		</ul>
@@ -155,11 +165,16 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
 		gap: 0.5rem;
+		align-content: start;
+		/* A long list scrolls by itself: the parts of the site stay within reach. */
+		max-height: 34rem;
+		overflow-y: auto;
 		padding: 0;
 	}
 	.relays li {
 		position: relative;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.75rem;
 		padding: 0.75rem 1rem;
@@ -169,6 +184,18 @@
 	.relays li.chosen,
 	.relays li:has(button:hover) {
 		background: var(--hover);
+	}
+	.reaches {
+		display: flex;
+		flex-basis: 100%;
+		align-items: center;
+		gap: 0.35rem;
+		font-size: var(--small);
+	}
+	.reaches :global(svg) {
+		flex: none;
+		width: 0.9rem;
+		height: 0.9rem;
 	}
 	.name {
 		display: grid;

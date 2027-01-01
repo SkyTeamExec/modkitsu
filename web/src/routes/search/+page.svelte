@@ -6,6 +6,7 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Pack from '#lib/components/story/Pack.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import Facet from '#lib/components/Facet.svelte';
 	import Suggest from '#lib/components/Suggest.svelte';
@@ -205,8 +206,24 @@
 />
 
 <div class="page">
-	<h1>{title}</h1>
-	{#if f.type === 'modpack'}<p><a href="/modpacks/new">Make your own modpack</a></p>{/if}
+	{#if f.type === 'modpack'}
+		<header class="panel packs">
+			<div class="stack">
+				<h1>{title}</h1>
+				<p>
+					A modpack is a whole set of mods that play well together. Add one to the launcher, or put your own
+					together here.
+				</p>
+				<div class="row">
+					<a class="button primary" href="/modpacks/new"><Icon name="plus" />Make your own modpack</a>
+					<a class="button" href="/launcher"><Icon name="download" />Get the launcher</a>
+				</div>
+			</div>
+			<Pack />
+		</header>
+	{:else}
+		<h1>{title}</h1>
+	{/if}
 
 	<form
 		role="search"
@@ -383,6 +400,34 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: 1.5rem;
 	}
+	.packs {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 2rem;
+		padding: 1.5rem 2rem;
+		border-radius: 1.25rem;
+	}
+	.packs > div {
+		gap: 1rem;
+		max-width: 32rem;
+	}
+	.packs p {
+		margin: 0;
+		color: var(--ink-2);
+	}
+	.packs > :global(svg) {
+		flex: none;
+		width: 15rem;
+	}
+	@container (max-width: 40rem) {
+		.packs {
+			padding: 1.25rem;
+		}
+		.packs > :global(svg) {
+			display: none;
+		}
+	}
 	/* Its two panels stand in the grid of the page. */
 	form {
 		display: contents;
@@ -488,6 +533,7 @@
 			grid-template-columns: minmax(0, 1fr) 19rem;
 		}
 		h1,
+		.packs,
 		.top {
 			grid-column: 1 / -1;
 		}

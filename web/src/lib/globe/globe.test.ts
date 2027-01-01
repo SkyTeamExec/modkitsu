@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { COUNTRIES } from '../payouts.ts';
-import { arc, blocks, middle, seen, turned } from './globe.ts';
+import { arc, blocks, middle, placesOf, seen, shownLinks, turned } from './globe.ts';
 import world from './world.json';
 
 const close = (got: readonly number[], want: number[]) =>
@@ -26,7 +26,18 @@ test('blocks stand where there is land, and nowhere else', () => {
 	expect(at(0, -85)).toBe('snow');
 	expect(at(-150, 0)).toBeUndefined(); // the Pacific
 	expect(at(51, 42)).toBeUndefined(); // the Caspian Sea
-	expect(all.length).toBeWithin(1500, 2600);
+	expect(all.length).toBeWithin(4000, 5500);
+});
+
+test('islands are there to be recognised', () => {
+	const degrees = blocks(world.land).map((b) => {
+		const [x, y, z] = b.at;
+		return [(Math.atan2(y, x) * 180) / Math.PI, (Math.asin(z) * 180) / Math.PI] as const;
+	});
+	const within = (west: number, east: number, south: number, north: number) =>
+		degrees.filter(([lon, lat]) => lon > west && lon < east && lat > south && lat < north).length;
+	expect(within(105, 115, -9, -5.5)).toBeGreaterThan(3); // Java
+	expect(within(95, 141, -11, 6)).toBeGreaterThan(70); // Indonesia
 });
 
 test('turning many places is the same as looking at each', () => {
@@ -58,4 +69,26 @@ test('every country that can be chosen is on the map', () => {
 	const points: Record<string, number[]> = world.points;
 	expect(COUNTRIES.filter((c) => !points[c.value])).toEqual([]);
 	expect(points.SG).toEqual([103.8, 1.4]);
+});
+
+test('too many connections are drawn for one place at a time', () => {
+	const few = [{ from: 'ID', to: 'SG' }];
+	expect(shownLinks(few, null)).toEqual(few);
+	const many = Array.from({ length: 20 }, (_, i) => ({ from: 'ID', to: `X${i}` }));
+	many.push({ from: 'DE', to: 'US' });
+	expect(shownLinks(many, null)).toEqual([]);
+	expect(shownLinks(many, 'DE')).toEqual([{ from: 'DE', to: 'US' }]);
+});
+
+test('each country is one mark, good while every relay there works', () => {
+	const relays = [
+		{ country: 'ID', online: true },
+		{ country: 'ID', online: false },
+		{ country: 'DE', online: true },
+		{ country: '', online: true }
+	];
+	expect(placesOf(relays)).toEqual([
+		{ country: 'ID', good: false, label: 'Indonesia, 2 relays, not working' },
+		{ country: 'DE', good: true, label: 'Germany, working' }
+	]);
 });

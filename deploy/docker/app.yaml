@@ -346,6 +346,8 @@ services:
       PUBLIC_URL: https://${SITE_HOST}
       CATALOG_URL: http://catalog:8080
       SEARCH_URL: http://search:8080
+      # Checked every minute for the uptime on the status page.
+      STATUS_PARTS: "identity=http://identity:8080,catalog=http://catalog:8080,search=http://search:8080,file=http://file:8080,moderation=http://moderation:8080,community=http://community:8080,notification=http://notification:8080,analytics=http://analytics:8080,revenue=http://revenue:8080"
       # People pay for plans with these. Without them, plans are only given by hand.
       PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
       PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}

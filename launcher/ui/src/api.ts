@@ -268,6 +268,7 @@ export const api = {
 	status: ask<Status>('status'),
 	stopJob: ask<void>('stop_job'),
 	openPage: ask<void, { url: string }>('open_page'),
+	openPayment: ask<void, { url: string }>('open_payment'),
 	openBedrock: ask<void>('open_bedrock'),
 	versions: ask<Versions>('versions_of_game'),
 	builds: ask<Build[], { loader: Loader; game: string }>('builds'),

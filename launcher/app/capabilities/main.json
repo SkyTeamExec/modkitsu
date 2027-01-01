@@ -12,6 +12,7 @@
 		"allow-status",
 		"allow-stop-job",
 		"allow-open-page",
+		"allow-open-payment",
 		"allow-open-bedrock",
 		"allow-versions-of-game",
 		"allow-builds",

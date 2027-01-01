@@ -273,7 +273,7 @@ func (a *api) createServer(w http.ResponseWriter, r *http.Request) error {
 	case !text(in.GameVersion, 1, 40):
 		return errUnknownVersion
 	}
-	p, err := planOf(ctx, a.pool, me)
+	p, err := a.planFor(ctx, a.pool, me)
 	if err != nil {
 		return err
 	}
@@ -628,7 +628,7 @@ func (a *api) powerServer(w http.ResponseWriter, r *http.Request) error {
 	err = a.change(r, s, "server."+in.Action, powerTime, nodeproto.ServerPower, func(ctx context.Context, tx pgx.Tx) (any, error) {
 		// A smaller plan deletes nothing, but what exceeds it does not start.
 		if starts {
-			p, err := planOf(ctx, tx, s.OwnerID)
+			p, err := a.planFor(ctx, tx, s.OwnerID)
 			if err != nil {
 				return nil, err
 			}

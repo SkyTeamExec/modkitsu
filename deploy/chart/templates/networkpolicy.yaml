@@ -17,6 +17,9 @@ spec:
         # Renders pages from the API and names the visitor in X-Forwarded-For.
         - podSelector:
             matchLabels: {app.kubernetes.io/name: web, app.kubernetes.io/component: server}
+        # Checks that it answers, for the status page.
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: fleet, app.kubernetes.io/component: server}
       ports:
         - {protocol: TCP, port: 8080}
     {{- with .Values.grpcPort }}

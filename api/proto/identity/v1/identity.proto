@@ -12,6 +12,9 @@ service IdentityService {
   rpc Introspect(IntrospectRequest) returns (IntrospectResponse);
   // GetEmail tells where to write to a person, for notification alone. Empty: nowhere.
   rpc GetEmail(GetEmailRequest) returns (GetEmailResponse);
+  // GetRole tells the role of an account, for fleet alone: administrators have
+  // no plan limits, also while they are away. Empty: no such account.
+  rpc GetRole(GetRoleRequest) returns (GetRoleResponse);
   // GetModrinthID tells who a person is at Modrinth, for catalog alone. Empty: not linked.
   rpc GetModrinthID(GetModrinthIDRequest) returns (GetModrinthIDResponse);
   // GetUserByDiscordID tells whose Discord account this is, for the Discord bot
@@ -26,6 +29,15 @@ message GetUserByDiscordIDRequest {
 message GetUserByDiscordIDResponse {
   string user_id = 1;
   string username = 2;
+}
+
+message GetRoleRequest {
+  string user_id = 1;
+}
+
+message GetRoleResponse {
+  // As stored: user, moderator or admin.
+  string role = 1;
 }
 
 message GetModrinthIDRequest {

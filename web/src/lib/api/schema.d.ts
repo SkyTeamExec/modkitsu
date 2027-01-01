@@ -10354,7 +10354,7 @@ export interface paths {
 			path?: never;
 			cookie?: never;
 		};
-		/** Whether each relay is up, for the status page */
+		/** Relays and parts of the site, now and over the last 30 days, for the status page */
 		get: {
 			parameters: {
 				query?: never;
@@ -10364,16 +10364,37 @@ export interface paths {
 			};
 			requestBody?: never;
 			responses: {
-				/** @description relays */
+				/** @description relays and the parts that are measured */
 				200: {
 					headers: {
 						[name: string]: unknown;
 					};
 					content: {
 						'application/json': {
+							/** @description each two countries whose relays reach each other */
+							links: string[][];
 							relays: {
 								country: string;
 								online: boolean;
+								/** @description how many of the other relays */
+								reaches: number;
+								/** @description to those, the middle one; 0 when not measured */
+								latency_ms: number;
+								days: {
+									/** Format: date */
+									day: string;
+									checks: number;
+									up: number;
+								}[];
+							}[];
+							parts: {
+								part: string;
+								days: {
+									/** Format: date */
+									day: string;
+									checks: number;
+									up: number;
+								}[];
 							}[];
 						};
 					};

@@ -3130,10 +3130,44 @@ paths:
         default: {$ref: "#/components/responses/problem"}
   /v1/status:
     get:
-      summary: Whether each relay is up, for the status page
+      summary: Relays and parts of the site, now and over the last 30 days, for the status page
       security: []
       responses:
-        "200": {description: relays, content: {application/json: {schema: {type: object, required: [relays], properties: {relays: {type: array, items: {type: object, required: [country, online], properties: {country: {type: string}, online: {type: boolean}}}}}}}}}
+        "200":
+          description: relays and the parts that are measured
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [relays, links, parts]
+                properties:
+                  links:
+                    type: array
+                    description: each two countries whose relays reach each other
+                    items: {type: array, items: {type: string}, minItems: 2, maxItems: 2}
+                  relays:
+                    type: array
+                    items:
+                      type: object
+                      required: [country, online, reaches, latency_ms, days]
+                      properties:
+                        country: {type: string}
+                        online: {type: boolean}
+                        reaches: {type: integer, description: how many of the other relays}
+                        latency_ms: {type: number, description: "to those, the middle one; 0 when not measured"}
+                        days:
+                          type: array
+                          items: {type: object, required: [day, checks, up], properties: {day: {type: string, format: date}, checks: {type: integer}, up: {type: integer}}}
+                  parts:
+                    type: array
+                    items:
+                      type: object
+                      required: [part, days]
+                      properties:
+                        part: {type: string}
+                        days:
+                          type: array
+                          items: {type: object, required: [day, checks, up], properties: {day: {type: string, format: date}, checks: {type: integer}, up: {type: integer}}}
         default: {$ref: "#/components/responses/problem"}
   /v1/loaders:
     get:

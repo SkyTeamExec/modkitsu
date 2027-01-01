@@ -530,6 +530,7 @@ net.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible 
 			skins = skins.filter((s) => s.id !== args.id);
 			return;
 		case 'open_page':
+		case 'open_payment':
 			console.log('opens', args.url);
 			return;
 		default:

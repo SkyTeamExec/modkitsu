@@ -12,6 +12,7 @@
 	import type { components } from '#lib/api/schema.d.ts';
 	import { formatDate } from '#lib/content.ts';
 	import { change, dollars, leaveFor, send } from '#lib/fleet.ts';
+	import { payWindow } from '#lib/pay.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 
 	let { data } = $props();
@@ -39,22 +40,52 @@
 	let busy = $state(false);
 	let checking = $state(false);
 
+	/** The invoice that is being paid in the small window. */
+	let waiting = $state('');
+	const thank = (i: Invoice) => toast(`Paid. You have the ${i.plan} plan.`);
+
 	/** Off to PayPal, which sends people back here. */
-	async function pay(invoice: Pick<Invoice, 'id'>) {
+	async function pay(invoice: Pick<Invoice, 'id'>, win = payWindow(leaveFor)) {
 		busy = true;
 		const answer = await send<{ url: string }>(data.csrf, 'POST', `/v1/me/invoices/${invoice.id}/pay`);
 		busy = false;
-		if (answer.ok) leaveFor(answer.data.url);
+		if (!answer.ok) return win.close();
+		win.go(answer.data.url);
+		waiting = invoice.id;
 	}
 	async function buy() {
+		const win = payWindow(leaveFor);
 		busy = true;
 		const answer = await send<Invoice>(data.csrf, 'POST', '/v1/me/subscription', { plan_id: buying!.id });
 		busy = false;
-		if (!answer.ok) return;
+		if (!answer.ok) return win.close();
 		buying = null;
-		await pay(answer.data);
+		await pay(answer.data, win);
 		await refreshAll();
 	}
+	// The page stays while the other window pays, so it asks until the money is there.
+	$effect(() => {
+		const id = waiting;
+		if (!id) return;
+		const until = Date.now() + 10 * 60_000;
+		const ask = async () => {
+			if (Date.now() > until) return void (waiting = '');
+			if (document.hidden) return;
+			const path = `/v1/me/invoices/${id}/capture`;
+			const answer = await send<Invoice>(data.csrf, 'POST', path);
+			if (!answer.ok) return void (waiting = '');
+			if (answer.data.status !== 'paid' || waiting !== id) return;
+			waiting = '';
+			thank(answer.data);
+			await refreshAll();
+		};
+		const timer = setInterval(() => void ask(), 6000);
+		addEventListener('focus', ask);
+		return () => {
+			clearInterval(timer);
+			removeEventListener('focus', ask);
+		};
+	});
 	async function check(id: string) {
 		checking = true;
 		const answer = await send<Invoice>(
@@ -69,12 +100,14 @@
 					? `Paid. You have the ${answer.data.plan} plan.`
 					: 'Nothing is paid yet. If PayPal says it is, it shows up here soon.'
 			);
+		return answer.ok ? answer.data.status : undefined;
 	}
 	// Whoever comes back from PayPal has the invoice in the address.
 	async function returned() {
 		const id = page.url.searchParams.get('invoice');
 		if (!id || data.closed) return;
-		await check(id);
+		// In the small window itself there is nothing left to do once it is paid.
+		if ((await check(id)) === 'paid' && window.opener) window.close();
 		await goto('/settings/plan', { replaceState: true, reset: false, refreshAll: true });
 	}
 	onMount(() => void returned());

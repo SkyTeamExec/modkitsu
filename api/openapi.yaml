@@ -2312,7 +2312,7 @@ paths:
           description: "ok"
           content:
             application/json:
-              schema: {type: object, required: [items, next_cursor, unread], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {type: object, required: [id, kind, message, link, created_at, read], properties: {id: {type: string, format: uuid}, kind: {enum: [new_version, comment, decision, security, revenue, server]}, message: {type: string}, link: {type: string, description: a path on the site}, created_at: {type: string, format: date-time}, read: {type: boolean}}}}, unread: {type: integer}}}
+              schema: {type: object, required: [items, next_cursor, unread], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {type: object, required: [id, kind, message, link, created_at, read], properties: {id: {type: string, format: uuid}, kind: {enum: [new_version, comment, decision, security, revenue, server, friend]}, message: {type: string}, link: {type: string, description: a path on the site}, created_at: {type: string, format: date-time}, read: {type: boolean}}}}, unread: {type: integer}}}
         default: {$ref: "#/components/responses/problem"}
   /v1/me/notifications/read:
     post:
@@ -4237,7 +4237,7 @@ components:
         author_name: {type: string}
         body_md: {type: string, description: raw Markdown; sanitize what you render}
         created_at: {type: string, format: date-time}
-    preference: {type: object, required: [kind, email, inbox], properties: {kind: {enum: [new_version, comment, decision, security, revenue, server]}, email: {type: boolean}, inbox: {type: boolean}}}
+    preference: {type: object, required: [kind, email, inbox], properties: {kind: {enum: [new_version, comment, decision, security, revenue, server, friend]}, email: {type: boolean}, inbox: {type: boolean}}}
     csrf:
       type: object
       required: [csrf_token]

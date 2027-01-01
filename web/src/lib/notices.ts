@@ -13,5 +13,6 @@ export const NOTICES: Record<Kind, { label: string; short: string; icon: IconNam
 		label: 'Your servers: crashes, installs, nodes that go offline and a plan that ends',
 		short: 'Server',
 		icon: 'server'
-	}
+	},
+	friend: { label: 'Somebody asks to be your friend', short: 'Friend', icon: 'people' }
 };

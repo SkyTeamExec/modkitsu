@@ -7273,7 +7273,7 @@ export interface paths {
 								/** Format: uuid */
 								id: string;
 								/** @enum {unknown} */
-								kind: 'new_version' | 'comment' | 'decision' | 'security' | 'revenue' | 'server';
+								kind: 'new_version' | 'comment' | 'decision' | 'security' | 'revenue' | 'server' | 'friend';
 								message: string;
 								/** @description a path on the site */
 								link: string;
@@ -13432,7 +13432,7 @@ export interface components {
 		};
 		preference: {
 			/** @enum {unknown} */
-			kind: 'new_version' | 'comment' | 'decision' | 'security' | 'revenue' | 'server';
+			kind: 'new_version' | 'comment' | 'decision' | 'security' | 'revenue' | 'server' | 'friend';
 			email: boolean;
 			inbox: boolean;
 		};

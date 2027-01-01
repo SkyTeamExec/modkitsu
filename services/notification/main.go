@@ -33,7 +33,7 @@ import (
 var migrations embed.FS
 
 // Events. catalog publishes the first three, moderation the next two, community the
-// sixth, revenue the next two, fleet the last.
+// sixth and seventh, revenue the next two, fleet the last.
 const (
 	versionPublished = "catalog.version.published.v1"
 	versionBlocked   = "catalog.version.blocked.v1"
@@ -41,6 +41,7 @@ const (
 	decisionMade     = "moderation.decision.made.v1"
 	queueChanged     = "moderation.queue.changed.v1"
 	commentCreated   = "community.comment.created.v1"
+	friendAsked      = "community.friend.asked.v1"
 	periodSettled    = "revenue.period.settled.v1"
 	payoutDecided    = "revenue.payout.decided.v1"
 	alertRaised      = "fleet.alert.raised.v1"
@@ -165,7 +166,7 @@ func newService(s settings) (service.Service, error) {
 		Consumes: map[string]event.Handler{
 			versionPublished: n.onPublished, versionBlocked: n.onBlocked, decisionMade: n.onDecision,
 			projectChanged: onProjectChanged, queueChanged: onQueueChanged,
-			commentCreated: n.onComment, periodSettled: n.onSettled, payoutDecided: n.onPayout, alertRaised: n.onAlert, event.UserDeleted: event.Erase(n.eraseUser),
+			commentCreated: n.onComment, friendAsked: n.onFriend, periodSettled: n.onSettled, payoutDecided: n.onPayout, alertRaised: n.onAlert, event.UserDeleted: event.Erase(n.eraseUser),
 		},
 		// A popular project has many followers to page through.
 		HandlerTimeout: 2 * time.Minute,

@@ -303,6 +303,12 @@ func TestOtherKinds(t *testing.T) {
 	a.gets(t, owner, kindComment, 1)
 	a.gets(t, author, kindComment, 0)
 
+	asker := newUser()
+	for range 2 {
+		a.Publish(t, friendAsked, map[string]any{"from_id": asker.ID, "to_id": downloader.ID})
+	}
+	a.gets(t, downloader, kindFriend, 1)
+
 	// The versions approved with their project are not news of their own.
 	a.Publish(t, decisionMade, map[string]any{"project_id": a.world.draft, "version_id": a.world.version, "decision": "approved", "with_project": true})
 	for _, d := range []string{"in_review", "rejected"} {
@@ -316,7 +322,7 @@ func TestOtherKinds(t *testing.T) {
 	for range 2 {
 		a.Publish(t, versionBlocked, map[string]any{"project_id": a.world.public, "version_id": a.world.version})
 	}
-	a.settled(t, 6)
+	a.settled(t, 7)
 	a.gets(t, downloader, kindSecurity, 1)
 	a.gets(t, quiet, kindSecurity, 0)
 

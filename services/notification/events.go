@@ -24,9 +24,10 @@ const (
 	kindSecurity = "security"
 	kindRevenue  = "revenue"
 	kindServer   = "server"
+	kindFriend   = "friend"
 )
 
-var kinds = []string{kindVersion, kindComment, kindDecision, kindSecurity, kindRevenue, kindServer}
+var kinds = []string{kindVersion, kindComment, kindDecision, kindSecurity, kindRevenue, kindServer, kindFriend}
 
 const pageSize = 500
 
@@ -105,6 +106,19 @@ func (n *notifier) onBlocked(ctx context.Context, tx pgx.Tx, e event.Envelope) e
 var decisions = map[string]string{
 	"approved": "was approved", "rejected": "was rejected", "returned": "needs changes before it can be published",
 	"hidden": "was hidden by moderators", "restored": "is visible again",
+}
+
+// onFriend tells who was asked, once for each who asks, however often they take it back and ask again.
+// Names stay with identity, so that deleting an account needs no search in the text here.
+func (n *notifier) onFriend(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
+	d, err := decode[struct {
+		FromID string `json:"from_id"`
+		ToID   string `json:"to_id"`
+	}](e)
+	if err != nil {
+		return err
+	}
+	return n.tell(ctx, tx, notice{kindFriend, "friend:" + d.FromID, "Somebody asks to be your friend", "/friends"}, []string{d.ToID})
 }
 
 // onDecision tells the project's team what moderation decided.

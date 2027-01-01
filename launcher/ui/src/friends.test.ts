@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test';
 import { together } from './friends.ts';
 
-const f = (user_id: string, name: string, state: 'friend' | 'asked' | 'asks', online = false, via = 'a') => ({
+const f = (user_id: string, name: string, state: 'friend' | 'asked' | 'asks', via = 'a') => ({
 	user_id,
 	name,
 	state,
-	online,
+	online: false,
 	playing: '',
 	code: '',
 	via
@@ -16,18 +16,15 @@ test('friends of every account and of the game are one list', () => {
 		{ id: 'a', username: 'amy' },
 		{ id: 'b', username: 'ben' }
 	];
-	const groups = together(
-		[f('1', 'zed', 'friend'), f('2', 'bo', 'asks', false, 'b'), f('3', 'cy', 'friend', true)],
+	const people = together(
+		[f('1', 'zed', 'friend'), f('2', 'bo', 'asks', 'b')],
 		[{ uuid: 'u', name: 'Dee', via: 'Kit' }],
 		accounts,
 		1
 	);
-	expect(groups.map(([title, people]) => [title, people.map((p) => p.name)])).toEqual([
-		['Asking you', ['bo']],
-		['Online', ['cy']],
-		['Others', ['Dee', 'zed']]
+	expect(people.map((p) => [p.name, p.state, p.about])).toEqual([
+		['zed', 'friend', 'Offline · with amy'],
+		['bo', 'asks', 'Wants to be your friend, as ben'],
+		['Dee', 'game', 'Minecraft friend']
 	]);
-	expect(groups[0]![1][0]!.about).toBe('Wants to be your friend, as ben');
-	expect(groups[2]![1][0]!.about).toBe('Minecraft friend');
-	expect(groups[2]![1][1]!.about).toBe('Offline · with amy');
 });

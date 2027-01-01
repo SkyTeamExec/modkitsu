@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/UnknowUser0/modkitsu/platform/event"
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
 )
 
@@ -68,7 +69,11 @@ func (a *api) befriend(w http.ResponseWriter, r *http.Request) error {
 		if have >= maxFriends {
 			return httpx.Conflict("too_many_friends", "the list is full; remove somebody first")
 		}
-		_, err = tx.Exec(ctx, "INSERT INTO friends (from_id, to_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", me, other)
+		tag, err = tx.Exec(ctx, "INSERT INTO friends (from_id, to_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", me, other)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		_, err = event.Enqueue(ctx, tx, friendAsked, map[string]uuid.UUID{"from_id": me, "to_id": other})
 		return err
 	})
 	if err != nil {

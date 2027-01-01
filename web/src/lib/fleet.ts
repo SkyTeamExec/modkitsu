@@ -102,7 +102,7 @@ export function leaveFor(url: string) {
 
 /** Opens the page of the server in the launcher. A browser does not say whether there is one, but then
  * it asks or gives way, and this page is not in front any more. Without one, `missing` is next. */
-export function inLauncher(code: string, missing: () => void) {
+export function inLauncher(code: string, missing: () => void, what: 'server' | 'world' = 'server') {
 	const given = new AbortController();
 	const { signal } = given;
 	addEventListener('blur', () => given.abort(), { signal });
@@ -112,7 +112,7 @@ export function inLauncher(code: string, missing: () => void) {
 		missing();
 	}, 2500);
 	signal.addEventListener('abort', () => clearTimeout(timer));
-	leaveFor(`modkitsu://server/${code}`);
+	leaveFor(`modkitsu://${what}/${code}`);
 }
 
 /**

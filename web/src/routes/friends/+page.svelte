@@ -31,7 +31,7 @@
 <div class="stack page">
 	<h1>Friends</h1>
 	<Problem problem={form?.problem} />
-	<form method="POST" action="?/add" class="panel add" {@attach enhance(submit('Asked'))}>
+	<form method="POST" action="?/add" class="panel add" {@attach enhance(submit('Asked', { reset: true }))}>
 		<Field label="Add a friend by user name">
 			{#snippet control(own)}
 				<input

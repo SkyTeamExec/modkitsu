@@ -125,16 +125,18 @@ func newService(s settings) (service.Service, error) {
 		release, err := update.Available(a.agentDir)
 		return err == nil && release != nil
 	})
-	// Dialling does not wait for identity to be reachable.
-	creds, err := mtls.Client(s.IdentityAddr)
-	if err != nil {
-		return service.Service{}, fmt.Errorf("client of identity: %w", err)
+	// Dialling does not wait for identity to be reachable. The migrate command has no address to dial.
+	if s.IdentityAddr != "" {
+		creds, err := mtls.Client(s.IdentityAddr)
+		if err != nil {
+			return service.Service{}, fmt.Errorf("client of identity: %w", err)
+		}
+		conn, err := grpc.NewClient(s.IdentityAddr, grpc.WithTransportCredentials(creds))
+		if err != nil {
+			return service.Service{}, fmt.Errorf("client of identity: %w", err)
+		}
+		a.identity = identityv1.NewIdentityServiceClient(conn)
 	}
-	conn, err := grpc.NewClient(s.IdentityAddr, grpc.WithTransportCredentials(creds))
-	if err != nil {
-		return service.Service{}, fmt.Errorf("client of identity: %w", err)
-	}
-	a.identity = identityv1.NewIdentityServiceClient(conn)
 	if a.paypal != nil {
 		a.paypal.http = &http.Client{Timeout: 20 * time.Second}
 	}

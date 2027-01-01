@@ -137,6 +137,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("me/modrinth/projects", &["GET"]),
     ("me/modrinth/projects/*/copy", &["POST"]),
     ("me/notification-preferences", &["GET", "PUT"]),
+    ("me/webhook", &["GET", "PUT", "DELETE"]),
     ("me/notifications", &["GET"]),
     ("me/notifications/read", &["POST"]),
     // Without a name: ModKitsu says which one it is.

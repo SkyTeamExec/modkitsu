@@ -8,6 +8,8 @@ const f = (user_id: string, name: string, state: 'friend' | 'asked' | 'asks', vi
 	online: false,
 	playing: '',
 	code: '',
+	nickname: '',
+	last_seen: null,
 	via
 });
 

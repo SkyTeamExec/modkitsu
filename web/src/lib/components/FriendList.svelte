@@ -13,8 +13,10 @@
 		/** What the dialog that adds one holds. */
 		add: Snippet;
 		adding: boolean;
+		/** What stands beside the button that adds. */
+		more?: Snippet;
 	};
-	let { people, actions, add, adding = $bindable() }: Props = $props();
+	let { people, actions, add, more, adding = $bindable() }: Props = $props();
 	let tab = $state<Tab>('all');
 	let words = $state('');
 	let shown = $derived(arranged(people, tab, words));
@@ -38,9 +40,12 @@
 
 <header>
 	<h1>Friends</h1>
-	<button type="button" class="primary needs-js" onclick={() => (adding = true)}>
-		<Icon name="plus" />Add friend
-	</button>
+	<div class="answers">
+		{@render more?.()}
+		<button type="button" class="primary needs-js" onclick={() => (adding = true)}>
+			<Icon name="plus" />Add friend
+		</button>
+	</div>
 </header>
 
 <div class="tools">

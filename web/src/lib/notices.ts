@@ -14,5 +14,5 @@ export const NOTICES: Record<Kind, { label: string; short: string; icon: IconNam
 		short: 'Server',
 		icon: 'server'
 	},
-	friend: { label: 'Somebody asks to be your friend', short: 'Friend', icon: 'people' }
+	friend: { label: 'Friend requests and invitations to play', short: 'Friend', icon: 'people' }
 };

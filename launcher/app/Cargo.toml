@@ -25,6 +25,7 @@ serde_json = "1"
 tauri = { version = "2.13.1", features = ["tray-icon"] }
 tauri-plugin-deep-link = "2"
 tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"
 # What is dropped on a page waits in a file; the updater brings this along already.
 tempfile = "3"

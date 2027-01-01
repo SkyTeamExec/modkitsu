@@ -15,13 +15,20 @@ export async function load(event) {
 	if ('mfa_required' in session) return { ...lists, user: null, owesCode: true };
 	const { username, display_name, avatar_url, role } = session;
 	// A page must open while notification is down; then the count is left out.
-	const inbox = await api(event)
-		.GET('/v1/me/notifications', { params: { query: { limit: 1 } } })
-		.catch(() => undefined);
+	const [inbox, friends] = await Promise.all([
+		api(event)
+			.GET('/v1/me/notifications', { params: { query: { limit: 6 } } })
+			.catch(() => undefined),
+		api(event)
+			.GET('/v1/me/friends')
+			.catch(() => undefined)
+	]);
 	return {
 		...lists,
 		user: { username, display_name, avatar_url, role },
 		owesCode: false,
-		unread: inbox?.data?.unread ?? 0
+		unread: inbox?.data?.unread ?? 0,
+		latest: inbox?.data?.items ?? [],
+		friendsOnline: friends?.data?.items.filter((f) => f.online).length ?? 0
 	};
 }

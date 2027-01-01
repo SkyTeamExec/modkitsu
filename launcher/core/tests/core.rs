@@ -43,6 +43,7 @@ fn settings_survive_a_restart_and_a_broken_file() {
         renew: false,
         discord: false,
         appear: true,
+        notify: false,
     };
     dark.save(&inside).unwrap();
     dark.save(&inside).unwrap();

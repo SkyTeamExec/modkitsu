@@ -25,6 +25,8 @@ pub struct Settings {
     pub discord: bool,
     /// Whether friends see that the launcher is open and what is played.
     pub appear: bool,
+    /// Whether the desktop says so when a friend opens a world.
+    pub notify: bool,
 }
 
 impl Default for Settings {
@@ -37,6 +39,7 @@ impl Default for Settings {
             discord: true,
             // Nobody is seen who did not ask to be.
             appear: false,
+            notify: true,
         }
     }
 }

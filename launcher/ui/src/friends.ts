@@ -1,4 +1,4 @@
-import type { Person } from '#web/lib/friends.ts';
+import { seen, type Person } from '#web/lib/friends.ts';
 import type { Friend, GameFriend } from './api.ts';
 
 const doing = (f: Friend) =>
@@ -7,7 +7,7 @@ const doing = (f: Friend) =>
 		: f.state === 'asked'
 			? 'Has not answered yet'
 			: !f.online
-				? 'Offline'
+				? seen(f.last_seen)
 				: f.playing
 					? `Playing ${f.playing}`
 					: 'Online';
@@ -28,8 +28,8 @@ export function together(
 	return [
 		...mine.map((f) => ({
 			key: f.user_id,
-			name: f.name,
-			about: doing(f) + through(f),
+			name: f.nickname || f.name,
+			about: (f.nickname ? `${f.name} · ` : '') + doing(f) + through(f),
 			online: f.online,
 			state: f.state,
 			mine: f

@@ -308,6 +308,14 @@ func TestOtherKinds(t *testing.T) {
 		a.Publish(t, friendAsked, map[string]any{"from_id": asker.ID, "to_id": downloader.ID})
 	}
 	a.gets(t, downloader, kindFriend, 1)
+	// Answered, so there is nothing left to answer; an invitation to play comes on its own.
+	a.Publish(t, friendAnswered, map[string]any{"from_id": asker.ID, "to_id": downloader.ID})
+	a.gets(t, downloader, kindFriend, 0)
+	a.Publish(t, friendInvited, map[string]any{"from_id": asker.ID, "to_id": downloader.ID, "kind": "world", "code": "ABCD2345"})
+	a.gets(t, downloader, kindFriend, 1)
+	if r := a.want(t, downloader, "GET", "/v1/me/notifications", "", 200, ""); !strings.Contains(r.Raw, "/friends?world=ABCD2345") {
+		t.Fatalf("inbox: %s", r.Raw)
+	}
 
 	// The versions approved with their project are not news of their own.
 	a.Publish(t, decisionMade, map[string]any{"project_id": a.world.draft, "version_id": a.world.version, "decision": "approved", "with_project": true})

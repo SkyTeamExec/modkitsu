@@ -26,3 +26,21 @@ export function arranged<P extends Person>(people: P[], tab: Tab, words: string)
 		.filter((p) => inTab(p, tab) && p.name.toLowerCase().includes(wanted))
 		.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 }
+
+const ago = new Intl.RelativeTimeFormat('en', { numeric: 'always' });
+const units = [
+	['day', 86_400],
+	['hour', 3600],
+	['minute', 60]
+] as const;
+/** When somebody who is not there was, if that is known. */
+export function seen(at: string | null | undefined, now = Date.now()) {
+	if (!at) return 'Offline';
+	const seconds = (now - Date.parse(at)) / 1000;
+	const unit = units.find(([, size]) => seconds >= size);
+	return `Seen ${unit ? ago.format(-Math.floor(seconds / unit[1]), unit[0]) : 'just now'}`;
+}
+
+/** Who asks, of a notice that can be answered where it stands, or empty. */
+export const asker = (n: { kind: string; link: string }) =>
+	(n.kind === 'friend' && n.link.startsWith('/friends?from=') && n.link.slice('/friends?from='.length)) || '';

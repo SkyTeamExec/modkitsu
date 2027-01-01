@@ -14,6 +14,7 @@ export type Settings = {
 	renew: boolean;
 	discord: boolean;
 	appear: boolean;
+	notify: boolean;
 };
 export type About = {
 	version: string;
@@ -69,6 +70,8 @@ export type Friend = {
 	online: boolean;
 	playing: string;
 	code: string;
+	nickname: string;
+	last_seen: string | null;
 	/** The id of the ModKitsu account that knows them. */
 	via: string;
 };
@@ -322,6 +325,8 @@ export const api = {
 	gameFriends: ask<GameFriend[]>('game_friends'),
 	befriend: ask<void, { name: string; via?: string }>('befriend'),
 	unfriend: ask<void, { id: string; via?: string }>('unfriend'),
+	myWorld: ask<string | null>('my_world'),
+	inviteFriend: ask<void, { id: string; via?: string }>('invite_friend'),
 	worldOpen: ask<string, One>('world_open'),
 	worldCode: ask<string | null, One>('world_code'),
 	worldClose: ask<void, One>('world_close'),

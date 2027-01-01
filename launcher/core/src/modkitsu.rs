@@ -1,5 +1,6 @@
 //! The account on ModKitsu, which is not the one of the game.
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
@@ -53,6 +54,12 @@ pub struct Friend {
     pub playing: String,
     /// Of a world of theirs that can be joined, else empty.
     pub code: String,
+    /// What the one signed in calls them, or empty.
+    #[serde(default)]
+    pub nickname: String,
+    /// Of a friend who is not there now.
+    #[serde(default)]
+    pub last_seen: Option<String>,
     /// Which of the accounts signed in here this friend belongs to.
     #[serde(default)]
     pub via: String,
@@ -240,6 +247,8 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("listings/*/verify", &["POST"]),
     ("tags", &["GET"]),
     ("uploads/*/complete", &["POST"]),
+    ("me/friends", &["GET"]),
+    ("me/friends/*", &["PUT", "DELETE"]),
     ("users/*", &["GET"]),
     ("users/*/skin", &["GET"]),
     ("versions/*/submit", &["POST"]),
@@ -338,6 +347,15 @@ impl Live {
 
 /// The session that an answer sets, which is empty where it ends.
 /// One person, whichever account knows them: the closest tie counts, and being there counts from any.
+/// The friends whose world is open now and was not at the last look. `seen` keeps those codes.
+pub fn opened<'a>(seen: &mut HashSet<String>, friends: &'a [Friend]) -> Vec<&'a Friend> {
+    let open = |f: &&Friend| f.state == "friend" && !f.code.is_empty();
+    let news = friends.iter().filter(open).filter(|f| !seen.contains(&f.code));
+    let news = news.collect();
+    *seen = friends.iter().filter(open).map(|f| f.code.clone()).collect();
+    news
+}
+
 fn merge(all: &mut Vec<Friend>, new: Friend) {
     let close = |f: &Friend| match f.state.as_str() {
         "friend" => 2,
@@ -899,16 +917,22 @@ impl ModKitsu {
         Ok(all)
     }
 
-    /// Friends and requests, each with the name that identity has for them.
-    async fn own_friends(&self) -> Result<Vec<Friend>> {
+    /// Friends and requests of the account in use, without their names.
+    pub async fn friend_list(&self) -> Result<Vec<Friend>> {
         #[derive(Deserialize)]
         struct List {
             items: Vec<Friend>,
         }
         let request = self.of_shared(Method::GET, "/v1/me/friends").await?;
         let list: List = well(request.send().await?).await?.json().await?;
+        Ok(list.items)
+    }
+
+    /// Friends and requests, each with the name that identity has for them.
+    async fn own_friends(&self) -> Result<Vec<Friend>> {
+        let list = self.friend_list().await?;
         let via = self.account().unwrap_or_default();
-        let items = list.items.into_iter().map(|f| Friend {
+        let items = list.into_iter().map(|f| Friend {
             via: via.clone(),
             ..f
         });
@@ -923,7 +947,7 @@ impl ModKitsu {
     }
 
     /// The id and the name of somebody, by either of them.
-    async fn user(&self, who: &str) -> Result<(String, String)> {
+    pub async fn user(&self, who: &str) -> Result<(String, String)> {
         #[derive(Deserialize)]
         struct Person {
             id: String,
@@ -963,6 +987,20 @@ impl ModKitsu {
         let request = self
             .of_shared(Method::DELETE, &format!("/v1/me/friends/{id}"))
             .await?;
+        well(request.send().await?).await.map(drop)
+    }
+
+    /// Asks a friend into the world under `code`.
+    pub async fn invite(&self, id: &str, via: &str, code: &str) -> Result<()> {
+        if let Some(other) = self.acting(via)? {
+            return Box::pin(other.invite(id, "", code)).await;
+        }
+        if !name(id) {
+            return said("There is nobody of that name.");
+        }
+        let path = format!("/v1/me/friends/{id}/invite");
+        let request = self.of_shared(Method::POST, &path).await?;
+        let request = request.json(&json!({"kind": "world", "code": code}));
         well(request.send().await?).await.map(drop)
     }
 
@@ -1041,5 +1079,29 @@ impl ModKitsu {
             .bytes()
             .await?
             .to_vec())
+    }
+}
+
+#[cfg(test)]
+mod news {
+    #[test]
+    fn a_world_is_news_once() {
+        let friend = |code: &str| super::Friend {
+            user_id: "1".into(),
+            name: "kit".into(),
+            state: "friend".into(),
+            online: true,
+            playing: String::new(),
+            code: code.into(),
+            nickname: String::new(),
+            last_seen: None,
+            via: String::new(),
+        };
+        let mut seen = Default::default();
+        let open = [friend("ABCD2345")];
+        assert_eq!(super::opened(&mut seen, &open).len(), 1);
+        assert!(super::opened(&mut seen, &open).is_empty());
+        assert!(super::opened(&mut seen, &[friend("")]).is_empty());
+        assert_eq!(super::opened(&mut seen, &open).len(), 1);
     }
 }

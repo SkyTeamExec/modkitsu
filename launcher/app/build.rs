@@ -29,6 +29,8 @@ fn main() {
         "may_play",
         "friends",
         "befriend",
+        "invite_friend",
+        "my_world",
         "game_friends",
         "unfriend",
         "world_open",

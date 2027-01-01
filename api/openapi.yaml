@@ -2090,13 +2090,15 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [user_id, state, online, playing, code]
+                      required: [user_id, state, online, playing, code, nickname, last_seen]
                       properties:
                         user_id: {type: string, format: uuid}
                         state: {type: string, enum: [friend, asked, asks]}
                         online: {type: boolean}
                         playing: {type: string}
                         code: {type: string, description: "of a world that can be joined, else empty"}
+                        nickname: {type: string, description: "what the caller calls them, or empty"}
+                        last_seen: {type: [string, "null"], format: date-time, description: "of a friend who is not there now"}
         default: {$ref: "#/components/responses/problem"}
   /v1/me/friends/{id}:
     parameters:
@@ -2108,7 +2110,9 @@ paths:
         - {$ref: "#/components/parameters/csrf"}
       responses:
         "204": {description: "asked or accepted"}
-        "409": {description: "the list is full"}
+        "403": {description: "they do not take requests from the caller"}
+        "409": {description: "the list is full, or the caller blocked them"}
+        "429": {description: "too many requests this hour"}
         default: {$ref: "#/components/responses/problem"}
     delete:
       summary: Remove a friend, decline a request or take one back
@@ -2117,6 +2121,164 @@ paths:
         - {$ref: "#/components/parameters/csrf"}
       responses:
         "204": {description: "removed"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/friends/{id}/note:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Name a friend for oneself
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [nickname], properties: {nickname: {type: string, maxLength: 40, description: "empty takes it away"}}}
+      responses:
+        "204": {description: "done"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/friends/{id}/invite:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Invite a friend to a world or a game server
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [kind, code], properties: {kind: {type: string, enum: [world, server]}, code: {type: string, maxLength: 64}}}
+      responses:
+        "204": {description: "done"}
+        "429": {description: "too many invitations this hour"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/blocks:
+    get:
+      summary: Who the caller blocked
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "Who the caller blocked"
+          content:
+            application/json:
+              schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {type: object, required: [user_id], properties: {user_id: {type: string, format: uuid}}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/blocks/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Block somebody, which ends what there is with them
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "done"}
+        "409": {description: "the list of blocks is full"}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Unblock somebody
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "done"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/friend-settings:
+    get:
+      summary: Who may ask the caller to be friends
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "Who may ask the caller to be friends"
+          content:
+            application/json:
+              schema: {type: object, required: [requests], properties: {requests: {type: string, enum: [everyone, friends_of_friends, nobody]}}}
+        default: {$ref: "#/components/responses/problem"}
+    put:
+      summary: Say who may ask
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [requests], properties: {requests: {type: string, enum: [everyone, friends_of_friends, nobody]}}}
+      responses:
+        "204": {description: "done"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/friend-invite:
+    get:
+      summary: The link that makes friends with the caller
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "The link that makes friends with the caller"
+          content:
+            application/json:
+              schema: {type: object, required: [code], properties: {code: {type: string}}}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: End the link
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "done"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/friend-invites/{code}:
+    parameters:
+      - {name: code, in: path, required: true, schema: {type: string, maxLength: 64}}
+    get:
+      summary: Whose link this is
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "Whose link this is"
+          content:
+            application/json:
+              schema: {type: object, required: [user_id], properties: {user_id: {type: string, format: uuid}}}
+        "404": {description: "no such link"}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: Take the link, which makes friends
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "done"}
+        "404": {description: "no such link"}
+        "409": {description: "a list is full"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/user-suggestions:
+    get:
+      summary: At most six accounts whose user name starts like this
+      security: [{session: []}]
+      parameters:
+        - {name: q, in: query, required: true, schema: {type: string, minLength: 2, maxLength: 32}}
+      responses:
+        "200":
+          description: "by user name"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  next_cursor: {type: [string, "null"]}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, username, display_name, avatar_url]
+                      properties:
+                        id: {type: string, format: uuid}
+                        username: {type: string}
+                        display_name: {type: string}
+                        avatar_url: {type: string}
         default: {$ref: "#/components/responses/problem"}
   /v1/me/presence:
     put:

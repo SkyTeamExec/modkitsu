@@ -193,7 +193,8 @@ mockIPC(async (command, args: any) => {
 					hide_in_game: true,
 					renew: !address.has('by-hand'),
 					discord: true,
-					appear: false
+					appear: false,
+					notify: true
 				},
 				discord: true
 			};
@@ -252,20 +253,46 @@ mockIPC(async (command, args: any) => {
 				: [];
 		case 'friends':
 			return [
-				{ user_id: '1', name: 'rowan', state: 'asks', online: false, playing: '', code: '', via: 'second' },
+				{
+					user_id: '1',
+					name: 'rowan',
+					nickname: '',
+					last_seen: null,
+					state: 'asks',
+					online: false,
+					playing: '',
+					code: '',
+					via: 'second'
+				},
 				{
 					user_id: '2',
 					name: 'momiji',
+					nickname: 'Momi',
+					last_seen: null,
 					state: 'friend',
 					online: true,
 					playing: 'Cozy Caves',
 					code: 'ABC',
 					via: ''
 				},
-				{ user_id: '3', name: 'tanuki', state: 'asked', online: false, playing: '', code: '', via: '' }
+				{
+					user_id: '3',
+					name: 'tanuki',
+					nickname: '',
+					last_seen: null,
+					state: 'asked',
+					online: false,
+					playing: '',
+					code: '',
+					via: ''
+				}
 			];
 		case 'game_friends':
 			return [{ uuid: 'g', name: 'Dinnerbone', via: 'KitsuneFox' }];
+		case 'my_world':
+			return 'SAMPLE42';
+		case 'set_settings':
+		case 'invite_friend':
 		case 'modkitsu_switch':
 		case 'befriend':
 		case 'unfriend':

@@ -108,6 +108,14 @@ static_resources:
                           route: {cluster: community, timeout: 30s}
                         - match: {path_separated_prefix: /v1/me/presence}
                           route: {cluster: community, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/me/blocks}
+                          route: {cluster: community, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/me/friend-settings}
+                          route: {cluster: community, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/me/friend-invite}
+                          route: {cluster: community, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/friend-invites}
+                          route: {cluster: community, timeout: 30s}
                         - match: {path_separated_prefix: /v1/me/shared-instances}
                           route: {cluster: community, timeout: 30s}
                         - match: {path_separated_prefix: /v1/shared-instances}

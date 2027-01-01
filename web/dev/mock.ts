@@ -2819,35 +2819,81 @@ export async function start() {
 	return { origin, stop: () => server.close() };
 }
 
-// Friends of whoever looks: one is here, one asks. Kept as long as the server runs.
-const friendships = new WeakMap<Data, Map<string, Items<'/v1/me/friends'>[]>>();
+// Friends of whoever looks: one is here, one is away, one asks. Kept as long as the server runs.
+type Friend = Items<'/v1/me/friends'>;
+const friendships = new WeakMap<Data, Map<string, Friend[]>>();
+const blocks = new Map<string, Set<string>>();
+const privacy = new Map<string, 'everyone' | 'friends_of_friends' | 'nobody'>();
+const away = { online: false, playing: '', code: '', nickname: '', last_seen: null };
 function friendsOf(call: Pick<Call, 'user'>) {
 	const me = call.user().id;
-	const all = friendships.get(db) ?? new Map<string, Items<'/v1/me/friends'>[]>();
+	const all = friendships.get(db) ?? new Map<string, Friend[]>();
 	friendships.set(db, all);
 	let mine = all.get(me);
 	if (!mine) {
-		const here = { state: 'friend' as const, online: true, playing: 'Cozy Caves — 1.21.4', code: 'SAMPLE42' };
-		const asks = { state: 'asks' as const, online: false, playing: '', code: '' };
-		mine = [
-			{ user_id: person('maple').id, ...here },
-			{ user_id: person('rowan').id, ...asks }
-		].filter((f) => f.user_id !== me);
+		const here = { online: true, playing: 'Cozy Caves — 1.21.4', code: 'SAMPLE42' };
+		mine = (
+			[
+				{ user_id: person('maple').id, state: 'friend', ...away, ...here },
+				{ user_id: person('rowan').id, state: 'asks', ...away }
+			] satisfies Friend[]
+		).filter((f) => f.user_id !== me);
 		all.set(me, mine);
 	}
 	return mine;
 }
+const blockedBy = (call: Pick<Call, 'user'>) => {
+	const me = call.user().id;
+	const set = blocks.get(me) ?? new Set<string>();
+	blocks.set(me, set);
+	return set;
+};
+const part = (call: Pick<Call, 'user'>, other: string) => {
+	const mine = friendsOf(call);
+	const at = mine.findIndex((f) => f.user_id === other);
+	if (at >= 0) mine.splice(at, 1);
+};
 on('GET', '/v1/me/friends', (call) => ({ items: friendsOf(call), next_cursor: null }));
 on('PUT', '/v1/me/friends/{id}', (call) => {
 	const mine = friendsOf(call);
 	const other = person(call.ids[0]!).id;
 	check(other !== call.user().id, 'invalid_friend', 'you cannot be your own friend here');
+	check(!blockedBy(call).has(other), 'blocked', 'unblock them first', 409);
 	const known = mine.find((f) => f.user_id === other);
 	if (known?.state === 'asks') known.state = 'friend';
-	else if (!known) mine.push({ user_id: other, state: 'asked', online: false, playing: '', code: '' });
+	else if (!known) mine.push({ user_id: other, state: 'asked', ...away });
 });
-on('DELETE', '/v1/me/friends/{id}', (call) => {
-	const mine = friendsOf(call);
-	const at = mine.findIndex((f) => f.user_id === call.ids[0]);
-	if (at >= 0) mine.splice(at, 1);
+on('DELETE', '/v1/me/friends/{id}', (call) => part(call, call.ids[0]!));
+on('PUT', '/v1/me/friends/{id}/note', (call) => {
+	const known = friendsOf(call).find((f) => f.user_id === call.ids[0]);
+	if (known) known.nickname = call.body.nickname;
+});
+on('POST', '/v1/me/friends/{id}/invite', () => {});
+on('GET', '/v1/me/blocks', (call) => ({
+	items: [...blockedBy(call)].map((user_id) => ({ user_id })),
+	next_cursor: null
+}));
+on('PUT', '/v1/me/blocks/{id}', (call) => {
+	blockedBy(call).add(person(call.ids[0]!).id);
+	part(call, call.ids[0]!);
+});
+on('DELETE', '/v1/me/blocks/{id}', (call) => void blockedBy(call).delete(call.ids[0]!));
+on('GET', '/v1/me/friend-settings', (call) => ({ requests: privacy.get(call.user().id) ?? 'everyone' }));
+on('PUT', '/v1/me/friend-settings', (call) => void privacy.set(call.user().id, call.body.requests));
+on('GET', '/v1/me/friend-invite', (call) => (call.user(), { code: 'SAMPLEINVITE' }));
+on('DELETE', '/v1/me/friend-invite', (call) => void call.user());
+on('GET', '/v1/friend-invites/{code}', (call) => (call.user(), { user_id: person('juniper').id }));
+on('POST', '/v1/friend-invites/{code}', (call) => {
+	friendsOf(call).push({ user_id: person('juniper').id, state: 'friend', ...away });
+});
+on('GET', '/v1/me/user-suggestions', (call) => {
+	call.user();
+	const q = (call.query.get('q') ?? '').toLowerCase();
+	return {
+		items: db.users
+			.filter((u) => u.username.toLowerCase().startsWith(q))
+			.slice(0, 6)
+			.map((u) => profile(u)),
+		next_cursor: null
+	};
 });

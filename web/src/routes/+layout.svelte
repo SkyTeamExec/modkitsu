@@ -7,6 +7,7 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import NewsMenu from '#lib/components/NewsMenu.svelte';
 	import Overlays from '#lib/components/Overlays.svelte';
 	import Quick, { type Entry } from '#lib/components/Quick.svelte';
 	import Sky from '#lib/components/Sky.svelte';
@@ -134,8 +135,9 @@
 	let nav: HTMLElement;
 	let main: HTMLElement;
 	let you = $state<HTMLElement>();
+	let news = $state<HTMLElement>();
 	onNavigate(() => {
-		for (const open of [you, nav]) if (open?.matches(':popover-open')) open.hidePopover();
+		for (const open of [you, news, nav]) if (open?.matches(':popover-open')) open.hidePopover();
 	});
 	// app.css decides from the screen and the choice; what came out of it is asked back.
 	let named = $state(true);
@@ -193,6 +195,9 @@
 					{#if current(href)}<span class="marker" {@attach slide}></span>{/if}
 					<Icon name={icon} />
 					<span class="label">{label}</span>
+					{#if href === '/friends' && data.friendsOnline}
+						<span class="here">{data.friendsOnline}<span class="visually-hidden"> online</span></span>
+					{/if}
 				</a>
 			</li>
 		{/each}
@@ -218,12 +223,13 @@
 				<Icon name="sun" /><Icon name="moon" />
 			</button>
 			{#if data.user}
-				<a class="button quiet inbox" href="/notifications" data-tip="Inbox">
+				<button type="button" class="quiet inbox" popovertarget="news" data-tip="Inbox">
 					<Icon name="inbox" /><span class="visually-hidden">Inbox</span>
 					{#if data.unread}<span class="count">
 							{data.unread > 99 ? '99+' : data.unread}<span class="visually-hidden"> unread</span>
 						</span>{/if}
-				</a>
+				</button>
+				<NewsMenu bind:element={news} items={data.latest ?? []} unread={data.unread ?? 0} />
 				<button type="button" class="quiet account" popovertarget="you" data-tip="Your account">
 					<Avatar name={data.user.display_name || data.user.username} src={data.user.avatar_url} />
 					<span class="visually-hidden">Your account</span>
@@ -469,6 +475,15 @@
 	nav li a[aria-current] {
 		color: var(--ink);
 		font-weight: 500;
+	}
+	.here {
+		margin-inline-start: auto;
+		padding: 0 0.4rem;
+		border: 1px solid var(--ok);
+		border-radius: 0.4rem;
+		font-size: 0.75rem;
+		font-weight: 600;
+		opacity: var(--named, 1);
 	}
 	.marker {
 		position: absolute;

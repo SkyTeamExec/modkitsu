@@ -17,7 +17,10 @@
 	let joining = $state(false);
 	let adding = $state(false);
 	let microsoft = $derived(app.players?.all.length ?? 0);
-	const look = () => act('friends', async () => (list = await api.friends()));
+	/** Of the world that is open for friends here. */
+	let hosting = $state<string | null>(null);
+	const look = () =>
+		act('friends', async () => ([list, hosting] = [await api.friends(), await api.myWorld()]));
 	/** Of the game. Without them the page still stands, so their failure is said on its own. */
 	const lookInGame = () => act('game friends', async () => (game = await api.gameFriends()));
 	$effect(() => {
@@ -72,6 +75,18 @@
 					{#if f.code}
 						<button type="button" class="primary" onclick={() => ((code = f.code), (joining = true))}>
 							Join
+						</button>
+					{/if}
+					{#if hosting && f.state === 'friend' && f.online}
+						<button
+							type="button"
+							onclick={() =>
+								change(async () => {
+									await api.inviteFriend({ id: f.user_id, via: f.via });
+									toast('Invitation sent');
+								})}
+						>
+							Invite to my world
 						</button>
 					{/if}
 					{#if f.state === 'asks'}
@@ -137,6 +152,18 @@
 				role="switch"
 				checked={app.settings.appear}
 				onchange={(e) => save({ appear: e.currentTarget.checked })}
+			/>
+		</label>
+		<label class="panel box line">
+			<span>
+				<strong>Tell me when a friend opens a world</strong>
+				<span class="muted">A notification on your desktop, while the launcher runs.</span>
+			</span>
+			<input
+				type="checkbox"
+				role="switch"
+				checked={app.settings.notify}
+				onchange={(e) => save({ notify: e.currentTarget.checked })}
 			/>
 		</label>
 		{#if game.length}

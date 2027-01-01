@@ -28,17 +28,17 @@ const FLOW_COOKIE = '__Host-oauth';
 const PENDING_COOKIE = '__Host-pending';
 
 /** Each part of the site, by what it does for people. */
-export const PARTS: [string, string][] = [
-	['Signing in and accounts', IDENTITY_URL],
-	['Projects', CATALOG_URL],
-	['Search', SEARCH_URL],
-	['Uploads and downloads', FILE_URL],
-	['Moderation', MODERATION_URL],
-	['Community', COMMUNITY_URL],
-	['Notifications', NOTIFICATION_URL],
-	['Statistics', ANALYTICS_URL],
-	['Rewards', REVENUE_URL],
-	['Hosting', FLEET_URL]
+export const PARTS: [string, string, string][] = [
+	['Signing in and accounts', IDENTITY_URL, 'identity'],
+	['Projects', CATALOG_URL, 'catalog'],
+	['Search', SEARCH_URL, 'search'],
+	['Uploads and downloads', FILE_URL, 'file'],
+	['Moderation', MODERATION_URL, 'moderation'],
+	['Community', COMMUNITY_URL, 'community'],
+	['Notifications', NOTIFICATION_URL, 'notification'],
+	['Statistics', ANALYTICS_URL, 'analytics'],
+	['Rewards', REVENUE_URL, 'revenue'],
+	['Hosting', FLEET_URL, 'fleet']
 ];
 
 /** The service behind a path, as the gateway routes it (deploy/values, deploy/dev/envoy.yaml). */

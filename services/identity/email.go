@@ -143,6 +143,23 @@ func (s grpcServer) GetUserByDiscordID(ctx context.Context, r *identityv1.GetUse
 	return out, nil
 }
 
+// GetRole tells fleet who is an administrator.
+func (s grpcServer) GetRole(ctx context.Context, r *identityv1.GetRoleRequest) (*identityv1.GetRoleResponse, error) {
+	if !calledBy(ctx, "fleet") {
+		return nil, status.Error(codes.PermissionDenied, "only for fleet")
+	}
+	id, err := uuid.Parse(r.UserId)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "bad user id")
+	}
+	out := &identityv1.GetRoleResponse{}
+	err = s.pool.QueryRow(ctx, "SELECT role FROM users WHERE id = $1 AND deleted_at IS NULL", id).Scan(&out.Role)
+	if err != nil && !isNoRows(err) {
+		return nil, status.Error(codes.Internal, "lookup failed")
+	}
+	return out, nil
+}
+
 // GetModrinthID tells who somebody is at Modrinth, as Modrinth confirmed when they linked it.
 func (s grpcServer) GetModrinthID(ctx context.Context, r *identityv1.GetModrinthIDRequest) (*identityv1.GetModrinthIDResponse, error) {
 	if !calledBy(ctx, "catalog") {

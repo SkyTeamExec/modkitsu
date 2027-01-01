@@ -276,3 +276,21 @@ func TestOpenAPIDocumentsEveryRoute(t *testing.T) {
 		}
 	}
 }
+
+func TestAdministratorsHaveNoPlanLimits(t *testing.T) {
+	a, admin := start(t), newAdmin()
+	a.open(t)
+	free := a.want(t, admin, "GET", "/v1/admin/fleet/plans", "", 200, "")
+	id := free.Body["items"].([]any)[0].(map[string]any)["id"].(string)
+	a.want(t, admin, "PATCH", "/v1/admin/fleet/plans/"+id, `{"limits":{"nodes":0}}`, 200, "")
+
+	someone := newUser()
+	someone.MFA = true
+	a.want(t, someone, "POST", "/v1/nodes/enrollments", "", 409, "plan_limit")
+	a.want(t, admin, "POST", "/v1/nodes/enrollments", "", 201, "")
+
+	mine := a.want(t, admin, "GET", "/v1/me/plan", "", 200, "")
+	if limits := mine.Body["limits"].(map[string]any); len(limits) != 0 {
+		t.Fatalf("an administrator is shown limits: %v", limits)
+	}
+}

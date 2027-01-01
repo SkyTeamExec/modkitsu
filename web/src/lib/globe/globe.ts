@@ -40,7 +40,7 @@ const DRY = [
 ] as const;
 
 /** The land as blocks of the same size everywhere, `size` degrees wide. */
-export function blocks(rings: number[][], size = 2.5): Block[] {
+export function blocks(rings: number[][], size = 1.5): Block[] {
 	const boxes = rings.map((ring) => {
 		const [lons, lats] = [ring.filter((_, i) => i % 2 === 0), ring.filter((_, i) => i % 2)];
 		return [Math.min(...lons), Math.max(...lons), Math.min(...lats), Math.max(...lats)] as const;

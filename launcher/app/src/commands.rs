@@ -29,7 +29,7 @@ use modkitsu_core::{
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tauri::{
-    AppHandle, Manager, State, WebviewWindow,
+    AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     ipc::{Channel, InvokeBody, Request, Response},
 };
 use tauri_plugin_dialog::DialogExt;
@@ -53,6 +53,7 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         status,
         stop_job,
         open_page,
+        open_payment,
         open_bedrock,
         versions_of_game,
         builds,
@@ -342,6 +343,48 @@ fn browse(app: &AppHandle, url: &str) -> core::Result<()> {
 #[tauri::command(async)]
 fn open_page(app: AppHandle, url: String) -> Answer<()> {
     Ok(browse(&app, &url)?)
+}
+
+/// Only PayPal's own pages start the payment window.
+fn paypal(url: &str) -> Option<tauri::Url> {
+    let url = tauri::Url::parse(url).ok()?;
+    let theirs = matches!(url.host_str(), Some("www.paypal.com" | "www.sandbox.paypal.com"));
+    (url.scheme() == "https" && theirs).then_some(url)
+}
+
+/// A small window of its own to pay in. It may ask nothing of the launcher, as no capability names
+/// it. It closes when PayPal sends back to the site; the page that opened it asks what was paid.
+#[tauri::command(async)]
+fn open_payment(app: AppHandle, url: String) -> Answer<()> {
+    let Some(url) = paypal(&url) else {
+        return Ok(core::said("Only PayPal can be opened to pay.")?);
+    };
+    let failed = |cause: tauri::Error| core::said::<()>(format!("PayPal could not be opened: {cause}"));
+    if let Some(open) = app.get_webview_window("paypal") {
+        open.navigate(url).or_else(failed)?;
+        return Ok(open.set_focus().or_else(failed)?);
+    }
+    let handle = app.clone();
+    let window = WebviewWindowBuilder::new(&app, "paypal", WebviewUrl::External(url))
+        .title("Pay with PayPal")
+        .inner_size(480.0, 720.0)
+        .center()
+        // A bank may ask on a page of its own, so any encrypted page may follow.
+        .on_navigation(move |to| {
+            let back = to.path() == "/settings/plan"
+                && !to.host_str().is_some_and(|host| host.ends_with("paypal.com"));
+            if back {
+                let handle = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Some(window) = handle.get_webview_window("paypal") {
+                        let _ = window.close();
+                    }
+                });
+            }
+            !back && to.scheme() == "https"
+        })
+        .build();
+    Ok(window.map(drop).or_else(failed)?)
 }
 
 /// Minecraft for Windows is a program of the Microsoft Store, which has an address of its own.

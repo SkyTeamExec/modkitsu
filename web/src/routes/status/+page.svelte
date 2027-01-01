@@ -3,6 +3,9 @@
 	import Head from '#lib/components/Head.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Loading from '#lib/components/Loading.svelte';
+	import Uptime from '#lib/components/Uptime.svelte';
+	import { millis } from '#lib/fleet.ts';
+	import { poll } from '#lib/poll.ts';
 
 	let { data } = $props();
 	const regions = new Intl.DisplayNames('en', { type: 'region' });
@@ -23,6 +26,17 @@
 			})
 	);
 	let chosen = $state<string | null>(null);
+	/** One line for each two countries whose relays reach each other. */
+	let links = $derived.by(() => {
+		const pairs = data.relays.flatMap((r) =>
+			r.peers.map((p) => [r.country, data.relays[p.relay - 1]?.country ?? ''].sort().join(' '))
+		);
+		return [...new Set(pairs)]
+			.map((pair) => pair.split(' ') as [string, string])
+			.filter(([from, to]) => from && to && from !== to)
+			.map(([from, to]) => ({ from, to }));
+	});
+	$effect(() => poll(15_000));
 </script>
 
 <Head title="Status" />
@@ -38,10 +52,9 @@
 			<p class="muted">
 				{data.parts.length - partsDown} of {data.parts.length} parts of the site
 				{#if data.relays.length}and {working} of {data.relays.length} relays{/if} work. Checked at
-				{new Date(data.checked).toISOString().slice(11, 16)} UTC.
+				{new Date(data.checked).toISOString().slice(11, 19)} UTC; this page updates by itself.
 			</p>
 		</div>
-		<a class="button" href="/status" data-sveltekit-reload>Check again</a>
 	</div>
 
 	{#if data.relays.length}
@@ -53,7 +66,7 @@
 					{#await import('#lib/globe/Globe.svelte')}
 						<Loading />
 					{:then { default: Globe }}
-						<Globe {places} links={[]} bind:chosen />
+						<Globe {places} {links} bind:chosen />
 					{:catch}
 						<p>The globe could not be loaded. The list has the same relays.</p>
 					{/await}
@@ -67,6 +80,18 @@
 								<span class="muted">{place(relay.country)}</span>
 							</span>
 							<span class={relay.online ? 'up' : 'down'}>{relay.online ? 'Working' : 'Not working'}</span>
+							<span class="reaches muted">
+								{#each relay.peers as peer (peer.relay)}
+									<span>
+										<Icon name="link" />Relay {peer.relay}{peer.latency_ms
+											? `, ${millis(peer.latency_ms)}`
+											: ''}
+									</span>
+								{:else}
+									{#if data.relays.length > 1}<span>Not connected to another relay</span>{/if}
+								{/each}
+							</span>
+							<Uptime days={relay.days} now={data.checked} />
 							{#if relay.country}
 								<button
 									type="button"
@@ -91,6 +116,7 @@
 					<span class={['state', part.up ? 'up' : 'down']}>
 						<Icon name={part.up ? 'check' : 'warning'} />{part.up ? 'Working' : 'Not working'}
 					</span>
+					<Uptime days={part.days} now={data.checked} />
 				</li>
 			{/each}
 		</ul>
@@ -160,6 +186,7 @@
 	.relays li {
 		position: relative;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.75rem;
 		padding: 0.75rem 1rem;
@@ -169,6 +196,22 @@
 	.relays li.chosen,
 	.relays li:has(button:hover) {
 		background: var(--hover);
+	}
+	.reaches {
+		display: flex;
+		flex-basis: 100%;
+		flex-wrap: wrap;
+		gap: 0.25rem 1rem;
+		font-size: var(--small);
+	}
+	.reaches span {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+	}
+	.reaches :global(svg) {
+		width: 0.9rem;
+		height: 0.9rem;
 	}
 	.name {
 		display: grid;

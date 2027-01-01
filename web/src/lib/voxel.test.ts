@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { SEASONS } from './season.ts';
-import { heroWorld } from './voxel.js';
+import { heroWorld, Renderer } from './voxel.js';
 import { LOOKS } from './voxel.seasons.js';
 
 const blocks = (seed: number, season = 'none') => {
@@ -20,4 +20,13 @@ test('every season has an island of its own', () => {
 	expect(new Set(all).size).toBe(all.length);
 	// A colour a season forgot to name would leave a block without one.
 	expect(all.join()).not.toContain('null');
+});
+
+// The island is decoration: a lost context must leave it out, not take the page with it.
+test('a lost graphics context draws nothing and does not throw', () => {
+	const gl = new Proxy({ isContextLost: () => true } as Record<string, unknown>, {
+		get: (own, name: string) => own[name] ?? (() => null)
+	});
+	const renderer = new Renderer({ getContext: () => gl } as unknown as HTMLCanvasElement);
+	expect(renderer.gl).toBeNull();
 });

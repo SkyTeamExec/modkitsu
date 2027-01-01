@@ -8,6 +8,7 @@ fn main() {
         "status",
         "stop_job",
         "open_page",
+        "open_payment",
         "open_bedrock",
         "versions_of_game",
         "builds",

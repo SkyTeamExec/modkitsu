@@ -335,7 +335,7 @@ func (a *api) redeem(ctx context.Context, relay uuid.UUID, m nodeproto.RelayMess
 // takePlace gives a player one of the places that the plan of s.owner has, across
 // all relays, and says no where they are all taken.
 func (a *api) takePlace(ctx context.Context, s slot, out nodeproto.RelayMessage) (nodeproto.RelayMessage, error) {
-	p, err := planOf(ctx, a.pool, s.owner)
+	p, err := a.planFor(ctx, a.pool, s.owner)
 	if err != nil {
 		return out, err
 	}

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -27,7 +28,14 @@ type Caller struct {
 }
 
 // NewCaller returns a session caller with a fresh user id.
-func NewCaller(role auth.Role) Caller { return Caller{ID: uuid.New(), Role: role} }
+func NewCaller(role auth.Role) Caller {
+	c := Caller{ID: uuid.New(), Role: role}
+	roles.Store(c.ID.String(), string(role))
+	return c
+}
+
+// roles is what the fake identity has stored about every caller.
+var roles sync.Map
 
 const csrf = "test-csrf"
 
@@ -72,6 +80,13 @@ func (addresses) GetEmail(_ context.Context, r *identityv1.GetEmailRequest) (*id
 		return &identityv1.GetEmailResponse{}, nil
 	}
 	return &identityv1.GetEmailResponse{Email: r.UserId + "@example.test"}, nil
+}
+
+// GetRole answers with the role a caller was made with.
+func (addresses) GetRole(_ context.Context, r *identityv1.GetRoleRequest) (*identityv1.GetRoleResponse, error) {
+	role, _ := roles.Load(r.UserId)
+	s, _ := role.(string)
+	return &identityv1.GetRoleResponse{Role: s}, nil
 }
 
 // GetModrinthID links everybody but NoEmail, whose only account is elsewhere.

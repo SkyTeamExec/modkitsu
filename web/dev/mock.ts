@@ -537,10 +537,23 @@ on('DELETE', '/v1/me/webhook', (call) => {
 	call.user();
 	webhook = '';
 });
+// A month that was mostly well, with a bad day here and there.
+const month = (bad: number) =>
+	Array.from({ length: 30 }, (_, i) => ({
+		day: new Date(Date.now() - (29 - i) * 86_400_000).toISOString().slice(0, 10),
+		checks: 1440,
+		up: i === bad ? 1300 : 1440
+	}));
 on('GET', '/v1/status', () => ({
 	relays: [
-		{ country: 'ID', online: true },
-		{ country: 'DE', online: false }
+		{ country: 'ID', online: true, peers: [{ relay: 2, latency_ms: 182 }], days: month(-1) },
+		{ country: 'DE', online: true, peers: [{ relay: 1, latency_ms: 182 }], days: month(20) },
+		{ country: 'DE', online: false, peers: [], days: month(29) }
+	],
+	parts: [
+		{ part: 'catalog', days: month(-1) },
+		{ part: 'search', days: month(12) },
+		{ part: 'fleet', days: month(-1).slice(20) }
 	]
 }));
 on('GET', '/v1/loaders/{id}/games', () => ({ items: ['1.21.4', '1.21.1', '1.20.1'], next_cursor: null }));
@@ -1867,30 +1880,31 @@ function fleet(): Fleet {
 			['Jakarta', 'ID', 3],
 			['Singapore', 'SG', 1],
 			['Frankfurt', 'DE', 2],
-			['Virginia', 'US', 0]
+			['Virginia', 'US', 0],
+			['New York', 'US', 3]
 		].map(([name, country, players], i, all) => ({
-			...{ id: relayIds[i]!, name: String(name), country: String(country), country_fixed: i === 3 },
+			...{ id: relayIds[i]!, name: String(name), country: String(country), country_fixed: i === 4 },
 			...{ address: `${String(country).toLowerCase()}.relay.example.net:25560`, version: '1' },
 			...{
 				draining: false,
 				enrolled: true,
 				token: null,
 				token_until: null,
-				online: i < 3,
-				nodes: i < 3 ? 1 : 0,
+				online: i < 4,
+				nodes: i < 4 ? 1 : 0,
 				players: Number(players)
 			},
 			figures:
-				i < 3
+				i < 4
 					? { cpu_percent: 7 + i * 4, memory_mb: 310 + i * 60, memory_total_mb: 960, latency_ms: 14 + i * 71 }
 					: null,
 			peers:
-				i < 3
+				i < 4
 					? all
-							.slice(0, 3)
+							.slice(0, 4)
 							.flatMap((_, n) => (n === i ? [] : [{ id: relayIds[n]!, latency_ms: 12 + (n + i) * 58 }]))
 					: [],
-			...{ last_seen_at: i < 3 ? now() : days(-2), created_at: days(-40 + i * 9) }
+			...{ last_seen_at: i < 4 ? now() : days(-2), created_at: days(-40 + i * 9) }
 		})),
 		holders: [maple, rowan].map((u, i) => ({
 			...{ user_id: u.id, plan_id: plans[1]!.id, plan: 'Village' },

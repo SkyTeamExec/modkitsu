@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	identityv1 "github.com/UnknowUser0/modkitsu/api/proto/identity/v1"
 	"github.com/UnknowUser0/modkitsu/platform/auth"
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
 )
@@ -27,7 +28,10 @@ type api struct {
 	verifyRate   int
 	publicURL    string
 	hub          *hub
+	statusParts  map[string]string
+	statusEvery  time.Duration
 	catalogue    catalogue
+	identity     identityv1.IdentityServiceClient // for the role of an owner
 	content      contentAPI
 	agentDir     string
 	offered      func() bool // whether the agent here is signed, so that nodes take it

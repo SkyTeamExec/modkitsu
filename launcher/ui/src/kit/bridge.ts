@@ -108,6 +108,18 @@ class Socket {
 }
 window.WebSocket = Socket as unknown as typeof WebSocket;
 
+// The small window to pay in (web/src/lib/pay.ts). The web view opens none itself, so Rust does.
+const popup = window.open.bind(window);
+window.open = (url, name, features) => {
+	if (name !== 'paypal') return popup(url, name, features);
+	const location = {
+		set href(to: string) {
+			void act('payment', () => api.openPayment({ url: to }));
+		}
+	};
+	return { location, close: () => {} } as unknown as Window;
+};
+
 window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 	// An action of the open page, from lib/upload.ts.
 	if (typeof input === 'string' && input.startsWith('?/'))

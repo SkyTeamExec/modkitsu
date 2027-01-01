@@ -26,7 +26,18 @@ test('blocks stand where there is land, and nowhere else', () => {
 	expect(at(0, -85)).toBe('snow');
 	expect(at(-150, 0)).toBeUndefined(); // the Pacific
 	expect(at(51, 42)).toBeUndefined(); // the Caspian Sea
-	expect(all.length).toBeWithin(1500, 2600);
+	expect(all.length).toBeWithin(4000, 5500);
+});
+
+test('islands are there to be recognised', () => {
+	const degrees = blocks(world.land).map((b) => {
+		const [x, y, z] = b.at;
+		return [(Math.atan2(y, x) * 180) / Math.PI, (Math.asin(z) * 180) / Math.PI] as const;
+	});
+	const within = (west: number, east: number, south: number, north: number) =>
+		degrees.filter(([lon, lat]) => lon > west && lon < east && lat > south && lat < north).length;
+	expect(within(105, 115, -9, -5.5)).toBeGreaterThan(3); // Java
+	expect(within(95, 141, -11, 6)).toBeGreaterThan(70); // Indonesia
 });
 
 test('turning many places is the same as looking at each', () => {

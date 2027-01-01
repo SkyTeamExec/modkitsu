@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/x509"
 	"embed"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -20,10 +21,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go/jetstream"
+	"google.golang.org/grpc"
 
 	"github.com/UnknowUser0/modkitsu/agent/update"
+	identityv1 "github.com/UnknowUser0/modkitsu/api/proto/identity/v1"
 	"github.com/UnknowUser0/modkitsu/platform/auth"
 	"github.com/UnknowUser0/modkitsu/platform/event"
+	"github.com/UnknowUser0/modkitsu/platform/mtls"
 	"github.com/UnknowUser0/modkitsu/platform/service"
 )
 
@@ -45,6 +49,20 @@ type settings struct {
 	PayPal     *paypal                                                  // nil: plans cannot be paid for here
 	// OfflineAfter is how long a node is silent before its owner is told; 0 for five minutes.
 	OfflineAfter time.Duration
+	// StatusParts are the other parts of the site, name to address, for the uptime on the status page.
+	StatusParts map[string]string
+	StatusEvery time.Duration // between two checks; 0 for a minute
+}
+
+// statusParts reads STATUS_PARTS: "catalog=http://catalog:8080,search=...".
+func statusParts(list string) map[string]string {
+	parts := map[string]string{}
+	for entry := range strings.SplitSeq(list, ",") {
+		if name, url, ok := strings.Cut(strings.TrimSpace(entry), "="); ok {
+			parts[name] = url
+		}
+	}
+	return parts
 }
 
 func main() {
@@ -53,6 +71,7 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "serve" {
 		var err error
 		s.PublicURL, s.CatalogURL, s.SearchURL = os.Getenv("PUBLIC_URL"), os.Getenv("CATALOG_URL"), os.Getenv("SEARCH_URL")
+		s.StatusParts = statusParts(os.Getenv("STATUS_PARTS"))
 		if s.PayPal, err = paypalFromEnv(); err != nil {
 			slog.Error("exit", "error", err)
 			os.Exit(1)
@@ -100,11 +119,22 @@ func newService(s settings) (service.Service, error) {
 	a := &api{content: contentAPI{catalog: cmp.Or(s.CatalogURL, site), search: cmp.Or(s.SearchURL, site), site: site, http: &http.Client{Timeout: 20 * time.Second}},
 		lookupTXT: s.LookupTXT, dialable: s.Dialable, hooks: hookClient(s.Dialable, s.HookRoots), hookHosts: s.HookHosts, verifyRate: s.VerifyRate,
 		publicURL: site, hub: newHub(), metrics: newMetrics(), catalogue: newCatalogue(s.Sources),
-		agentDir: cmp.Or(s.AgentDir, "/agent"), offlineAfter: cmp.Or(s.OfflineAfter, 5*time.Minute), paypal: s.PayPal}
+		agentDir: cmp.Or(s.AgentDir, "/agent"), offlineAfter: cmp.Or(s.OfflineAfter, 5*time.Minute), paypal: s.PayPal,
+		statusParts: s.StatusParts, statusEvery: cmp.Or(s.StatusEvery, time.Minute)}
 	a.offered = sync.OnceValue(func() bool { // the files are those of the image
 		release, err := update.Available(a.agentDir)
 		return err == nil && release != nil
 	})
+	// Dialling does not wait for identity to be reachable.
+	creds, err := mtls.Client(s.IdentityAddr)
+	if err != nil {
+		return service.Service{}, fmt.Errorf("client of identity: %w", err)
+	}
+	conn, err := grpc.NewClient(s.IdentityAddr, grpc.WithTransportCredentials(creds))
+	if err != nil {
+		return service.Service{}, fmt.Errorf("client of identity: %w", err)
+	}
+	a.identity = identityv1.NewIdentityServiceClient(conn)
 	if a.paypal != nil {
 		a.paypal.http = &http.Client{Timeout: 20 * time.Second}
 	}
@@ -117,7 +147,10 @@ func newService(s settings) (service.Service, error) {
 			a.pool = pool // Routes runs before Background and before any event.
 			a.register(mux, m)
 		},
-		Background: func(ctx context.Context, _ *pgxpool.Pool, _ jetstream.JetStream) { a.watch(ctx) },
+		Background: func(ctx context.Context, _ *pgxpool.Pool, _ jetstream.JetStream) {
+			go a.measure(ctx)
+			a.watch(ctx)
+		},
 	}, nil
 }
 

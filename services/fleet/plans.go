@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -12,6 +13,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	identityv1 "github.com/UnknowUser0/modkitsu/api/proto/identity/v1"
+	"github.com/UnknowUser0/modkitsu/platform/auth"
 	"github.com/UnknowUser0/modkitsu/platform/event"
 	"github.com/UnknowUser0/modkitsu/platform/httpx"
 )
@@ -74,6 +77,24 @@ func planOf(ctx context.Context, q queryer, user uuid.UUID) (plan, error) {
 	return pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[plan])
 }
 
+// planFor is planOf as it is enforced: an administrator's plan has no limits. If
+// identity does not answer, the limits of the plan hold.
+func (a *api) planFor(ctx context.Context, q queryer, user uuid.UUID) (plan, error) {
+	p, err := planOf(ctx, q, user)
+	if err != nil {
+		return p, err
+	}
+	ask, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	who, err := a.identity.GetRole(ask, &identityv1.GetRoleRequest{UserId: user.String()})
+	if err != nil {
+		slog.WarnContext(ctx, "role of an owner", "error", err)
+	} else if auth.Role(who.Role).AtLeast(auth.RoleAdmin) {
+		p.Limits = limits{}
+	}
+	return p, nil
+}
+
 // lockOwner makes the limit checks of one owner take turns until tx ends, so two
 // requests at once cannot both take the last place. It also refuses the deleted.
 func lockOwner(ctx context.Context, tx pgx.Tx, owner uuid.UUID) error {
@@ -101,7 +122,7 @@ func (a *api) myPlan(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx, user := r.Context(), caller(r).UserID
-	p, err := planOf(ctx, a.pool, user)
+	p, err := a.planFor(ctx, a.pool, user)
 	if err != nil {
 		return err
 	}

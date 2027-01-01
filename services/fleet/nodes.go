@@ -79,7 +79,7 @@ func sane(h nodeproto.Hello) bool {
 }
 
 func (a *api) countNodes(ctx context.Context, tx pgx.Tx, owner uuid.UUID) error {
-	p, err := planOf(ctx, tx, owner)
+	p, err := a.planFor(ctx, tx, owner)
 	if err != nil {
 		return err
 	}

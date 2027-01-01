@@ -18,6 +18,8 @@
 	let { places, links, chosen = $bindable() }: Props = $props();
 	const points = world.points as unknown as Record<string, Point>;
 	const land = blocks(world.land);
+	/** Smaller blocks for a closer look; made when first asked for. */
+	let finer: typeof land | undefined;
 
 	let view = $state.raw(untrack(() => middle(places.map((p) => points[p.country]!).filter(Boolean))));
 	let zoom = $state(1);
@@ -94,7 +96,7 @@
 			const tops: Record<string, Path2D> = {};
 			const sides = new Path2D();
 			const turn = turned(view);
-			for (const block of land) {
+			for (const block of zoom < 2 ? land : (finer ??= blocks(world.land, 1))) {
 				const [x, y, z] = turn(block.at);
 				if (z < 0.02) continue;
 				const lit = Math.max(0, -0.45 * x - 0.5 * y + 0.74 * z);
@@ -115,7 +117,7 @@
 			ctx.fill(sides);
 			for (const [key, path] of Object.entries(tops)) {
 				const [kind, shade] = key.split(' ') as [keyof typeof COLOURS, string];
-				ctx.fillStyle = paint(kind, 0.35 + (0.65 * Number(shade)) / SHADES);
+				ctx.fillStyle = paint(kind, 0.55 + (0.45 * Number(shade)) / SHADES);
 				ctx.fill(path);
 			}
 		});
@@ -274,7 +276,8 @@
 		border-radius: 50%;
 		background: none;
 		box-shadow: none;
-		transform: translate(-50%, -50%);
+		/* Not `transform`: pressing a button animates that, and the mark would move off its place. */
+		translate: -50% -50%;
 	}
 	.mark::before {
 		content: '';

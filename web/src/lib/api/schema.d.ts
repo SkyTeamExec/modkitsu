@@ -9919,7 +9919,7 @@ export interface paths {
 		};
 		/**
 		 * Set the webhook
-		 * @description A test message is sent first; the address is kept only if it is taken. Only public https addresses are called.
+		 * @description A test message is sent first; the address is kept only if it is taken. Only webhooks of Discord and Slack are called.
 		 */
 		put: {
 			parameters: {
@@ -9945,7 +9945,7 @@ export interface paths {
 					};
 					content?: never;
 				};
-				/** @description not an https address */
+				/** @description not a webhook of Discord or Slack */
 				422: {
 					headers: {
 						[name: string]: unknown;

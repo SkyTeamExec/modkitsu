@@ -17,6 +17,7 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -53,8 +54,31 @@ func hookClient(dialable func(netip.Addr) bool, roots *x509.CertPool) *http.Clie
 	}
 }
 
+// hookAddress is the address as it will be called, if a webhook may go there. The host is one of
+// ours to name, never one of the caller's.
+func (a *api) hookAddress(raw string) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil || len(raw) > 500 {
+		return "", false
+	}
+	for _, host := range a.hookHosts {
+		if u.Host == host {
+			address := "https://" + host + "/" + strings.TrimPrefix(u.EscapedPath(), "/")
+			if u.RawQuery != "" {
+				address += "?" + u.RawQuery
+			}
+			return address, true
+		}
+	}
+	return "", false
+}
+
 // post says one thing. Discord reads content and Slack reads text.
-func (a *api) post(ctx context.Context, address, event, message string) error {
+func (a *api) post(ctx context.Context, to, event, message string) error {
+	address, ok := a.hookAddress(to)
+	if !ok {
+		return errors.New("not an address for webhooks")
+	}
 	body, err := json.Marshal(map[string]string{"event": event, "content": message, "text": message})
 	if err != nil {
 		return err
@@ -112,9 +136,8 @@ func (a *api) putWebhook(w http.ResponseWriter, r *http.Request) error {
 	if !ok {
 		return nil
 	}
-	u, err := url.Parse(in.URL)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || len(in.URL) > 500 {
-		return httpx.Invalid("invalid_url", "the address must be an https one of at most 500 characters")
+	if _, ok := a.hookAddress(in.URL); !ok {
+		return httpx.Invalid("invalid_url", "the address must be a webhook of Discord or Slack")
 	}
 	if err := a.post(r.Context(), in.URL, "test", "ModKitsu will tell this address when a server crashes or a node goes quiet."); err != nil {
 		return httpx.Invalid("webhook_refused", "a test message could not be delivered to this address")

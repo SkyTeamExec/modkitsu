@@ -15,7 +15,7 @@
 - Friends in the launcher: add each other by user name, and, if you switch it on, see who plays what and join their world.
 - [Share a log](/logs/new) from the website, of the game or of a server, also straight from a server's console.
 - [Make a modpack](/modpacks/new) in the browser: choose mods, what they need is added, clashes are told.
-- A webhook, in the [notification settings](/settings/notifications): crashes and silent nodes are also sent to a Discord channel or your own program.
+- A webhook, in the [notification settings](/settings/notifications): crashes and silent nodes are also sent to a Discord or Slack channel.
 - A [status page](/status): whether the parts of ModKitsu and the relays are up.
 - Snapshots of a server can also be copied to your own S3 or R2 bucket, set up in a file on the node. The keys stay on your machine. Nodes get this with the next version of the agent.
 - Drop files on the launcher: mods, resource packs, shaders and worlds on an instance, a modpack on Home, a picture on the options of an instance, and skins on Skins, also on the site. Each file goes where its content belongs.

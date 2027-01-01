@@ -347,10 +347,8 @@ func (h Host) makeSnapshot(ctx context.Context, s nodeproto.Server, at time.Time
 	// The one here is made either way. How long the bucket keeps them is set there.
 	if b := h.Policy.Bucket; b != nil {
 		// Both files, so that what is downloaded from there is a snapshot again.
-		for _, file := range []string{name + ".json", name + ".zip"} {
-			if err := b.put(ctx, s.ID.String()+"/"+file, filepath.Join(to, file)); err != nil {
-				return fmt.Errorf("the snapshot is made, but was not copied to your bucket: %w", err)
-			}
+		if err := b.copy(ctx, to, s.ID.String(), name+".json", name+".zip"); err != nil {
+			return fmt.Errorf("the snapshot is made, but was not copied to your bucket: %w", err)
 		}
 	}
 	return nil

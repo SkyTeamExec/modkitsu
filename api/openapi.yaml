@@ -3027,7 +3027,7 @@ paths:
         default: {$ref: "#/components/responses/problem"}
     put:
       summary: Set the webhook
-      description: A test message is sent first; the address is kept only if it is taken. Only public https addresses are called.
+      description: A test message is sent first; the address is kept only if it is taken. Only webhooks of Discord and Slack are called.
       security: [{session: []}]
       parameters:
         - {$ref: "#/components/parameters/csrf"}
@@ -3036,7 +3036,7 @@ paths:
         content: {application/json: {schema: {type: object, required: [url], properties: {url: {type: string, maxLength: 500}}}}}
       responses:
         "204": {description: kept}
-        "422": {description: not an https address, or the test message was not taken}
+        "422": {description: not a webhook of Discord or Slack, or the test message was not taken}
         default: {$ref: "#/components/responses/problem"}
     delete:
       summary: Remove the webhook

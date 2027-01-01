@@ -23,6 +23,7 @@ type api struct {
 	lookupTXT    func(ctx context.Context, name string) ([]string, error)
 	dialable     func(netip.Addr) bool
 	hooks        *http.Client // for webhooks
+	hookHosts    []string
 	verifyRate   int
 	publicURL    string
 	hub          *hub

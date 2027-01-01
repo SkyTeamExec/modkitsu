@@ -35,18 +35,19 @@ func TestCopiesToTheBucket(t *testing.T) {
 		}
 	}))
 	defer s.Close()
-	file := filepath.Join(t.TempDir(), "a.zip")
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.zip")
 	if err := os.WriteFile(file, []byte("zipped"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	b := Bucket{Endpoint: s.URL, Region: "auto", Name: "backups", Prefix: "mc", KeyID: "id", Secret: "secret"}
-	if err := b.put(t.Context(), "server/a.zip", file); err != nil {
+	if err := b.copy(t.Context(), dir, "server", "a.zip"); err != nil {
 		t.Fatal(err)
 	}
 	if path != "PUT /backups/mc/server/a.zip" || body != "zipped" || !strings.HasPrefix(auth, "AWS4-HMAC-SHA256 Credential=id/") {
 		t.Fatalf("%q %q %q", path, body, auth)
 	}
-	if err := b.put(t.Context(), "refused", file); err == nil {
+	if err := b.copy(t.Context(), dir, "refused", "a.zip"); err == nil {
 		t.Fatal("a refusal passed for success")
 	}
 }

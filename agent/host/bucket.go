@@ -80,14 +80,9 @@ func (b Bucket) sign(req *http.Request, bodyHash string, at time.Time) {
 		", Signature="+hex.EncodeToString(mac(key, "AWS4-HMAC-SHA256\n"+stamp+"\n"+scope+"\n"+hex.EncodeToString(sum[:]))))
 }
 
-// put sends a file under key.
+// put sends an open file under key.
 // shortcut: one request, which a bucket takes up to 5 GB; parts when snapshots grow past that.
-func (b Bucket) put(ctx context.Context, key, file string) error {
-	f, err := os.Open(file)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = f.Close() }()
+func (b Bucket) put(ctx context.Context, key string, f fs.File) error {
 	info, err := f.Stat()
 	if err != nil {
 		return err
@@ -109,6 +104,27 @@ func (b Bucket) put(ctx context.Context, key, file string) error {
 	_ = res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("the bucket answered %s", res.Status)
+	}
+	return nil
+}
+
+// copy sends files of the folder dir under under/. Nothing outside the folder can be opened.
+func (b Bucket) copy(ctx context.Context, dir, under string, files ...string) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	for _, name := range files {
+		f, err := root.Open(name)
+		if err != nil {
+			return err
+		}
+		err = b.put(ctx, under+"/"+name, f)
+		_ = f.Close()
+		if err != nil {
+			return err
+		}
 	}
 	return nil
 }

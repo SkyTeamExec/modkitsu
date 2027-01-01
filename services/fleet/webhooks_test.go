@@ -32,7 +32,9 @@ func TestWebhook(t *testing.T) {
 	t.Cleanup(hook.Close)
 	roots := x509.NewCertPool()
 	roots.AddCert(hook.Certificate())
-	a := startWith(t, func(s *settings) { s.OfflineAfter, s.HookRoots = 2*time.Second, roots })
+	a := startWith(t, func(s *settings) {
+		s.OfflineAfter, s.HookRoots, s.HookHosts = 2*time.Second, roots, []string{hook.Listener.Addr().String()}
+	})
 	a.open(t)
 	owner := mfaUser()
 	heard := func(words ...string) {
@@ -46,7 +48,7 @@ func TestWebhook(t *testing.T) {
 		})
 	}
 
-	for _, bad := range []string{"http://example.com/hook", "https://user:pass@example.com/", "nonsense"} {
+	for _, bad := range []string{"http://discord.com/api/webhooks/1/x", "https://user:pass@discord.com/", "https://example.com/hook", "https://discord.com.example.com/", "nonsense"} {
 		a.want(t, owner, "PUT", "/v1/me/webhook", `{"url":"`+bad+`"}`, 422, "invalid_url")
 	}
 	// An address that does not take the message is not kept.
@@ -77,6 +79,6 @@ func TestWebhook(t *testing.T) {
 func TestWebhookStaysPublic(t *testing.T) {
 	hook := httptest.NewTLSServer(http.NotFoundHandler())
 	t.Cleanup(hook.Close)
-	a := startWith(t, func(s *settings) { s.Dialable = nil })
+	a := startWith(t, func(s *settings) { s.Dialable, s.HookHosts = nil, []string{hook.Listener.Addr().String()} })
 	a.want(t, mfaUser(), "PUT", "/v1/me/webhook", `{"url":"`+hook.URL+`/hook"}`, 422, "webhook_refused")
 }

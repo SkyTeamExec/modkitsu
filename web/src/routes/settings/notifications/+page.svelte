@@ -66,7 +66,8 @@
 		<div class="about">
 			<h2>Webhook</h2>
 			<p>
-				A crash of a server or a silent node is also sent to this address, such as one of a Discord channel.
+				A crash of a server or a silent node is also sent to this address: the webhook of a Discord or Slack
+				channel.
 			</p>
 		</div>
 		<div class="stack">

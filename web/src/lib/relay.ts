@@ -2,6 +2,8 @@
 export function setup(site: string, address: string, code: string) {
 	const port = address.split(':').at(-1);
 	const image = 'ghcr.io/skyteamexec/modkitsu/relay:latest';
+	// A deploy tool may start it under a project name of its own, and may replace the folder with a new one:
+	// the updater takes the name it was started with, and starting over mounts the new folder.
 	// The code is in a file of its own: the updater then sees the same settings and starts
 	// nothing again without need. It waits differently long each time, so that not all relays go at once.
 	const compose = `mkdir -p modkitsu-relay && cd modkitsu-relay
@@ -26,9 +28,11 @@ services:
     restart: unless-stopped
     init: true
     working_dir: /relay
+    environment:
+      COMPOSE_PROJECT_NAME: \${COMPOSE_PROJECT_NAME}
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - while sleep $$((3600 + $$RANDOM % 3600)); do docker compose pull -q relay && docker compose up -d --no-deps relay; done
+      - while sleep $$((3600 + $$RANDOM % 3600)); do ls /relay/*compose.y*ml >/dev/null 2>&1 || exit 1; docker compose pull -q relay && docker compose up -d --no-deps relay; done
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - .:/relay:ro

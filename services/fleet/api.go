@@ -39,6 +39,7 @@ type api struct {
 	offlineAfter time.Duration
 	paypal       *paypal  // nil: plans cannot be paid for here
 	mods         sync.Map // server id -> *modsRead
+	packs        sync.Map // server id -> *packed
 }
 
 type route struct {
@@ -103,6 +104,8 @@ func (a *api) routes() []route {
 		{"POST /v1/servers/{id}/content", &auth.Rule{Role: auth.RoleUser, PerIP: 60}, a.installContent},
 		{"PATCH /v1/servers/{id}/content", user, a.switchContent},
 		{"DELETE /v1/servers/{id}/content", user, a.removeContent},
+		{"GET /v1/servers/{id}/client-files", user, a.getClientFiles},
+		{"PUT /v1/servers/{id}/client-files", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.putClientFiles},
 		{"GET /v1/servers/{id}/content/updates", &auth.Rule{Role: auth.RoleUser, PerIP: 30}, a.updatesOfContent},
 		{"GET /v1/agent/transfers/{token}", nil, a.agentFetch},
 		{"PUT /v1/agent/transfers/{token}", nil, a.agentSend},
@@ -120,6 +123,7 @@ func (a *api) routes() []route {
 		{"POST /v1/play/{code}/request", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.askToJoin},
 		{"GET /v1/play/{code}/mods", nil, a.listMods},
 		{"GET /v1/play/{code}/mods/{sha512}/content", user, a.downloadMod},
+		{"GET /v1/play/{code}/files", &auth.Rule{Role: auth.RoleUser, PerIP: 60}, a.downloadClientFiles},
 		{"GET /v1/play/{code}/pictures/{kind}", nil, a.getPicture},
 		{"POST /v1/worlds", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.hostWorld},
 		{"POST /v1/worlds/{code}/join", &auth.Rule{Role: auth.RoleUser, PerIP: 30}, a.joinWorld},

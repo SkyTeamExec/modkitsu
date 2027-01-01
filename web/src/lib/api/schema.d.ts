@@ -10230,6 +10230,117 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/servers/{id}/client-files': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** Whether players get the scripts and settings of the server */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the switch */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['fleetClientFiles'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		/** Give players the scripts and settings of the server, or stop */
+		put: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						on: boolean;
+					};
+				};
+			};
+			responses: {
+				/** @description the switch, and when switched on what players get and what is kept back */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['fleetClientFiles'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/play/{code}/files': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				code: string;
+			};
+			cookie?: never;
+		};
+		/** The scripts and settings of a server as a zip, for who may join it */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					code: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the zip */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/octet-stream': string;
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/play/{code}/mods': {
 		parameters: {
 			query?: never;
@@ -13247,6 +13358,8 @@ export interface components {
 			country: string;
 			location: string;
 			may_join: boolean;
+			/** @description its scripts and settings come to players with its mods */
+			client_files: boolean;
 			/**
 			 * @description of a private server, where you stand: empty if you can ask to join it
 			 * @enum {unknown}
@@ -13620,6 +13733,12 @@ export interface components {
 			renews?: boolean;
 			/** @description whether plans can be paid for here */
 			payments?: boolean;
+		};
+		fleetClientFiles: {
+			on: boolean;
+			files: number;
+			/** @description look like they hold a secret, or are too large */
+			kept_back: string[];
 		};
 		fleetInvoice: {
 			/** Format: uuid */

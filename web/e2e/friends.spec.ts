@@ -18,6 +18,7 @@ test('ask, hear of it, accept and remove', async ({ browser, page }, info) => {
 	await dialog.getByLabel('Their ModKitsu user name').fill(you);
 	await dialog.getByRole('button', { name: 'Send request' }).click();
 	await expect(dialog).toHaveCount(0);
+	await page.getByRole('button', { name: /^Requests/ }).click();
 	await expect(main(page).getByText('Has not answered yet')).toBeVisible();
 
 	// The inbox says it, and leads to the request.
@@ -33,6 +34,7 @@ test('ask, hear of it, accept and remove', async ({ browser, page }, info) => {
 	await open(page, '/friends');
 	await expect(main(page).getByRole('link', { name: you })).toBeVisible();
 	await shot('friends-one');
+	await page.getByRole('button', { name: `More about ${you}` }).click();
 	await page.getByRole('button', { name: 'Remove' }).click();
 	await agree(page, 'Remove');
 	await expect(main(page).getByText('No friends yet')).toBeVisible();

@@ -60,13 +60,15 @@ type playable struct {
 	MayJoin     bool       `json:"may_join" db:"-"`
 	Asked       string     `json:"asked" db:"-"`
 	NodeID      uuid.UUID  `json:"-"`
+	// Files: its scripts and settings come to players with its mods.
+	Files bool `json:"client_files"`
 }
 
 // $1 are the nodes that are connected.
 const playableQuery = `SELECT s.id, s.code, s.public, coalesce(nullif(s.title, ''), s.name) AS title, s.description, s.address, s.discord, s.website, s.links,
 	s.hidden, s.owner_id, s.loader, s.game_version, s.online_mode, s.relay, x.running, s.node_id, n.country, n.location,
 	CASE WHEN x.running THEN s.players ELSE 0 END AS players, CASE WHEN x.running THEN s.players_most ELSE 0 END AS players_most,
-	CASE WHEN x.running THEN s.player_names ELSE '{}' END AS player_names, CASE WHEN x.running THEN s.since END AS since,
+	CASE WHEN x.running THEN s.player_names ELSE '{}' END AS player_names, CASE WHEN x.running THEN s.since END AS since, s.share_files AS files,
 	coalesce((SELECT '/v1/play/' || s.code || '/pictures/icon?v=' || version FROM server_pictures WHERE server_id = s.id AND kind = 'icon'), '') AS icon,
 	coalesce((SELECT '/v1/play/' || s.code || '/pictures/banner?v=' || version FROM server_pictures WHERE server_id = s.id AND kind = 'banner'), '') AS banner
 	FROM servers s JOIN nodes n ON n.id = s.node_id CROSS JOIN LATERAL (SELECT s.status = 'running' AND n.id = ANY($1) AS running) x `

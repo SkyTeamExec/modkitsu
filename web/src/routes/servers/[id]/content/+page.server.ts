@@ -20,9 +20,13 @@ export async function load(event) {
 	const at = Math.max(1, Math.trunc(Number(query.get('page'))) || 1);
 	const finding = query.has('find');
 	// A node that is away is said on the page, not as an error page.
-	const [installed, newer, found] = await Promise.all([
+	const [installed, newer, sharing, found] = await Promise.all([
 		api(event).GET('/v1/servers/{id}/content', { params: { path } }),
 		finding ? undefined : api(event).GET('/v1/servers/{id}/content/updates', { params: { path } }),
+		// Only a game with mods has scripts and settings of its own to give.
+		finding || takes.type !== 'mod'
+			? undefined
+			: api(event).GET('/v1/servers/{id}/client-files', { params: { path } }),
 		finding
 			? ok(
 					api(event).GET('/v1/content/search', {
@@ -44,6 +48,7 @@ export async function load(event) {
 	]);
 	return {
 		takes: takes.type,
+		shares: sharing?.data?.on,
 		finding,
 		q,
 		source,

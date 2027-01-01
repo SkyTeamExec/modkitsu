@@ -62,10 +62,13 @@
 	}
 	@media (max-width: 30rem) {
 		button {
-			padding-inline: 0.65rem;
+			padding-inline: 0.5rem;
+			font-size: var(--small);
 		}
 		b {
-			margin-left: 0.3rem;
+			min-width: 1.2rem;
+			margin-left: 0.25rem;
+			padding-inline: 0.25rem;
 		}
 	}
 </style>

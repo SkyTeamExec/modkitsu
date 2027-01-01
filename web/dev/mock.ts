@@ -2316,6 +2316,20 @@ const installedOn = (call: Asker) => {
 	return { s, list: content.get(s.id)! };
 };
 on('GET', '/v1/servers/{id}/content', (call) => ({ items: installedOn(call).list }));
+const sharing = new Set<string>();
+const clientFiles = (on: boolean) => ({
+	...{ on, files: on ? 42 : 0 },
+	kept_back: on ? ['config/discord-bridge.toml'] : []
+});
+on('GET', '/v1/servers/{id}/client-files', (call) => {
+	installedOn(call);
+	return { ...clientFiles(sharing.has(call.ids[0]!)), files: 0, kept_back: [] };
+});
+on('PUT', '/v1/servers/{id}/client-files', (call) => {
+	installedOn(call);
+	sharing[call.body.on ? 'add' : 'delete'](call.ids[0]!);
+	return clientFiles(!!call.body.on);
+});
 on('GET', '/v1/servers/{id}/content/updates', (call) => ({
 	items: installedOn(call)
 		.list.filter((c) => c.source && c.version !== '1.0.0')
@@ -2437,6 +2451,7 @@ const pageOf = (s: Host, viewer?: Person): Schemas['ServerPage'] => {
 		...page,
 		...(!running && { player_names: [], since: null }),
 		may_join: mine || (s.public && !page.hidden),
+		client_files: sharing.has(s.id),
 		asked: mine || !own ? '' : own.declined ? 'declined' : 'pending'
 	};
 };

@@ -3125,6 +3125,37 @@ paths:
         "201": {description: its owner and admins are told}
         "409": {description: "may_join, already_invited, already_asked, declined (ask again a week later) or too_many"}
         default: {$ref: "#/components/responses/problem"}
+  /v1/servers/{id}/client-files:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Whether players get the scripts and settings of the server
+      security: [{session: []}]
+      responses:
+        "200":
+          description: the switch
+          content: {application/json: {schema: {$ref: "#/components/schemas/fleetClientFiles"}}}
+        default: {$ref: "#/components/responses/problem"}
+    put:
+      summary: Give players the scripts and settings of the server, or stop
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [on], properties: {on: {type: boolean}}}}}
+      responses:
+        "200":
+          description: the switch, and when switched on what players get and what is kept back
+          content: {application/json: {schema: {$ref: "#/components/schemas/fleetClientFiles"}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/play/{code}/files:
+    parameters:
+      - {name: code, in: path, required: true, schema: {type: string}}
+    get:
+      summary: The scripts and settings of a server as a zip, for who may join it
+      security: [{session: []}]
+      responses:
+        "200": {description: the zip, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+        default: {$ref: "#/components/responses/problem"}
   /v1/play/{code}/mods:
     parameters:
       - {name: code, in: path, required: true, schema: {type: string, maxLength: 64}}
@@ -3885,7 +3916,7 @@ components:
         links: {type: array, maxItems: 5, items: {type: string}}
     ServerPage:
       type: object
-      required: [id, code, public, title, description, address, discord, website, links, hidden, owner_id, icon, banner, loader, game_version, online_mode, relay, running, players, players_most, player_names, since, country, location, may_join, asked]
+      required: [id, code, public, title, description, address, discord, website, links, hidden, owner_id, icon, banner, loader, game_version, online_mode, relay, running, players, players_most, player_names, since, country, location, may_join, asked, client_files]
       properties:
         id: {type: string, format: uuid}
         code: {type: string}
@@ -3912,6 +3943,7 @@ components:
         country: {type: string, description: "two letters, or empty"}
         location: {type: string}
         may_join: {type: boolean}
+        client_files: {type: boolean, description: "its scripts and settings come to players with its mods"}
         asked: {enum: ["", invited, pending, declined], description: "of a private server, where you stand: empty if you can ask to join it"}
     ServerMod:
       type: object
@@ -4184,6 +4216,13 @@ components:
         expires_at: {type: [string, "null"], format: date-time, description: only of your own plan}
         renews: {type: boolean, description: whether an invoice comes before it ends}
         payments: {type: boolean, description: whether plans can be paid for here}
+    fleetClientFiles:
+      type: object
+      required: ["on", files, kept_back]
+      properties:
+        "on": {type: boolean}
+        files: {type: integer}
+        kept_back: {type: array, items: {type: string}, description: "look like they hold a secret, or are too large"}
     fleetInvoice:
       type: object
       required: [id, plan_id, plan, cents, period_months, status, due_at, created_at, paid_at]

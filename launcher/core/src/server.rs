@@ -1,7 +1,13 @@
 //! Playing on a server of ModKitsu: the instance that is only for it, with the mods it has, and its
 //! place in the list of servers of the game.
 
-use std::{collections::HashSet, fs, io::Write as _, path::Path, time::Duration};
+use std::{
+    collections::{BTreeMap, HashSet},
+    fs,
+    io::{Cursor, Read as _, Write as _},
+    path::Path,
+    time::Duration,
+};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256, Sha512};
@@ -33,6 +39,9 @@ pub struct Page {
     pub relay: bool,
     pub running: bool,
     pub may_join: bool,
+    /// Its scripts and settings come along with its mods.
+    #[serde(default)]
+    pub client_files: bool,
 }
 
 impl Page {
@@ -99,6 +108,9 @@ pub struct Home {
     /// The SHA-512 of the mods that came for it. What else lies there is the person's own.
     #[serde(default)]
     pub mods: Vec<String>,
+    /// The scripts and settings that came from it, by path, with their SHA-512 as they came.
+    #[serde(default)]
+    pub files: BTreeMap<String, String>,
 }
 
 /// A mod that needs a word from the person.
@@ -217,6 +229,7 @@ impl Instances {
                 self.remove(id, Kind::Mod, &item.file)?;
             }
         }
+        let files = self.follow_files(site, page, id, &before.files, progress).await?;
         instance = self.look(id)?;
         // What the person had put there before the server wanted it stays theirs.
         let came = |m: &&Mod| before.mods.contains(&m.sha512) || missing.iter().any(|n| n.sha512 == m.sha512);
@@ -225,9 +238,70 @@ impl Instances {
             code: page.code.clone(),
             address: before.address,
             mods: mods.iter().filter(came).map(|m| m.sha512.clone()).collect(),
+            files,
         });
         self.save(&instance)?;
         Ok(instance)
+    }
+
+    /// Brings the scripts and settings of the server up to date. A file is written when the server's
+    /// is new, so a change of their own stays until then; one the server dropped goes unless changed.
+    async fn follow_files(
+        &self,
+        site: &ModKitsu,
+        page: &Page,
+        id: &str,
+        before: &BTreeMap<String, String>,
+        progress: &Progress,
+    ) -> Result<BTreeMap<String, String>> {
+        let mut zip = Vec::new();
+        if page.client_files {
+            progress.at("Downloading the settings of the server");
+            let mut answer = site.of_play(&page.code, "/files", 1800).await?;
+            while let Some(chunk) = answer.chunk().await? {
+                zip.extend_from_slice(&chunk);
+                if zip.len() > MOST_SHARED {
+                    return said("The settings of this server are too large.");
+                }
+            }
+        }
+        let game = self.game(id)?;
+        let sum = |bytes: &[u8]| hex(&Sha512::digest(bytes));
+        let mut now = BTreeMap::new();
+        if !zip.is_empty() {
+            let mut archive = zip::ZipArchive::new(Cursor::new(zip))?;
+            let mut left = MOST_SHARED as u64;
+            for n in 0..archive.len() {
+                let entry = archive.by_index(n)?;
+                let path = entry.name()?.into_owned();
+                // Checked here too: whoever runs the server decides what is in the zip.
+                if !entry.is_file() || !shared(&path) {
+                    return said(format!("This server sends “{path}”, which is not a setting."));
+                }
+                let to = crate::inside(&game, &path)?;
+                let mut bytes = Vec::new();
+                entry.take(left + 1).read_to_end(&mut bytes)?;
+                left = match left.checked_sub(bytes.len() as u64) {
+                    Some(left) => left,
+                    None => return said("The settings of this server are too large."),
+                };
+                let new = sum(&bytes);
+                if before.get(&path) != Some(&new) || !to.is_file() {
+                    if let Some(dir) = to.parent() {
+                        fs::create_dir_all(dir)?;
+                    }
+                    crate::write(&to, &bytes)?;
+                }
+                now.insert(path, new);
+            }
+        }
+        for (path, old) in before.iter().filter(|(path, _)| !now.contains_key(*path)) {
+            let file = crate::inside(&game, path)?;
+            if fs::read(&file).is_ok_and(|have| sum(&have) == *old) {
+                fs::remove_file(file)?;
+            }
+        }
+        Ok(now)
     }
 
     /// One that only the server has comes from there, and only if it is what the person said yes to.
@@ -289,6 +363,54 @@ impl Instances {
             self.save(&instance)?;
         }
         Ok(())
+    }
+}
+
+const MOST_SHARED: usize = 100 << 20;
+
+/// Whether a path of the server's zip is a script or setting: never a mod or anything that runs by itself.
+fn shared(path: &str) -> bool {
+    const FOLDERS: [&str; 7] = [
+        "config/",
+        "defaultconfigs/",
+        "scripts/",
+        "kubejs/startup_scripts/",
+        "kubejs/client_scripts/",
+        "kubejs/assets/",
+        "kubejs/config/",
+    ];
+    const KINDS: [&str; 15] = [
+        "js",
+        "json",
+        "json5",
+        "toml",
+        "snbt",
+        "cfg",
+        "conf",
+        "properties",
+        "txt",
+        "zs",
+        "png",
+        "ogg",
+        "mcmeta",
+        "lang",
+        "nbt",
+    ];
+    let kind = path.rsplit_once('.').map(|(_, k)| k.to_ascii_lowercase());
+    FOLDERS.iter().any(|f| path.starts_with(f)) && kind.is_some_and(|k| KINDS.contains(&k.as_str()))
+}
+
+#[test]
+fn only_settings_and_scripts_are_taken() {
+    assert!(shared("config/a.toml") && shared("kubejs/client_scripts/x.JS"));
+    for bad in [
+        "mods/a.jar",
+        "config/a.jar",
+        "options.txt",
+        "kubejs/server_scripts/a.js",
+        "config",
+    ] {
+        assert!(!shared(bad), "{bad}");
     }
 }
 
@@ -609,6 +731,7 @@ mod tests {
     #[test]
     fn an_account_of_another_kind_is_refused_before_the_game_starts() {
         let page = |online_mode| Page {
+            client_files: false,
             id: "1".into(),
             code: "c".into(),
             title: "T".into(),

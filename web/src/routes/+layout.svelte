@@ -42,6 +42,7 @@
 		data.user
 			? [
 					{ href: '/library', label: 'Library', icon: 'library' },
+					{ href: '/friends', label: 'Friends', icon: 'people' },
 					{ href: '/dashboard', label: 'Your projects', icon: 'dashboard' },
 					{ href: '/organizations', label: 'Organizations', icon: 'organization' },
 					{ href: '/servers', label: 'Your servers', icon: 'server' },

@@ -2816,3 +2816,36 @@ export async function start() {
 	const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 	return { origin, stop: () => server.close() };
 }
+
+// Friends of whoever looks: one is here, one asks. Kept as long as the server runs.
+const friendships = new WeakMap<Data, Map<string, Items<'/v1/me/friends'>[]>>();
+function friendsOf(call: Pick<Call, 'user'>) {
+	const me = call.user().id;
+	const all = friendships.get(db) ?? new Map<string, Items<'/v1/me/friends'>[]>();
+	friendships.set(db, all);
+	let mine = all.get(me);
+	if (!mine) {
+		const here = { state: 'friend' as const, online: true, playing: 'Cozy Caves — 1.21.4', code: 'SAMPLE42' };
+		const asks = { state: 'asks' as const, online: false, playing: '', code: '' };
+		mine = [
+			{ user_id: person('maple').id, ...here },
+			{ user_id: person('rowan').id, ...asks }
+		].filter((f) => f.user_id !== me);
+		all.set(me, mine);
+	}
+	return mine;
+}
+on('GET', '/v1/me/friends', (call) => ({ items: friendsOf(call), next_cursor: null }));
+on('PUT', '/v1/me/friends/{id}', (call) => {
+	const mine = friendsOf(call);
+	const other = person(call.ids[0]!).id;
+	check(other !== call.user().id, 'invalid_friend', 'you cannot be your own friend here');
+	const known = mine.find((f) => f.user_id === other);
+	if (known?.state === 'asks') known.state = 'friend';
+	else if (!known) mine.push({ user_id: other, state: 'asked', online: false, playing: '', code: '' });
+});
+on('DELETE', '/v1/me/friends/{id}', (call) => {
+	const mine = friendsOf(call);
+	const at = mine.findIndex((f) => f.user_id === call.ids[0]);
+	if (at >= 0) mine.splice(at, 1);
+});

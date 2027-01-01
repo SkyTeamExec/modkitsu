@@ -192,7 +192,8 @@ mockIPC(async (command, args: any) => {
 					tray: true,
 					hide_in_game: true,
 					renew: !address.has('by-hand'),
-					discord: true
+					discord: true,
+					appear: false
 				},
 				discord: true
 			};
@@ -352,6 +353,23 @@ mockIPC(async (command, args: any) => {
 			brush.fillRect(0, 110, 320, 70);
 			return (await canvas.convertToBlob()).arrayBuffer();
 		}
+		case 'friends':
+			return [
+				{
+					user_id: 'a',
+					name: 'MintyFox',
+					state: 'friend',
+					online: true,
+					playing: 'Skyblock — 1.21.4',
+					code: 'Q7MX3KPD'
+				},
+				{ user_id: 'b', name: 'Bramble', state: 'friend', online: false, playing: '', code: '' },
+				{ user_id: 'c', name: 'newcomer', state: 'asks', online: false, playing: '', code: '' },
+				{ user_id: 'd', name: 'Sorrel', state: 'asked', online: false, playing: '', code: '' }
+			];
+		case 'befriend':
+		case 'unfriend':
+			return;
 		case 'world_code':
 			return null;
 		case 'world_open':

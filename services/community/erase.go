@@ -14,6 +14,8 @@ func eraseUser(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
 		"DELETE FROM collections WHERE owner_id = $1",
 		"DELETE FROM logs WHERE owner_id = $1",
 		"DELETE FROM shared_instances WHERE owner_id = $1",
+		"DELETE FROM friends WHERE from_id = $1 OR to_id = $1",
+		"DELETE FROM presence WHERE user_id = $1",
 		"DELETE FROM comments WHERE author_id = $1",
 		"UPDATE comments SET deleted_by = NULL WHERE deleted_by = $1",
 		"DELETE FROM idempotency_keys WHERE user_id = $1",

@@ -39,6 +39,19 @@ pub struct ModKitsu {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Friend {
+    pub user_id: String,
+    #[serde(default)]
+    pub name: String,
+    /// friend; asked, by the one signed in; asks, them.
+    pub state: String,
+    pub online: bool,
+    pub playing: String,
+    /// Of a world of theirs that can be joined, else empty.
+    pub code: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Me {
     pub id: String,
     pub username: String,
@@ -717,6 +730,80 @@ impl ModKitsu {
         let request = self.of_shared(Method::GET, "/v1/me/shared-instances").await?;
         let list: List = well(request.send().await?).await?.json().await?;
         Ok(list.items)
+    }
+
+    /// Friends and requests, each with the name that identity has for them.
+    pub async fn friends(&self) -> Result<Vec<Friend>> {
+        #[derive(Deserialize)]
+        struct List {
+            items: Vec<Friend>,
+        }
+        let request = self.of_shared(Method::GET, "/v1/me/friends").await?;
+        let list: List = well(request.send().await?).await?.json().await?;
+        let named = list.items.into_iter().map(|mut friend| async move {
+            // One who deleted their account keeps no name.
+            if name(&friend.user_id) {
+                friend.name = self.user(&friend.user_id).await.map(|u| u.1).unwrap_or_default();
+            }
+            friend
+        });
+        Ok(futures_util::future::join_all(named).await)
+    }
+
+    /// The id and the name of somebody, by either of them.
+    async fn user(&self, who: &str) -> Result<(String, String)> {
+        #[derive(Deserialize)]
+        struct Person {
+            id: String,
+            username: String,
+        }
+        if !name(who) {
+            return said("There is nobody of that name.");
+        }
+        let answer = self.client.get(self.url(&format!("/v1/users/{who}")));
+        let answer = answer.timeout(Duration::from_secs(30)).send().await?;
+        if answer.status() == StatusCode::NOT_FOUND {
+            return said("There is nobody of that name.");
+        }
+        let person: Person = well(answer).await?.json().await?;
+        Ok((person.id, person.username))
+    }
+
+    /// Asks somebody by their user name, or accepts who asked.
+    pub async fn befriend(&self, username: &str) -> Result<()> {
+        let (id, _) = self.user(username.trim()).await?;
+        let request = self
+            .of_shared(Method::PUT, &format!("/v1/me/friends/{id}"))
+            .await?;
+        well(request.send().await?).await.map(drop)
+    }
+
+    pub async fn unfriend(&self, id: &str) -> Result<()> {
+        if !name(id) {
+            return said("There is nobody of that name.");
+        }
+        let request = self
+            .of_shared(Method::DELETE, &format!("/v1/me/friends/{id}"))
+            .await?;
+        well(request.send().await?).await.map(drop)
+    }
+
+    /// Says to friends that the launcher is open, or that it is not.
+    pub async fn appear(&self, now: Option<(&str, &str)>) -> Result<()> {
+        let request = match now {
+            Some((playing, code)) => {
+                let playing: String = playing.chars().take(80).collect();
+                let request = self.of_shared(Method::PUT, "/v1/me/presence").await?;
+                request.json(&json!({"playing": playing, "code": code}))
+            }
+            None => self.of_shared(Method::DELETE, "/v1/me/presence").await?,
+        };
+        well(request.send().await?).await.map(drop)
+    }
+
+    /// Whether somebody is signed in here, as far as is kept on this computer.
+    pub fn signed_in(&self) -> bool {
+        self.secrets.get(SESSION).is_some()
     }
 
     pub async fn skins(&self) -> Result<Vec<Skin>> {

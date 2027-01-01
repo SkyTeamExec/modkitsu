@@ -100,6 +100,10 @@ static_resources:
                           route: {cluster: community, timeout: 30s}
                         - match: {path_separated_prefix: /v1/me/follows}
                           route: {cluster: community, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/me/friends}
+                          route: {cluster: community, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/me/presence}
+                          route: {cluster: community, timeout: 30s}
                         - match: {path_separated_prefix: /v1/me/shared-instances}
                           route: {cluster: community, timeout: 30s}
                         - match: {path_separated_prefix: /v1/shared-instances}

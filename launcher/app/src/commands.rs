@@ -19,7 +19,7 @@ use modkitsu_core::{
     launch::{AuthMode, Join, Launch, LaunchAuth, Play, explain},
     loader::{self, Build, Loader},
     meta::{Platform, Shared},
-    modkitsu::{Answered, Asked, Heard, Lines, Me, Skin},
+    modkitsu::{Answered, Asked, Friend, Heard, Lines, Me, Skin},
     offline::Status as LeaseStatus,
     pack,
     relay::{self, Door},
@@ -75,6 +75,9 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         world_code,
         world_close,
         world_join,
+        friends,
+        befriend,
+        unfriend,
         here::share,
         here::unshare,
         here::my_shared,
@@ -242,10 +245,61 @@ async fn renew(app: AppHandle, launcher: Of<'_>) -> Answer<()> {
 }
 
 #[tauri::command(async)]
-fn set_settings(launcher: Of, settings: Settings) -> Answer<()> {
+fn set_settings(app: AppHandle, launcher: Of, settings: Settings) -> Answer<()> {
     settings.save(&launcher.dir)?;
-    *lock(&launcher.settings) = settings;
+    let was = std::mem::replace(&mut *lock(&launcher.settings), settings).appear;
+    if was != lock(&launcher.settings).appear {
+        tauri::async_runtime::spawn(async move { appear(&app.state(), true).await });
+    }
     Ok(())
+}
+
+/// Tells friends that the launcher is open and what is played, where that is switched on; with
+/// `changed`, also that it just was switched off. Nothing is lost if one of these does not arrive.
+async fn appear(launcher: &Launcher, changed: bool) {
+    let on = lock(&launcher.settings).appear;
+    if !launcher.modkitsu.signed_in() || !(on || changed) {
+        return;
+    }
+    let (playing, code) = {
+        let games = lock(&launcher.games);
+        let playing = games.keys().next();
+        let code = games
+            .values()
+            .find_map(|g| g.hosted.as_ref())
+            .map(|h| h.code.clone());
+        (playing.cloned(), code.unwrap_or_default())
+    };
+    let playing = playing
+        .and_then(|id| launcher.instances.get(&id).ok())
+        .map(|i| format!("{} — {}", i.name, i.game))
+        .unwrap_or_default();
+    let now = on.then_some((playing.as_str(), code.as_str()));
+    let _ = launcher.modkitsu.appear(now).await;
+}
+
+/// Once a minute, for as long as the launcher runs.
+pub async fn keep_appearing(app: AppHandle) {
+    let mut minute = tokio::time::interval(std::time::Duration::from_secs(60));
+    loop {
+        minute.tick().await;
+        appear(&app.state(), false).await;
+    }
+}
+
+#[tauri::command]
+async fn friends(launcher: Of<'_>) -> Answer<Vec<Friend>> {
+    Ok(launcher.modkitsu.friends().await?)
+}
+
+#[tauri::command]
+async fn befriend(launcher: Of<'_>, name: String) -> Answer<()> {
+    Ok(launcher.modkitsu.befriend(&name).await?)
+}
+
+#[tauri::command]
+async fn unfriend(launcher: Of<'_>, id: String) -> Answer<()> {
+    Ok(launcher.modkitsu.unfriend(&id).await?)
 }
 
 #[derive(Serialize)]

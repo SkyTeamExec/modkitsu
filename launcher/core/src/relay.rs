@@ -63,7 +63,11 @@ pub fn lan_port(log: &str) -> Option<u16> {
     log.lines().rev().find_map(|line| {
         let rest = (line.split_once("Local game hosted on port ").map(|(_, r)| r))
             .or_else(|| line.split_once("Started serving on ").map(|(_, r)| r))?;
-        let digits: String = rest.chars().skip_while(|c| *c == '[').take_while(char::is_ascii_digit).collect();
+        let digits: String = rest
+            .chars()
+            .skip_while(|c| *c == '[')
+            .take_while(char::is_ascii_digit)
+            .collect();
         digits.parse().ok()
     })
 }

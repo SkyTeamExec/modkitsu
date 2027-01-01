@@ -1990,6 +1990,78 @@ paths:
                   relays: {type: array, items: {$ref: "#/components/schemas/worldRelay"}}
         "404": {description: "nobody is playing under this code"}
         default: {$ref: "#/components/responses/problem"}
+  /v1/me/friends:
+    get:
+      summary: Friends and requests; only of friends it is said whether they are online
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "who is online first; a person has at most 200"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  next_cursor: {type: [string, "null"]}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [user_id, state, online, playing, code]
+                      properties:
+                        user_id: {type: string, format: uuid}
+                        state: {type: string, enum: [friend, asked, asks]}
+                        online: {type: boolean}
+                        playing: {type: string}
+                        code: {type: string, description: "of a world that can be joined, else empty"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/friends/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Ask somebody to be friends, or accept who asked
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "asked or accepted"}
+        "409": {description: "the list is full"}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Remove a friend, decline a request or take one back
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "removed"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/presence:
+    put:
+      summary: Say to friends that you are here; good for three minutes
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                playing: {type: string, maxLength: 80}
+                code: {type: string}
+      responses:
+        "204": {description: "heard"}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Appear offline now
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "gone"}
+        default: {$ref: "#/components/responses/problem"}
   /v1/followers:
     get:
       summary: How many people follow each of up to 100 projects; 0 for one that does not exist

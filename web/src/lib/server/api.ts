@@ -42,7 +42,11 @@ export function upstream(path: string): string {
 	if (/^\/v1\/(moderation|reports)(\/|$)/.test(path)) return MODERATION_URL;
 	if (/^\/v1\/(comments\/|me\/follows$|followers$|projects\/[^/]+\/(follow|comments)$)/.test(path))
 		return COMMUNITY_URL;
-	if (/^\/v1\/(collections|logs|me\/logs|shared-instances|me\/shared-instances)(\/|$)/.test(path))
+	if (
+		/^\/v1\/(collections|logs|me\/logs|shared-instances|me\/shared-instances|me\/friends|me\/presence)(\/|$)/.test(
+			path
+		)
+	)
 		return COMMUNITY_URL;
 	if (/^\/v1\/me\/notification(s|-preferences)(\/|$)/.test(path)) return NOTIFICATION_URL;
 	if (

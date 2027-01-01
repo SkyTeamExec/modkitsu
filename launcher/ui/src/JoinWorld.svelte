@@ -5,8 +5,9 @@
 	import { enter } from './kit/pages.svelte.ts';
 	import { act, app } from './state.svelte.ts';
 	import { what } from './words.ts';
-	let { open = $bindable() }: { open: boolean } = $props();
-	let code = $state('');
+	let { open = $bindable(), given = '' }: { open: boolean; given?: string } = $props();
+	// svelte-ignore state_referenced_locally
+	let code = $state(given);
 	let id = $state(app.instances?.[0]?.id ?? '');
 	const join = (e: SubmitEvent) => {
 		e.preventDefault();

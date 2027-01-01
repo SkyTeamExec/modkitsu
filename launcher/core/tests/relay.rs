@@ -442,7 +442,10 @@ async fn a_world_takes_its_guests_and_is_reached_by_its_code() {
 #[test]
 fn the_log_says_where_the_world_was_opened() {
     use modkitsu_core::relay::lan_port;
-    assert_eq!(lan_port("[Server thread/INFO]: Started serving on 51234"), Some(51234));
+    assert_eq!(
+        lan_port("[Server thread/INFO]: Started serving on 51234"),
+        Some(51234)
+    );
     let log = "Started serving on 1000\n[CHAT] Local game hosted on port [2000]\nbye";
     assert_eq!(lan_port(log), Some(2000));
     assert_eq!(lan_port("[Server thread/INFO]: Preparing level"), None);

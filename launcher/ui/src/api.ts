@@ -13,6 +13,7 @@ export type Settings = {
 	hide_in_game: boolean;
 	renew: boolean;
 	discord: boolean;
+	appear: boolean;
 };
 export type About = {
 	version: string;
@@ -61,6 +62,14 @@ export type Item = {
 };
 /** A search for the mod that breaks the game, as in core/src/local.rs. */
 export type Bisect = { suspects: string[]; trying: string[]; found: string | null };
+export type Friend = {
+	user_id: string;
+	name: string;
+	state: 'friend' | 'asked' | 'asks';
+	online: boolean;
+	playing: string;
+	code: string;
+};
 export type Screenshot = { name: string; taken: number };
 /** A shared instance, as core/src/share.rs reads it. */
 export type Shared = {
@@ -302,6 +311,9 @@ export const api = {
 	shortcut: ask<string, One>('shortcut'),
 	/** Whether the key of a link to play is that of the instance. */
 	mayPlay: ask<boolean, One & { key: string }>('may_play'),
+	friends: ask<Friend[]>('friends'),
+	befriend: ask<void, { name: string }>('befriend'),
+	unfriend: ask<void, { id: string }>('unfriend'),
 	worldOpen: ask<string, One>('world_open'),
 	worldCode: ask<string | null, One>('world_code'),
 	worldClose: ask<void, One>('world_close'),

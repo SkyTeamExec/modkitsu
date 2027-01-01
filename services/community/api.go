@@ -69,6 +69,11 @@ func (a *api) routes() []route {
 		{"PUT /v1/shared-instances/{id}", user, a.changeShared},
 		{"DELETE /v1/shared-instances/{id}", user, a.unshare},
 		{"GET /v1/me/shared-instances", user, a.myShared},
+		{"GET /v1/me/friends", user, a.myFriends},
+		{"PUT /v1/me/friends/{id}", &auth.Rule{Role: auth.RoleUser, PerIP: 60}, a.befriend},
+		{"DELETE /v1/me/friends/{id}", user, a.unfriend},
+		{"PUT /v1/me/presence", user, a.appear},
+		{"DELETE /v1/me/presence", user, a.disappear},
 	}
 }
 

@@ -22,7 +22,7 @@ import { open, type SiteView } from './kit/pages.svelte.ts';
 import { aboutLease, invited, linked, playing, type Sample } from './words.ts';
 
 export type View =
-	| { page: 'home' | 'skins' | 'settings' }
+	| { page: 'home' | 'friends' | 'skins' | 'settings' }
 	| { page: 'discover'; kind?: Kind | null; into?: string; words?: string | undefined }
 	| {
 			page: 'project';

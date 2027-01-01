@@ -120,6 +120,7 @@ fn main() {
             app.deep_link().on_open_url(move |event| keep(event.urls()));
             let handle = app.handle();
             tray(app)?;
+            tauri::async_runtime::spawn(commands::keep_appearing(handle.clone()));
             frame(WebviewWindowBuilder::new(
                 handle,
                 "main",

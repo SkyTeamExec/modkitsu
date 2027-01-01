@@ -22,6 +22,7 @@ type api struct {
 	pool         *pgxpool.Pool
 	lookupTXT    func(ctx context.Context, name string) ([]string, error)
 	dialable     func(netip.Addr) bool
+	hooks        *http.Client // for webhooks
 	verifyRate   int
 	publicURL    string
 	hub          *hub
@@ -132,6 +133,9 @@ func (a *api) routes() []route {
 		{"DELETE /v1/servers/{id}/snapshots/{name}", user, a.deleteSnapshot},
 		{"POST /v1/servers/{id}/snapshots/{name}/restore", user, a.restoreSnapshot},
 		{"GET /v1/servers/{id}/snapshots/{name}/content", user, a.downloadSnapshot},
+		{"GET /v1/me/webhook", user, a.getWebhook},
+		{"PUT /v1/me/webhook", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.putWebhook},
+		{"DELETE /v1/me/webhook", user, a.deleteWebhook},
 		{"GET /v1/me/plan", user, a.myPlan},
 		{"GET /v1/plans", nil, a.offeredPlans},
 		{"POST /v1/me/subscription", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.subscribe},

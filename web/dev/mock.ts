@@ -524,6 +524,19 @@ on('GET', '/v1/content/{source}/projects/{id}/versions', (call) => {
 		]
 	};
 });
+let webhook = '';
+on('GET', '/v1/me/webhook', (call) => {
+	call.user();
+	return { url: webhook };
+});
+on('PUT', '/v1/me/webhook', (call) => {
+	call.user();
+	webhook = (call.body as { url: string }).url;
+});
+on('DELETE', '/v1/me/webhook', (call) => {
+	call.user();
+	webhook = '';
+});
 on('GET', '/v1/loaders/{id}/games', () => ({ items: ['1.21.4', '1.21.1', '1.20.1'], next_cursor: null }));
 on('GET', '/v1/loaders/{id}/build', () => ({ build: '0.16.9' }));
 

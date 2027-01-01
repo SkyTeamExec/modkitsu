@@ -574,6 +574,8 @@ services:
                                   route: {cluster: fleet, timeout: 30s}
                                 - match: {path_separated_prefix: /v1/me/server-invitations}
                                   route: {cluster: fleet, timeout: 30s}
+                                - match: {path: /v1/me/webhook}
+                                  route: {cluster: fleet, timeout: 30s}
                                 - match: {path: /v1/me/plan}
                                   route: {cluster: fleet, timeout: 30s}
                                 - match: {path: /v1/me/subscription}

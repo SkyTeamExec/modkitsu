@@ -219,13 +219,8 @@
 			padding-inline: 2.9rem 6.2rem;
 		}
 	}
-	form + a {
-		border-color: #1a0d05;
-		background: none;
-		color: inherit;
-	}
-	form + a:hover {
-		background: var(--blaze-2);
+	form {
+		filter: drop-shadow(var(--shadow));
 	}
 	h2 {
 		font-size: clamp(1.75rem, 1.2rem + 2vw, 2.75rem);

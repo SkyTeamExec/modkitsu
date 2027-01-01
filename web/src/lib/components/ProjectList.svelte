@@ -125,10 +125,19 @@
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
 		background: var(--panel);
-		transition: border-color 0.15s;
+		transition:
+			border-color 0.2s,
+			translate 0.45s var(--spring),
+			box-shadow 0.3s;
 	}
 	li:hover {
-		border-color: var(--line-strong);
+		border-color: color-mix(in oklab, var(--accent) 55%, var(--line));
+	}
+	@media (hover: hover) {
+		li:hover {
+			translate: 0 -4px;
+			box-shadow: var(--shadow);
+		}
 	}
 	.name {
 		display: flex;

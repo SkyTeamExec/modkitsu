@@ -378,7 +378,6 @@
 		z-index: 3;
 		top: 0;
 		padding: 0.5rem 0.5rem 0;
-		background: linear-gradient(var(--ground) 1.5rem, transparent 1.5rem);
 	}
 	.bar {
 		display: flex;
@@ -388,7 +387,9 @@
 		padding-inline: 0.25rem 0.35rem;
 		border: 1px solid var(--line);
 		border-radius: 1.1rem;
-		background: var(--panel);
+		background: var(--glass);
+		backdrop-filter: blur(16px) saturate(1.4);
+		box-shadow: 0 0.6rem 1.8rem rgb(var(--veil) / 0.16);
 	}
 	.end {
 		display: flex;
@@ -617,7 +618,8 @@
 		padding: 0.3rem;
 		border: 1px solid var(--line);
 		border-radius: 1.1rem;
-		background: var(--panel);
+		background: var(--glass);
+		backdrop-filter: blur(16px) saturate(1.4);
 		box-shadow: var(--shadow);
 	}
 	.dock > * {

@@ -6,6 +6,7 @@
 	import { formatAgo } from '#web/lib/content.ts';
 	import { api, type Instance } from './api.ts';
 	import Banner from '#web/lib/components/Banner.svelte';
+	import World from '#web/lib/components/story/World.svelte';
 	import Create from './Create.svelte';
 	import Face from './Face.svelte';
 	import JoinWorld from './JoinWorld.svelte';
@@ -24,6 +25,8 @@
 		[...(app.instances ?? [])].sort((a, b) => (b.played ?? b.created) - (a.played ?? a.created))
 	);
 	let last = $derived(recent[0]);
+	// Each instance gets an island of its own, the same one every time.
+	const island = (id: string) => [...id].reduce((seed, c) => (seed * 31 + c.charCodeAt(0)) | 0, 7);
 	const when = (instance: Instance) =>
 		instance.id in app.games
 			? 'Running'
@@ -153,7 +156,7 @@
 		{/if}
 		{#if last}
 			<section class="hero" aria-label="Jump back in">
-				<div class="land"><Banner seed={last.id} /></div>
+				<div class="land"><World seed={island(last.id)} /></div>
 				<div class="bar">
 					<Face src={last.picture || last.icon} size="big" own />
 					<div>
@@ -237,7 +240,10 @@
 		background: var(--panel);
 	}
 	.hero .land {
-		height: clamp(9rem, 24vh, 15rem);
+		position: relative;
+		isolation: isolate;
+		height: clamp(12rem, 36vh, 22rem);
+		background: var(--air);
 	}
 	.bar {
 		display: flex;

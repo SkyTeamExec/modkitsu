@@ -1,17 +1,19 @@
 :root {
 	color-scheme: light dark;
 	/* Day and night over the same hills. Orange belongs to the fox and to the one action that matters. */
-	--ground: light-dark(#e8f2f5, #111726);
-	--surface: light-dark(#ffffff, #1a2134);
-	--hover: light-dark(#edf4f6, #262f47);
+	--ground: light-dark(#eef5f2, #0a1317);
+	--surface: light-dark(#ffffff, #14252c);
+	--hover: light-dark(#eaf3f1, #1d343d);
 	/* Whatever stands on the page as a sheet of its own: panels, menus, dialogs, bars. */
 	--panel: var(--surface);
-	--line: light-dark(#cbdbe0, #323c57);
-	--line-strong: light-dark(#6b7f87, #7c88a6); /* 3:1, for the edge of a control */
-	--ink: light-dark(#13232b, #e9edf7);
-	--ink-2: light-dark(#43555d, #abb6cf);
-	--accent: #ff6a1f;
-	--accent-hover: #ff8644;
+	/* The bars that stay while the page scrolls under them. A season gives them its panel instead. */
+	--glass: color-mix(in oklab, var(--surface) 72%, transparent);
+	--line: light-dark(#c9dcd8, #24404a);
+	--line-strong: light-dark(#647f86, #6c8a94); /* 3:1, for the edge of a control */
+	--ink: light-dark(#0f222a, #eef5f4);
+	--ink-2: light-dark(#3f5a63, #a8c0c4);
+	--accent: #f5751f;
+	--accent-hover: #ff974c;
 	--on-accent: #1a0d05; /* white would be 3:1 only */
 	--marker: light-dark(#ffe1cf, #45302c);
 	/* What a season lays over a filled button. */
@@ -40,13 +42,13 @@
 	/* Behind white, for what cannot be undone. */
 	--alarm: light-dark(#b3261e, #cf352d);
 	/* The scene behind every page. Text may stand on any of these. */
-	--hill-1: light-dark(#d9ebe6, #151d2e);
-	--hill-2: light-dark(#cfe5d6, #172333);
-	--hill-3: light-dark(#c6dfc8, #192a36);
-	--cloud: light-dark(#f7fbfc, #1a2236);
-	--air: light-dark(#bfe3f1, #18203a);
-	--radius: 0.5rem;
-	--radius-lg: 1rem;
+	--hill-1: light-dark(#e1f0ea, #0c161b);
+	--hill-2: light-dark(#d6ebe2, #0e1a1f);
+	--hill-3: light-dark(#cde5da, #101e23);
+	--cloud: light-dark(#f7fbfc, #13232a);
+	--air: light-dark(#cfe8f3, #0a1519);
+	--radius: 0.7rem;
+	--radius-lg: 1.15rem;
 	--small: 0.875rem;
 	--focus: 3px solid light-dark(#13232b, #ffb383);
 	--shadow: 0 0.75rem 2rem light-dark(rgb(19 35 43 / 0.18), rgb(0 0 0 / 0.5));
@@ -589,6 +591,7 @@
 		linear-gradient(90deg, var(--cap-1) 9px, #0000 0 18px, var(--cap-1) 0 24px, #0000 0 34px) 0 3px / 34px 3px
 			repeat-x;
 	--chosen: var(--accent);
+	--glass: var(--panel);
 	--on-chosen: var(--on-accent);
 	--act: var(--accent);
 	--act-hover: var(--accent-hover);
@@ -668,19 +671,19 @@ body {
 h1,
 h2,
 h3 {
-	line-height: 1.2;
-	letter-spacing: -0.02em;
+	line-height: 1.15;
+	letter-spacing: -0.025em;
 	text-wrap: balance;
 }
 h1 {
 	font-size: clamp(1.875rem, 1.6rem + 1.2vw, 2.5rem);
-	font-weight: 500;
-	letter-spacing: -0.03em;
-	line-height: 1.1;
+	font-weight: 800;
+	letter-spacing: -0.035em;
+	line-height: 1.08;
 }
 h2 {
 	font-size: 1.375rem;
-	font-weight: 500;
+	font-weight: 700;
 }
 p {
 	text-wrap: pretty;
@@ -743,6 +746,10 @@ textarea {
 }
 :is(input, select, textarea):hover:enabled {
 	border-color: var(--ink-2);
+}
+:is(input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea):focus-visible {
+	border-color: var(--accent);
+	box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent) 28%, transparent);
 }
 textarea {
 	field-sizing: content;
@@ -995,13 +1002,20 @@ button,
 	min-height: 2.75rem;
 	padding: 0 1.15rem;
 	border: 1px solid var(--line-strong);
-	border-radius: 99rem;
+	border-radius: 0.75rem;
 	background: var(--surface);
 	color: var(--ink);
-	font-weight: 500;
+	font-weight: 600;
 	text-decoration: none;
 	white-space: nowrap;
 	cursor: pointer;
+	transition:
+		background-color 0.15s,
+		translate 0.16s cubic-bezier(0.16, 1, 0.3, 1),
+		box-shadow 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+:is(button, .button):active:not(:disabled) {
+	translate: 0 1px;
 }
 button:hover,
 .button:hover,
@@ -1042,9 +1056,19 @@ form[aria-busy='true'] button {
 	box-shadow: 0 0 0 3px color-mix(in oklab, var(--alarm) 45%, transparent);
 }
 .primary {
+	--ledge: color-mix(in oklab, var(--accent) 62%, #000);
 	border-color: var(--accent);
 	background: var(--cap), var(--accent);
 	color: var(--on-accent);
+	box-shadow: 0 4px 0 var(--ledge);
+	font-weight: 700;
+}
+.primary:active:not(:disabled) {
+	translate: 0 4px;
+	box-shadow: 0 0 0 var(--ledge);
+}
+.primary:disabled {
+	box-shadow: none;
 }
 .primary:hover {
 	border-color: var(--accent-hover);
@@ -1234,6 +1258,7 @@ form[aria-busy='true'] button {
 	border: 1px solid var(--line);
 	border-radius: var(--radius-lg);
 	background: var(--panel);
+	box-shadow: 0 0.5rem 1.5rem rgb(var(--veil) / 0.08);
 	overflow-wrap: anywhere;
 }
 .row {

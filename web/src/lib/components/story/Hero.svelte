@@ -1,76 +1,83 @@
-<script lang="ts" module>
-	/** The fox ducks and the crate it found rises as the panel is scrolled away. */
-	function leave(timeline: gsap.core.Timeline) {
-		find(timeline);
-		timeline.to('.pile', { y: 60 }, 0);
-	}
-</script>
-
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { scrub } from '#lib/story.ts';
-	import Dots from './Dots.svelte';
-	import Find, { find } from './Find.svelte';
+	import World from './World.svelte';
 	let { title, children }: { title: string; children: Snippet } = $props();
 </script>
 
-<section {@attach scrub(leave, 'top top', 'bottom top')}>
-	<Dots />
+<section>
+	<World />
 	<div class="words">
 		<h1>{title}</h1>
 		{@render children()}
 	</div>
-	<div class="pile"><Find /></div>
 </section>
 
 <style>
 	section {
-		--dot-lit: var(--glow);
-		--focus: 3px solid #1a0d05;
 		position: relative;
 		isolation: isolate;
 		display: grid;
-		grid-template-rows: 1fr auto;
+		align-content: center;
+		min-height: clamp(32rem, 78vh, 46rem);
 		/* Out of the column of the page, up to a sliver from the edges of the window. */
 		margin-inline: calc(50% - 50cqw + 0.5rem);
 		overflow: hidden;
-		border-radius: 1.25rem;
-		/* The light behind the pile is where the fox stands out from the orange. */
-		background:
-			var(--cap),
-			radial-gradient(38rem 19rem at 50% 104%, var(--glow) 30%, var(--glow-2) 58%, transparent 100%)
-				var(--blaze);
-		color: #1a0d05;
+		border: 1px solid var(--line);
+		border-radius: 1.5rem;
+		background: var(--cap), var(--air);
+	}
+	/* The words stand on a wash of the page's own ground, so they read by day and by night. */
+	section::after {
+		content: '';
+		position: absolute;
+		z-index: -1;
+		inset: 0;
+		background: linear-gradient(
+			100deg,
+			color-mix(in oklab, var(--ground) 88%, transparent) 25%,
+			transparent 62%
+		);
+		pointer-events: none;
 	}
 	.words {
 		display: grid;
-		justify-items: center;
-		align-content: center;
-		gap: 1.5rem;
-		padding: clamp(2.5rem, 7vh, 5.5rem) 1.25rem 1.5rem;
-		text-align: center;
+		justify-items: start;
+		gap: 1.25rem;
+		max-width: 40rem;
+		padding: 2.5rem clamp(1.25rem, 4vw, 3.5rem);
 	}
 	h1 {
-		max-width: 17ch;
-		font-size: clamp(2.375rem, 1.3rem + 4.6vw, 5rem);
+		max-width: 15ch;
+		font-size: clamp(2.5rem, 1.2rem + 4.6vw, 5rem);
+		font-weight: 800;
 		letter-spacing: -0.045em;
 		line-height: 1;
 	}
-	.words > :global(p) {
-		max-width: 34rem;
-		font-size: 1.125rem;
+	.words > :global(*) {
+		animation: rise 0.7s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 	}
-	.pile {
-		width: min(27rem, 82%);
-		margin: 0 auto -5.5rem;
+	.words > :global(:nth-child(2)) {
+		animation-delay: 90ms;
 	}
-	.pile :global(svg) {
-		display: block;
-		width: 100%;
+	.words > :global(:nth-child(3)) {
+		animation-delay: 180ms;
+	}
+	@keyframes rise {
+		from {
+			opacity: 0;
+			transform: translateY(1.25rem);
+		}
 	}
 	@media (max-width: 40rem) {
-		.pile {
-			margin-bottom: -3rem;
+		section {
+			align-content: start;
+			min-height: 38rem;
+		}
+		section::after {
+			background: linear-gradient(
+				color-mix(in oklab, var(--ground) 88%, transparent) 35%,
+				transparent 65%
+			);
 		}
 	}
 </style>

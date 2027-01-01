@@ -78,7 +78,7 @@
 					{:else if !last}
 						<form method="POST" action="?/unlink" {@attach enhance(submit(`${providerName(id)} unlinked`))}>
 							<button
-								class="quiet"
+								class="quiet danger"
 								name="provider"
 								value={id}
 								data-confirm="Unlink {providerName(id)}? You can no longer sign in with it."

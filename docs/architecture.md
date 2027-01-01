@@ -24,6 +24,11 @@ connects outwards, and does only what is in `platform/nodeproto`. A **relay** (`
 that no port was opened for. Relays connect to each other, so a player can enter at one and leave at another, and goes
 on over a third when one of them is gone (`platform/tunnel/session.go`).
 
+Who joins a server with the launcher gets the mods it has. Its owner can also give players its scripts and settings
+(`config`, `defaultconfigs`, `scripts` and the client side of `kubejs`). It is off until switched on. The agent zips
+them and keeps back files that look like they hold a secret (`agent/host/share.go`); the launcher takes only those
+folders and kinds of file, and leaves a player's own change alone until the server's file changes.
+
 `ping` is the template that a new service is copied from.
 
 ## Rules they keep

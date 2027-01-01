@@ -480,7 +480,7 @@
 									</button>
 									<button
 										type="button"
-										class="quiet"
+										class="quiet danger"
 										aria-label="Delete {skin.name}"
 										title="Delete"
 										onclick={() => ask(skin.name, () => remove(skin.id))}

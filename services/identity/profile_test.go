@@ -274,3 +274,20 @@ func TestListUsers(t *testing.T) {
 	}
 	admin.want(t, "GET", "/v1/users?cursor=x", "", 422, "invalid_cursor")
 }
+
+// Anybody signed in may complete a name, from its second letter on.
+func TestUserSuggestions(t *testing.T) {
+	a := start(t)
+	c, _ := a.seed(t, auth.RoleUser, false)
+	for _, name := range []string{"alice", "alan", "bob"} {
+		a.login(t, "github", name)
+	}
+	var names []string
+	for _, i := range c.want(t, "GET", "/v1/me/user-suggestions?q=AL", "", 200, "").body["items"].([]any) {
+		names = append(names, i.(map[string]any)["username"].(string))
+	}
+	if strings.Join(names, " ") != "alan alice" {
+		t.Errorf("q=AL: %v", names)
+	}
+	c.want(t, "GET", "/v1/me/user-suggestions?q=a", "", 422, "invalid_query")
+}

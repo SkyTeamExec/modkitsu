@@ -60,7 +60,7 @@
 			{#if data.removes}
 				<form method="POST" action="?/remove" {@attach enhance(submit('Collection deleted'))}>
 					<button
-						class="quiet"
+						class="quiet danger"
 						data-tip="Delete"
 						data-confirm="Delete {c.name}? The projects in it stay where they are."
 						data-action="Delete"
@@ -75,7 +75,7 @@
 
 	{#snippet drop(item: { id: string; title: string })}
 		<form method="POST" action="?/drop" {@attach enhance(submit(`${item.title} taken out`))}>
-			<button class="quiet" name="project_id" value={item.id} data-tip="Take out">
+			<button class="quiet danger" name="project_id" value={item.id} data-tip="Take out">
 				<Icon name="close" /><span class="visually-hidden">Take out {item.title}</span>
 			</button>
 		</form>

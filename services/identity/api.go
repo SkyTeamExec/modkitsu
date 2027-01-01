@@ -76,6 +76,7 @@ func (a *api) routes() []route {
 		{"GET /v1/users/{user}/skin", nil, a.getWornSkin},
 		{"GET /v1/users/{user}/skins/{id}", nil, a.getSkin},
 		{"GET /v1/users", &auth.Rule{Role: auth.RoleAdmin}, a.listUsers},
+		{"GET /v1/me/user-suggestions", &auth.Rule{Role: auth.RoleUser, PerIP: 120, Quiet: true}, a.suggestUsers},
 		{"GET /v1/users/{user}", nil, a.getUser},
 		{"GET /v1/users/{user}/avatar", nil, a.getAvatar},
 		{"PUT /v1/users/{id}/role", &auth.Rule{Role: auth.RoleAdmin}, a.setRole},

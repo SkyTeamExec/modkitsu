@@ -22,6 +22,11 @@ func TestFriends(t *testing.T) {
 
 	a.want(t, me, "PUT", with(you), "", 204, "")
 	a.want(t, me, "PUT", with(you), "", 204, "") // twice is once
+	// The asked one is told, once.
+	const told = "SELECT count(*)::text || ' ' || coalesce(max(payload->'data'->>'to_id'), '') FROM outbox WHERE subject = $1"
+	if got := a.Str(t, told, friendAsked); got != "1 "+you.ID.String() {
+		t.Fatalf("outbox: %s", got)
+	}
 	a.want(t, you, "PUT", "/v1/me/presence", `{"playing":"Skyblock","code":"ABCD2345"}`, 204, "")
 	if x := sees(me); x["user_id"] != you.ID.String() || x["state"] != "asked" || x["online"] != false || x["playing"] != "" {
 		t.Fatalf("before an answer: %v", x)

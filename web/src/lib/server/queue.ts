@@ -24,6 +24,7 @@ export async function cards<T extends About>(event: Event, rows: T[]) {
 			...row,
 			title: named(projects, row.project_id, (p) => p.title, 'Deleted project'),
 			summary: project?.summary ?? '',
+			slug: project?.slug,
 			type: project?.type ?? ('mod' as const),
 			icon: picture(project?.icon ?? '', 'icon'),
 			by: named(names, row.by, (u) => u.username, 'Deleted account')

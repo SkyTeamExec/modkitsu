@@ -341,9 +341,11 @@ on('POST', '/v1/me/notifications/read', (call) => {
 on('GET', '/v1/me/notification-preferences', (call) => ({
 	items:
 		db.preferences.get(call.user().id) ??
-		(['new_version', 'comment', 'decision', 'security', 'revenue', 'server'] as const).map((kind) => ({
-			...{ kind, inbox: true, email: kind === 'security' }
-		}))
+		(['new_version', 'comment', 'decision', 'security', 'revenue', 'server', 'friend'] as const).map(
+			(kind) => ({
+				...{ kind, inbox: true, email: kind === 'security' }
+			})
+		)
 }));
 on('PUT', '/v1/me/notification-preferences', (call) => {
 	db.preferences.set(call.user().id, call.body.items);
@@ -1826,19 +1828,23 @@ function fleet(): Fleet {
 	const limits = { nodes: 1, servers: 2, relay_players: 10 };
 	const plan = (name: string, description: string, more: Partial<Schemas['fleetPlan']>) => ({
 		...{ id: newId(), name, description, limits, is_default: false, active: true },
-		...{ price_cents: 0, period_months: 1, ...more }
+		...{ price_cents: 0, period_months: 1, year_price_cents: 0 },
+		...{ discount_percent: 0, discount_until: null, ...more }
 	});
 	const plans = [
 		plan('Free', 'One machine and a small group of friends', { is_default: true }),
 		plan('Village', 'For a community that is there every day', {
 			limits: { nodes: 3, servers: 10, relay_players: 40 },
-			price_cents: 500
+			price_cents: 500,
+			year_price_cents: 5000,
+			discount_percent: 20
 		}),
 		plan('City', 'For networks with several machines', {
 			limits: { nodes: 10, servers: 50, relay_players: 200 },
-			price_cents: 1500
+			price_cents: 1500,
+			year_price_cents: 15000
 		})
-	];
+	].map(priced);
 	f = {
 		...{ servers, nodes: [node], open: true, plans },
 		members: new Map([
@@ -2000,6 +2006,13 @@ on('GET', '/v1/me/plan', (call) => {
 	};
 });
 on('GET', '/v1/plans', () => all(fleet().plans.filter((p) => p.is_default || p.active)));
+/** With the prices of today, as the service works them out. */
+function priced(p: Omit<Schemas['fleetPlan'], 'sale_cents' | 'sale_year_cents'>): Schemas['fleetPlan'] {
+	const over = p.discount_until && Date.parse(p.discount_until) < Date.now();
+	const kept = over ? 100 : 100 - p.discount_percent;
+	const off = (cents: number) => Math.floor((cents * kept + 50) / 100);
+	return { ...p, sale_cents: off(p.price_cents), sale_year_cents: off(p.year_price_cents) };
+}
 on('GET', '/v1/me/invoices', (call) => (call.user(), all(fleet().invoices)));
 on('POST', '/v1/me/subscription', (call) => {
 	call.user();
@@ -2007,9 +2020,11 @@ on('POST', '/v1/me/subscription', (call) => {
 	const plan = f.plans.find((p) => p.id === call.body.plan_id && p.price_cents);
 	check(plan, 'invalid_plan', 'no such plan to buy');
 	for (const i of f.invoices) if (i.status === 'open') i.status = 'void';
+	const yearly = !!call.body.yearly;
 	const made = {
-		...{ id: newId(), plan_id: plan.id, plan: plan.name, cents: plan.price_cents },
-		...{ period_months: plan.period_months, status: 'open' as const },
+		...{ id: newId(), plan_id: plan.id, plan: plan.name },
+		cents: yearly ? plan.sale_year_cents : plan.sale_cents,
+		...{ period_months: yearly ? 12 : plan.period_months, status: 'open' as const },
 		...{ due_at: days(3), created_at: now(), paid_at: null }
 	};
 	f.invoices.unshift(made);
@@ -2301,6 +2316,20 @@ const installedOn = (call: Asker) => {
 	return { s, list: content.get(s.id)! };
 };
 on('GET', '/v1/servers/{id}/content', (call) => ({ items: installedOn(call).list }));
+const sharing = new Set<string>();
+const clientFiles = (on: boolean) => ({
+	...{ on, files: on ? 42 : 0 },
+	kept_back: on ? ['config/discord-bridge.toml'] : []
+});
+on('GET', '/v1/servers/{id}/client-files', (call) => {
+	installedOn(call);
+	return { ...clientFiles(sharing.has(call.ids[0]!)), files: 0, kept_back: [] };
+});
+on('PUT', '/v1/servers/{id}/client-files', (call) => {
+	installedOn(call);
+	sharing[call.body.on ? 'add' : 'delete'](call.ids[0]!);
+	return clientFiles(!!call.body.on);
+});
 on('GET', '/v1/servers/{id}/content/updates', (call) => ({
 	items: installedOn(call)
 		.list.filter((c) => c.source && c.version !== '1.0.0')
@@ -2422,6 +2451,7 @@ const pageOf = (s: Host, viewer?: Person): Schemas['ServerPage'] => {
 		...page,
 		...(!running && { player_names: [], since: null }),
 		may_join: mine || (s.public && !page.hidden),
+		client_files: sharing.has(s.id),
 		asked: mine || !own ? '' : own.declined ? 'declined' : 'pending'
 	};
 };
@@ -2592,16 +2622,17 @@ on('GET', '/v1/admin/fleet/plans', (call) => all(run(call).plans));
 on('POST', '/v1/admin/fleet/plans', (call) => {
 	const { plans } = run(call);
 	const fresh = { id: newId(), description: '', limits: {}, is_default: false, active: true };
-	const made = { ...fresh, price_cents: 0, period_months: 1, ...call.body } as Schemas['fleetPlan'];
+	const prices = { price_cents: 0, period_months: 1, year_price_cents: 0 };
+	const none = { discount_percent: 0, discount_until: null };
+	const made = priced({ ...fresh, ...prices, ...none, ...call.body } as Schemas['fleetPlan']);
 	plans.push(made);
 	return made;
 });
 on('PATCH', '/v1/admin/fleet/plans/{id}', (call) => {
 	run(call);
-	return Object.assign(
-		one((f) => f.plans, call),
-		call.body
-	);
+	const plan = one((f) => f.plans, call);
+	if ('discount_percent' in call.body) plan.discount_until = null;
+	return Object.assign(plan, priced({ ...plan, ...call.body }));
 });
 on('GET', '/v1/admin/fleet/relays', (call) => all(run(call).relays));
 on('GET', '/v1/admin/fleet/relays/{id}', (call) => {
@@ -2816,3 +2847,82 @@ export async function start() {
 	const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 	return { origin, stop: () => server.close() };
 }
+
+// Friends of whoever looks: one is here, one is away, one asks. Kept as long as the server runs.
+type Friend = Items<'/v1/me/friends'>;
+const friendships = new WeakMap<Data, Map<string, Friend[]>>();
+const blocks = new Map<string, Set<string>>();
+const privacy = new Map<string, 'everyone' | 'friends_of_friends' | 'nobody'>();
+const away = { online: false, playing: '', code: '', nickname: '', last_seen: null };
+function friendsOf(call: Pick<Call, 'user'>) {
+	const me = call.user().id;
+	const all = friendships.get(db) ?? new Map<string, Friend[]>();
+	friendships.set(db, all);
+	let mine = all.get(me);
+	if (!mine) {
+		const here = { online: true, playing: 'Cozy Caves — 1.21.4', code: 'SAMPLE42' };
+		mine = (
+			[
+				{ user_id: person('maple').id, state: 'friend', ...away, ...here },
+				{ user_id: person('rowan').id, state: 'asks', ...away }
+			] satisfies Friend[]
+		).filter((f) => f.user_id !== me);
+		all.set(me, mine);
+	}
+	return mine;
+}
+const blockedBy = (call: Pick<Call, 'user'>) => {
+	const me = call.user().id;
+	const set = blocks.get(me) ?? new Set<string>();
+	blocks.set(me, set);
+	return set;
+};
+const part = (call: Pick<Call, 'user'>, other: string) => {
+	const mine = friendsOf(call);
+	const at = mine.findIndex((f) => f.user_id === other);
+	if (at >= 0) mine.splice(at, 1);
+};
+on('GET', '/v1/me/friends', (call) => ({ items: friendsOf(call), next_cursor: null }));
+on('PUT', '/v1/me/friends/{id}', (call) => {
+	const mine = friendsOf(call);
+	const other = person(call.ids[0]!).id;
+	check(other !== call.user().id, 'invalid_friend', 'you cannot be your own friend here');
+	check(!blockedBy(call).has(other), 'blocked', 'unblock them first', 409);
+	const known = mine.find((f) => f.user_id === other);
+	if (known?.state === 'asks') known.state = 'friend';
+	else if (!known) mine.push({ user_id: other, state: 'asked', ...away });
+});
+on('DELETE', '/v1/me/friends/{id}', (call) => part(call, call.ids[0]!));
+on('PUT', '/v1/me/friends/{id}/note', (call) => {
+	const known = friendsOf(call).find((f) => f.user_id === call.ids[0]);
+	if (known) known.nickname = call.body.nickname;
+});
+on('POST', '/v1/me/friends/{id}/invite', () => {});
+on('GET', '/v1/me/blocks', (call) => ({
+	items: [...blockedBy(call)].map((user_id) => ({ user_id })),
+	next_cursor: null
+}));
+on('PUT', '/v1/me/blocks/{id}', (call) => {
+	blockedBy(call).add(person(call.ids[0]!).id);
+	part(call, call.ids[0]!);
+});
+on('DELETE', '/v1/me/blocks/{id}', (call) => void blockedBy(call).delete(call.ids[0]!));
+on('GET', '/v1/me/friend-settings', (call) => ({ requests: privacy.get(call.user().id) ?? 'everyone' }));
+on('PUT', '/v1/me/friend-settings', (call) => void privacy.set(call.user().id, call.body.requests));
+on('GET', '/v1/me/friend-invite', (call) => (call.user(), { code: 'SAMPLEINVITE' }));
+on('DELETE', '/v1/me/friend-invite', (call) => void call.user());
+on('GET', '/v1/friend-invites/{code}', (call) => (call.user(), { user_id: person('juniper').id }));
+on('POST', '/v1/friend-invites/{code}', (call) => {
+	friendsOf(call).push({ user_id: person('juniper').id, state: 'friend', ...away });
+});
+on('GET', '/v1/me/user-suggestions', (call) => {
+	call.user();
+	const q = (call.query.get('q') ?? '').toLowerCase();
+	return {
+		items: db.users
+			.filter((u) => u.username.toLowerCase().startsWith(q))
+			.slice(0, 6)
+			.map((u) => profile(u)),
+		next_cursor: null
+	};
+});

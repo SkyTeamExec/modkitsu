@@ -31,7 +31,7 @@
 			{#if data.removes}
 				<form method="POST" {@attach enhance(submit('Log deleted'))}>
 					<button
-						class="quiet"
+						class="quiet danger"
 						data-tip="Delete"
 						data-confirm="Delete {log.title}? Its link stops working for everybody."
 						data-action="Delete"

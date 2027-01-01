@@ -71,7 +71,9 @@ test('follow, comment, warn and forget', async ({ browser, page }, info) => {
 	const second = clean();
 	await release('2.0.0', second);
 	await arrives(fan, `${title} 2.0.0 is out`);
-	await expect(fan.getByRole('link', { name: /Inbox.*1 unread/ })).toBeVisible();
+	// A button in the header of a wide screen, a link in the bar of a phone.
+	const inbox = { name: /Inbox.*1 unread/ };
+	await expect(fan.getByRole('button', inbox).or(fan.getByRole('link', inbox))).toBeVisible();
 	await shot(fan, 'notifications');
 	await fan.getByRole('button', { name: 'Mark all as read' }).click();
 	await expect(fan.getByRole('button', { name: 'Mark all as read' })).toHaveCount(0);

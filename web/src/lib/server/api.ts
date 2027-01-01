@@ -57,7 +57,7 @@ export function upstream(path: string): string {
 	if (/^\/v1\/(comments\/|me\/follows$|followers$|projects\/[^/]+\/(follow|comments)$)/.test(path))
 		return COMMUNITY_URL;
 	if (
-		/^\/v1\/(collections|logs|me\/logs|shared-instances|me\/shared-instances|me\/friends|me\/presence)(\/|$)/.test(
+		/^\/v1\/(collections|logs|me\/logs|shared-instances|me\/shared-instances|me\/friends|me\/presence|me\/blocks|me\/friend-settings|me\/friend-invite|friend-invites)(\/|$)/.test(
 			path
 		)
 	)

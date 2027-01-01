@@ -59,9 +59,21 @@ type plan struct {
 	// PriceCents is in US dollars, for PeriodMonths.
 	PriceCents   int `json:"price_cents"`
 	PeriodMonths int `json:"period_months"`
+	// YearPriceCents is for twelve months; 0: not sold by the year.
+	YearPriceCents  int        `json:"year_price_cents"`
+	DiscountPercent int        `json:"discount_percent"`
+	DiscountUntil   *time.Time `json:"discount_until"`
+	// What is paid today: the prices with the discount that holds.
+	SaleCents     int `json:"sale_cents"`
+	SaleYearCents int `json:"sale_year_cents"`
 }
 
-const planColumns = "p.id, p.name, p.description, p.limits, p.is_default, p.active, p.price_cents, p.period_months"
+// kept is what of a price is left today; as bigint, because a hundred times a price does not fit an int.
+const kept = "(100 - CASE WHEN p.discount_until IS NULL OR p.discount_until > now() THEN p.discount_percent ELSE 0 END)::bigint"
+
+const planColumns = "p.id, p.name, p.description, p.limits, p.is_default, p.active, p.price_cents, p.period_months, " +
+	"p.year_price_cents, p.discount_percent, p.discount_until, " +
+	"((p.price_cents * " + kept + " + 50) / 100)::int, ((p.year_price_cents * " + kept + " + 50) / 100)::int"
 
 type queryer interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
@@ -164,8 +176,12 @@ type planInput struct {
 	Limits      *limits `json:"limits"`
 	Active      *bool   `json:"active"`
 
-	PriceCents   *int `json:"price_cents"`
-	PeriodMonths *int `json:"period_months"`
+	PriceCents     *int `json:"price_cents"`
+	PeriodMonths   *int `json:"period_months"`
+	YearPriceCents *int `json:"year_price_cents"`
+	// DiscountUntil counts only along with DiscountPercent; without it the discount has no end.
+	DiscountPercent *int       `json:"discount_percent"`
+	DiscountUntil   *time.Time `json:"discount_until"`
 }
 
 func (in *planInput) check() error {
@@ -186,6 +202,12 @@ func (in *planInput) check() error {
 	}
 	if in.PeriodMonths != nil && (*in.PeriodMonths < 1 || *in.PeriodMonths > 120) {
 		return httpx.Invalid("invalid_period", "period_months must be from 1 to 120")
+	}
+	if in.YearPriceCents != nil && (*in.YearPriceCents < 0 || *in.YearPriceCents > maxCents) {
+		return httpx.Invalid("invalid_price", "year_price_cents must be from 0 to 100000000")
+	}
+	if in.DiscountPercent != nil && (*in.DiscountPercent < 0 || *in.DiscountPercent > 90) {
+		return httpx.Invalid("invalid_discount", "discount_percent must be from 0 to 90")
 	}
 	return nil
 }
@@ -232,10 +254,18 @@ func (a *api) createPlan(w http.ResponseWriter, r *http.Request) error {
 	if in.Limits != nil {
 		p.Limits = *in.Limits
 	}
+	if in.YearPriceCents != nil {
+		p.YearPriceCents = *in.YearPriceCents
+	}
+	if in.DiscountPercent != nil {
+		p.DiscountPercent, p.DiscountUntil = *in.DiscountPercent, in.DiscountUntil
+	}
 	ctx := r.Context()
 	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "INSERT INTO plans (id, name, description, limits, active, price_cents, period_months) VALUES ($1, $2, $3, $4, $5, $6, $7)",
-			p.ID, p.Name, p.Description, p.Limits, p.Active, p.PriceCents, p.PeriodMonths); err != nil {
+		rows, _ := tx.Query(ctx, `INSERT INTO plans AS p (id, name, description, limits, active, price_cents, period_months, year_price_cents, discount_percent, discount_until)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING `+planColumns,
+			p.ID, p.Name, p.Description, p.Limits, p.Active, p.PriceCents, p.PeriodMonths, p.YearPriceCents, p.DiscountPercent, p.DiscountUntil)
+		if p, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[plan]); err != nil {
 			return nameTaken(err)
 		}
 		return audit(ctx, tx, caller(r).UserID, "plan.create", p.ID, p)
@@ -265,8 +295,9 @@ func (a *api) patchPlan(w http.ResponseWriter, r *http.Request) error {
 		// limits replaces the whole set; the default plan cannot be switched off.
 		rows, _ := tx.Query(ctx, `UPDATE plans p SET name = coalesce($2, name), description = coalesce($3, description),
 			limits = coalesce($4, limits), active = coalesce($5, active) OR is_default,
-			price_cents = coalesce($6, price_cents), period_months = coalesce($7, period_months) WHERE id = $1 RETURNING `+planColumns,
-			id, in.Name, in.Description, in.Limits, in.Active, in.PriceCents, in.PeriodMonths)
+			price_cents = coalesce($6, price_cents), period_months = coalesce($7, period_months), year_price_cents = coalesce($8, year_price_cents),
+			discount_percent = coalesce($9::int, discount_percent), discount_until = CASE WHEN $9::int IS NULL THEN discount_until ELSE $10 END WHERE id = $1 RETURNING `+planColumns,
+			id, in.Name, in.Description, in.Limits, in.Active, in.PriceCents, in.PeriodMonths, in.YearPriceCents, in.DiscountPercent, in.DiscountUntil)
 		if p, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[plan]); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return httpx.ErrNotFound

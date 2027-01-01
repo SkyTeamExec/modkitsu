@@ -168,7 +168,7 @@
 			<div class="bar panel" role="status">
 				<strong>{count} {count === 1 ? 'change' : 'changes'} not saved</strong>
 				<div class="row">
-					<button type="button" onclick={discard}>Discard</button>
+					<button class="danger" type="button" onclick={discard}>Discard</button>
 					{#if up && may.has('power')}
 						<button value="save" disabled={busy}>Save</button>
 						<button class="primary" value="restart" disabled={busy}>

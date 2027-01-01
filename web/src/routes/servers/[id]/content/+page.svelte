@@ -70,6 +70,22 @@
 		for (const i of updates)
 			if (!(await install({ source: i.source!, id: i.project_id! }, i.title!, i.update!.version_id))) return;
 	}
+	let keptBack = $state.raw<string[]>([]);
+	async function share(box: HTMLInputElement) {
+		const on = box.checked;
+		box.disabled = true;
+		const answer = await send<{ files: number; kept_back: string[] }>(
+			data.csrf,
+			'PUT',
+			`/v1/servers/${data.server.id}/client-files`,
+			{ on }
+		);
+		box.disabled = false;
+		if (!answer.ok) return void (box.checked = !on);
+		keptBack = answer.data.kept_back;
+		toast(on ? `Players now get ${answer.data.files} files with the mods.` : 'Players get the mods only.');
+		await refreshAll();
+	}
 	const search = (form: HTMLFormElement) => {
 		const query = new URLSearchParams([...new FormData(form)].map(([k, v]) => [k, String(v)]));
 		return goto(`?${query}`, { replaceState: true, reset: false });
@@ -121,7 +137,12 @@
 								else e.currentTarget.checked = !enabled;
 							}}
 						/>
-						<button class="quiet" aria-label="Remove {name}" data-tip="Remove" onclick={() => (removing = i)}>
+						<button
+							class="quiet danger"
+							aria-label="Remove {name}"
+							data-tip="Remove"
+							onclick={() => (removing = i)}
+						>
 							<Icon name="trash" />
 						</button>
 					{:else if !i.enabled}
@@ -272,6 +293,39 @@
 				{/if}
 			</EmptyState>
 		{/if}
+		{#if !data.finding && data.shares !== undefined}
+			<div class="panel sharing">
+				<div>
+					<h3>Scripts and settings for players</h3>
+					<p class="muted">
+						Whoever joins with the ModKitsu launcher also gets <code>config</code>,
+						<code>defaultconfigs</code>, <code>scripts</code> and the client side of <code>kubejs</code>, so
+						that the game is set up like the server. Files that look like they hold a password or token stay
+						here; look through your own before you switch this on.
+					</p>
+				</div>
+				{#if writes}
+					<input
+						type="checkbox"
+						role="switch"
+						aria-label="Give players the scripts and settings"
+						checked={data.shares}
+						onchange={(e) => share(e.currentTarget)}
+					/>
+				{:else}
+					<Badge>{data.shares ? 'On' : 'Off'}</Badge>
+				{/if}
+				{#if keptBack.length}
+					<div class="held" role="status">
+						<p>Kept back:</p>
+						<ul>
+							{#each keptBack.slice(0, 20) as file (file)}<li><code>{file}</code></li>{/each}
+						</ul>
+						{#if keptBack.length > 20}<p class="muted">and {keptBack.length - 20} more</p>{/if}
+					</div>
+				{/if}
+			</div>
+		{/if}
 	</section>
 {/if}
 
@@ -306,6 +360,21 @@
 </div>
 
 <style>
+	.sharing {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem 1.5rem;
+	}
+	.sharing > :first-child {
+		flex: 1 1 18rem;
+	}
+	.held {
+		flex-basis: 100%;
+		font-size: var(--small);
+		overflow-wrap: anywhere;
+	}
 	section {
 		gap: 1rem;
 	}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Head from '#lib/components/Head.svelte';
 	import Problem from '#lib/components/Problem.svelte';
@@ -41,6 +42,12 @@
 		<form method="POST" class="answers" {@attach enhance(submit())}>
 			<a class="button" href={data.cancel}>Cancel</a>
 			<button class="primary">Sign in</button>
+		</form>
+		<form
+			method="POST"
+			action="/signin?/signout&next={encodeURIComponent(page.url.pathname + page.url.search)}"
+		>
+			<button class="quiet">Use another account</button>
 		</form>
 		<p class="muted">
 			You can end it at any time in Settings, under {data.site ? 'Security' : 'API tokens'}.

@@ -241,7 +241,7 @@ type Console struct {
 // FileOp is one operation of the file manager. Paths are relative to the server's
 // folder. Op is "list", "mkdir", "rename", "copy", "delete", "zip", "unzip", or one of two that
 // only fleet asks for: "fetch", a mod or plugin that the node downloads itself, and "sums", which
-// answers with a FileSum for each file of a folder.
+// answers with a FileSum for each file of a folder, and "share", which zips what players need.
 type FileOp struct {
 	ID    uuid.UUID `json:"id"`
 	Op    string    `json:"op"`
@@ -258,6 +258,13 @@ type FileEntry struct {
 	Link     bool      `json:"link,omitempty"`
 	Size     int64     `json:"size"`
 	Modified time.Time `json:"modified"`
+}
+
+// Shared is the answer to "share".
+type Shared struct {
+	Files int `json:"files"`
+	// KeptBack looked like they hold a secret, or were too large.
+	KeptBack []string `json:"kept_back"`
 }
 
 // FileSum is what a file is recognised by.

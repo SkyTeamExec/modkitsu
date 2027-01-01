@@ -155,7 +155,7 @@ func (h Host) Files(ctx context.Context, op nodeproto.FileOp) (any, error) {
 		return nil, err
 	}
 	defer func() { _ = root.Close() }()
-	if slices.Contains([]string{"copy", "zip", "unzip", "fetch"}, op.Op) {
+	if slices.Contains([]string{"copy", "zip", "unzip", "fetch", "share"}, op.Op) {
 		if err := h.mayWrite(op.ID); err != nil {
 			return nil, err
 		}
@@ -165,6 +165,8 @@ func (h Host) Files(ctx context.Context, op nodeproto.FileOp) (any, error) {
 		return list(root, op.Path)
 	case "sums":
 		return h.sums(root, op.Path)
+	case "share":
+		return share(ctx, root, op.To)
 	case "mkdir":
 		p, err := below(op.Path)
 		if err != nil {

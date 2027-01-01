@@ -44,7 +44,7 @@
 			{#if cape && onremove && cape.id !== GIVEN}
 				<button
 					type="button"
-					class="quiet"
+					class="quiet danger"
 					{disabled}
 					aria-label="Delete {cape.name}"
 					title="Delete"

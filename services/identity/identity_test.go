@@ -610,6 +610,7 @@ func TestAccessMatrix(t *testing.T) {
 		"PATCH /v1/me":                      people,
 		"PUT /v1/me/avatar":                 people,
 		"DELETE /v1/me/avatar":              people,
+		"GET /v1/me/user-suggestions":       people,
 		"GET /v1/users":                     {"admin"},
 		"POST /v1/auth/launcher":            people,
 		"DELETE /v1/auth/launcher/token":    append(slices.Clone(people), "admin token"),

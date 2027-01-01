@@ -3,6 +3,7 @@
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import { formatDate } from '#lib/content.ts';
 	import { change, dollars } from '#lib/fleet.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 
@@ -33,7 +34,13 @@
 			limits,
 			...(!plan?.is_default && {
 				price_cents: Math.round(Number(form.get('price')) * 100),
-				period_months: Number(form.get('months'))
+				period_months: Number(form.get('months')),
+				year_price_cents: Math.round(Number(form.get('year_price')) * 100),
+				discount_percent: Number(form.get('discount')),
+				// To the end of that day, where the administrator is.
+				discount_until: form.get('until')
+					? new Date(`${form.get('until')}T23:59:59`).toISOString()
+					: undefined
 			}),
 			...(plan && { active: plan.is_default || form.get('active') === 'on' })
 		};
@@ -64,7 +71,18 @@
 				{#if p.price_cents}
 					<span class="muted">for {p.period_months === 1 ? 'a month' : `${p.period_months} months`}</span>
 				{/if}
+				{#if p.year_price_cents}<span class="muted">or {dollars(p.year_price_cents)} a year</span>{/if}
 			</p>
+			{#if p.sale_cents < p.price_cents || p.sale_year_cents < p.year_price_cents}
+				<p>
+					<Badge>
+						{p.discount_percent}% off{#if p.discount_until}
+							until {formatDate(p.discount_until)}{/if}
+					</Badge>
+				</p>
+			{:else if p.discount_percent}
+				<p><Badge tone="neutral">Discount over</Badge></p>
+			{/if}
 			<p class="muted">{p.description}</p>
 			<dl>
 				{#each KEYS as key (key)}
@@ -128,6 +146,42 @@
 								/>
 							{/snippet}
 						</Field>
+						<Field label="Price for a year" hint="In US dollars. 0: not sold by the year.">
+							{#snippet control(props)}
+								<input
+									name="year_price"
+									type="number"
+									min="0"
+									step="0.01"
+									required
+									value={((plan?.year_price_cents ?? 0) / 100).toFixed(2)}
+									{...props}
+								/>
+							{/snippet}
+						</Field>
+						<Field label="Discount in percent" hint="Off both prices. 0: none.">
+							{#snippet control(props)}
+								<input
+									name="discount"
+									type="number"
+									min="0"
+									max="90"
+									required
+									value={plan?.discount_percent ?? 0}
+									{...props}
+								/>
+							{/snippet}
+						</Field>
+						<Field label="Discount ends on" hint="Empty: until you take it off.">
+							{#snippet control(props)}
+								<input
+									name="until"
+									type="date"
+									value={plan?.discount_until ? new Date(plan.discount_until).toLocaleDateString('sv') : ''}
+									{...props}
+								/>
+							{/snippet}
+						</Field>
 					{/if}
 				</div>
 				<Field label="Description">
@@ -183,7 +237,7 @@
 	}
 	li {
 		display: grid;
-		grid-template-rows: auto auto auto 1fr auto;
+		grid-template-rows: auto auto auto auto 1fr auto;
 		gap: 0.75rem;
 	}
 	h2 {
@@ -217,7 +271,7 @@
 	.fields {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
-		align-items: end;
+		align-items: start;
 		gap: 0.9rem 1rem;
 	}
 	fieldset {

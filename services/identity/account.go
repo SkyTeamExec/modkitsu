@@ -169,6 +169,24 @@ type person struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
+// suggestUsers completes the start of a user name, for one who looks for somebody they know.
+func (a *api) suggestUsers(w http.ResponseWriter, r *http.Request) {
+	prefix := r.URL.Query().Get("q")
+	// Two letters at least, so that this does not list everybody.
+	if len(prefix) < 2 || len(prefix) > 32 || !utf8.ValidString(prefix) || strings.ContainsRune(prefix, 0) {
+		invalid(w, "invalid_query", "q must be 2 to 32 letters of the start of a user name")
+		return
+	}
+	rows, _ := a.pool.Query(r.Context(), `SELECT id, username, display_name, avatar_url, created_at FROM users
+		WHERE deleted_at IS NULL AND starts_with(lower(username), lower($1)) ORDER BY lower(username) LIMIT 6`, prefix)
+	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[person])
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": items, "next_cursor": nil})
+}
+
 // listUsers is for administrators, who look for the person whose role they change.
 func (a *api) listUsers(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()

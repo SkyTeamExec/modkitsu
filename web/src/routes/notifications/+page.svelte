@@ -6,6 +6,7 @@
 	import Pages from '#lib/components/Pages.svelte';
 	import Problem from '#lib/components/Problem.svelte';
 	import { formatDate } from '#lib/content.ts';
+	import { asker } from '#lib/friends.ts';
 	import { submit } from '#lib/form.ts';
 	import { NOTICES } from '#lib/notices.ts';
 
@@ -64,6 +65,16 @@
 									<a href={n.link}>{n.message}</a>
 								</div>
 								<time class="muted" datetime={n.created_at}>{formatDate(n.created_at)}</time>
+								{#if asker(n)}
+									<div class="answers">
+										<button class="primary" formaction="?/accept" name="friend" value={asker(n)}>
+											Accept
+										</button>
+										<button class="danger" formaction="?/decline" name="friend" value={asker(n)}>
+											Decline
+										</button>
+									</div>
+								{/if}
 								{#if fresh}
 									<button name="id" value={n.id}>
 										Mark read<span class="visually-hidden">: {n.message}</span>
@@ -121,7 +132,7 @@
 	li:hover {
 		background: var(--hover);
 	}
-	li > div {
+	li > div:not(.answers) {
 		grid-column: 2 / -1;
 	}
 	li p,
@@ -165,17 +176,23 @@
 		outline: var(--focus);
 		outline-offset: -3px;
 	}
-	li button {
+	li > button {
 		position: relative;
 		grid-column: 3;
+	}
+	/* Above the link that covers the row, on a line of its own. */
+	li > .answers {
+		position: relative;
+		grid-column: 2 / -1;
+		justify-content: start;
 	}
 	@container (min-width: 44rem) {
 		li {
 			grid-template-columns: auto minmax(0, 1fr) auto auto;
 		}
-		li > div,
+		li > div:not(.answers),
 		time,
-		li button {
+		li > button {
 			grid-column: auto;
 		}
 	}

@@ -2090,13 +2090,15 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [user_id, state, online, playing, code]
+                      required: [user_id, state, online, playing, code, nickname, last_seen]
                       properties:
                         user_id: {type: string, format: uuid}
                         state: {type: string, enum: [friend, asked, asks]}
                         online: {type: boolean}
                         playing: {type: string}
                         code: {type: string, description: "of a world that can be joined, else empty"}
+                        nickname: {type: string, description: "what the caller calls them, or empty"}
+                        last_seen: {type: [string, "null"], format: date-time, description: "of a friend who is not there now"}
         default: {$ref: "#/components/responses/problem"}
   /v1/me/friends/{id}:
     parameters:
@@ -2108,7 +2110,9 @@ paths:
         - {$ref: "#/components/parameters/csrf"}
       responses:
         "204": {description: "asked or accepted"}
-        "409": {description: "the list is full"}
+        "403": {description: "they do not take requests from the caller"}
+        "409": {description: "the list is full, or the caller blocked them"}
+        "429": {description: "too many requests this hour"}
         default: {$ref: "#/components/responses/problem"}
     delete:
       summary: Remove a friend, decline a request or take one back
@@ -2117,6 +2121,164 @@ paths:
         - {$ref: "#/components/parameters/csrf"}
       responses:
         "204": {description: "removed"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/friends/{id}/note:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Name a friend for oneself
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [nickname], properties: {nickname: {type: string, maxLength: 40, description: "empty takes it away"}}}
+      responses:
+        "204": {description: "done"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/friends/{id}/invite:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Invite a friend to a world or a game server
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [kind, code], properties: {kind: {type: string, enum: [world, server]}, code: {type: string, maxLength: 64}}}
+      responses:
+        "204": {description: "done"}
+        "429": {description: "too many invitations this hour"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/blocks:
+    get:
+      summary: Who the caller blocked
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "Who the caller blocked"
+          content:
+            application/json:
+              schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {type: object, required: [user_id], properties: {user_id: {type: string, format: uuid}}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/blocks/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Block somebody, which ends what there is with them
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "done"}
+        "409": {description: "the list of blocks is full"}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Unblock somebody
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "done"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/friend-settings:
+    get:
+      summary: Who may ask the caller to be friends
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "Who may ask the caller to be friends"
+          content:
+            application/json:
+              schema: {type: object, required: [requests], properties: {requests: {type: string, enum: [everyone, friends_of_friends, nobody]}}}
+        default: {$ref: "#/components/responses/problem"}
+    put:
+      summary: Say who may ask
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [requests], properties: {requests: {type: string, enum: [everyone, friends_of_friends, nobody]}}}
+      responses:
+        "204": {description: "done"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/friend-invite:
+    get:
+      summary: The link that makes friends with the caller
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "The link that makes friends with the caller"
+          content:
+            application/json:
+              schema: {type: object, required: [code], properties: {code: {type: string}}}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: End the link
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "done"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/friend-invites/{code}:
+    parameters:
+      - {name: code, in: path, required: true, schema: {type: string, maxLength: 64}}
+    get:
+      summary: Whose link this is
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "Whose link this is"
+          content:
+            application/json:
+              schema: {type: object, required: [user_id], properties: {user_id: {type: string, format: uuid}}}
+        "404": {description: "no such link"}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: Take the link, which makes friends
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "done"}
+        "404": {description: "no such link"}
+        "409": {description: "a list is full"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/user-suggestions:
+    get:
+      summary: At most six accounts whose user name starts like this
+      security: [{session: []}]
+      parameters:
+        - {name: q, in: query, required: true, schema: {type: string, minLength: 2, maxLength: 32}}
+      responses:
+        "200":
+          description: "by user name"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  next_cursor: {type: [string, "null"]}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, username, display_name, avatar_url]
+                      properties:
+                        id: {type: string, format: uuid}
+                        username: {type: string}
+                        display_name: {type: string}
+                        avatar_url: {type: string}
         default: {$ref: "#/components/responses/problem"}
   /v1/me/presence:
     put:
@@ -2312,7 +2474,7 @@ paths:
           description: "ok"
           content:
             application/json:
-              schema: {type: object, required: [items, next_cursor, unread], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {type: object, required: [id, kind, message, link, created_at, read], properties: {id: {type: string, format: uuid}, kind: {enum: [new_version, comment, decision, security, revenue, server]}, message: {type: string}, link: {type: string, description: a path on the site}, created_at: {type: string, format: date-time}, read: {type: boolean}}}}, unread: {type: integer}}}
+              schema: {type: object, required: [items, next_cursor, unread], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {type: object, required: [id, kind, message, link, created_at, read], properties: {id: {type: string, format: uuid}, kind: {enum: [new_version, comment, decision, security, revenue, server, friend]}, message: {type: string}, link: {type: string, description: a path on the site}, created_at: {type: string, format: date-time}, read: {type: boolean}}}}, unread: {type: integer}}}
         default: {$ref: "#/components/responses/problem"}
   /v1/me/notifications/read:
     post:
@@ -2729,7 +2891,7 @@ paths:
       security: [{session: []}]
       requestBody:
         required: true
-        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 40}, description: {type: string, maxLength: 500}, price_cents: {type: integer, minimum: 0, description: US cents}, period_months: {type: integer, minimum: 1}, active: {type: boolean}, limits: {type: object, additionalProperties: {type: integer, minimum: 0}}}}}}
+        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 40}, description: {type: string, maxLength: 500}, price_cents: {type: integer, minimum: 0, description: US cents}, period_months: {type: integer, minimum: 1}, year_price_cents: {type: integer, minimum: 0}, discount_percent: {type: integer, minimum: 0, maximum: 90}, discount_until: {type: string, format: date-time, description: "counts only with discount_percent; without it the discount has no end"}, active: {type: boolean}, limits: {type: object, additionalProperties: {type: integer, minimum: 0}}}}}}
       responses:
         "201": {description: the plan}
         default: {$ref: "#/components/responses/problem"}
@@ -2741,7 +2903,7 @@ paths:
       security: [{session: []}]
       requestBody:
         required: true
-        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 40}, description: {type: string, maxLength: 500}, price_cents: {type: integer, minimum: 0, description: US cents}, period_months: {type: integer, minimum: 1}, active: {type: boolean}, limits: {type: object, additionalProperties: {type: integer, minimum: 0}}}}}}
+        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 40}, description: {type: string, maxLength: 500}, price_cents: {type: integer, minimum: 0, description: US cents}, period_months: {type: integer, minimum: 1}, year_price_cents: {type: integer, minimum: 0}, discount_percent: {type: integer, minimum: 0, maximum: 90}, discount_until: {type: string, format: date-time, description: "counts only with discount_percent; without it the discount has no end"}, active: {type: boolean}, limits: {type: object, additionalProperties: {type: integer, minimum: 0}}}}}}
       responses:
         "200": {description: ok}
         default: {$ref: "#/components/responses/problem"}
@@ -2962,6 +3124,37 @@ paths:
       responses:
         "201": {description: its owner and admins are told}
         "409": {description: "may_join, already_invited, already_asked, declined (ask again a week later) or too_many"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/servers/{id}/client-files:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Whether players get the scripts and settings of the server
+      security: [{session: []}]
+      responses:
+        "200":
+          description: the switch
+          content: {application/json: {schema: {$ref: "#/components/schemas/fleetClientFiles"}}}
+        default: {$ref: "#/components/responses/problem"}
+    put:
+      summary: Give players the scripts and settings of the server, or stop
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [on], properties: {on: {type: boolean}}}}}
+      responses:
+        "200":
+          description: the switch, and when switched on what players get and what is kept back
+          content: {application/json: {schema: {$ref: "#/components/schemas/fleetClientFiles"}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/play/{code}/files:
+    parameters:
+      - {name: code, in: path, required: true, schema: {type: string}}
+    get:
+      summary: The scripts and settings of a server as a zip, for who may join it
+      security: [{session: []}]
+      responses:
+        "200": {description: the zip, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
         default: {$ref: "#/components/responses/problem"}
   /v1/play/{code}/mods:
     parameters:
@@ -3430,7 +3623,7 @@ paths:
       security: [{session: []}]
       requestBody:
         required: true
-        content: {application/json: {schema: {type: object, required: [plan_id], properties: {plan_id: {type: string, format: uuid}}}}}
+        content: {application/json: {schema: {type: object, required: [plan_id], properties: {plan_id: {type: string, format: uuid}, yearly: {type: boolean}}}}}
       responses:
         "201":
           description: the invoice; an older open one is void
@@ -3723,7 +3916,7 @@ components:
         links: {type: array, maxItems: 5, items: {type: string}}
     ServerPage:
       type: object
-      required: [id, code, public, title, description, address, discord, website, links, hidden, owner_id, icon, banner, loader, game_version, online_mode, relay, running, players, players_most, player_names, since, country, location, may_join, asked]
+      required: [id, code, public, title, description, address, discord, website, links, hidden, owner_id, icon, banner, loader, game_version, online_mode, relay, running, players, players_most, player_names, since, country, location, may_join, asked, client_files]
       properties:
         id: {type: string, format: uuid}
         code: {type: string}
@@ -3750,6 +3943,7 @@ components:
         country: {type: string, description: "two letters, or empty"}
         location: {type: string}
         may_join: {type: boolean}
+        client_files: {type: boolean, description: "its scripts and settings come to players with its mods"}
         asked: {enum: ["", invited, pending, declined], description: "of a private server, where you stand: empty if you can ask to join it"}
     ServerMod:
       type: object
@@ -4003,7 +4197,7 @@ components:
         refunded_at: {type: [string, "null"], format: date-time}
     fleetPlan:
       type: object
-      required: [id, name, description, limits, is_default, active, price_cents, period_months]
+      required: [id, name, description, limits, is_default, active, price_cents, period_months, year_price_cents, discount_percent, discount_until, sale_cents, sale_year_cents]
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
@@ -4013,10 +4207,22 @@ components:
         active: {type: boolean}
         price_cents: {type: integer}
         period_months: {type: integer}
+        year_price_cents: {type: integer, description: "for twelve months; 0 is not sold by the year"}
+        discount_percent: {type: integer}
+        discount_until: {type: [string, "null"], format: date-time}
+        sale_cents: {type: integer, description: price_cents with the discount that holds today}
+        sale_year_cents: {type: integer}
         usage: {type: object, additionalProperties: {type: integer}}
         expires_at: {type: [string, "null"], format: date-time, description: only of your own plan}
         renews: {type: boolean, description: whether an invoice comes before it ends}
         payments: {type: boolean, description: whether plans can be paid for here}
+    fleetClientFiles:
+      type: object
+      required: ["on", files, kept_back]
+      properties:
+        "on": {type: boolean}
+        files: {type: integer}
+        kept_back: {type: array, items: {type: string}, description: "look like they hold a secret, or are too large"}
     fleetInvoice:
       type: object
       required: [id, plan_id, plan, cents, period_months, status, due_at, created_at, paid_at]
@@ -4237,7 +4443,7 @@ components:
         author_name: {type: string}
         body_md: {type: string, description: raw Markdown; sanitize what you render}
         created_at: {type: string, format: date-time}
-    preference: {type: object, required: [kind, email, inbox], properties: {kind: {enum: [new_version, comment, decision, security, revenue, server]}, email: {type: boolean}, inbox: {type: boolean}}}
+    preference: {type: object, required: [kind, email, inbox], properties: {kind: {enum: [new_version, comment, decision, security, revenue, server, friend]}, email: {type: boolean}, inbox: {type: boolean}}}
     csrf:
       type: object
       required: [csrf_token]

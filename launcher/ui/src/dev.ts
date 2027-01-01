@@ -193,7 +193,8 @@ mockIPC(async (command, args: any) => {
 					hide_in_game: true,
 					renew: !address.has('by-hand'),
 					discord: true,
-					appear: false
+					appear: false,
+					notify: true
 				},
 				discord: true
 			};
@@ -243,6 +244,59 @@ mockIPC(async (command, args: any) => {
 			await signIn('kitsune.mfa');
 			signedIn = true;
 			return me();
+		case 'modkitsu_accounts':
+			return signedIn
+				? [
+						{ ...(await me()), active: true },
+						{ id: 'second', username: 'maple', display_name: 'Maple', avatar_url: '', active: false }
+					]
+				: [];
+		case 'friends':
+			return [
+				{
+					user_id: '1',
+					name: 'rowan',
+					nickname: '',
+					last_seen: null,
+					state: 'asks',
+					online: false,
+					playing: '',
+					code: '',
+					via: 'second'
+				},
+				{
+					user_id: '2',
+					name: 'momiji',
+					nickname: 'Momi',
+					last_seen: null,
+					state: 'friend',
+					online: true,
+					playing: 'Cozy Caves',
+					code: 'ABC',
+					via: ''
+				},
+				{
+					user_id: '3',
+					name: 'tanuki',
+					nickname: '',
+					last_seen: null,
+					state: 'asked',
+					online: false,
+					playing: '',
+					code: '',
+					via: ''
+				}
+			];
+		case 'game_friends':
+			return [{ uuid: 'g', name: 'Dinnerbone', via: 'KitsuneFox' }];
+		case 'my_world':
+			return 'SAMPLE42';
+		case 'set_settings':
+		case 'invite_friend':
+		case 'modkitsu_switch':
+		case 'befriend':
+		case 'unfriend':
+			return;
 		case 'modkitsu_sign_out':
 			signedIn = false;
 			await signIn('');
@@ -353,23 +407,6 @@ mockIPC(async (command, args: any) => {
 			brush.fillRect(0, 110, 320, 70);
 			return (await canvas.convertToBlob()).arrayBuffer();
 		}
-		case 'friends':
-			return [
-				{
-					user_id: 'a',
-					name: 'MintyFox',
-					state: 'friend',
-					online: true,
-					playing: 'Skyblock — 1.21.4',
-					code: 'Q7MX3KPD'
-				},
-				{ user_id: 'b', name: 'Bramble', state: 'friend', online: false, playing: '', code: '' },
-				{ user_id: 'c', name: 'newcomer', state: 'asks', online: false, playing: '', code: '' },
-				{ user_id: 'd', name: 'Sorrel', state: 'asked', online: false, playing: '', code: '' }
-			];
-		case 'befriend':
-		case 'unfriend':
-			return;
 		case 'world_code':
 			return null;
 		case 'world_open':

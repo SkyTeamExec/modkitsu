@@ -38,6 +38,10 @@ one to two hours and starts the relay again if there is one. For that it has the
 root on that machine: use one that does nothing else. To update by hand instead, take the service `updater` out of
 `compose.yaml`. A relay from before that service existed gets it by running the command of a new code once.
 
+The updater also works where a deploy tool, such as Dokploy, runs that file: it keeps to the project name the tool gave,
+and starts over when a deploy has replaced the folder. A stack set up before that needs the `updater` service of a
+fresh command copied over, then one deploy. `deploy/smoke/relay-updater.sh` tests it.
+
 By hand, one relay at a time, in the folder of its `compose.yaml`:
 
     docker compose pull && docker compose up -d

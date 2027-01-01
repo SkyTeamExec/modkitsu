@@ -40,6 +40,13 @@ async fn an_instance_follows_the_mods_of_its_server() {
     };
     let (known, own) = (b"a mod that a site knows".to_vec(), b"made by the owner".to_vec());
     let (known_sum, own_sum) = (sum(&known), sum(&own));
+    // The second time the owner changed one script and dropped another; the setting stayed.
+    let first = zipped(&[
+        ("config/a.toml", "a = 1"),
+        ("kubejs/client_scripts/b.js", "// 1"),
+        ("kubejs/startup_scripts/c.js", "// c"),
+    ]);
+    let second = zipped(&[("config/a.toml", "a = 1"), ("kubejs/client_scripts/b.js", "// 2")]);
     let later = Arc::new(AtomicUsize::new(0));
     let (now, k, o) = (later.clone(), known_sum.clone(), own_sum.clone());
     let (url, _) = serve(move |request| {
@@ -51,7 +58,8 @@ async fn an_instance_follows_the_mods_of_its_server() {
         match request.path.as_str() {
             "/v1/play/abc" => ok(json!({"id": "s", "code": "abc", "title": "Kebun", "icon": "", "address": "",
                 "loader": "fabric", "game_version": "1.21.4", "online_mode": false, "relay": true,
-                "running": true, "may_join": true}).to_string()),
+                "running": true, "may_join": true, "client_files": true}).to_string()),
+            "/v1/play/abc/files" => ok(if now.load(Ordering::SeqCst) == 0 { first.clone() } else { second.clone() }),
             "/v1/play/abc/mods" => {
                 let mut items = vec![
                     m("own.jar", &own, &o, "", String::new(), ""),
@@ -111,6 +119,11 @@ async fn an_instance_follows_the_mods_of_its_server() {
     assert_eq!(instances.of_server("s").unwrap().id, id);
     // Nothing is asked again, and nothing that the server needs stays off.
     assert!(strangers(&mods, Some(&instances.look(&id).unwrap())).is_empty());
+    let game = instances.game(&id).unwrap();
+    let text = |file: &str| std::fs::read_to_string(game.join(file)).ok();
+    assert_eq!(text("kubejs/client_scripts/b.js").as_deref(), Some("// 1"));
+    // Their own change stays as long as the server's file stays as it was.
+    std::fs::write(game.join("config/a.toml"), "a = 2").unwrap();
     instances.switch(&id, Kind::Mod, "own.jar", false).unwrap();
     // The server lets go of one: it goes here too, and what is the person's own stays.
     later.store(1, Ordering::SeqCst);
@@ -120,8 +133,22 @@ async fn an_instance_follows_the_mods_of_its_server() {
         .await
         .unwrap();
     assert_eq!(files(), [on("mine.jar"), on("own.jar")]);
+    assert_eq!(text("config/a.toml").as_deref(), Some("a = 2"));
+    assert_eq!(text("kubejs/client_scripts/b.js").as_deref(), Some("// 2"));
+    assert_eq!(text("kubejs/startup_scripts/c.js"), None);
     // One whose maker lets nobody else hand it out is asked for by name.
     let mut closed = mods.clone();
     (closed[0].source, closed[0].sha512) = ("curseforge".into(), "0".repeat(128));
     assert_eq!(by_hand(&closed, &instances.look(&id).unwrap()).len(), 1);
+}
+
+fn zipped(files: &[(&str, &str)]) -> Vec<u8> {
+    use std::io::Write as _;
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, text) in files {
+        zip.start_file(*name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
 }

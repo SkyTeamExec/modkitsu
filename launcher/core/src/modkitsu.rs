@@ -1,5 +1,6 @@
 //! The account on ModKitsu, which is not the one of the game.
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
@@ -30,6 +31,10 @@ const TOKEN: &str = "modkitsu";
 const SESSION: &str = "modkitsu-session";
 /// Whose the token is, so that this is also known without a connection.
 const ACCOUNT: &str = "modkitsu-account";
+/// Who the token is for, whole, to be shown beside the others.
+const ME: &str = "modkitsu-me";
+/// Ids of the accounts that wait their turn; each is kept under `modkitsu:<id>`.
+const OTHERS: &str = "modkitsu-others";
 const COOKIE: &str = "__Host-session";
 
 pub struct ModKitsu {
@@ -49,6 +54,30 @@ pub struct Friend {
     pub playing: String,
     /// Of a world of theirs that can be joined, else empty.
     pub code: String,
+    /// What the one signed in calls them, or empty.
+    #[serde(default)]
+    pub nickname: String,
+    /// Of a friend who is not there now.
+    #[serde(default)]
+    pub last_seen: Option<String>,
+    /// Which of the accounts signed in here this friend belongs to.
+    #[serde(default)]
+    pub via: String,
+}
+
+/// An account that is signed in here but not the one in use.
+#[derive(Serialize, Deserialize)]
+struct Parked {
+    token: String,
+    session: String,
+    me: Me,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Saved {
+    #[serde(flatten)]
+    pub me: Me,
+    pub active: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -196,6 +225,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("season", &["GET"]),
     ("servers", &["GET", "POST"]),
     ("servers/*", &["GET", "PATCH", "DELETE"]),
+    ("servers/*/client-files", &["GET", "PUT"]),
     ("servers/*/console", &["POST"]),
     ("servers/*/content", &["GET", "POST", "PATCH", "DELETE"]),
     ("servers/*/content/updates", &["GET"]),
@@ -218,6 +248,8 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("listings/*/verify", &["POST"]),
     ("tags", &["GET"]),
     ("uploads/*/complete", &["POST"]),
+    ("me/friends", &["GET"]),
+    ("me/friends/*", &["PUT", "DELETE"]),
     ("users/*", &["GET"]),
     ("users/*/skin", &["GET"]),
     ("versions/*/submit", &["POST"]),
@@ -315,6 +347,31 @@ impl Live {
 }
 
 /// The session that an answer sets, which is empty where it ends.
+/// One person, whichever account knows them: the closest tie counts, and being there counts from any.
+/// The friends whose world is open now and was not at the last look. `seen` keeps those codes.
+pub fn opened<'a>(seen: &mut HashSet<String>, friends: &'a [Friend]) -> Vec<&'a Friend> {
+    let open = |f: &&Friend| f.state == "friend" && !f.code.is_empty();
+    let news = friends.iter().filter(open).filter(|f| !seen.contains(&f.code));
+    let news = news.collect();
+    *seen = friends.iter().filter(open).map(|f| f.code.clone()).collect();
+    news
+}
+
+fn merge(all: &mut Vec<Friend>, new: Friend) {
+    let close = |f: &Friend| match f.state.as_str() {
+        "friend" => 2,
+        "asks" => 1,
+        _ => 0,
+    };
+    let Some(known) = all.iter_mut().find(|f| f.user_id == new.user_id) else {
+        all.push(new);
+        return;
+    };
+    if close(&new) > close(known) || (close(&new) == close(known) && new.online && !known.online) {
+        *known = new;
+    }
+}
+
 fn session_of(answer: &reqwest::Response) -> Option<String> {
     answer.headers().get_all("set-cookie").iter().find_map(|c| {
         let (name, rest) = c.to_str().ok()?.split_once('=')?;
@@ -602,14 +659,23 @@ impl ModKitsu {
         }
         let session = session_of(&answer);
         let given: Given = answer.error_for_status()?.json().await?;
-        // Not known until `me`, and the one before could be somebody else.
+        // The one before waits its turn. Who this one is, is not known until `me`.
+        if let Some(before) = self.current() {
+            self.park(&before);
+        }
+        self.secrets.forget(ME);
+        self.secrets.forget(SESSION);
         self.secrets.forget(ACCOUNT);
         self.secrets.set(TOKEN, &given.token);
         if let Some(session) = session {
             self.secrets.set(SESSION, &session);
         }
         match self.me().await? {
-            Some(me) => Ok(me),
+            Some(me) => {
+                // Signed in again as one who waited.
+                self.unpark(&me.id);
+                Ok(me)
+            }
             None => said("ModKitsu did not accept the sign-in. Try again."),
         }
     }
@@ -631,6 +697,9 @@ impl ModKitsu {
                 if me.avatar_url.starts_with('/') {
                     me.avatar_url = self.url(&me.avatar_url);
                 }
+                if let Ok(kept) = serde_json::to_string(&me) {
+                    self.secrets.set(ME, &kept);
+                }
                 Ok(Some(me))
             }
             // It was ended on the site.
@@ -649,6 +718,10 @@ impl ModKitsu {
         self.secrets.forget(TOKEN);
         self.secrets.forget(SESSION);
         self.secrets.forget(ACCOUNT);
+        self.secrets.forget(ME);
+        if let Some(next) = self.others().first() {
+            self.activate(next);
+        }
         match ended {
             Err(Error::Http(_)) => said(
                 "You are signed out here, but ModKitsu could not be told. End it on the site under Settings, API tokens.",
@@ -661,6 +734,101 @@ impl ModKitsu {
     pub fn account(&self) -> Option<String> {
         self.secrets.get(TOKEN)?;
         self.secrets.get(ACCOUNT)
+    }
+
+    fn waiting(&self) -> Vec<String> {
+        let ids = self.secrets.get(OTHERS).unwrap_or_default();
+        ids.split(',').filter(|id| name(id)).map(str::to_owned).collect()
+    }
+
+    fn others(&self) -> Vec<Parked> {
+        let kept = |id: String| self.secrets.get(&format!("modkitsu:{id}"));
+        let all = self.waiting().into_iter().filter_map(kept);
+        all.filter_map(|text| serde_json::from_str(&text).ok()).collect()
+    }
+
+    /// The account in use, if there is a whole one.
+    fn current(&self) -> Option<Parked> {
+        Some(Parked {
+            token: self.secrets.get(TOKEN)?,
+            session: self.secrets.get(SESSION)?,
+            me: serde_json::from_str(&self.secrets.get(ME)?).ok()?,
+        })
+    }
+
+    fn park(&self, who: &Parked) {
+        let id = &who.me.id;
+        let Ok(text) = serde_json::to_string(who) else {
+            return;
+        };
+        self.secrets.set(&format!("modkitsu:{id}"), &text);
+        let mut ids = self.waiting();
+        if !ids.contains(id) {
+            ids.push(id.clone());
+            self.secrets.set(OTHERS, &ids.join(","));
+        }
+    }
+
+    fn unpark(&self, id: &str) {
+        self.secrets.forget(&format!("modkitsu:{id}"));
+        let mut ids = self.waiting();
+        ids.retain(|other| other != id);
+        self.secrets.set(OTHERS, &ids.join(","));
+    }
+
+    fn activate(&self, who: &Parked) {
+        self.unpark(&who.me.id);
+        self.secrets.set(TOKEN, &who.token);
+        self.secrets.set(SESSION, &who.session);
+        self.secrets.set(ACCOUNT, &who.me.id);
+        if let Ok(me) = serde_json::to_string(&who.me) {
+            self.secrets.set(ME, &me);
+        }
+    }
+
+    /// Everybody signed in here, the one in use first.
+    pub fn accounts(&self) -> Vec<Saved> {
+        let saved = |who: Parked, active| Saved { me: who.me, active };
+        let current = self.current().map(|who| saved(who, true));
+        let others = self.others().into_iter().map(|who| saved(who, false));
+        current.into_iter().chain(others).collect()
+    }
+
+    /// Makes one who waits the one in use.
+    pub fn switch(&self, id: &str) -> Result<()> {
+        let Some(next) = self.others().into_iter().find(|who| who.me.id == id) else {
+            return said("This account is not signed in here.");
+        };
+        if let Some(before) = self.current() {
+            self.park(&before);
+        }
+        self.activate(&next);
+        Ok(())
+    }
+
+    /// The site as one who waits, to act for them without changing who is in use.
+    fn as_other(&self, who: &Parked) -> ModKitsu {
+        let secrets = Secrets::in_memory();
+        secrets.set(TOKEN, &who.token);
+        secrets.set(SESSION, &who.session);
+        secrets.set(ACCOUNT, &who.me.id);
+        ModKitsu {
+            client: self.client.clone(),
+            site: self.site.clone(),
+            secrets,
+        }
+    }
+
+    /// Whoever `via` means, where it is not the account in use.
+    fn acting(&self, via: &str) -> Result<Option<ModKitsu>> {
+        if via.is_empty() || self.account().as_deref() == Some(via) {
+            return Ok(None);
+        }
+        let other = self.others().into_iter().find(|who| who.me.id == via);
+        match other {
+            Some(who) => Ok(Some(self.as_other(&who))),
+            None => said("This account is not signed in here."),
+        }
     }
 
     /// The offline name of who is signed in, signed for a while. ModKitsu chooses it, so none is asked for.
@@ -735,15 +903,41 @@ impl ModKitsu {
         Ok(list.items)
     }
 
-    /// Friends and requests, each with the name that identity has for them.
+    /// Friends and requests of every account signed in here, each person once.
     pub async fn friends(&self) -> Result<Vec<Friend>> {
+        let mut all = self.own_friends().await?;
+        for other in self.others() {
+            // One whose sign-in ended must not take the list of the others along.
+            let Ok(theirs) = self.as_other(&other).own_friends().await else {
+                continue;
+            };
+            for friend in theirs {
+                merge(&mut all, friend);
+            }
+        }
+        Ok(all)
+    }
+
+    /// Friends and requests of the account in use, without their names.
+    pub async fn friend_list(&self) -> Result<Vec<Friend>> {
         #[derive(Deserialize)]
         struct List {
             items: Vec<Friend>,
         }
         let request = self.of_shared(Method::GET, "/v1/me/friends").await?;
         let list: List = well(request.send().await?).await?.json().await?;
-        let named = list.items.into_iter().map(|mut friend| async move {
+        Ok(list.items)
+    }
+
+    /// Friends and requests, each with the name that identity has for them.
+    async fn own_friends(&self) -> Result<Vec<Friend>> {
+        let list = self.friend_list().await?;
+        let via = self.account().unwrap_or_default();
+        let items = list.into_iter().map(|f| Friend {
+            via: via.clone(),
+            ..f
+        });
+        let named = items.map(|mut friend| async move {
             // One who deleted their account keeps no name.
             if name(&friend.user_id) {
                 friend.name = self.user(&friend.user_id).await.map(|u| u.1).unwrap_or_default();
@@ -754,7 +948,7 @@ impl ModKitsu {
     }
 
     /// The id and the name of somebody, by either of them.
-    async fn user(&self, who: &str) -> Result<(String, String)> {
+    pub async fn user(&self, who: &str) -> Result<(String, String)> {
         #[derive(Deserialize)]
         struct Person {
             id: String,
@@ -773,7 +967,10 @@ impl ModKitsu {
     }
 
     /// Asks somebody by their user name, or accepts who asked.
-    pub async fn befriend(&self, username: &str) -> Result<()> {
+    pub async fn befriend(&self, username: &str, via: &str) -> Result<()> {
+        if let Some(other) = self.acting(via)? {
+            return Box::pin(other.befriend(username, "")).await;
+        }
         let (id, _) = self.user(username.trim()).await?;
         let request = self
             .of_shared(Method::PUT, &format!("/v1/me/friends/{id}"))
@@ -781,13 +978,30 @@ impl ModKitsu {
         well(request.send().await?).await.map(drop)
     }
 
-    pub async fn unfriend(&self, id: &str) -> Result<()> {
+    pub async fn unfriend(&self, id: &str, via: &str) -> Result<()> {
+        if let Some(other) = self.acting(via)? {
+            return Box::pin(other.unfriend(id, "")).await;
+        }
         if !name(id) {
             return said("There is nobody of that name.");
         }
         let request = self
             .of_shared(Method::DELETE, &format!("/v1/me/friends/{id}"))
             .await?;
+        well(request.send().await?).await.map(drop)
+    }
+
+    /// Asks a friend into the world under `code`.
+    pub async fn invite(&self, id: &str, via: &str, code: &str) -> Result<()> {
+        if let Some(other) = self.acting(via)? {
+            return Box::pin(other.invite(id, "", code)).await;
+        }
+        if !name(id) {
+            return said("There is nobody of that name.");
+        }
+        let path = format!("/v1/me/friends/{id}/invite");
+        let request = self.of_shared(Method::POST, &path).await?;
+        let request = request.json(&json!({"kind": "world", "code": code}));
         well(request.send().await?).await.map(drop)
     }
 
@@ -866,5 +1080,29 @@ impl ModKitsu {
             .bytes()
             .await?
             .to_vec())
+    }
+}
+
+#[cfg(test)]
+mod news {
+    #[test]
+    fn a_world_is_news_once() {
+        let friend = |code: &str| super::Friend {
+            user_id: "1".into(),
+            name: "kit".into(),
+            state: "friend".into(),
+            online: true,
+            playing: String::new(),
+            code: code.into(),
+            nickname: String::new(),
+            last_seen: None,
+            via: String::new(),
+        };
+        let mut seen = Default::default();
+        let open = [friend("ABCD2345")];
+        assert_eq!(super::opened(&mut seen, &open).len(), 1);
+        assert!(super::opened(&mut seen, &open).is_empty());
+        assert!(super::opened(&mut seen, &[friend("")]).is_empty());
+        assert_eq!(super::opened(&mut seen, &open).len(), 1);
     }
 }

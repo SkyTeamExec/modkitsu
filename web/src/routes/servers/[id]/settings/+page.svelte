@@ -116,6 +116,7 @@
 				<p class="muted">You lose access until someone invites you again.</p>
 			</div>
 			<button
+				class="danger"
 				onclick={async () =>
 					(await send(data.csrf, 'DELETE', `/v1/servers/${s.id}/members/${data.me}`)).ok && goto('/servers')}
 			>

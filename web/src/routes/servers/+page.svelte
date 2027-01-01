@@ -68,7 +68,10 @@
 					>
 						Accept
 					</button>
-					<button onclick={() => change(data.csrf, 'DELETE', `/v1/me/server-invitations/${i.id}`)}>
+					<button
+						class="danger"
+						onclick={() => change(data.csrf, 'DELETE', `/v1/me/server-invitations/${i.id}`)}
+					>
 						Decline
 					</button>
 				</div>

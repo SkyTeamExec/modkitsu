@@ -83,7 +83,7 @@
 					{:else}
 						<Badge>{ROLES[m.role]?.name ?? m.role}</Badge>
 					{/if}
-					<button onclick={() => change(csrf, 'DELETE', `${base}/${m.user_id}`)}>
+					<button class="danger" onclick={() => change(csrf, 'DELETE', `${base}/${m.user_id}`)}>
 						{m.user_id === me ? 'Leave' : 'Remove'}<span class="visually-hidden"> {name}</span>
 					</button>
 				</li>

@@ -42,7 +42,9 @@
 							<button class="primary" formaction="?/accept">
 								Accept<span class="visually-hidden"> {i.title}</span>
 							</button>
-							<button formaction="?/decline">Decline<span class="visually-hidden"> {i.title}</span></button>
+							<button class="danger" formaction="?/decline">
+								Decline<span class="visually-hidden"> {i.title}</span>
+							</button>
 						</form>
 					{/each}
 				{/snippet}

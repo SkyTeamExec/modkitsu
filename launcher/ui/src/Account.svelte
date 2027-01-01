@@ -3,7 +3,7 @@
 	import Dialog from '#web/lib/components/Dialog.svelte';
 	import Icon from '#web/lib/components/Icon.svelte';
 	import { place } from '#web/lib/popup.ts';
-	import { enter, enterCode, open } from './kit/pages.svelte.ts';
+	import { enter, enterCode, open, switchTo } from './kit/pages.svelte.ts';
 	import Offline from './Offline.svelte';
 	import { app, choose, go, joinServer, lookAtLease, microsoft, play, playsOffline } from './state.svelte.ts';
 	// The account that is used, and the way to another one. That of ModKitsu plays offline, one of Microsoft online.
@@ -13,6 +13,7 @@
 
 	let all = $derived(app.players?.all ?? []);
 	let player = $derived(all.find((a) => a.uuid === app.players?.active));
+	let waiting = $derived(app.accounts.filter((a) => !a.active));
 	/** Without a connection nobody knows more of it than the name to play with. */
 	let ours = $derived(
 		app.me
@@ -74,12 +75,15 @@
 	bind:this={menu}
 	ontoggle={(e) => e.newState === 'open' && place(menu, button, { stretch: true })}
 >
-	{#if ours || all.length}
+	{#if ours || all.length || waiting.length}
 		<div role="group" aria-label="Account in use">
 			{#if ours}
 				{const about = $derived(playsOffline() ? 'ModKitsu, plays offline' : 'ModKitsu')}
 				{@render one(ours.name, ours.src, about, !player, () => choose(null))}
 			{/if}
+			{#each waiting as w (w.id)}
+				{@render one(w.username, w.avatar_url, 'ModKitsu, switch to it', false, () => switchTo(w.id))}
+			{/each}
 			{#each all as a (a.uuid)}
 				{@render one(a.name, a.picture, 'Microsoft, plays Minecraft', a === player, () => choose(a.uuid))}
 			{/each}
@@ -96,6 +100,9 @@
 		</button>
 		<button type="button" onclick={then(() => open('/revenue', { fresh: true }))}>
 			<Icon name="revenue" />Revenue
+		</button>
+		<button type="button" disabled={app.busy.site} onclick={then(enter)}>
+			<Icon name="plus" />{app.busy.site ? 'Go on in your browser' : 'Add a ModKitsu account'}
 		</button>
 	{:else}
 		<button type="button" disabled={app.busy.site} onclick={then(enter)}>

@@ -52,6 +52,7 @@
 				<td class="remove">
 					{#if data.members.length > 1}
 						<button
+							class="danger"
 							form="remove"
 							name="user"
 							value={m.id}
@@ -125,6 +126,7 @@
 			<p>This project belongs to <a href="/organizations/{o.slug}">{o.name}</a>.</p>
 			<form method="POST" action="?/part" {@attach enhance(submit('The project stands alone again'))}>
 				<button
+					class="danger"
 					data-confirm="Take this project out of {o.name}? Its members lose their roles in it."
 					data-action="Take out"
 				>

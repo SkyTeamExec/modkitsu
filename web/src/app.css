@@ -1027,7 +1027,9 @@ form[aria-busy='true'] button {
 		display: none !important;
 	}
 }
-.danger {
+/* What removes or takes back; also where it is otherwise quiet. */
+.danger,
+.danger.quiet {
 	border-color: var(--bad);
 	color: var(--bad);
 }
@@ -1417,7 +1419,7 @@ form[aria-busy='true'] button {
 		translate: 0 2.5rem;
 	}
 }
-/* The other theme opens like a door from the switch (lib/theme.ts moves the circle). */
+/* The other theme comes like a curtain of blocks (lib/theme.ts moves its edge). */
 :root[data-move='theme'] :is(main, #nav, .top, .dock, .fox) {
 	view-transition-name: none !important;
 }
@@ -1451,4 +1453,37 @@ form[aria-busy='true'] button {
 }
 .skip:not(:focus) {
 	transform: translateY(-4rem);
+}
+
+/* Radio buttons as cards that say what each choice does: a <fieldset class="choices">. */
+.verdicts {
+	display: grid;
+	gap: 0.5rem;
+}
+.verdicts label {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: start;
+	gap: 0.75rem;
+	padding: 0.85rem 1rem;
+	border: 1px solid var(--line-strong);
+	border-radius: 0.85rem;
+	cursor: pointer;
+}
+.verdicts label:hover {
+	background: var(--hover);
+}
+.verdicts label:has(:checked) {
+	border-color: var(--chosen);
+	outline: 1px solid var(--chosen);
+}
+.verdicts label:has(:disabled) {
+	color: var(--ink-2);
+	cursor: default;
+}
+.verdicts input {
+	margin-top: 0.3rem;
+}
+.verdicts strong {
+	display: block;
 }

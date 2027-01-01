@@ -215,13 +215,30 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 	const appeal = (on: Page) => on.getByRole('listitem').filter({ hasText: title });
 	await open(first, '/moderation/appeals');
 	await shot(first, 'moderation-appeals');
-	await appeal(first).getByLabel('Answer to the team').fill('No');
-	await appeal(first).getByRole('button', { name: 'Accept' }).click();
+	// Closed when several wait.
+	const unfold = (on: Page) =>
+		appeal(on)
+			.locator('details')
+			.evaluate((d: HTMLDetailsElement) => (d.open = true));
+	await unfold(first);
+	await appeal(first)
+		.getByRole('radio', { name: /^Accept/ })
+		.check();
+	await appeal(first).getByLabel('Message to the team').fill('No');
+	await appeal(first)
+		.getByRole('button', { name: /^Accept the appeal/ })
+		.click();
 	await expect(appeal(first).getByRole('alert')).not.toBeEmpty();
 	const second = await moderator(browser, `modb${id}`);
 	await open(second, '/moderation/appeals');
-	await appeal(second).getByLabel('Answer to the team').fill('You are right');
-	await appeal(second).getByRole('button', { name: 'Accept' }).click();
+	await unfold(second);
+	await appeal(second)
+		.getByRole('radio', { name: /^Accept/ })
+		.check();
+	await appeal(second).getByLabel('Message to the team').fill('You are right');
+	await appeal(second)
+		.getByRole('button', { name: /^Accept the appeal/ })
+		.click();
 	await expect(appeal(second)).toHaveCount(0);
 	await expect(page.getByText('This version passed')).toBeVisible({ timeout: 30_000 });
 	await expect(page.getByText('Your appeal was accepted.')).toBeVisible();

@@ -195,6 +195,9 @@ func (n *fakeNode) handle(_ context.Context, c nodeproto.Command) (any, error) {
 		if op.From != nil && op.From.SHA512 == "damaged" {
 			return nil, errors.New("the download does not match its hash")
 		}
+		if op.Op == "share" {
+			return nodeproto.Shared{Files: 2, KeptBack: []string{"config/secret.toml"}}, nil
+		}
 		if op.Op == "sums" && op.Path == "client-mods" {
 			return n.forAll, nil
 		}

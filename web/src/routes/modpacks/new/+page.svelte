@@ -223,7 +223,7 @@
 							</span>
 							<button
 								type="button"
-								class="quiet"
+								class="quiet danger"
 								disabled={busy}
 								onclick={() => remove(p.id)}
 								data-tip="Remove"

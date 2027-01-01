@@ -73,6 +73,7 @@
 								</div>
 								<form method="POST" action="?/revoke" {@attach enhance(submit('Token revoked'))}>
 									<button
+										class="danger"
 										name="id"
 										value={token.id}
 										data-confirm="Revoke “{token.name}”? What uses it stops working at once."

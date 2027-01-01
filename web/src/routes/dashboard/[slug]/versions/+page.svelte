@@ -110,7 +110,7 @@
 	<form method="POST" action="?/leave" class="stack" {@attach enhance(submit('You left the team'))}>
 		<Problem problem={form && 'leave' in form ? form.leave : undefined} />
 		<div>
-			<button data-confirm="Leave the team of {p.title}?" data-action="Leave team">
+			<button class="danger" data-confirm="Leave the team of {p.title}?" data-action="Leave team">
 				<Icon name="leave" />Leave team
 			</button>
 		</div>

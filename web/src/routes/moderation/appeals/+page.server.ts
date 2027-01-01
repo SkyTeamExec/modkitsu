@@ -1,7 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { api, attempt, ok } from '#lib/server/api.ts';
 import { read } from '#lib/server/form.ts';
-import { named, people, projects } from '#lib/server/names.ts';
+import { cards } from '#lib/server/queue.ts';
 import { staff } from '#lib/server/session.ts';
 
 export async function load(event) {
@@ -10,22 +10,24 @@ export async function load(event) {
 	const { items, next_cursor } = await ok(
 		api(event).GET('/v1/moderation/appeals', { params: { query: { cursor } } })
 	);
-	const [projectNames, names] = await Promise.all([
-		projects(
-			event,
-			items.map((a) => a.project_id)
-		),
-		people(
-			event,
-			items.map((a) => a.user_id)
+	const rows = await cards(
+		event,
+		items.map((a) => ({ ...a, by: a.user_id }))
+	);
+	// Which version was rejected: its number says more than "a version".
+	const versions = await Promise.all(
+		rows.map((a) =>
+			a.version_id
+				? api(event).GET('/v1/projects/{id}/versions', {
+						params: { path: { id: a.project_id }, query: { limit: 100 } }
+					})
+				: undefined
 		)
-	]);
+	);
 	return {
-		appeals: items.map((a) => ({
+		appeals: rows.map((a, i) => ({
 			...a,
-			project: projectNames[a.project_id],
-			title: named(projectNames, a.project_id, (p) => p.title, 'Deleted project'),
-			by: named(names, a.user_id, (u) => u.username, 'Deleted account')
+			version: versions[i]?.data?.items.find((v) => v.id === a.version_id)?.version_number
 		})),
 		next: next_cursor
 	};
@@ -41,6 +43,6 @@ export const actions = {
 				body: { decision: decision as 'accept', reason }
 			})
 		);
-		if (problem) return fail(problem.status, { id, problem, reason });
+		if (problem) return fail(problem.status, { id, problem, reason, decision });
 	}
 };

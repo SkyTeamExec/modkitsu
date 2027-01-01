@@ -6610,6 +6610,13 @@ export interface paths {
 								playing: string;
 								/** @description of a world that can be joined, else empty */
 								code: string;
+								/** @description what the caller calls them, or empty */
+								nickname: string;
+								/**
+								 * Format: date-time
+								 * @description of a friend who is not there now
+								 */
+								last_seen: string | null;
 							}[];
 						};
 					};
@@ -6656,8 +6663,22 @@ export interface paths {
 					};
 					content?: never;
 				};
-				/** @description the list is full */
+				/** @description they do not take requests from the caller */
+				403: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description the list is full, or the caller blocked them */
 				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description too many requests this hour */
+				429: {
 					headers: {
 						[name: string]: unknown;
 					};
@@ -6691,6 +6712,488 @@ export interface paths {
 				default: components['responses']['problem'];
 			};
 		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/friends/{id}/note': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		/** Name a friend for oneself */
+		put: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** @description empty takes it away */
+						nickname: string;
+					};
+				};
+			};
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/friends/{id}/invite': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Invite a friend to a world or a game server */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** @enum {string} */
+						kind: 'world' | 'server';
+						code: string;
+					};
+				};
+			};
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description too many invitations this hour */
+				429: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/blocks': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Who the caller blocked */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description Who the caller blocked */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: string | null;
+							items: {
+								/** Format: uuid */
+								user_id: string;
+							}[];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/blocks/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		/** Block somebody, which ends what there is with them */
+		put: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description the list of blocks is full */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		/** Unblock somebody */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/friend-settings': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Who may ask the caller to be friends */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description Who may ask the caller to be friends */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							/** @enum {string} */
+							requests: 'everyone' | 'friends_of_friends' | 'nobody';
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		/** Say who may ask */
+		put: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						/** @enum {string} */
+						requests: 'everyone' | 'friends_of_friends' | 'nobody';
+					};
+				};
+			};
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/friend-invite': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The link that makes friends with the caller */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description The link that makes friends with the caller */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							code: string;
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		/** End the link */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/friend-invites/{code}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				code: string;
+			};
+			cookie?: never;
+		};
+		/** Whose link this is */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					code: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description Whose link this is */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							/** Format: uuid */
+							user_id: string;
+						};
+					};
+				};
+				/** @description no such link */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		/** Take the link, which makes friends */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					code: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description done */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description no such link */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				/** @description a list is full */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/user-suggestions': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** At most six accounts whose user name starts like this */
+		get: {
+			parameters: {
+				query: {
+					q: string;
+				};
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description by user name */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: string | null;
+							items: {
+								/** Format: uuid */
+								id: string;
+								username: string;
+								display_name: string;
+								avatar_url: string;
+							}[];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -7273,7 +7776,7 @@ export interface paths {
 								/** Format: uuid */
 								id: string;
 								/** @enum {unknown} */
-								kind: 'new_version' | 'comment' | 'decision' | 'security' | 'revenue' | 'server';
+								kind: 'new_version' | 'comment' | 'decision' | 'security' | 'revenue' | 'server' | 'friend';
 								message: string;
 								/** @description a path on the site */
 								link: string;
@@ -8803,6 +9306,13 @@ export interface paths {
 						/** @description US cents */
 						price_cents?: number;
 						period_months?: number;
+						year_price_cents?: number;
+						discount_percent?: number;
+						/**
+						 * Format: date-time
+						 * @description counts only with discount_percent; without it the discount has no end
+						 */
+						discount_until?: string;
 						active?: boolean;
 						limits?: {
 							[key: string]: number;
@@ -8860,6 +9370,13 @@ export interface paths {
 						/** @description US cents */
 						price_cents?: number;
 						period_months?: number;
+						year_price_cents?: number;
+						discount_percent?: number;
+						/**
+						 * Format: date-time
+						 * @description counts only with discount_percent; without it the discount has no end
+						 */
+						discount_until?: string;
 						active?: boolean;
 						limits?: {
 							[key: string]: number;
@@ -9707,6 +10224,117 @@ export interface paths {
 				default: components['responses']['problem'];
 			};
 		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/servers/{id}/client-files': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/** Whether players get the scripts and settings of the server */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the switch */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['fleetClientFiles'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		/** Give players the scripts and settings of the server, or stop */
+		put: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': {
+						on: boolean;
+					};
+				};
+			};
+			responses: {
+				/** @description the switch, and when switched on what players get and what is kept back */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['fleetClientFiles'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/play/{code}/files': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				code: string;
+			};
+			cookie?: never;
+		};
+		/** The scripts and settings of a server as a zip, for who may join it */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					code: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the zip */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/octet-stream': string;
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -11470,6 +12098,7 @@ export interface paths {
 					'application/json': {
 						/** Format: uuid */
 						plan_id: string;
+						yearly?: boolean;
 					};
 				};
 			};
@@ -12729,6 +13358,8 @@ export interface components {
 			country: string;
 			location: string;
 			may_join: boolean;
+			/** @description its scripts and settings come to players with its mods */
+			client_files: boolean;
 			/**
 			 * @description of a private server, where you stand: empty if you can ask to join it
 			 * @enum {unknown}
@@ -13082,6 +13713,14 @@ export interface components {
 			active: boolean;
 			price_cents: number;
 			period_months: number;
+			/** @description for twelve months; 0 is not sold by the year */
+			year_price_cents: number;
+			discount_percent: number;
+			/** Format: date-time */
+			discount_until: string | null;
+			/** @description price_cents with the discount that holds today */
+			sale_cents: number;
+			sale_year_cents: number;
 			usage?: {
 				[key: string]: number;
 			};
@@ -13094,6 +13733,12 @@ export interface components {
 			renews?: boolean;
 			/** @description whether plans can be paid for here */
 			payments?: boolean;
+		};
+		fleetClientFiles: {
+			on: boolean;
+			files: number;
+			/** @description look like they hold a secret, or are too large */
+			kept_back: string[];
 		};
 		fleetInvoice: {
 			/** Format: uuid */
@@ -13432,7 +14077,7 @@ export interface components {
 		};
 		preference: {
 			/** @enum {unknown} */
-			kind: 'new_version' | 'comment' | 'decision' | 'security' | 'revenue' | 'server';
+			kind: 'new_version' | 'comment' | 'decision' | 'security' | 'revenue' | 'server' | 'friend';
 			email: boolean;
 			inbox: boolean;
 		};

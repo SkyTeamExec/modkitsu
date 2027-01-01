@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -24,9 +25,10 @@ const (
 	kindSecurity = "security"
 	kindRevenue  = "revenue"
 	kindServer   = "server"
+	kindFriend   = "friend"
 )
 
-var kinds = []string{kindVersion, kindComment, kindDecision, kindSecurity, kindRevenue, kindServer}
+var kinds = []string{kindVersion, kindComment, kindDecision, kindSecurity, kindRevenue, kindServer, kindFriend}
 
 const pageSize = 500
 
@@ -105,6 +107,52 @@ func (n *notifier) onBlocked(ctx context.Context, tx pgx.Tx, e event.Envelope) e
 var decisions = map[string]string{
 	"approved": "was approved", "rejected": "was rejected", "returned": "needs changes before it can be published",
 	"hidden": "was hidden by moderators", "restored": "is visible again",
+}
+
+// onFriend tells who was asked, once for each who asks, however often they take it back and ask again.
+// Names stay with identity, so that deleting an account needs no search in the text here.
+func (n *notifier) onFriend(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
+	d, err := decode[struct {
+		FromID string `json:"from_id"`
+		ToID   string `json:"to_id"`
+	}](e)
+	if err != nil {
+		return err
+	}
+	// The link names who asks, so that the inbox can answer.
+	return n.tell(ctx, tx, notice{kindFriend, "friend:" + d.FromID, "Somebody asks to be your friend", "/friends?from=" + d.FromID}, []string{d.ToID})
+}
+
+// onAnswered takes the notice of a request away, once it was accepted, declined or taken back.
+func (n *notifier) onAnswered(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
+	d, err := decode[struct {
+		FromID string `json:"from_id"`
+		ToID   string `json:"to_id"`
+	}](e)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM deliveries WHERE user_id = $1 AND dedup_key = $2", d.ToID, "friend:"+d.FromID); err != nil {
+		return err
+	}
+	return announce(ctx, tx, topicsOf("user", []string{d.ToID})...)
+}
+
+// onInvited tells somebody that a friend wants to play. community sends it for friends only.
+func (n *notifier) onInvited(ctx context.Context, tx pgx.Tx, e event.Envelope) error {
+	d, err := decode[struct {
+		ToID string `json:"to_id"`
+		Kind string `json:"kind"`
+		Code string `json:"code"`
+	}](e)
+	if err != nil {
+		return err
+	}
+	news := notice{kindFriend, "event:" + e.ID.String(), "A friend invites you to their server", "/play/" + url.PathEscape(d.Code)}
+	if d.Kind == "world" {
+		news.message, news.link = "A friend invites you into their world", "/friends?world="+url.QueryEscape(d.Code)
+	}
+	return n.tell(ctx, tx, news, []string{d.ToID})
 }
 
 // onDecision tells the project's team what moderation decided.

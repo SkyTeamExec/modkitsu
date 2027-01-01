@@ -25,6 +25,9 @@ var migrations embed.FS
 
 const (
 	commentCreated = "community.comment.created.v1"
+	friendAsked    = "community.friend.asked.v1"
+	friendAnswered = "community.friend.answered.v1"
+	friendInvited  = "community.friend.invited.v1"
 	projectDeleted = "catalog.project.deleted.v1"
 )
 
@@ -80,7 +83,7 @@ func newService(s settings) (service.Service, error) {
 	return service.Service{
 		Name:       "community",
 		Migrations: migrations,
-		Publishes:  []string{commentCreated},
+		Publishes:  []string{commentCreated, friendAsked, friendAnswered, friendInvited},
 		Consumes:   map[string]event.Handler{event.UserDeleted: event.Erase(eraseUser), projectDeleted: onProjectDeleted},
 		Routes: func(mux *http.ServeMux, pool *pgxpool.Pool) {
 			(&api{pool: pool, catalog: catalog, limiter: m.Limiter}).register(mux, m)

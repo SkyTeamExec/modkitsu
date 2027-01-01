@@ -8,6 +8,7 @@ import {
 	type Kind,
 	type Lease,
 	type Me,
+	type Saved,
 	type Newer,
 	type Players,
 	type At,
@@ -19,7 +20,7 @@ import { untrack } from 'svelte';
 import { hear } from '#web/lib/live.ts';
 import { toast } from '#web/lib/toast.svelte.ts';
 import { open, type SiteView } from './kit/pages.svelte.ts';
-import { aboutLease, invited, linked, playing, type Sample } from './words.ts';
+import { aboutLease, invited, invitedWorld, linked, playing, type Sample } from './words.ts';
 
 export type View =
 	| { page: 'home' | 'friends' | 'skins' | 'settings' }
@@ -57,6 +58,10 @@ export const app = $state({
 	/** Until when ModKitsu signed for the offline name. */
 	lease: null as Lease | null,
 	me: undefined as Me | null | undefined,
+	/** Every ModKitsu account signed in here. */
+	accounts: [] as Saved[],
+	/** Of a world that a link led to; the dialog to join it is open while there is one. */
+	joinCode: '',
 	unread: 0,
 	/** The site wants a code before it shows what is one's own. */
 	owesCode: false,
@@ -84,7 +89,10 @@ export const go = (next: View) => void (free() && show(next));
 /** As `go`, for who has asked already. */
 export function show(next: View) {
 	// From the sidebar one starts anew; there is nothing to go back to.
-	if (['home', 'skins', 'settings'].includes(next.page) || (next.page === 'discover' && !next.into))
+	if (
+		['home', 'friends', 'skins', 'settings'].includes(next.page) ||
+		(next.page === 'discover' && !next.into)
+	)
 		app.views = [next];
 	else app.views.push(next);
 }
@@ -201,6 +209,8 @@ async function look() {
 		if (now.crash) app.crash = now.crash;
 		const server = now.link && invited(now.link);
 		if (server) void open(server);
+		const world = now.link && invitedWorld(now.link);
+		if (world) app.joinCode = world;
 		const shortcut = now.link && playing(now.link);
 		// Only a shortcut that the launcher made knows the key: a page of the web cannot start a game.
 		if (shortcut && (await api.mayPlay(shortcut))) {
@@ -269,9 +279,13 @@ export async function start() {
 		}),
 		lookAtLease(),
 		// Without a connection nobody is signed in to the site, and all else works.
-		api.me().then(
-			(me) => (app.me = me),
-			() => (app.me = null)
-		)
+		lookAtAccounts()
 	]);
+}
+
+/** Who is signed in to ModKitsu, the one in use and those who wait. */
+export async function lookAtAccounts() {
+	// Without a connection nobody is signed in to the site, and all else works.
+	app.me = await api.me().catch(() => null);
+	app.accounts = await api.modkitsuAccounts().catch(() => []);
 }

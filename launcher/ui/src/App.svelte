@@ -19,6 +19,7 @@
 	import Confirm from './Confirm.svelte';
 	import Discover from './Discover.svelte';
 	import Friends from './Friends.svelte';
+	import JoinWorld from './JoinWorld.svelte';
 	import { find } from './find.ts';
 	import Home from './Home.svelte';
 	import InstancePage from './InstancePage.svelte';
@@ -155,6 +156,11 @@
 <Agree />
 {#if waiting() || loads.now}<Waits />{/if}
 <Walker />
+{#if app.joinCode}
+	{#key app.joinCode}
+		<JoinWorld bind:open={() => !!app.joinCode, (open) => open || (app.joinCode = '')} given={app.joinCode} />
+	{/key}
+{/if}
 <Bar>
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div class="quick" onclick={leave}><Quick pages={quick} {find} /></div>

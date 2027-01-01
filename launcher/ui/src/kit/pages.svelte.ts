@@ -1,7 +1,7 @@
 // The pages of web/ that are about one's own things, run here as they are: their loaders and actions ask
 // the API through bridge.ts, and Site.svelte shows them. So they are written once and look the same.
 import { api } from '../api.ts';
-import { act, app, free, show, view } from '../state.svelte.ts';
+import { act, app, free, lookAtAccounts, show, view } from '../state.svelte.ts';
 import { inside } from '../words.ts';
 import { Failure, HttpError, Redirect, type Data, type File, type RequestEvent } from './kit.ts';
 import { above, actionOf, router } from './routes.ts';
@@ -306,11 +306,22 @@ export async function applyAction(result: ActionResult) {
 export const enter = () =>
 	act('site', async () => {
 		app.me = await api.modkitsuSignIn();
-		await settle();
-		const now = view();
-		if (app.owesCode) enterCode();
-		else if (now.page === 'site') await fill(now);
+		await turned();
 	});
+/** Makes another account that is signed in here the one in use. */
+export const switchTo = (id: string) =>
+	act('site', async () => {
+		await api.modkitsuSwitch({ id });
+		await turned();
+	});
+/** Shows the page anew, as whoever is in use now. */
+async function turned() {
+	await lookAtAccounts();
+	await settle();
+	const now = view();
+	if (app.owesCode) enterCode();
+	else if (now.page === 'site') await fill(now);
+}
 export function enterCode() {
 	const now = view();
 	const next = now.page === 'site' ? now.url : '';
@@ -319,5 +330,7 @@ export function enterCode() {
 export async function leaveSite() {
 	app.me = null;
 	await api.modkitsuSignOut();
+	// The next who waits takes over.
+	await lookAtAccounts();
 	await settle();
 }

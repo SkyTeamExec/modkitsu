@@ -369,3 +369,56 @@ async fn news_come_over_a_websocket() {
     assert_eq!(live.next().await.unwrap(), Heard::End(1012));
     serving.await.unwrap();
 }
+
+#[tokio::test]
+async fn several_accounts_take_turns_and_share_one_list_of_friends() {
+    let (url, _) = serve(|r| {
+        let of_a = r.header("cookie") == Some("__Host-session=secret");
+        match r.path.as_str() {
+            "/v1/me/friends" if of_a => ok(r#"{"items":[
+                {"user_id":"x","state":"asked","online":false,"playing":"","code":""}]}"#),
+            "/v1/me/friends" => ok(r#"{"items":[
+                {"user_id":"x","state":"friend","online":true,"playing":"Caves","code":"c"},
+                {"user_id":"y","state":"asks","online":false,"playing":"","code":""}]}"#),
+            "/v1/users/x" => ok(r#"{"id":"x","username":"maple"}"#),
+            "/v1/users/y" => ok(r#"{"id":"y","username":"rowan"}"#),
+            _ => status(404),
+        }
+    })
+    .await;
+    let site = signed_in(url, true).await;
+    site.secrets.set("modkitsu-me", r#"{"id":"a","username":"amy"}"#);
+    site.secrets.set("modkitsu-others", "b");
+    site.secrets.set(
+        "modkitsu:b",
+        r#"{"token":"other","session":"second","me":{"id":"b","username":"ben"}}"#,
+    );
+
+    let friends = site.friends().await.unwrap();
+    let seen: Vec<_> = friends
+        .iter()
+        .map(|f| (f.name.as_str(), f.state.as_str(), f.via.as_str(), f.online))
+        .collect();
+    assert_eq!(
+        seen,
+        [("maple", "friend", "b", true), ("rowan", "asks", "b", false)]
+    );
+
+    let names = |site: &ModKitsu| {
+        let all = site.accounts();
+        all.iter()
+            .map(|a| (a.me.username.clone(), a.active))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&site), [("amy".into(), true), ("ben".into(), false)]);
+    site.switch("b").unwrap();
+    assert_eq!(names(&site), [("ben".into(), true), ("amy".into(), false)]);
+    assert_eq!(site.account().as_deref(), Some("b"));
+    assert!(site.switch("nobody").is_err());
+
+    // Who signs out makes room for the next.
+    let _ = site.sign_out().await;
+    assert_eq!(names(&site), [("amy".into(), true)]);
+    assert_eq!(site.secrets.get("modkitsu-session").as_deref(), Some("secret"));
+    assert_eq!(site.secrets.get("modkitsu:b"), None);
+}

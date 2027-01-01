@@ -12,14 +12,14 @@ use std::{
 
 use modkitsu_core::{
     self as core,
-    auth::{Account, Accounts, Worn},
+    auth::{Account, Accounts, GameFriend, Worn},
     content::{Found, Kind, Project, Query, Release, Source, Tag, Update},
     download::{self, File, Progress, small},
     instance::{Dropped, Instance, Options, Pack, World, split},
     launch::{AuthMode, Join, Launch, LaunchAuth, Play, explain},
     loader::{self, Build, Loader},
     meta::{Platform, Shared},
-    modkitsu::{Answered, Asked, Friend, Heard, Lines, Me, Skin},
+    modkitsu::{self, Answered, Asked, Friend, Heard, Lines, Me, Saved, Skin},
     offline::Status as LeaseStatus,
     pack,
     relay::{self, Door},
@@ -33,6 +33,7 @@ use tauri::{
     ipc::{Channel, InvokeBody, Request, Response},
 };
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::{Notify, watch};
 
@@ -78,6 +79,9 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         world_join,
         friends,
         befriend,
+        invite_friend,
+        my_world,
+        game_friends,
         unfriend,
         here::share,
         here::unshare,
@@ -130,6 +134,8 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         me,
         modkitsu_sign_in,
         modkitsu_sign_out,
+        modkitsu_accounts,
+        modkitsu_switch,
         ask,
         send_file,
         console,
@@ -282,10 +288,60 @@ async fn appear(launcher: &Launcher, changed: bool) {
 /// Once a minute, for as long as the launcher runs.
 pub async fn keep_appearing(app: AppHandle) {
     let mut minute = tokio::time::interval(std::time::Duration::from_secs(60));
+    let mut worlds = None;
     loop {
         minute.tick().await;
         appear(&app.state(), false).await;
+        announce_worlds(&app, &mut worlds).await;
     }
+}
+
+/// Says on the desktop that a friend opened a world. `seen` is None until the first look, so that
+/// starting the launcher announces nothing.
+async fn announce_worlds(app: &AppHandle, seen: &mut Option<HashSet<String>>) {
+    let launcher: Of = app.state();
+    if !lock(&launcher.settings).notify || !launcher.modkitsu.signed_in() {
+        *seen = None;
+        return;
+    }
+    let Ok(friends) = launcher.modkitsu.friend_list().await else {
+        return;
+    };
+    let first = seen.is_none();
+    for friend in modkitsu::opened(seen.get_or_insert_default(), &friends) {
+        if first {
+            continue;
+        }
+        let name = match friend.nickname.is_empty() {
+            true => launcher.modkitsu.user(&friend.user_id).await.map(|u| u.1),
+            false => Ok(friend.nickname.clone()),
+        };
+        let name = name.unwrap_or_else(|_| "A friend".into());
+        let _ = app
+            .notification()
+            .builder()
+            .title(format!("{name} opened a world"))
+            .body("Join it from Friends in ModKitsu.")
+            .show();
+    }
+}
+
+/// The code of the world that is open for friends, if one is.
+#[tauri::command]
+fn my_world(launcher: Of) -> Option<String> {
+    let games = lock(&launcher.games);
+    let hosted = games.values().filter_map(|g| g.hosted.as_ref());
+    let mut open = hosted.filter(|h| !h.task.inner().is_finished());
+    open.next().map(|h| h.code.clone())
+}
+
+#[tauri::command]
+async fn invite_friend(launcher: Of<'_>, id: String, via: Option<String>) -> Answer<()> {
+    let Some(code) = my_world(launcher.clone()) else {
+        return Err(Problem("Open your world to friends first.".into()));
+    };
+    let via = via.unwrap_or_default();
+    Ok(launcher.modkitsu.invite(&id, &via, &code).await?)
 }
 
 #[tauri::command]
@@ -294,13 +350,20 @@ async fn friends(launcher: Of<'_>) -> Answer<Vec<Friend>> {
 }
 
 #[tauri::command]
-async fn befriend(launcher: Of<'_>, name: String) -> Answer<()> {
-    Ok(launcher.modkitsu.befriend(&name).await?)
+async fn game_friends(launcher: Of<'_>) -> Answer<Vec<GameFriend>> {
+    Ok(launcher.auth.friends().await?)
 }
 
 #[tauri::command]
-async fn unfriend(launcher: Of<'_>, id: String) -> Answer<()> {
-    Ok(launcher.modkitsu.unfriend(&id).await?)
+async fn befriend(launcher: Of<'_>, name: String, via: Option<String>) -> Answer<()> {
+    let via = via.unwrap_or_default();
+    Ok(launcher.modkitsu.befriend(&name, &via).await?)
+}
+
+#[tauri::command]
+async fn unfriend(launcher: Of<'_>, id: String, via: Option<String>) -> Answer<()> {
+    let via = via.unwrap_or_default();
+    Ok(launcher.modkitsu.unfriend(&id, &via).await?)
 }
 
 #[derive(Serialize)]
@@ -1300,6 +1363,22 @@ async fn skin_picture(launcher: Of<'_>, url: String) -> Answer<Response> {
 #[tauri::command]
 async fn me(launcher: Of<'_>) -> Answer<Option<Me>> {
     Ok(launcher.modkitsu.me().await?)
+}
+
+#[tauri::command]
+fn modkitsu_accounts(launcher: Of) -> Vec<Saved> {
+    launcher.modkitsu.accounts()
+}
+
+#[tauri::command]
+async fn modkitsu_switch(launcher: Of<'_>, id: String) -> Answer<()> {
+    // The one before is no longer here for its friends.
+    if launcher.modkitsu.signed_in() {
+        let _ = launcher.modkitsu.appear(None).await;
+    }
+    launcher.modkitsu.switch(&id)?;
+    appear(&launcher, false).await;
+    Ok(())
 }
 
 #[tauri::command]

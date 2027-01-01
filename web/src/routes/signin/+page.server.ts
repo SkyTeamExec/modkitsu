@@ -35,6 +35,8 @@ export const actions = {
 				forwardSession(ended, event.cookies);
 			} else if (response.status !== 401) failed(response.status);
 		}
-		redirect(303, '/');
+		// From "use another account": back to where one was, after signing in as somebody else.
+		const next = event.url.searchParams.get('next');
+		redirect(303, next ? `/signin?next=${encodeURIComponent(destination(next))}` : '/');
 	}
 };

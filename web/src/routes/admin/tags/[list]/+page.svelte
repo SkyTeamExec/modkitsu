@@ -125,7 +125,7 @@
 								<Icon name="edit" /><span class="visually-hidden">Edit {tag.name}</span>
 							</a>
 							<button
-								class="quiet"
+								class="quiet danger"
 								name="id"
 								value={tag.id}
 								data-tip="Delete"

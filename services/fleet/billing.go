@@ -68,6 +68,12 @@ func (a *api) myInvoices(w http.ResponseWriter, r *http.Request) error {
 		func(i invoice) uuid.UUID { return i.ID }, caller(r).UserID)(w, r)
 }
 
+// forYear is the plan as it is sold by the year.
+func (p plan) forYear() plan {
+	p.PriceCents, p.SaleCents, p.PeriodMonths = p.YearPriceCents, p.SaleYearCents, 12
+	return p
+}
+
 // makeInvoice replaces the open invoice of user, if any.
 func makeInvoice(ctx context.Context, tx pgx.Tx, user uuid.UUID, p plan, due time.Time) (id uuid.UUID, err error) {
 	if id, err = uuid.NewV7(); err != nil {
@@ -77,7 +83,7 @@ func makeInvoice(ctx context.Context, tx pgx.Tx, user uuid.UUID, p plan, due tim
 		return id, err
 	}
 	_, err = tx.Exec(ctx, "INSERT INTO invoices (id, user_id, plan_id, cents, period_months, due_at) VALUES ($1, $2, $3, $4, $5, $6)",
-		id, user, p.ID, p.PriceCents, p.PeriodMonths, due)
+		id, user, p.ID, p.SaleCents, p.PeriodMonths, due)
 	return id, err
 }
 
@@ -88,6 +94,7 @@ func (a *api) subscribe(w http.ResponseWriter, r *http.Request) error {
 	}
 	in, ok := httpx.DecodeJSON[struct {
 		PlanID uuid.UUID `json:"plan_id"`
+		Yearly bool      `json:"yearly"`
 	}](w, r)
 	if !ok {
 		return nil
@@ -108,6 +115,12 @@ func (a *api) subscribe(w http.ResponseWriter, r *http.Request) error {
 		}
 		if err != nil {
 			return err
+		}
+		if in.Yearly {
+			if p.YearPriceCents == 0 {
+				return httpx.Invalid("invalid_period", "this plan is not sold by the year")
+			}
+			p = p.forYear()
 		}
 		var forever, same bool
 		var ends time.Time
@@ -130,7 +143,7 @@ func (a *api) subscribe(w http.ResponseWriter, r *http.Request) error {
 		if out, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[invoice]); err != nil {
 			return err
 		}
-		return audit(ctx, tx, me, "plan.order", id, map[string]any{"plan_id": p.ID, "cents": p.PriceCents})
+		return audit(ctx, tx, me, "plan.order", id, map[string]any{"plan_id": p.ID, "cents": p.SaleCents})
 	})
 	if err != nil {
 		return err
@@ -425,7 +438,8 @@ func (a *api) bill(ctx context.Context) error {
 		rows, _ := a.pool.Query(ctx, `SELECT u.user_id, u.expires_at, u.renews, `+planColumns+` FROM user_plans u JOIN plans p ON p.id = u.plan_id
 			WHERE u.told < $3 AND `+step.when+` AND $1::interval IS NOT NULL AND $2::interval IS NOT NULL ORDER BY u.expires_at LIMIT 500`, noticeAhead, grace, step.told)
 		found, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (d due, err error) {
-			return d, row.Scan(&d.User, &d.Ends, &d.Renews, &d.ID, &d.Name, &d.Description, &d.Limits, &d.Default, &d.Active, &d.PriceCents, &d.PeriodMonths)
+			return d, row.Scan(&d.User, &d.Ends, &d.Renews, &d.ID, &d.Name, &d.Description, &d.Limits, &d.Default, &d.Active, &d.PriceCents, &d.PeriodMonths,
+				&d.YearPriceCents, &d.DiscountPercent, &d.DiscountUntil, &d.SaleCents, &d.SaleYearCents)
 		})
 		if err != nil {
 			return err
@@ -442,7 +456,17 @@ func (a *api) bill(ctx context.Context) error {
 				}
 				if step.told == 1 && d.Renews {
 					if a.paypal != nil && d.Active && d.PriceCents > 0 {
-						_, err = makeInvoice(ctx, tx, d.User, d.plan, d.Ends)
+						next := d.plan
+						// Whoever paid a year goes on by the year, while the plan is sold so.
+						var year bool
+						if err := tx.QueryRow(ctx, `SELECT coalesce((SELECT period_months = 12 FROM invoices
+							WHERE user_id = $1 AND plan_id = $2 AND status = 'paid' ORDER BY paid_at DESC LIMIT 1), false)`, d.User, d.ID).Scan(&year); err != nil {
+							return err
+						}
+						if year && d.YearPriceCents > 0 {
+							next = d.forYear()
+						}
+						_, err = makeInvoice(ctx, tx, d.User, next, d.Ends)
 					} else {
 						_, err = tx.Exec(ctx, "UPDATE user_plans SET renews = false WHERE user_id = $1", d.User)
 					}

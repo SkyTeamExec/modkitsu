@@ -36,7 +36,9 @@
 					<button class="primary" formaction="?/accept">
 						Accept<span class="visually-hidden"> {o.name}</span>
 					</button>
-					<button formaction="?/leave">Decline<span class="visually-hidden"> {o.name}</span></button>
+					<button class="danger" formaction="?/leave">
+						Decline<span class="visually-hidden"> {o.name}</span>
+					</button>
 				</form>
 			{/each}
 		</section>
@@ -58,6 +60,7 @@
 						{/if}
 						<form method="POST" action="?/leave" {@attach enhance(submit(`You left ${o.name}`))}>
 							<button
+								class="danger"
 								name="id"
 								value={o.id}
 								data-confirm="Leave {o.name}? You lose your role in its projects."

@@ -31,7 +31,7 @@
 							<span class="muted">Asked {formatAgo(r.created_at)}</span>
 						</div>
 						{#if data.twoFactor}
-							<button onclick={() => answer(r.user_id, name, false)}>
+							<button class="danger" onclick={() => answer(r.user_id, name, false)}>
 								Decline<span class="visually-hidden"> {name}</span>
 							</button>
 							<button class="primary" onclick={() => answer(r.user_id, name, true)}>

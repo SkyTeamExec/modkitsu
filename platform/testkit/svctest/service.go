@@ -58,6 +58,9 @@ func Service(t *testing.T, def service.Service) Running {
 	done := make(chan error, 1)
 	go func() { done <- service.Serve(ctx, cfg, ln, def) }()
 	t.Cleanup(func() {
+		// A connection the client dialled and never used counts as busy for 5 seconds, which is the
+		// whole time a service gets to stop.
+		http.DefaultClient.CloseIdleConnections()
 		cancel()
 		select {
 		case err := <-done:

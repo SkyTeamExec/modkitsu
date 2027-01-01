@@ -3046,6 +3046,13 @@ paths:
       responses:
         "204": {description: removed}
         default: {$ref: "#/components/responses/problem"}
+  /v1/status:
+    get:
+      summary: Whether each relay is up, for the status page
+      security: []
+      responses:
+        "200": {description: relays, content: {application/json: {schema: {type: object, required: [relays], properties: {relays: {type: array, items: {type: object, required: [country, online], properties: {country: {type: string}, online: {type: boolean}}}}}}}}}
+        default: {$ref: "#/components/responses/problem"}
   /v1/loaders:
     get:
       summary: Server software that can be installed

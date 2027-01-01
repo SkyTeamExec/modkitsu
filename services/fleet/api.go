@@ -109,6 +109,7 @@ func (a *api) routes() []route {
 		{"POST /v1/servers/{id}/page/code", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.recodePage},
 		{"PUT /v1/servers/{id}/pictures/{kind}", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.putPicture},
 		{"DELETE /v1/servers/{id}/pictures/{kind}", user, a.deletePicture},
+		{"GET /v1/status", nil, a.status},
 		{"GET /v1/play", nil, a.listPlayable},
 		{"GET /v1/play/{code}", nil, a.getPlayable},
 		{"POST /v1/play/{code}/request", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.askToJoin},

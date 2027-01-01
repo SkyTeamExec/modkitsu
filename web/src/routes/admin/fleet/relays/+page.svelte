@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { refreshAll } from '$app/navigation';
+	import { refreshAll, replaceState } from '$app/navigation';
+	import { page } from '$app/state';
 	import Copy from '#lib/components/Copy.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
@@ -17,7 +18,7 @@
 	import { millis, send, watch, whereabouts } from '#lib/fleet.ts';
 	import { COUNTRIES } from '#lib/payouts.ts';
 	import { setup } from '#lib/relay.ts';
-	import { matching } from '#lib/relays.ts';
+	import { matching, ordered } from '#lib/relays.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 
 	let { data } = $props();
@@ -27,10 +28,32 @@
 	let fresh = $derived(data.relays.find((r) => r.id === added));
 	let chosen = $state<string | null>(null);
 	let online = $derived(data.relays.filter((r) => r.online));
-	let words = $state('');
-	let which = $state<'all' | 'online' | 'offline'>('all');
+	// Kept in the address, so that a reload or a link shows the same.
+	const asked = page.url.searchParams;
+	let words = $state(asked.get('q') ?? '');
+	let which = $state((asked.get('state') ?? 'all') as 'all' | 'online' | 'offline');
+	let sorted = $state({ by: asked.get('sort') ?? 'Name', down: asked.has('down') });
+	let wanted = $state(Number(asked.get('page')) || 1);
+	const sort = (by: string) => ((sorted = { by, down: sorted.by === by && !sorted.down }), (wanted = 1));
+	const PER = 20;
 	/** Of the list and the table; the globe keeps all. */
 	let found = $derived(matching(data.relays, words, which));
+	let pages = $derived(Math.max(1, Math.ceil(found.length / PER)));
+	let at = $derived(Math.min(Math.max(1, wanted), pages));
+	let shown = $derived(ordered(found, sorted.by, sorted.down).slice((at - 1) * PER, at * PER));
+	$effect(() => {
+		const kept: [string, string, boolean][] = [
+			['view', 'globe', data.globe],
+			['q', words, !!words],
+			['state', which, which !== 'all'],
+			['sort', sorted.by, sorted.by !== 'Name'],
+			['down', '', sorted.down],
+			['page', String(at), at > 1]
+		];
+		const query = new URLSearchParams(kept.filter(([, , keep]) => keep).map(([k, v]) => [k, v]));
+		const search = query.size ? `?${query}` : '';
+		if (search !== location.search) replaceState(`${location.pathname}${search}`, page.state);
+	});
 	/** One mark for each country, however many relays are there. */
 	let places = $derived(
 		[...new Set(data.relays.map((r) => r.country).filter(Boolean))].map((country) => {
@@ -92,6 +115,7 @@
 			aria-label="Search relays"
 			placeholder="Name, country or address"
 			bind:value={words}
+			oninput={() => (wanted = 1)}
 		/>
 		<Pills
 			label="Which relays"
@@ -188,7 +212,9 @@
 			'Nodes',
 			'Players'
 		]}
-		items={found}
+		items={shown}
+		{sorted}
+		onsort={sort}
 	>
 		{#snippet row(r)}
 			<td>
@@ -225,6 +251,13 @@
 			<td data-label="Players">{r.players}</td>
 		{/snippet}
 	</Table>
+	{#if pages > 1}
+		<nav class="paging" aria-label="Pages of relays">
+			<button type="button" disabled={at === 1} onclick={() => (wanted = at - 1)}>Previous</button>
+			<span class="muted">Page {at} of {pages}</span>
+			<button type="button" disabled={at === pages} onclick={() => (wanted = at + 1)}>Next</button>
+		</nav>
+	{/if}
 {:else}
 	<EmptyState title="No relay yet">
 		<p>Until there is one, players can only join servers with an open port.</p>
@@ -403,6 +436,12 @@
 		gap: 0.45rem;
 		font-size: var(--small);
 		font-weight: 400;
+	}
+	.paging {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 1rem;
 	}
 	.wide {
 		--dialog: 44rem;

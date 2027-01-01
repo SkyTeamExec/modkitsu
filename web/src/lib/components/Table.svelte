@@ -4,8 +4,18 @@
 		caption,
 		columns,
 		items,
-		row
-	}: { caption: string; columns: string[]; items: T[]; row: Snippet<[T]> } = $props();
+		row,
+		sorted,
+		onsort
+	}: {
+		caption: string;
+		columns: string[];
+		items: T[];
+		row: Snippet<[T]>;
+		/** With `onsort`, the headings sort. */
+		sorted?: { by: string; down: boolean };
+		onsort?: (column: string) => void;
+	} = $props();
 </script>
 
 <!-- Focusable, so that a wide table can be scrolled with the keyboard. `row` renders the cells. Where
@@ -16,7 +26,16 @@
 		<caption class="visually-hidden">{caption}</caption>
 		<thead>
 			<tr>
-				{#each columns as column (column)}<th scope="col">{column}</th>{/each}
+				{#each columns as column (column)}
+					{let on = $derived(sorted?.by === column)}
+					<th scope="col" aria-sort={on ? (sorted?.down ? 'descending' : 'ascending') : undefined}>
+						{#if onsort}
+							<button type="button" class="quiet sort" onclick={() => onsort(column)}>
+								{column}{#if on}<span aria-hidden="true">{sorted?.down ? ' ↓' : ' ↑'}</span>{/if}
+							</button>
+						{:else}{column}{/if}
+					</th>
+				{/each}
 			</tr>
 		</thead>
 		<tbody>
@@ -52,6 +71,12 @@
 		font-size: var(--small);
 		font-weight: 500;
 		white-space: nowrap;
+	}
+	.sort {
+		min-height: 2rem;
+		padding: 0;
+		color: inherit;
+		font: inherit;
 	}
 	tbody tr {
 		border-top: 1px solid var(--line);

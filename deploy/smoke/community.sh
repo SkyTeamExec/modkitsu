@@ -14,6 +14,8 @@ expect() {
 
 expect 401 "$base/v1/me/follows"
 expect 401 "$base/v1/me/logs"
+expect 401 "$base/v1/me/shared-instances"
+expect 404 "$base/v1/shared-instances/00000000"
 expect 404 "$base/v1/logs/00000000-0000-0000-0000-000000000000"
 # Answered by community from catalog, so both are up.
 expect 404 "$base/v1/projects/00000000-0000-0000-0000-000000000000/comments"

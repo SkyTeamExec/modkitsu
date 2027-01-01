@@ -1870,6 +1870,83 @@ paths:
             application/json:
               schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {$ref: "#/components/schemas/sharedLog"}}}}
         default: {$ref: "#/components/responses/problem"}
+  /v1/shared-instances:
+    post:
+      summary: Share what an instance of the launcher is made of, under a short code
+      description: Names projects of the sites and keeps options.txt; no file is uploaded.
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/sharedInput"}
+      responses:
+        "201":
+          description: "shared"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/sharedInstance"}
+        "409": {description: "the account shares 50 already"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/shared-instances/{code}:
+    parameters:
+      - {name: code, in: path, required: true, schema: {type: string}}
+    get:
+      summary: A shared instance, for whoever has its code; mine says whether the caller shared it
+      security: [{}, {session: []}]
+      responses:
+        "200":
+          description: "ok"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/sharedInstance"
+                  - $ref: "#/components/schemas/sharedContent"
+                  - {type: object, required: [options, mine], properties: {options: {type: string}, mine: {type: boolean}}}
+        "404": {description: "no such instance"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/shared-instances/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Say anew what a shared instance is made of; its revision goes up
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/sharedInput"}
+      responses:
+        "200":
+          description: "changed"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/sharedInstance"}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Stop sharing an instance
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "no longer shared"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/shared-instances:
+    get:
+      summary: The instances that the caller shares, the last changed first
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "all of them; a person has at most 50"
+          content:
+            application/json:
+              schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {$ref: "#/components/schemas/sharedInstance"}}}}
+        default: {$ref: "#/components/responses/problem"}
   /v1/followers:
     get:
       summary: How many people follow each of up to 100 projects; 0 for one that does not exist
@@ -3917,6 +3994,49 @@ components:
         has_project: {type: boolean, description: only in a list that was asked with project}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
+    sharedInstance:
+      type: object
+      required: [id, code, name, game, loader, revision, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        code: {type: string}
+        name: {type: string}
+        game: {type: string}
+        loader: {type: string, enum: [vanilla, fabric, quilt, neoforge, forge]}
+        revision: {type: integer}
+        updated_at: {type: string, format: date-time}
+    sharedContent:
+      type: object
+      required: [items, missing]
+      properties:
+        items:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [kind, source, project, release, title, on]
+            properties:
+              kind: {type: string, enum: [mod, resourcepack, shader]}
+              source: {type: string, enum: [modkitsu, modrinth, curseforge]}
+              project: {type: string}
+              release: {type: string}
+              title: {type: string, maxLength: 200}
+              "on": {type: boolean}
+        missing:
+          type: array
+          maxItems: 500
+          items: {type: string}
+          description: files of the person's own that no site has
+    sharedInput:
+      allOf:
+        - $ref: "#/components/schemas/sharedContent"
+        - type: object
+          required: [name, game, loader]
+          properties:
+            name: {type: string, maxLength: 80}
+            game: {type: string, maxLength: 40}
+            loader: {type: string, enum: [vanilla, fabric, quilt, neoforge, forge]}
+            options: {type: string, description: "options.txt, at most 64 KiB"}
     sharedLog:
       type: object
       required: [id, title, created_at, expires_at]

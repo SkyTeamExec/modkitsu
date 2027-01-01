@@ -62,6 +62,20 @@ export type Item = {
 /** A search for the mod that breaks the game, as in core/src/local.rs. */
 export type Bisect = { suspects: string[]; trying: string[]; found: string | null };
 export type Screenshot = { name: string; taken: number };
+/** A shared instance, as core/src/share.rs reads it. */
+export type Shared = {
+	id: string;
+	code: string;
+	name: string;
+	game: string;
+	loader: Loader;
+	revision: number;
+};
+export type Offer = {
+	entry: Shared;
+	contents: { options: string; items: { title: string }[]; missing: string[] };
+	mine: boolean;
+};
 export type Instance = {
 	id: string;
 	name: string;
@@ -81,6 +95,8 @@ export type Instance = {
 	played_seconds: number;
 	items: Item[];
 	group: string;
+	/** The shared instance it was copied from, or is shared as. */
+	share: { id: string; code: string; revision: number; mine: boolean } | null;
 	gamemode: boolean;
 	mangohud: boolean;
 	pack: {
@@ -286,6 +302,12 @@ export const api = {
 	shortcut: ask<string, One>('shortcut'),
 	/** Whether the key of a link to play is that of the instance. */
 	mayPlay: ask<boolean, One & { key: string }>('may_play'),
+	share: ask<Instance, One>('share'),
+	unshare: ask<Instance, One>('unshare'),
+	myShared: ask<Shared[]>('my_shared'),
+	shared: ask<Offer, { code: string }>('shared'),
+	/** Makes an instance of a code, or brings one that was made of it up to date. */
+	adopt: ask<Instance, { code: string; into?: string }>('adopt'),
 	updates: ask<Update[], One>('updates'),
 	update: ask<Instance, One & { files?: string[] }>('update'),
 	search: remember(ask<Found, { query: Query }>('search')),

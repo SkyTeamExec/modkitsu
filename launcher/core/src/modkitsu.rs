@@ -15,7 +15,8 @@ use tokio_tungstenite::{
     },
 };
 
-use crate::{Error, Result, loopback::Loopback, offline::Lease, relay::Ticket, said, secrets::Secrets};
+use crate::{
+    share::{Contents, Entry},Error, Result, loopback::Loopback, offline::Lease, relay::Ticket, said, secrets::Secrets};
 
 const TOKEN: &str = "modkitsu";
 /// What tokens may not do, such as changing the nickname, needs a session as in a browser.
@@ -633,6 +634,69 @@ impl ModKitsu {
             .post(self.url("/v1/me/offline-lease"))
             .json(&json!({"nonce": nonce}));
         Ok(self.send(request).await?.json().await?)
+    }
+
+    /// A shared instance, for whoever has its code. Asked as somebody who is signed in where one is,
+    /// so that it is known to be theirs.
+    pub async fn shared(&self, code: &str) -> Result<(Entry, Contents, bool)> {
+        if !name(code) {
+            return said("This is no code of a shared instance.");
+        }
+        let url = Url::parse(&self.url(&format!("/v1/shared-instances/{code}")))
+            .map_err(|e| Error::Said(e.to_string()))?;
+        let answer = self.as_page(Method::GET, url).await?;
+        let answer = answer.timeout(Duration::from_secs(30)).send().await?;
+        if answer.status() == StatusCode::NOT_FOUND {
+            return said("Nothing is shared under this code.");
+        }
+        #[derive(Deserialize)]
+        struct Given {
+            #[serde(flatten)]
+            entry: Entry,
+            #[serde(flatten)]
+            contents: Contents,
+            mine: bool,
+        }
+        let given: Given = well(answer).await?.json().await?;
+        Ok((given.entry, given.contents, given.mine))
+    }
+
+    async fn of_shared(&self, method: Method, path: &str) -> Result<reqwest::RequestBuilder> {
+        let url = Url::parse(&self.url(path)).map_err(|e| Error::Said(e.to_string()))?;
+        Ok(self.as_page(method, url).await?.timeout(Duration::from_secs(30)))
+    }
+
+    /// Shares it under a code of its own, or says anew what the one with `id` is made of.
+    pub async fn share(&self, id: Option<&str>, what: &Contents) -> Result<Entry> {
+        let request = match id {
+            None => self.of_shared(Method::POST, "/v1/shared-instances").await?,
+            Some(id) if name(id) => {
+                self.of_shared(Method::PUT, &format!("/v1/shared-instances/{id}"))
+                    .await?
+            }
+            Some(_) => return said("This is no shared instance."),
+        };
+        Ok(well(request.json(what).send().await?).await?.json().await?)
+    }
+
+    pub async fn unshare(&self, id: &str) -> Result<()> {
+        if !name(id) {
+            return said("This is no shared instance.");
+        }
+        let request = self
+            .of_shared(Method::DELETE, &format!("/v1/shared-instances/{id}"))
+            .await?;
+        well(request.send().await?).await.map(drop)
+    }
+
+    pub async fn my_shared(&self) -> Result<Vec<Entry>> {
+        #[derive(Deserialize)]
+        struct List {
+            items: Vec<Entry>,
+        }
+        let request = self.of_shared(Method::GET, "/v1/me/shared-instances").await?;
+        let list: List = well(request.send().await?).await?.json().await?;
+        Ok(list.items)
     }
 
     pub async fn skins(&self) -> Result<Vec<Skin>> {

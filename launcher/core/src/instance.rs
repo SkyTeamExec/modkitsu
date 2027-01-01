@@ -100,6 +100,8 @@ pub struct Instance {
     pub mangohud: bool,
     /// Instances of one group stand together on Home; empty for none.
     pub group: String,
+    /// The shared instance it was copied from, or is shared as.
+    pub share: Option<crate::share::Link>,
     pub pack: Option<Pack>,
     /// The server that it is for.
     pub server: Option<Home>,

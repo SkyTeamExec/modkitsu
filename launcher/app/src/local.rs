@@ -1,12 +1,14 @@
 //! Commands for what is done with instances on this computer alone.
 
-use std::{fs, path::PathBuf};
+use std::{fs, path::PathBuf, sync::Arc};
 
 use modkitsu_core::{
     content::Kind,
+    download::Progress,
     instance::Instance,
     local::{self, Bisect, Screenshot},
     pack,
+    share::{Contents, Entry, Link},
 };
 use tauri::{AppHandle, Manager, State, ipc::Response};
 use tauri_plugin_dialog::DialogExt;
@@ -159,4 +161,93 @@ pub fn shortcut(app: AppHandle, launcher: Of, id: String) -> Answer<PathBuf> {
 #[tauri::command(async)]
 pub fn may_play(launcher: Of, id: String, key: String) -> bool {
     launcher.instances.play_key(&id).is_ok_and(|k| k == key)
+}
+
+// Shared with a code, or kept for other computers
+
+async fn publish(launcher: &Launcher, id: &str) -> Answer<Instance> {
+    let what = launcher.instances.gather(id)?;
+    let mut instance = launcher.instances.get(id)?;
+    let old = instance.share.as_ref().filter(|s| s.mine).map(|s| s.id.clone());
+    let entry = launcher.modkitsu.share(old.as_deref(), &what).await?;
+    instance.share = Some(Link {
+        id: entry.id,
+        code: entry.code,
+        revision: entry.revision,
+        mine: true,
+        files: instance
+            .items
+            .iter()
+            .filter(|i| i.source.is_some())
+            .map(|i| (i.kind, i.file.clone()))
+            .collect(),
+    });
+    launcher.instances.save(&instance)?;
+    Ok(instance)
+}
+
+/// Shares it, or brings what is shared up to date.
+#[tauri::command]
+pub async fn share(launcher: Of<'_>, id: String) -> Answer<Instance> {
+    publish(&launcher, &id).await
+}
+
+#[tauri::command]
+pub async fn unshare(launcher: Of<'_>, id: String) -> Answer<Instance> {
+    let mut instance = launcher.instances.get(&id)?;
+    if let Some(share) = instance.share.take() {
+        if share.mine {
+            launcher.modkitsu.unshare(&share.id).await?;
+        }
+        launcher.instances.save(&instance)?;
+    }
+    Ok(instance)
+}
+
+#[tauri::command]
+pub async fn my_shared(launcher: Of<'_>) -> Answer<Vec<Entry>> {
+    Ok(launcher.modkitsu.my_shared().await?)
+}
+
+/// What a code stands for, to be shown before anything is installed.
+#[derive(serde::Serialize)]
+pub struct Offer {
+    entry: Entry,
+    contents: Contents,
+    mine: bool,
+}
+
+#[tauri::command]
+pub async fn shared(launcher: Of<'_>, code: String) -> Answer<Offer> {
+    let (entry, contents, mine) = launcher.modkitsu.shared(code.trim()).await?;
+    Ok(Offer {
+        entry,
+        contents,
+        mine,
+    })
+}
+
+/// Makes an instance of a code, or brings one that was made of it up to date.
+#[tauri::command]
+pub async fn adopt(launcher: Of<'_>, code: String, into: Option<String>) -> Answer<Instance> {
+    if let Some(id) = &into {
+        launcher.idle(id)?;
+    }
+    let progress = Arc::<Progress>::default();
+    let work = async {
+        let (entry, contents, mine) = launcher.modkitsu.shared(code.trim()).await?;
+        let link = Link {
+            id: entry.id,
+            code: entry.code,
+            revision: entry.revision,
+            mine,
+            files: Vec::new(),
+        };
+        Ok(launcher
+            .instances
+            .adopt(&launcher.sites, &contents, link, into.as_deref(), &progress)
+            .await?)
+    };
+    let title = "Getting a shared instance".into();
+    launcher.job(title, into.as_deref(), &progress, work).await
 }

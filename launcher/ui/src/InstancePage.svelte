@@ -16,6 +16,7 @@
 	import PlayButton from './PlayButton.svelte';
 	import Restore from './Restore.svelte';
 	import Screenshots from './Screenshots.svelte';
+	import Share from './Share.svelte';
 	import { act, app, back, go, instanceOf, keep, reload } from './state.svelte.ts';
 	import Tabs from './Tabs.svelte';
 	import { duration, SITES, what } from './words.ts';
@@ -28,6 +29,25 @@
 	let deleting = $state(false);
 	let exporting = $state(false);
 	let restoring = $state(false);
+	let sharing = $state(false);
+	/** The owner of the code it was copied from changed it since. */
+	let news = $state(false);
+	let followed = $derived(instance?.share);
+	$effect(() => {
+		const from = followed;
+		news = false;
+		if (!from) return;
+		// Without a connection, or once it is no longer shared, there is nothing to say.
+		api.shared({ code: from.code }).then(
+			({ entry }) => (news = entry.revision > from.revision),
+			() => {}
+		);
+	});
+	const follow = () =>
+		act(`install ${id}`, async () => {
+			keep(await api.adopt({ code: followed!.code, into: id }));
+			toast('Up to date');
+		});
 	let search = $state<Search | null>(null);
 	$effect(() => void api.bisect({ id }).then((found) => (search = found)));
 	const halve = () =>
@@ -148,6 +168,14 @@
 					<button type="button" popovertarget="instance-more" popovertargetaction="hide" onclick={copy}>
 						<Icon name="copy" />Duplicate
 					</button>
+					<button
+						type="button"
+						popovertarget="instance-more"
+						popovertargetaction="hide"
+						onclick={() => (sharing = true)}
+					>
+						<Icon name="people" />Share with a code
+					</button>
 					<button type="button" popovertarget="instance-more" popovertargetaction="hide" onclick={shortcut}>
 						<Icon name="link" />Shortcut on the desktop
 					</button>
@@ -186,6 +214,19 @@
 				</div>
 			</div>
 		</header>
+		{#if news}
+			<section class="panel news" role="status">
+				<p>What it was copied from has changed.</p>
+				<button
+					type="button"
+					class="primary"
+					disabled={id in app.games || app.busy[`install ${id}`]}
+					onclick={follow}
+				>
+					Get the changes
+				</button>
+			</section>
+		{/if}
 		<Bisect {instance} bind:search />
 		<Tabs
 			label="Parts of this instance"
@@ -229,10 +270,19 @@
 		</p>
 	</Confirm>
 	<Restore {instance} bind:open={restoring} />
+	{#if sharing}<Share {instance} bind:open={sharing} />{/if}
 	{#if exporting}<Export {instance} bind:open={exporting} />{/if}
 {/if}
 
 <style>
+	.news {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding: 0.75rem 1rem;
+	}
 	header {
 		display: flex;
 		flex-wrap: wrap;

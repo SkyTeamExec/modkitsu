@@ -41,6 +41,7 @@ const instance = (id: string, more: Partial<Instance> = {}): Instance => ({
 	played_seconds: 0,
 	items: [],
 	group: '',
+	share: null,
 	gamemode: false,
 	mangohud: false,
 	pack: null,
@@ -351,6 +352,22 @@ mockIPC(async (command, args: any) => {
 			brush.fillRect(0, 110, 320, 70);
 			return (await canvas.convertToBlob()).arrayBuffer();
 		}
+		case 'share':
+			one().share = { id: 's', code: 'KJ7M2Q9P', revision: 1, mine: true };
+			return { ...one() };
+		case 'unshare':
+			one().share = null;
+			return { ...one() };
+		case 'my_shared':
+			return [{ id: 's', code: 'KJ7M2Q9P', name: 'Skyblock', game: '1.21.4', loader: 'fabric', revision: 2 }];
+		case 'shared':
+			return {
+				entry: { id: 's', code: args.code, name: 'Skyblock', game: '1.21.4', loader: 'fabric', revision: 2 },
+				contents: { options: '', items: [{ title: 'Sodium' }, { title: 'Lithium' }], missing: ['own.jar'] },
+				mine: false
+			};
+		case 'adopt':
+			return instances[0];
 		case 'updates':
 			return [
 				{

@@ -27,6 +27,7 @@ pub mod relay;
 pub mod secrets;
 pub mod server;
 pub mod settings;
+pub mod share;
 pub mod versions;
 
 #[derive(Debug, thiserror::Error)]

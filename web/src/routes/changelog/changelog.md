@@ -2,6 +2,15 @@
 
 ### Added
 
+- Bring instances over from Prism Launcher, MultiMC, CurseForge and GDLauncher.
+- Duplicate an instance, sort instances into groups, and make a shortcut on the desktop that starts one.
+- Keep a mod in its version, so that “Update all” leaves it alone.
+- The launcher keeps a restore point before mods are updated, and helps to find the mod that crashes the game by switching off half of them at a time.
+- A gallery of the screenshots of an instance.
+- The check of a log offers to add what is missing.
+- Your Discord profile can say that you play, and on Linux an instance can run with GameMode and MangoHud.
+- Share an instance with a short code. Whoever copied it is told when you send changes, and you find it on your other computers.
+- “Install” on the page of a project opens it in the launcher.
 - Drop files on the launcher: mods, resource packs, shaders and worlds on an instance, a modpack on Home, a picture on the options of an instance, and skins on Skins, also on the site. Each file goes where its content belongs.
 - The launcher finds out where a mod is from that was put into the folder by hand, on ModKitsu, Modrinth and CurseForge, so that it gets updates too.
 - Logs in the launcher have the colours of the server console, a search, filters for errors, warnings and info, and a check that says what went wrong and what to do.

@@ -5890,6 +5890,221 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/shared-instances': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Share what an instance of the launcher is made of, under a short code
+		 * @description Names projects of the sites and keeps options.txt; no file is uploaded.
+		 */
+		post: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path?: never;
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': components['schemas']['sharedInput'];
+				};
+			};
+			responses: {
+				/** @description shared */
+				201: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['sharedInstance'];
+					};
+				};
+				/** @description the account shares 50 already */
+				409: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/shared-instances/{code}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				code: string;
+			};
+			cookie?: never;
+		};
+		/** A shared instance, for whoever has its code; mine says whether the caller shared it */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					code: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description ok */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['sharedInstance'] &
+							components['schemas']['sharedContent'] & {
+								options: string;
+								mine: boolean;
+							};
+					};
+				};
+				/** @description no such instance */
+				404: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/shared-instances/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		/** Say anew what a shared instance is made of; its revision goes up */
+		put: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody: {
+				content: {
+					'application/json': components['schemas']['sharedInput'];
+				};
+			};
+			responses: {
+				/** @description changed */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': components['schemas']['sharedInstance'];
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		post?: never;
+		/** Stop sharing an instance */
+		delete: {
+			parameters: {
+				query?: never;
+				header: {
+					'X-CSRF-Token': components['parameters']['csrf'];
+				};
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description no longer shared */
+				204: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/me/shared-instances': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The instances that the caller shares, the last changed first */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path?: never;
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description all of them; a person has at most 50 */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							next_cursor: string | null;
+							items: components['schemas']['sharedInstance'][];
+						};
+					};
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/followers': {
 		parameters: {
 			query?: never;
@@ -12376,6 +12591,40 @@ export interface components {
 			created_at: string;
 			/** Format: date-time */
 			updated_at: string;
+		};
+		sharedInstance: {
+			/** Format: uuid */
+			id: string;
+			code: string;
+			name: string;
+			game: string;
+			/** @enum {string} */
+			loader: 'vanilla' | 'fabric' | 'quilt' | 'neoforge' | 'forge';
+			revision: number;
+			/** Format: date-time */
+			updated_at: string;
+		};
+		sharedContent: {
+			items: {
+				/** @enum {string} */
+				kind: 'mod' | 'resourcepack' | 'shader';
+				/** @enum {string} */
+				source: 'modkitsu' | 'modrinth' | 'curseforge';
+				project: string;
+				release: string;
+				title: string;
+				on: boolean;
+			}[];
+			/** @description files of the person's own that no site has */
+			missing: string[];
+		};
+		sharedInput: components['schemas']['sharedContent'] & {
+			name: string;
+			game: string;
+			/** @enum {string} */
+			loader: 'vanilla' | 'fabric' | 'quilt' | 'neoforge' | 'forge';
+			/** @description options.txt, at most 64 KiB */
+			options?: string;
 		};
 		sharedLog: {
 			/** Format: uuid */

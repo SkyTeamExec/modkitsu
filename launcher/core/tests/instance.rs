@@ -9,6 +9,7 @@ use modkitsu_core::{
     instance::{Dropped, Instance, Instances, split},
     loader::Loader,
     pack,
+    share::Link,
 };
 use serde_json::json;
 use sha1::Sha1;
@@ -113,6 +114,7 @@ fn site(r: &Request, at: &str) -> common::Answer {
             r#"{{"items":[{}]}}"#,
             version("lib-1", "lib", "fabric", "1.21.4", 1, "release", "")
         )),
+        "/modrinth/versions/lib-1" => ok(version("lib-1", "lib", "fabric", "1.21.4", 1, "release", "")),
         "/modrinth/versions/main-1" => ok(version("main-1", "main", "fabric", "1.21.4", 1, "release", "")),
         // Modrinth knows one by its sum, CurseForge another by its fingerprint.
         "/lookup" => {
@@ -575,4 +577,76 @@ fn files_and_words_of_the_person() {
         split(r#" -Da=1  "-Db=C:\My Mods" '' -Dc="x y"z "#),
         ["-Da=1", r"-Db=C:\My Mods", "", "-Dc=x yz"]
     );
+}
+
+#[tokio::test]
+async fn a_shared_instance_is_copied_and_follows_its_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let (sites, instances, progress) = (sites().await, Instances::new(dir.path()), Progress::default());
+    let from = instances.create(fabric("Theirs")).unwrap().id;
+    let plan = sites
+        .plan(
+            Source::Modrinth,
+            "main-slug",
+            Some("main-1"),
+            &instances.look(&from).unwrap(),
+        )
+        .await
+        .unwrap();
+    instances
+        .add(&sites.client, &from, plan, &progress)
+        .await
+        .unwrap();
+    let plan = sites
+        .plan(Source::Modrinth, "lib", None, &instances.look(&from).unwrap())
+        .await
+        .unwrap();
+    instances
+        .add(&sites.client, &from, plan, &progress)
+        .await
+        .unwrap();
+    fs::write(instances.game(&from).unwrap().join("mods/own.jar"), "own").unwrap();
+    fs::write(instances.game(&from).unwrap().join("options.txt"), "fov:1").unwrap();
+    instances.switch(&from, Kind::Mod, "lib-1.jar", false).unwrap();
+
+    let what = instances.gather(&from).unwrap();
+    assert_eq!(what.items.len(), 2);
+    assert_eq!(what.missing, ["own.jar"]);
+    assert_eq!(what.options, "fov:1");
+
+    let link = |revision| Link {
+        id: "i".into(),
+        code: "ABCD2345".into(),
+        revision,
+        mine: false,
+        files: Vec::new(),
+    };
+    let made = instances
+        .adopt(&sites, &what, link(1), None, &progress)
+        .await
+        .unwrap();
+    let files = |i: &Instance| i.items.iter().map(|i| (i.file.clone(), i.on)).collect::<Vec<_>>();
+    assert_eq!(made.name, "Theirs");
+    assert_eq!(
+        files(&made),
+        [("lib-1.jar".into(), false), ("main-1.jar".into(), true)]
+    );
+    let options = instances.game(&made.id).unwrap().join("options.txt");
+    assert_eq!(fs::read_to_string(&options).unwrap(), "fov:1");
+
+    // The owner drops one; what the person added and their settings stay theirs.
+    fs::write(instances.game(&made.id).unwrap().join("mods/mine.jar"), "mine").unwrap();
+    fs::write(&options, "fov:9").unwrap();
+    let mut next = what.clone();
+    next.items.retain(|i| i.project == "main");
+    let after = instances
+        .adopt(&sites, &next, link(2), Some(&made.id), &progress)
+        .await
+        .unwrap();
+    assert_eq!(
+        files(&after),
+        [("main-1.jar".into(), true), ("mine.jar".into(), true)]
+    );
+    assert_eq!(after.share.unwrap().revision, 2);
+    assert_eq!(fs::read_to_string(&options).unwrap(), "fov:9");
 }

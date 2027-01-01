@@ -9,10 +9,12 @@
 	import Create from './Create.svelte';
 	import Face from './Face.svelte';
 	import PlayButton from './PlayButton.svelte';
+	import UseCode from './UseCode.svelte';
 	import { act, app, go, keep, microsoft, playsOffline } from './state.svelte.ts';
 	import { aboutLease, what } from './words.ts';
 
 	let creating = $state(false);
+	let coding = $state(false);
 	let edition = $state(localStorage.getItem('edition') === 'bedrock' ? 'bedrock' : 'java');
 
 	// What was played last stands first; what was never played by when it was made.
@@ -71,6 +73,7 @@
 		>
 			From another launcher
 		</button>
+		<button type="button" onclick={() => (coding = true)}>Use a code</button>
 	</div>
 {/snippet}
 
@@ -207,6 +210,7 @@
 </div>
 
 {#if creating}<Create bind:open={creating} />{/if}
+{#if coding}<UseCode bind:open={coding} />{/if}
 
 <style>
 	/* The sky is behind them. */

@@ -28,7 +28,7 @@ pub enum Source {
 }
 
 impl Source {
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::ModKitsu => "modkitsu",
             Self::Modrinth => "modrinth",

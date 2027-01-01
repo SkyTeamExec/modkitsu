@@ -66,6 +66,8 @@ func (a *api) routes() []route {
 		{"GET /v1/servers/{id}/metrics", user, a.serverMetrics},
 		{"GET /v1/loaders", user, a.listLoaders},
 		{"GET /v1/loaders/{id}/versions", user, a.listVersions},
+		{"GET /v1/loaders/{id}/games", nil, a.loaderGames},
+		{"GET /v1/loaders/{id}/build", nil, a.loaderBuild},
 		{"GET /v1/servers/{id}/members", user, a.listMembers("server")},
 		{"POST /v1/servers/{id}/members", user, a.addMember("server")},
 		{"PATCH /v1/servers/{id}/members/{user_id}", user, a.changeMember("server")},
@@ -163,6 +165,9 @@ func (a *api) register(mux *http.ServeMux, m *auth.Middleware) {
 			continue
 		case r.pattern == "POST /v1/billing/paypal/webhook":
 			mux.Handle(r.pattern, m.Public(300, h)) // PayPal signs what it sends, from few addresses
+			continue
+		case r.pattern == "GET /v1/loaders/{id}/build" || r.pattern == "GET /v1/loaders/{id}/games":
+			mux.Handle(r.pattern, m.Public(60, h)) // it asks other sites, and needs nobody to be known
 			continue
 		case r.rule == nil:
 			mux.Handle(r.pattern, m.Optional("", h)) // no token has the empty scope

@@ -502,6 +502,31 @@ on('GET', '/v1/content/{source}/projects/{id}', () => {
 	throw new Refusal(404, 'not_found');
 });
 
+// For the builder of modpacks: one release of each, for whatever is asked.
+on('GET', '/v1/content/{source}/projects/{id}/versions', (call) => {
+	const id = call.ids.at(-1)!;
+	const game = call.query.get('game_version') ?? '1.21.4';
+	const file = {
+		filename: `${id}.jar`,
+		url: `https://cdn.modrinth.com/${id}.jar`,
+		size_bytes: 1,
+		sha512: 'a',
+		sha1: 'b'
+	};
+	return {
+		items: [
+			{
+				...{ id, project_id: id, version_number: `1.0.0 for ${game}`, channel: 'release' },
+				loaders: ['fabric', 'quilt', 'neoforge', 'forge'],
+				dependencies: [],
+				files: [file]
+			}
+		]
+	};
+});
+on('GET', '/v1/loaders/{id}/games', () => ({ items: ['1.21.4', '1.21.1', '1.20.1'], next_cursor: null }));
+on('GET', '/v1/loaders/{id}/build', () => ({ build: '0.16.9' }));
+
 on('GET', '/v1/me/modrinth/projects', (call) => {
 	call.user();
 	return { items: atModrinth };

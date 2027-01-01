@@ -33,6 +33,17 @@ export function plain(log: string): string {
 	);
 }
 
+/** What one upload takes: the web server refuses a form of more than 512 KiB. */
+export const LOG_MOST = 400_000;
+
+/** The end of a log that is too long to share, from the start of a line. */
+export function tail(log: string, most = LOG_MOST): string {
+	const text = log.replaceAll('\r\n', '\n');
+	if (text.length <= most) return text;
+	const cut = text.slice(-most);
+	return cut.slice(cut.indexOf('\n') + 1);
+}
+
 export type Line = { n: number; text: string; level: Level; tag: number };
 /** The lines, each with how bad it is. */
 export function lines(log: string): Line[] {

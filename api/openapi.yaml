@@ -3038,6 +3038,28 @@ paths:
           description: items
           content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {type: object, required: [id, stable], properties: {id: {type: string}, stable: {type: boolean}}}}}}}}
         default: {$ref: "#/components/responses/problem"}
+  /v1/loaders/{id}/games:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, enum: [fabric, quilt, neoforge, forge]}}
+    get:
+      summary: Released versions of the game that a mod loader is there for, newest first
+      security: []
+      responses:
+        "200": {description: items, content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {type: string}}}}}}}
+        "422": {description: not a mod loader}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/loaders/{id}/build:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, enum: [fabric, quilt, neoforge, forge]}}
+    get:
+      summary: The build of a mod loader that goes with a version of the game
+      security: []
+      parameters:
+        - {name: game_version, in: query, required: true, schema: {type: string, maxLength: 32}}
+      responses:
+        "200": {description: build, content: {application/json: {schema: {type: object, required: [build], properties: {build: {type: string}}}}}}
+        "422": {description: no loader or build for that}
+        default: {$ref: "#/components/responses/problem"}
   /v1/servers:
     get:
       summary: Your servers

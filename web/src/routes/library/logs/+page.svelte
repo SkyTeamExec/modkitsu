@@ -17,7 +17,10 @@
 <div class="stack">
 	<Problem problem={form?.problem} />
 	{#if data.logs.length}
-		<p>Whoever has the link of a log can read it. Each is deleted after three months.</p>
+		<div class="row">
+			<p>Whoever has the link of a log can read it. Each is deleted after three months.</p>
+			<a class="button" href="/logs/new">Share a log</a>
+		</div>
 		<h2 class="visually-hidden">Logs you share</h2>
 		<ul class="panel">
 			{#each data.logs as log (log.id)}
@@ -47,6 +50,7 @@
 	{:else}
 		<EmptyState title="No shared logs">
 			<p>When the game does not start, share its log from ModKitsu Launcher: an instance, then Logs.</p>
+			<a class="button primary" href="/logs/new">Share a log</a>
 			<a class="button" href="/launcher">Get the launcher</a>
 		</EmptyState>
 	{/if}

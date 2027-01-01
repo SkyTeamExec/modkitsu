@@ -329,6 +329,14 @@ func TestServerLifecycle(t *testing.T) {
 		t.Fatalf("vanilla versions: %s", r.Raw)
 	}
 	a.want(t, one, "GET", "/v1/loaders/nope/versions", "", 404, "")
+	// The builder of modpacks asks without anybody being signed in.
+	if r := a.want(t, nil, "GET", "/v1/loaders/quilt/build?game_version=26.4.1", "", 200, ""); r.S("build") != "0.30.0" {
+		t.Fatalf("build: %s", r.Raw)
+	}
+	a.want(t, nil, "GET", "/v1/loaders/paper/build?game_version=26.4.1", "", 422, "unknown_loader")
+	if r := a.want(t, nil, "GET", "/v1/loaders/quilt/games", "", 200, ""); !strings.Contains(r.Raw, `["26.4.1"]`) {
+		t.Fatalf("games: %s", r.Raw)
+	}
 
 	n := a.node(t, one)
 	a.want(t, one, "POST", "/v1/servers", strings.Replace(server(n.id, ""), `"eula":true`, `"eula":false`, 1), 422, "eula_required")

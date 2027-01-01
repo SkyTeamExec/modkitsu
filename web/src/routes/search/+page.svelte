@@ -206,6 +206,7 @@
 
 <div class="page">
 	<h1>{title}</h1>
+	{#if f.type === 'modpack'}<p><a href="/modpacks/new">Make your own modpack</a></p>{/if}
 
 	<form
 		role="search"

@@ -2,6 +2,7 @@
 	import { tick, untrack } from 'svelte';
 	import { read, type Level } from '#lib/console.ts';
 	import { send } from '#lib/fleet.ts';
+	import { tail } from '#lib/log.ts';
 
 	let { data } = $props();
 	const KEPT = 1000;
@@ -71,6 +72,14 @@
 				{link === 'live' ? 'Live' : link === 'gone' ? 'Not connected' : 'Connecting…'}
 			</p>
 			{#if link === 'gone'}<button onclick={() => attempt++}>Try again</button>{/if}
+			{#if lines.length}
+				<!-- Opens as a draft, so that nothing is shared that was not looked at. -->
+				<form class="share" method="POST" action="/logs/new?/draft" enctype="multipart/form-data">
+					<input type="hidden" name="title" value={data.server.name.slice(0, 100)} />
+					<input type="hidden" name="text" value={tail(lines.map((l) => l.text).join('\n'))} />
+					<button>Share as a log</button>
+				</form>
+			{/if}
 		</div>
 		<div class="screen">
 			<!-- Not announced line by line: a busy server would never let a screen reader finish. -->
@@ -167,6 +176,9 @@
 		margin-inline: auto;
 		border-radius: 99px;
 		box-shadow: var(--shadow);
+	}
+	.share {
+		margin-inline-start: auto;
 	}
 	form input {
 		flex: 1;

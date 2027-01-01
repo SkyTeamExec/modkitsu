@@ -9977,6 +9977,108 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/loaders/{id}/games': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: 'fabric' | 'quilt' | 'neoforge' | 'forge';
+			};
+			cookie?: never;
+		};
+		/** Released versions of the game that a mod loader is there for, newest first */
+		get: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: 'fabric' | 'quilt' | 'neoforge' | 'forge';
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description items */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							items: string[];
+						};
+					};
+				};
+				/** @description not a mod loader */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/loaders/{id}/build': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: 'fabric' | 'quilt' | 'neoforge' | 'forge';
+			};
+			cookie?: never;
+		};
+		/** The build of a mod loader that goes with a version of the game */
+		get: {
+			parameters: {
+				query: {
+					game_version: string;
+				};
+				header?: never;
+				path: {
+					id: 'fabric' | 'quilt' | 'neoforge' | 'forge';
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description build */
+				200: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content: {
+						'application/json': {
+							build: string;
+						};
+					};
+				};
+				/** @description no loader or build for that */
+				422: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/servers': {
 		parameters: {
 			query?: never;

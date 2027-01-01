@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { check, plain } from './log.ts';
+import { check, plain, tail } from './log.ts';
 
 test('what the game writes for launchers becomes lines that people read', () => {
 	const time = new Date(1798751204449);
@@ -115,4 +115,9 @@ test('a mod that is only missing can be looked for by its name', () => {
 		"Mod ID: 'create', Requested by: 'addon', Expected range: '[6,)', Actual version: '5.0'"
 	);
 	expect(old!.add).toBeUndefined();
+});
+
+test('of a long log the end is shared, from the start of a line', () => {
+	expect(tail('short\r\nlog')).toBe('short\nlog');
+	expect(tail('one\ntwo\nthree', 7)).toBe('three');
 });

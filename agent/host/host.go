@@ -37,6 +37,8 @@ type Policy struct {
 	AutoUpdate bool `json:"auto_update"`
 	// SnapshotDir is where snapshots are kept, such as on another disk; empty: beside the servers.
 	SnapshotDir string `json:"snapshot_dir"`
+	// Bucket is from bucket.json beside the policy, which only root reads.
+	Bucket *Bucket `json:"-"`
 }
 
 // DefaultPolicy allows the official sources.
@@ -53,10 +55,10 @@ var DefaultPolicy = Policy{
 func LoadPolicy(path string) (Policy, error) {
 	p := DefaultPolicy
 	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return p, nil
-	}
-	if err != nil {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		b = []byte("{}")
+	case err != nil:
 		return p, err
 	}
 	if err := json.Unmarshal(b, &p); err != nil {
@@ -65,7 +67,8 @@ func LoadPolicy(path string) (Policy, error) {
 	if p.SnapshotDir != "" && !filepath.IsAbs(p.SnapshotDir) {
 		return p, fmt.Errorf("%s: snapshot_dir must be a whole path", path)
 	}
-	return p, nil
+	p.Bucket, err = loadBucket(filepath.Join(filepath.Dir(path), "bucket.json"))
+	return p, err
 }
 
 // Host runs the servers of one machine.

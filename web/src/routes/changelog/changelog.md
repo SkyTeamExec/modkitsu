@@ -17,6 +17,7 @@
 - [Make a modpack](/modpacks/new) in the browser: choose mods, what they need is added, clashes are told.
 - A webhook, in the [notification settings](/settings/notifications): crashes and silent nodes are also sent to a Discord channel or your own program.
 - A [status page](/status): whether the parts of ModKitsu and the relays are up.
+- Snapshots of a server can also be copied to your own S3 or R2 bucket, set up in a file on the node. The keys stay on your machine. Nodes get this with the next version of the agent.
 - Drop files on the launcher: mods, resource packs, shaders and worlds on an instance, a modpack on Home, a picture on the options of an instance, and skins on Skins, also on the site. Each file goes where its content belongs.
 - The launcher finds out where a mod is from that was put into the folder by hand, on ModKitsu, Modrinth and CurseForge, so that it gets updates too.
 - Logs in the launcher have the colours of the server console, a search, filters for errors, warnings and info, and a check that says what went wrong and what to do.

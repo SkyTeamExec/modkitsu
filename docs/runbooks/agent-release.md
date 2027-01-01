@@ -41,3 +41,15 @@ replaces the default one, so name all that are needed (`DefaultPolicy` in `agent
       "files.example.com"]}
 
 Machines whose policy has its own `download_hosts` since before content could be installed need the new hosts too.
+
+## Snapshots in a bucket of your own
+
+A node also copies each snapshot to Amazon S3, Cloudflare R2 or anything that speaks like them, if it has
+`/etc/modkitsu/bucket.json`, made by root with `chmod 600`, followed by `systemctl restart modkitsu-helper`:
+
+    {"endpoint": "https://<account>.r2.cloudflarestorage.com", "region": "auto", "bucket": "backups",
+      "prefix": "minecraft", "access_key_id": "...", "secret_access_key": "..."}
+
+Give the key no more than writing to that bucket. How long the copies are kept is a lifecycle rule of the bucket:
+ModKitsu never deletes there. To put one back, download its `.zip` and `.json` into the server's folder of snapshots
+(`/var/lib/modkitsu/snapshots/<server id>/`). One file is sent in one request, so up to 5 GB.

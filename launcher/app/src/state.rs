@@ -59,6 +59,19 @@ pub struct Job {
 pub struct Game {
     pub started: u64,
     pub stop: Arc<Notify>,
+    /// The world of this game that friends can come into.
+    pub hosted: Option<Hosted>,
+}
+
+pub struct Hosted {
+    pub code: String,
+    pub task: tauri::async_runtime::JoinHandle<()>,
+}
+
+impl Drop for Hosted {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
 }
 
 /// A game that ended by itself and not well.

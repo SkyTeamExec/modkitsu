@@ -8,11 +8,15 @@
 	import Banner from '#web/lib/components/Banner.svelte';
 	import Create from './Create.svelte';
 	import Face from './Face.svelte';
+	import JoinWorld from './JoinWorld.svelte';
 	import PlayButton from './PlayButton.svelte';
+	import UseCode from './UseCode.svelte';
 	import { act, app, go, keep, microsoft, playsOffline } from './state.svelte.ts';
 	import { aboutLease, what } from './words.ts';
 
 	let creating = $state(false);
+	let coding = $state(false);
+	let joining = $state(false);
 	let edition = $state(localStorage.getItem('edition') === 'bedrock' ? 'bedrock' : 'java');
 
 	// What was played last stands first; what was never played by when it was made.
@@ -29,6 +33,19 @@
 	const take = ([file]: File[]) =>
 		act('import', async () => {
 			const made = await api.dropPack(await file!.arrayBuffer());
+			keep(made);
+			go({ page: 'instance', id: made.id });
+		});
+	// Groups by name, then those of none.
+	let groups = $derived(
+		[...new Set(recent.map((i) => i.group))]
+			.sort((a, b) => Number(!a) - Number(!b) || a.localeCompare(b))
+			.map((name) => ({ name, members: recent.filter((i) => i.group === name) }))
+	);
+	const move = () =>
+		act('import', async () => {
+			const made = await api.bring();
+			if (!made) return;
 			keep(made);
 			go({ page: 'instance', id: made.id });
 		});
@@ -50,6 +67,16 @@
 		<button type="button" disabled={app.busy.import} title="You can also drop it here" onclick={bring}>
 			Import a file
 		</button>
+		<button
+			type="button"
+			disabled={app.busy.import}
+			title="Choose the folder of an instance of Prism Launcher, MultiMC, CurseForge or GDLauncher"
+			onclick={move}
+		>
+			From another launcher
+		</button>
+		<button type="button" onclick={() => (coding = true)}>Use a code</button>
+		<button type="button" onclick={() => (joining = true)}>Join a friend</button>
 	</div>
 {/snippet}
 
@@ -145,28 +172,33 @@
 				<h2>Your instances</h2>
 				{@render ways()}
 			</header>
-			<ul>
-				{#each recent as instance (instance.id)}
-					<li>
-						<button type="button" class="open" onclick={() => go({ page: 'instance', id: instance.id })}>
-							<span class="land"><Banner seed={instance.id} /></span>
-							<Face src={instance.picture || instance.icon} size="large" own />
-							<strong>{instance.name}</strong>
-							<span class="muted">{what(instance)}</span>
-						</button>
-						<div class="line">
-							<span class="muted">{when(instance)}</span>
-							<PlayButton {instance} />
-						</div>
-					</li>
-				{/each}
-				<li class="new">
-					<button type="button" onclick={() => (creating = true)}>
-						<Icon name="plus" /><strong>New instance</strong>
-						<span class="muted">Its own version, mods and worlds</span>
-					</button>
-				</li>
-			</ul>
+			{#each groups as { name, members } (name)}
+				{#if groups.length > 1 || name}<h3>{name || 'Without a group'}</h3>{/if}
+				<ul>
+					{#each members as instance (instance.id)}
+						<li>
+							<button type="button" class="open" onclick={() => go({ page: 'instance', id: instance.id })}>
+								<span class="land"><Banner seed={instance.id} /></span>
+								<Face src={instance.picture || instance.icon} size="large" own />
+								<strong>{instance.name}</strong>
+								<span class="muted">{what(instance)}</span>
+							</button>
+							<div class="line">
+								<span class="muted">{when(instance)}</span>
+								<PlayButton {instance} />
+							</div>
+						</li>
+					{/each}
+					{#if name === groups.at(-1)?.name}
+						<li class="new">
+							<button type="button" onclick={() => (creating = true)}>
+								<Icon name="plus" /><strong>New instance</strong>
+								<span class="muted">Its own version, mods and worlds</span>
+							</button>
+						</li>
+					{/if}
+				</ul>
+			{/each}
 		{:else if app.instances}
 			<h1>Your instances</h1>
 			<EmptyState title="No instance yet">
@@ -181,6 +213,8 @@
 </div>
 
 {#if creating}<Create bind:open={creating} />{/if}
+{#if coding}<UseCode bind:open={coding} />{/if}
+{#if joining}<JoinWorld bind:open={joining} />{/if}
 
 <style>
 	/* The sky is behind them. */
@@ -317,7 +351,8 @@
 		font-weight: 400;
 		font-size: var(--small);
 	}
-	h2 {
+	h2,
+	h3 {
 		font-size: 1.25rem;
 	}
 </style>

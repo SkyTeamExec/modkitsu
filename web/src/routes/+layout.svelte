@@ -102,7 +102,8 @@
 			[
 				['/creators', 'For creators'],
 				['/legal/rewards-info', 'Rewards'],
-				['/developers', 'Developers']
+				['/developers', 'Developers'],
+				['/status', 'Status']
 			]
 		],
 		[

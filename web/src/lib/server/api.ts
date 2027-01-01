@@ -27,6 +27,20 @@ const FLOW_COOKIE = '__Host-oauth';
 /** Who a provider confirmed, while they choose between a new account and one they have. */
 const PENDING_COOKIE = '__Host-pending';
 
+/** Each part of the site, by what it does for people. */
+export const PARTS: [string, string][] = [
+	['Signing in and accounts', IDENTITY_URL],
+	['Projects', CATALOG_URL],
+	['Search', SEARCH_URL],
+	['Uploads and downloads', FILE_URL],
+	['Moderation', MODERATION_URL],
+	['Community', COMMUNITY_URL],
+	['Notifications', NOTIFICATION_URL],
+	['Statistics', ANALYTICS_URL],
+	['Rewards', REVENUE_URL],
+	['Hosting', FLEET_URL]
+];
+
 /** The service behind a path, as the gateway routes it (deploy/values, deploy/dev/envoy.yaml). */
 export function upstream(path: string): string {
 	if (/^\/v1\/projects\/[^/]+\/stats$/.test(path)) return ANALYTICS_URL;
@@ -42,10 +56,15 @@ export function upstream(path: string): string {
 	if (/^\/v1\/(moderation|reports)(\/|$)/.test(path)) return MODERATION_URL;
 	if (/^\/v1\/(comments\/|me\/follows$|followers$|projects\/[^/]+\/(follow|comments)$)/.test(path))
 		return COMMUNITY_URL;
-	if (/^\/v1\/(collections|logs|me\/logs)(\/|$)/.test(path)) return COMMUNITY_URL;
+	if (
+		/^\/v1\/(collections|logs|me\/logs|shared-instances|me\/shared-instances|me\/friends|me\/presence)(\/|$)/.test(
+			path
+		)
+	)
+		return COMMUNITY_URL;
 	if (/^\/v1\/me\/notification(s|-preferences)(\/|$)/.test(path)) return NOTIFICATION_URL;
 	if (
-		/^\/v1\/(nodes|servers|play|listings|loaders|plans|billing|me\/(plan|subscription|invoices|server-invitations)|admin\/fleet)(\/|$)/.test(
+		/^\/v1\/(nodes|servers|play|worlds|listings|loaders|plans|billing|me\/(plan|webhook|subscription|invoices|server-invitations)|admin\/fleet|status)(\/|$)/.test(
 			path
 		)
 	)

@@ -187,6 +187,11 @@ async fn voice_chat_goes_along_and_comes_back_after_a_break() {
                 way.write_all(&packet).await.unwrap();
             }
             let _ = way.shutdown().await;
+            // Read to the end: Linux resets a way that closes with something unread, and what
+            // was said back is then thrown away.
+            tokio::spawn(async move {
+                let _ = way.read_to_end(&mut Vec::new()).await;
+            });
         }
     });
     // Free a moment ago.
@@ -358,4 +363,95 @@ async fn whoever_may_not_join_is_told_before_the_game_starts() {
         assert!(Door::open(&site(url.clone()), id).await.is_err());
     }
     assert!(heard.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_world_takes_its_guests_and_is_reached_by_its_code() {
+    let (acceptor, pin) = identity();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    let (heard, mut said) = tokio::sync::mpsc::unbounded_channel::<String>();
+    tokio::spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (acceptor, heard) = (acceptor.clone(), heard.clone());
+            tokio::spawn(async move {
+                let mut way = acceptor.accept(stream).await.unwrap();
+                let mut line = Vec::new();
+                while !line.ends_with(b"\n") {
+                    line.push(way.read_u8().await.unwrap());
+                }
+                let line = String::from_utf8(line).unwrap();
+                heard.send(line.trim().to_owned()).unwrap();
+                if line == "open host\n" {
+                    way.write_all(b"\0guest abc\n").await.unwrap();
+                    let _ = way.read_u8().await; // the line stays
+                } else if line == "abc for\n" {
+                    way.write_all(b"knock").await.unwrap();
+                    let mut back = [0; 5];
+                    way.read_exact(&mut back).await.unwrap();
+                    heard.send(String::from_utf8_lossy(&back).into_owned()).unwrap();
+                }
+            });
+        }
+    });
+    let relays = json!([{"id": "r", "address": address, "pin": pin, "onward_ms": 0}]);
+    let (url, _) = serve(move |r| match (r.method.as_str(), r.path.as_str()) {
+        ("GET", "/v1/me") => ok(r#"{"csrf_token":"proof"}"#),
+        ("POST", "/v1/worlds") => {
+            ok(json!({"code": "ABCD2345", "ticket": "open", "relays": relays}).to_string())
+        }
+        ("POST", "/v1/worlds/ABCD2345/join") => ok(json!({"ticket": "come", "relays": relays}).to_string()),
+        _ => status(404),
+    })
+    .await;
+    let site = site(url);
+
+    // The game that was opened to the network repeats what it hears.
+    let game = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = game.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (mut c, _) = game.accept().await.unwrap();
+        let mut buffer = [0; 64];
+        while let Ok(n @ 1..) = c.read(&mut buffer).await {
+            c.write_all(&buffer[..n]).await.unwrap();
+        }
+    });
+    let hosting = modkitsu_core::relay::host(&site, port).await.unwrap();
+    assert_eq!(hosting.code, "ABCD2345");
+    let hosting = tokio::spawn(hosting.keep());
+    let mut next = async || {
+        tokio::time::timeout(Duration::from_secs(10), said.recv())
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    assert_eq!(next().await, "open host");
+    assert_eq!(next().await, "abc for");
+    assert_eq!(next().await, "knock");
+    hosting.abort();
+
+    assert!(Door::open(&site, "world:NOBODY23").await.is_err());
+    let door = Door::open(&site, "world:ABCD2345").await.unwrap();
+    let at = door.address().unwrap();
+    tokio::select! {
+        never = door.keep(&site) => match never {},
+        () = async {
+            let mut game = TcpStream::connect(&at).await.unwrap();
+            game.write_all(b"hi").await.unwrap();
+            assert_eq!(next().await, "come");
+        } => (),
+    }
+}
+
+#[test]
+fn the_log_says_where_the_world_was_opened() {
+    use modkitsu_core::relay::lan_port;
+    assert_eq!(
+        lan_port("[Server thread/INFO]: Started serving on 51234"),
+        Some(51234)
+    );
+    let log = "Started serving on 1000\n[CHAT] Local game hosted on port [2000]\nbye";
+    assert_eq!(lan_port(log), Some(2000));
+    assert_eq!(lan_port("[Server thread/INFO]: Preparing level"), None);
 }

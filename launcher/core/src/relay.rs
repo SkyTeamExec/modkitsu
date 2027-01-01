@@ -34,13 +34,16 @@ use crate::{Error, Result, modkitsu::ModKitsu, said, server::port_of};
 #[derive(Deserialize)]
 pub struct Ticket {
     ticket: String,
+    /// Under which friends find a world that is being opened.
+    #[serde(default)]
+    code: String,
     /// The least busy first.
     relays: Vec<Relay>,
     /// Where voice chat mods send to.
     #[serde(default)]
     port: u16,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Relay {
     address: String,
     /// The SHA-256 of its certificate, in hexadecimal.
@@ -51,6 +54,85 @@ struct Relay {
 }
 
 type Way = TlsStream<TcpStream>;
+
+/// What a door leads to, where it is not a server: a world that somebody opened to their network.
+pub const WORLD: &str = "world:";
+
+/// The port at which the game opened a world to the network, as its log says it; the last one counts.
+pub fn lan_port(log: &str) -> Option<u16> {
+    log.lines().rev().find_map(|line| {
+        let rest = (line.split_once("Local game hosted on port ").map(|(_, r)| r))
+            .or_else(|| line.split_once("Started serving on ").map(|(_, r)| r))?;
+        let digits: String = rest
+            .chars()
+            .skip_while(|c| *c == '[')
+            .take_while(char::is_ascii_digit)
+            .collect();
+        digits.parse().ok()
+    })
+}
+
+/// A world of this computer that friends can come into.
+pub struct Hosting {
+    pub code: String,
+    line: Way,
+    relay: Relay,
+    port: u16,
+}
+
+/// Opens the game that listens at `port` on this computer to whoever has the code.
+pub async fn host(site: &ModKitsu, port: u16) -> Result<Hosting> {
+    let ticket = site.open_world().await?;
+    let (address, mut line) = nearest(&ticket.relays, &[]).await?;
+    let opened = timeout(TRUST, enter(&mut line, &ticket.ticket, "host")).await;
+    opened
+        .map_err(|_| Error::Said("The relay does not answer.".into()))?
+        .map_err(|(_, why)| Error::Said(why))?;
+    let relay = ticket.relays.into_iter().find(|r| r.address == address);
+    Ok(Hosting {
+        code: ticket.code,
+        line,
+        relay: relay.ok_or_else(|| Error::Said("No relay can be reached.".into()))?,
+        port,
+    })
+}
+
+impl Hosting {
+    /// Lets guests in until the line to the relay ends, or this is dropped.
+    pub async fn keep(mut self) {
+        let mut guests = FuturesUnordered::new();
+        // Kept over the turns of the loop: a line may arrive in pieces.
+        let mut asked = Vec::new();
+        loop {
+            tokio::select! {
+                byte = self.line.read_u8() => match byte {
+                    Ok(b'\n') => {
+                        if let Some(id) = String::from_utf8_lossy(&asked).strip_prefix("guest ") {
+                            guests.push(guest(&self.relay, id.to_owned(), self.port));
+                        }
+                        asked.clear();
+                    }
+                    Ok(byte) if asked.len() < 100 => asked.push(byte),
+                    _ => return,
+                },
+                Some(()) = guests.next() => (),
+            }
+        }
+    }
+}
+
+/// Carries one connection of a guest to the game.
+async fn guest(relay: &Relay, id: String, port: u16) {
+    let way = async {
+        let (_, mut way) = reach(relay).await?;
+        way.write_all(format!("{id} for\n").as_bytes()).await?;
+        let mut game = TcpStream::connect(("127.0.0.1", port)).await?;
+        let _ = game.set_nodelay(true);
+        copy_bidirectional(&mut way, &mut game).await?;
+        Ok::<_, Error>(())
+    };
+    let _ = way.await;
+}
 
 pub struct Door {
     listener: TcpListener,
@@ -127,7 +209,8 @@ impl Door {
 
     async fn carry(&self, site: &ModKitsu, mut game: TcpStream) {
         let _ = game.set_nodelay(true);
-        if joins(&game).await {
+        // A world has no node to keep a player's place while another way is found.
+        if !self.server.starts_with(WORLD) && joins(&game).await {
             return self.play(site, game).await;
         }
         let way = async {

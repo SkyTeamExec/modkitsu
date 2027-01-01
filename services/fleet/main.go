@@ -5,6 +5,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"crypto/x509"
 	"embed"
 	"log/slog"
 	"net"
@@ -33,6 +34,8 @@ type settings struct {
 	auth.Env
 	LookupTXT  func(ctx context.Context, name string) ([]string, error) // nil: DNS
 	Dialable   func(netip.Addr) bool                                    // nil: public addresses only
+	HookRoots  *x509.CertPool                                           // for webhooks; nil: the system's
+	HookHosts  []string                                                 // that webhooks may go to; nil: Discord and Slack
 	VerifyRate int                                                      // per address and minute, 0 for the default
 	PublicURL  string                                                   // of the site, as agents reach it
 	Sources    Sources                                                  // zero: the real ones
@@ -81,6 +84,9 @@ func newService(s settings) (service.Service, error) {
 	if s.Dialable == nil {
 		s.Dialable = public
 	}
+	if s.HookHosts == nil {
+		s.HookHosts = []string{"discord.com", "discordapp.com", "hooks.slack.com"}
+	}
 	if s.VerifyRate == 0 {
 		s.VerifyRate = 10
 	}
@@ -92,7 +98,7 @@ func newService(s settings) (service.Service, error) {
 	}
 	site := strings.TrimSuffix(s.PublicURL, "/")
 	a := &api{content: contentAPI{catalog: cmp.Or(s.CatalogURL, site), search: cmp.Or(s.SearchURL, site), site: site, http: &http.Client{Timeout: 20 * time.Second}},
-		lookupTXT: s.LookupTXT, dialable: s.Dialable, verifyRate: s.VerifyRate,
+		lookupTXT: s.LookupTXT, dialable: s.Dialable, hooks: hookClient(s.Dialable, s.HookRoots), hookHosts: s.HookHosts, verifyRate: s.VerifyRate,
 		publicURL: site, hub: newHub(), metrics: newMetrics(), catalogue: newCatalogue(s.Sources),
 		agentDir: cmp.Or(s.AgentDir, "/agent"), offlineAfter: cmp.Or(s.OfflineAfter, 5*time.Minute), paypal: s.PayPal}
 	a.offered = sync.OnceValue(func() bool { // the files are those of the image
@@ -121,6 +127,7 @@ func eraseUser(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
 		"DELETE FROM listings WHERE owner_id = $1",
 		"DELETE FROM members WHERE user_id = $1",
 		"DELETE FROM join_requests WHERE user_id = $1",
+		"DELETE FROM webhooks WHERE user_id = $1",
 		"UPDATE members SET invited_by = NULL WHERE invited_by = $1",
 		"DELETE FROM servers WHERE owner_id = $1",
 		// A connected node is told at its next heartbeat.

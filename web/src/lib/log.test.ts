@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { check, plain } from './log.ts';
+import { check, plain, tail } from './log.ts';
 
 test('what the game writes for launchers becomes lines that people read', () => {
 	const time = new Date(1798751204449);
@@ -102,4 +102,22 @@ test('a log says what went wrong and what helps', () => {
 	expect(found('[12:00:00] [main/INFO]: Stopping!\n[12:00:00] [main/WARN]: old')).toEqual([]);
 	// What players write is no finding.
 	expect(found('[12:00:00] [Render thread/INFO]: [CHAT] <Kit> java.lang.OutOfMemoryError: haha')).toEqual([]);
+});
+
+test('a mod that is only missing can be looked for by its name', () => {
+	const [fabric] = check("Mod 'Iris' (iris) 1.8 requires any version of sodium, which is missing!");
+	expect(fabric!.add).toBe('sodium');
+	const [forge] = check(
+		"Mod ID: 'create', Requested by: 'addon', Expected range: '[6,)', Actual version: '[MISSING]'"
+	);
+	expect(forge!.add).toBe('create');
+	const [old] = check(
+		"Mod ID: 'create', Requested by: 'addon', Expected range: '[6,)', Actual version: '5.0'"
+	);
+	expect(old!.add).toBeUndefined();
+});
+
+test('of a long log the end is shared, from the start of a line', () => {
+	expect(tail('short\r\nlog')).toBe('short\nlog');
+	expect(tail('one\ntwo\nthree', 7)).toBe('three');
 });

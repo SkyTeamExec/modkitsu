@@ -13,6 +13,9 @@ expect() {
 }
 
 expect 200 "$base/v1/play"
+expect 200 "$base/v1/status"
+expect 401 -X POST "$base/v1/worlds"
+expect 401 "$base/v1/me/webhook"
 expect 401 "$base/v1/servers"
 expect 401 "$base/v1/admin/fleet/relays"
 echo "smoke ok: fleet"

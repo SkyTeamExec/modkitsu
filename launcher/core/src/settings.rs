@@ -21,6 +21,10 @@ pub struct Settings {
     pub hide_in_game: bool,
     /// Whether a newer launcher is installed without asking, when this one starts.
     pub renew: bool,
+    /// Whether Discord shows what is being played.
+    pub discord: bool,
+    /// Whether friends see that the launcher is open and what is played.
+    pub appear: bool,
 }
 
 impl Default for Settings {
@@ -30,6 +34,9 @@ impl Default for Settings {
             tray: true,
             hide_in_game: true,
             renew: true,
+            discord: true,
+            // Nobody is seen who did not ask to be.
+            appear: false,
         }
     }
 }

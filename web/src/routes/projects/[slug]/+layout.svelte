@@ -47,6 +47,9 @@
 		wish = { game: query.get('game_version') ?? '', loader: query.get('loader') ?? '', ...more };
 		asking = true;
 	}
+	let installing = $state(false);
+	// What the launcher can put into an instance.
+	let installs = $derived(['mod', 'modpack', 'resourcepack', 'shader'].includes(p.type));
 	let saving = $state(false);
 	let saved = $derived(data.collections?.some((c) => c.has_project));
 	let tabs: [string, string][] = $derived([
@@ -162,15 +165,15 @@
 						<Icon name="download" />Download
 					</a>
 				{/if}
+				{#if data.open && installs}
+					<button type="button" class="needs-js" onclick={() => (installing = true)}>
+						<Icon name="play" />Install
+					</button>
+				{/if}
 				<button type="button" class="needs-js more" popovertarget="more" aria-label="More" data-tip="More">
 					<Icon name="more" />
 				</button>
 				<div id="more" popover="auto" class="pop menu" ontoggle={menu}>
-					{#if data.open}
-						<!-- Whoever has no launcher sees nothing happen, so the page about it is named too. -->
-						<a class="button" href="modkitsu://project/{p.slug}"><Icon name="play" />Open in the launcher</a>
-						<a class="button" href="/launcher"><Icon name="help" />What is the launcher?</a>
-					{/if}
 					<Copy text={page.url.origin + base} what="Link" label="Copy link" />
 					<Copy text={p.id} what="ID" label="Copy ID" />
 					{#if p.member_role}
@@ -313,7 +316,26 @@
 	<DownloadDialog bind:open={asking} project={p} {offers} game={wish.game} loader={wish.loader} />
 {/if}
 
+<div class="install">
+	<Dialog bind:open={installing} title="Install {p.title}">
+		<div class="stack">
+			<p>The ModKitsu Launcher opens this page, and puts it into the instance you choose.</p>
+			<!-- Whoever has no launcher sees nothing happen, so the way to get it stands beside. -->
+			<div class="answers">
+				<a class="button" href="/launcher">Get the launcher</a>
+				<a class="button primary" href="modkitsu://project/{p.slug}" onclick={() => (installing = false)}>
+					Open in the launcher
+				</a>
+			</div>
+		</div>
+	</Dialog>
+</div>
+
 <style>
+	.install {
+		display: contents;
+		--dialog: 30rem;
+	}
 	header {
 		--band: clamp(7rem, 18cqw, 13rem);
 		position: relative;

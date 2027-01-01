@@ -64,6 +64,16 @@ func (a *api) routes() []route {
 		{"GET /v1/logs/{id}", nil, a.readLog},
 		{"DELETE /v1/logs/{id}", user, a.deleteLog},
 		{"GET /v1/me/logs", user, a.myLogs},
+		{"POST /v1/shared-instances", &auth.Rule{Role: auth.RoleUser, PerIP: 120}, a.shareInstance},
+		{"GET /v1/shared-instances/{code}", nil, a.readShared},
+		{"PUT /v1/shared-instances/{id}", user, a.changeShared},
+		{"DELETE /v1/shared-instances/{id}", user, a.unshare},
+		{"GET /v1/me/shared-instances", user, a.myShared},
+		{"GET /v1/me/friends", user, a.myFriends},
+		{"PUT /v1/me/friends/{id}", &auth.Rule{Role: auth.RoleUser, PerIP: 60}, a.befriend},
+		{"DELETE /v1/me/friends/{id}", user, a.unfriend},
+		{"PUT /v1/me/presence", user, a.appear},
+		{"DELETE /v1/me/presence", user, a.disappear},
 	}
 }
 
@@ -71,7 +81,8 @@ func (a *api) register(mux *http.ServeMux, m *auth.Middleware) {
 	for _, r := range a.routes() {
 		h := httpx.Handle(r.handle)
 		if r.rule == nil {
-			if strings.HasPrefix(r.pattern, "GET /v1/collections") || strings.HasPrefix(r.pattern, "GET /v1/logs") {
+			if strings.HasPrefix(r.pattern, "GET /v1/collections") || strings.HasPrefix(r.pattern, "GET /v1/logs") ||
+				strings.HasPrefix(r.pattern, "GET /v1/shared-instances") {
 				mux.Handle(r.pattern, m.Optional("", h)) // no token has the empty scope
 			} else {
 				mux.Handle(r.pattern, m.Public(0, h))

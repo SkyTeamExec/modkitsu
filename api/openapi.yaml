@@ -1870,6 +1870,198 @@ paths:
             application/json:
               schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {$ref: "#/components/schemas/sharedLog"}}}}
         default: {$ref: "#/components/responses/problem"}
+  /v1/shared-instances:
+    post:
+      summary: Share what an instance of the launcher is made of, under a short code
+      description: Names projects of the sites and keeps options.txt; no file is uploaded.
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/sharedInput"}
+      responses:
+        "201":
+          description: "shared"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/sharedInstance"}
+        "409": {description: "the account shares 50 already"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/shared-instances/{code}:
+    parameters:
+      - {name: code, in: path, required: true, schema: {type: string}}
+    get:
+      summary: A shared instance, for whoever has its code; mine says whether the caller shared it
+      security: [{}, {session: []}]
+      responses:
+        "200":
+          description: "ok"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/sharedInstance"
+                  - $ref: "#/components/schemas/sharedContent"
+                  - {type: object, required: [options, mine], properties: {options: {type: string}, mine: {type: boolean}}}
+        "404": {description: "no such instance"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/shared-instances/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Say anew what a shared instance is made of; its revision goes up
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/sharedInput"}
+      responses:
+        "200":
+          description: "changed"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/sharedInstance"}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Stop sharing an instance
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "no longer shared"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/shared-instances:
+    get:
+      summary: The instances that the caller shares, the last changed first
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "all of them; a person has at most 50"
+          content:
+            application/json:
+              schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {$ref: "#/components/schemas/sharedInstance"}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/worlds:
+    post:
+      summary: Open a code under which friends reach a game that was opened to its network, through a relay
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "201":
+          description: "the code to tell friends, and a ticket for the line that keeps the world open, good for a minute"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, ticket, expires_at, relays]
+                properties:
+                  code: {type: string}
+                  ticket: {type: string}
+                  expires_at: {type: string, format: date-time}
+                  relays: {type: array, items: {$ref: "#/components/schemas/worldRelay"}}
+        "409": {description: "no relay is reachable"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/worlds/{code}/join:
+    parameters:
+      - {name: code, in: path, required: true, schema: {type: string}}
+    post:
+      summary: A ticket into somebody's world; players count against the plan of the host
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "201":
+          description: "a ticket good for a minute and one use, at the relay of the host"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket, expires_at, relays]
+                properties:
+                  ticket: {type: string}
+                  expires_at: {type: string, format: date-time}
+                  relays: {type: array, items: {$ref: "#/components/schemas/worldRelay"}}
+        "404": {description: "nobody is playing under this code"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/friends:
+    get:
+      summary: Friends and requests; only of friends it is said whether they are online
+      security: [{session: []}]
+      responses:
+        "200":
+          description: "who is online first; a person has at most 200"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  next_cursor: {type: [string, "null"]}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [user_id, state, online, playing, code]
+                      properties:
+                        user_id: {type: string, format: uuid}
+                        state: {type: string, enum: [friend, asked, asks]}
+                        online: {type: boolean}
+                        playing: {type: string}
+                        code: {type: string, description: "of a world that can be joined, else empty"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/friends/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Ask somebody to be friends, or accept who asked
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "asked or accepted"}
+        "409": {description: "the list is full"}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Remove a friend, decline a request or take one back
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "removed"}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/me/presence:
+    put:
+      summary: Say to friends that you are here; good for three minutes
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                playing: {type: string, maxLength: 80}
+                code: {type: string}
+      responses:
+        "204": {description: "heard"}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Appear offline now
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: "gone"}
+        default: {$ref: "#/components/responses/problem"}
   /v1/followers:
     get:
       summary: How many people follow each of up to 100 projects; 0 for one that does not exist
@@ -2826,6 +3018,41 @@ paths:
           description: samples, oldest first, and what was carried in the whole range
           content: {application/json: {schema: {type: object, required: [items, step_seconds, received_total, sent_total], properties: {items: {type: array, items: {$ref: "#/components/schemas/relaySample"}}, step_seconds: {type: integer}, received_total: {type: integer, format: int64}, sent_total: {type: integer, format: int64}}}}}
         default: {$ref: "#/components/responses/problem"}
+  /v1/me/webhook:
+    get:
+      summary: Where you are also told of a crash or a silent node
+      security: [{session: []}]
+      responses:
+        "200": {description: "url, empty if there is none", content: {application/json: {schema: {type: object, required: [url], properties: {url: {type: string}}}}}}
+        default: {$ref: "#/components/responses/problem"}
+    put:
+      summary: Set the webhook
+      description: A test message is sent first; the address is kept only if it is taken. Only webhooks of Discord and Slack are called.
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [url], properties: {url: {type: string, maxLength: 500}}}}}
+      responses:
+        "204": {description: kept}
+        "422": {description: not a webhook of Discord or Slack, or the test message was not taken}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Remove the webhook
+      security: [{session: []}]
+      parameters:
+        - {$ref: "#/components/parameters/csrf"}
+      responses:
+        "204": {description: removed}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/status:
+    get:
+      summary: Whether each relay is up, for the status page
+      security: []
+      responses:
+        "200": {description: relays, content: {application/json: {schema: {type: object, required: [relays], properties: {relays: {type: array, items: {type: object, required: [country, online], properties: {country: {type: string}, online: {type: boolean}}}}}}}}}
+        default: {$ref: "#/components/responses/problem"}
   /v1/loaders:
     get:
       summary: Server software that can be installed
@@ -2845,6 +3072,28 @@ paths:
         "200":
           description: items
           content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {type: object, required: [id, stable], properties: {id: {type: string}, stable: {type: boolean}}}}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/loaders/{id}/games:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, enum: [fabric, quilt, neoforge, forge]}}
+    get:
+      summary: Released versions of the game that a mod loader is there for, newest first
+      security: []
+      responses:
+        "200": {description: items, content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {type: string}}}}}}}
+        "422": {description: not a mod loader}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/loaders/{id}/build:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, enum: [fabric, quilt, neoforge, forge]}}
+    get:
+      summary: The build of a mod loader that goes with a version of the game
+      security: []
+      parameters:
+        - {name: game_version, in: query, required: true, schema: {type: string, maxLength: 32}}
+      responses:
+        "200": {description: build, content: {application/json: {schema: {type: object, required: [build], properties: {build: {type: string}}}}}}
+        "422": {description: no loader or build for that}
         default: {$ref: "#/components/responses/problem"}
   /v1/servers:
     get:
@@ -3917,6 +4166,57 @@ components:
         has_project: {type: boolean, description: only in a list that was asked with project}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
+    worldRelay:
+      type: object
+      required: [id, address, pin, onward_ms]
+      properties:
+        id: {type: string, format: uuid}
+        address: {type: string}
+        pin: {type: string}
+        onward_ms: {type: number}
+    sharedInstance:
+      type: object
+      required: [id, code, name, game, loader, revision, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        code: {type: string}
+        name: {type: string}
+        game: {type: string}
+        loader: {type: string, enum: [vanilla, fabric, quilt, neoforge, forge]}
+        revision: {type: integer}
+        updated_at: {type: string, format: date-time}
+    sharedContent:
+      type: object
+      required: [items, missing]
+      properties:
+        items:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [kind, source, project, release, title, on]
+            properties:
+              kind: {type: string, enum: [mod, resourcepack, shader]}
+              source: {type: string, enum: [modkitsu, modrinth, curseforge]}
+              project: {type: string}
+              release: {type: string}
+              title: {type: string, maxLength: 200}
+              "on": {type: boolean}
+        missing:
+          type: array
+          maxItems: 500
+          items: {type: string}
+          description: files of the person's own that no site has
+    sharedInput:
+      allOf:
+        - $ref: "#/components/schemas/sharedContent"
+        - type: object
+          required: [name, game, loader]
+          properties:
+            name: {type: string, maxLength: 80}
+            game: {type: string, maxLength: 40}
+            loader: {type: string, enum: [vanilla, fabric, quilt, neoforge, forge]}
+            options: {type: string, description: "options.txt, at most 64 KiB"}
     sharedLog:
       type: object
       required: [id, title, created_at, expires_at]

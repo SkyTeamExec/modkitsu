@@ -4,12 +4,34 @@
 	import EmptyState from '#web/lib/components/EmptyState.svelte';
 	import Icon from '#web/lib/components/Icon.svelte';
 	import LogView from '#web/lib/components/LogView.svelte';
+	import type { Finding } from '#web/lib/log.ts';
 	import Select from '#web/lib/components/Select.svelte';
 	import { plain } from '#web/lib/log.ts';
 	import { api, type Instance } from './api.ts';
 	import { enter, open } from './kit/pages.svelte.ts';
-	import { act, app } from './state.svelte.ts';
-	let { instance }: { instance: Instance } = $props();
+	import { act, app, go } from './state.svelte.ts';
+	let {
+		instance,
+		onoptions,
+		onrepair,
+		onhalve
+	}: { instance: Instance; onoptions: () => void; onrepair: () => void; onhalve: () => void } = $props();
+	/** The button beside what the check found. */
+	function fix({ id: found, add }: Finding) {
+		if (add)
+			return {
+				label: `Look for ${add}`,
+				run: () => go({ page: 'discover', kind: 'mod', into: id, words: add })
+			};
+		if (found === 'memory' || found === 'java') return { label: 'Open the options', run: onoptions };
+		if (found === 'broken') return { label: 'Check and repair files', run: onrepair };
+		if (
+			['mixin', 'suspect', 'thrown'].includes(found) &&
+			instance.items.filter((i) => i.kind === 'mod' && i.on).length > 1
+		)
+			return { label: 'Find the mod that breaks it', run: onhalve };
+		return undefined;
+	}
 	let id = $derived(instance.id);
 	let names = $state<string[]>();
 	let name = $state('');
@@ -65,7 +87,7 @@
 			<Icon name="folder" />Folder
 		</button>
 	</div>
-	<LogView {text} {name}>
+	<LogView {text} {name} {fix}>
 		{#snippet actions()}
 			<Copy {text} what="Log" label="Copy" />
 			<button type="button" disabled={!text} onclick={() => ((shared = ''), (sharing = true))}>

@@ -1,6 +1,18 @@
 import { expect, test } from 'bun:test';
 import type { Instance, Item, Project } from './api.ts';
-import { aboutLease, duration, filters, inside, invited, join, left, linked, speed, there } from './words.ts';
+import {
+	aboutLease,
+	duration,
+	filters,
+	inside,
+	invited,
+	playing,
+	join,
+	left,
+	linked,
+	speed,
+	there
+} from './words.ts';
 
 test('time in words', () => {
 	expect(duration(20)).toBe('less than a minute');
@@ -154,4 +166,10 @@ test('a lease in words', () => {
 		expect(none.words).toMatch(/sync/);
 	}
 	expect(aboutLease(null, now).valid).toBe(false);
+});
+
+test('a shortcut names an instance and its key', () => {
+	expect(playing('modkitsu://play/my-pack/aB3_-x')).toEqual({ id: 'my-pack', key: 'aB3_-x' });
+	for (const bad of ['modkitsu://play/my-pack', 'modkitsu://play/../x', 'modkitsu://play/a/b/c'])
+		expect(playing(bad)).toBeUndefined();
 });

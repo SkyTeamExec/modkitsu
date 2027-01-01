@@ -22,6 +22,8 @@ type api struct {
 	pool         *pgxpool.Pool
 	lookupTXT    func(ctx context.Context, name string) ([]string, error)
 	dialable     func(netip.Addr) bool
+	hooks        *http.Client // for webhooks
+	hookHosts    []string
 	verifyRate   int
 	publicURL    string
 	hub          *hub
@@ -66,6 +68,8 @@ func (a *api) routes() []route {
 		{"GET /v1/servers/{id}/metrics", user, a.serverMetrics},
 		{"GET /v1/loaders", user, a.listLoaders},
 		{"GET /v1/loaders/{id}/versions", user, a.listVersions},
+		{"GET /v1/loaders/{id}/games", nil, a.loaderGames},
+		{"GET /v1/loaders/{id}/build", nil, a.loaderBuild},
 		{"GET /v1/servers/{id}/members", user, a.listMembers("server")},
 		{"POST /v1/servers/{id}/members", user, a.addMember("server")},
 		{"PATCH /v1/servers/{id}/members/{user_id}", user, a.changeMember("server")},
@@ -106,12 +110,15 @@ func (a *api) routes() []route {
 		{"POST /v1/servers/{id}/page/code", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.recodePage},
 		{"PUT /v1/servers/{id}/pictures/{kind}", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.putPicture},
 		{"DELETE /v1/servers/{id}/pictures/{kind}", user, a.deletePicture},
+		{"GET /v1/status", nil, a.status},
 		{"GET /v1/play", nil, a.listPlayable},
 		{"GET /v1/play/{code}", nil, a.getPlayable},
 		{"POST /v1/play/{code}/request", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.askToJoin},
 		{"GET /v1/play/{code}/mods", nil, a.listMods},
 		{"GET /v1/play/{code}/mods/{sha512}/content", user, a.downloadMod},
 		{"GET /v1/play/{code}/pictures/{kind}", nil, a.getPicture},
+		{"POST /v1/worlds", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.hostWorld},
+		{"POST /v1/worlds/{code}/join", &auth.Rule{Role: auth.RoleUser, PerIP: 30}, a.joinWorld},
 		{"POST /v1/relay/enroll", nil, a.enrollRelay},
 		{"GET /v1/relay", nil, a.serveRelay},
 		{"GET /v1/admin/fleet/relays", admin, a.listRelays},
@@ -128,6 +135,9 @@ func (a *api) routes() []route {
 		{"DELETE /v1/servers/{id}/snapshots/{name}", user, a.deleteSnapshot},
 		{"POST /v1/servers/{id}/snapshots/{name}/restore", user, a.restoreSnapshot},
 		{"GET /v1/servers/{id}/snapshots/{name}/content", user, a.downloadSnapshot},
+		{"GET /v1/me/webhook", user, a.getWebhook},
+		{"PUT /v1/me/webhook", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.putWebhook},
+		{"DELETE /v1/me/webhook", user, a.deleteWebhook},
 		{"GET /v1/me/plan", user, a.myPlan},
 		{"GET /v1/plans", nil, a.offeredPlans},
 		{"POST /v1/me/subscription", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.subscribe},
@@ -161,6 +171,9 @@ func (a *api) register(mux *http.ServeMux, m *auth.Middleware) {
 			continue
 		case r.pattern == "POST /v1/billing/paypal/webhook":
 			mux.Handle(r.pattern, m.Public(300, h)) // PayPal signs what it sends, from few addresses
+			continue
+		case r.pattern == "GET /v1/loaders/{id}/build" || r.pattern == "GET /v1/loaders/{id}/games":
+			mux.Handle(r.pattern, m.Public(60, h)) // it asks other sites, and needs nobody to be known
 			continue
 		case r.rule == nil:
 			mux.Handle(r.pattern, m.Optional("", h)) // no token has the empty scope

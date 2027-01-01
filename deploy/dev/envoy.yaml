@@ -66,6 +66,10 @@ static_resources:
                         # A mod that no site has streams from its server.
                         - match: {safe_regex: {regex: "/v1/play/[^/]+/mods(/[^/]+/content)?"}}
                           route: {cluster: fleet, timeout: 0s}
+                        - match: {path: /v1/status}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/worlds}
+                          route: {cluster: fleet, timeout: 30s}
                         - match: {path_separated_prefix: /v1/play}
                           route: {cluster: fleet, timeout: 30s}
                         - match: {path_separated_prefix: /v1/servers}
@@ -73,6 +77,8 @@ static_resources:
                         - match: {path_separated_prefix: /v1/loaders}
                           route: {cluster: fleet, timeout: 30s}
                         - match: {path_separated_prefix: /v1/me/server-invitations}
+                          route: {cluster: fleet, timeout: 30s}
+                        - match: {path: /v1/me/webhook}
                           route: {cluster: fleet, timeout: 30s}
                         - match: {path: /v1/me/plan}
                           route: {cluster: fleet, timeout: 30s}
@@ -97,6 +103,14 @@ static_resources:
                         - match: {path_separated_prefix: /v1/comments}
                           route: {cluster: community, timeout: 30s}
                         - match: {path_separated_prefix: /v1/me/follows}
+                          route: {cluster: community, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/me/friends}
+                          route: {cluster: community, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/me/presence}
+                          route: {cluster: community, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/me/shared-instances}
+                          route: {cluster: community, timeout: 30s}
+                        - match: {path_separated_prefix: /v1/shared-instances}
                           route: {cluster: community, timeout: 30s}
                         - match: {path_separated_prefix: /v1/me/logs}
                           route: {cluster: community, timeout: 30s}

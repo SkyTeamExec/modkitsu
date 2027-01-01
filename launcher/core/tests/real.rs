@@ -76,6 +76,7 @@ async fn the_game_starts() {
             size: Some((854, 480)),
             world: None,
             server: None,
+            through: &[],
         };
         let who = Session {
             name: "Player".into(),

@@ -15,7 +15,15 @@ use tokio_tungstenite::{
     },
 };
 
-use crate::{Error, Result, loopback::Loopback, offline::Lease, relay::Ticket, said, secrets::Secrets};
+use crate::{
+    Error, Result,
+    loopback::Loopback,
+    offline::Lease,
+    relay::{Ticket, WORLD},
+    said,
+    secrets::Secrets,
+    share::{Contents, Entry},
+};
 
 const TOKEN: &str = "modkitsu";
 /// What tokens may not do, such as changing the nickname, needs a session as in a browser.
@@ -28,6 +36,19 @@ pub struct ModKitsu {
     pub client: Client,
     pub site: String,
     pub secrets: Secrets,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Friend {
+    pub user_id: String,
+    #[serde(default)]
+    pub name: String,
+    /// friend; asked, by the one signed in; asks, them.
+    pub state: String,
+    pub online: bool,
+    pub playing: String,
+    /// Of a world of theirs that can be joined, else empty.
+    pub code: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -116,6 +137,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("me/modrinth/projects", &["GET"]),
     ("me/modrinth/projects/*/copy", &["POST"]),
     ("me/notification-preferences", &["GET", "PUT"]),
+    ("me/webhook", &["GET", "PUT", "DELETE"]),
     ("me/notifications", &["GET"]),
     ("me/notifications/read", &["POST"]),
     // Without a name: ModKitsu says which one it is.
@@ -392,9 +414,22 @@ impl ModKitsu {
 
     /// The way into a server through a relay, once.
     pub(crate) async fn ticket(&self, server: &str) -> Result<Ticket> {
-        let request = self.of_server(Method::POST, server, "relay-ticket", "").await?;
+        let request = match server.strip_prefix(WORLD) {
+            Some(code) if name(code) => {
+                self.of_shared(Method::POST, &format!("/v1/worlds/{code}/join"))
+                    .await?
+            }
+            Some(_) => return said("This is no code of a world."),
+            None => self.of_server(Method::POST, server, "relay-ticket", "").await?,
+        };
         let answer = request.timeout(Duration::from_secs(15)).send().await?;
         Ok(well(answer).await?.json().await?)
+    }
+
+    /// A code for a world of this computer, and the way to open it.
+    pub(crate) async fn open_world(&self) -> Result<Ticket> {
+        let request = self.of_shared(Method::POST, "/v1/worlds").await?;
+        Ok(well(request.send().await?).await?.json().await?)
     }
 
     /// What a server writes, for as long as somebody reads it: `Lines` takes it apart.
@@ -633,6 +668,143 @@ impl ModKitsu {
             .post(self.url("/v1/me/offline-lease"))
             .json(&json!({"nonce": nonce}));
         Ok(self.send(request).await?.json().await?)
+    }
+
+    /// A shared instance, for whoever has its code. Asked as somebody who is signed in where one is,
+    /// so that it is known to be theirs.
+    pub async fn shared(&self, code: &str) -> Result<(Entry, Contents, bool)> {
+        if !name(code) {
+            return said("This is no code of a shared instance.");
+        }
+        let url = Url::parse(&self.url(&format!("/v1/shared-instances/{code}")))
+            .map_err(|e| Error::Said(e.to_string()))?;
+        let answer = self.as_page(Method::GET, url).await?;
+        let answer = answer.timeout(Duration::from_secs(30)).send().await?;
+        if answer.status() == StatusCode::NOT_FOUND {
+            return said("Nothing is shared under this code.");
+        }
+        #[derive(Deserialize)]
+        struct Given {
+            #[serde(flatten)]
+            entry: Entry,
+            #[serde(flatten)]
+            contents: Contents,
+            mine: bool,
+        }
+        let given: Given = well(answer).await?.json().await?;
+        Ok((given.entry, given.contents, given.mine))
+    }
+
+    async fn of_shared(&self, method: Method, path: &str) -> Result<reqwest::RequestBuilder> {
+        let url = Url::parse(&self.url(path)).map_err(|e| Error::Said(e.to_string()))?;
+        Ok(self.as_page(method, url).await?.timeout(Duration::from_secs(30)))
+    }
+
+    /// Shares it under a code of its own, or says anew what the one with `id` is made of.
+    pub async fn share(&self, id: Option<&str>, what: &Contents) -> Result<Entry> {
+        let request = match id {
+            None => self.of_shared(Method::POST, "/v1/shared-instances").await?,
+            Some(id) if name(id) => {
+                self.of_shared(Method::PUT, &format!("/v1/shared-instances/{id}"))
+                    .await?
+            }
+            Some(_) => return said("This is no shared instance."),
+        };
+        Ok(well(request.json(what).send().await?).await?.json().await?)
+    }
+
+    pub async fn unshare(&self, id: &str) -> Result<()> {
+        if !name(id) {
+            return said("This is no shared instance.");
+        }
+        let request = self
+            .of_shared(Method::DELETE, &format!("/v1/shared-instances/{id}"))
+            .await?;
+        well(request.send().await?).await.map(drop)
+    }
+
+    pub async fn my_shared(&self) -> Result<Vec<Entry>> {
+        #[derive(Deserialize)]
+        struct List {
+            items: Vec<Entry>,
+        }
+        let request = self.of_shared(Method::GET, "/v1/me/shared-instances").await?;
+        let list: List = well(request.send().await?).await?.json().await?;
+        Ok(list.items)
+    }
+
+    /// Friends and requests, each with the name that identity has for them.
+    pub async fn friends(&self) -> Result<Vec<Friend>> {
+        #[derive(Deserialize)]
+        struct List {
+            items: Vec<Friend>,
+        }
+        let request = self.of_shared(Method::GET, "/v1/me/friends").await?;
+        let list: List = well(request.send().await?).await?.json().await?;
+        let named = list.items.into_iter().map(|mut friend| async move {
+            // One who deleted their account keeps no name.
+            if name(&friend.user_id) {
+                friend.name = self.user(&friend.user_id).await.map(|u| u.1).unwrap_or_default();
+            }
+            friend
+        });
+        Ok(futures_util::future::join_all(named).await)
+    }
+
+    /// The id and the name of somebody, by either of them.
+    async fn user(&self, who: &str) -> Result<(String, String)> {
+        #[derive(Deserialize)]
+        struct Person {
+            id: String,
+            username: String,
+        }
+        if !name(who) {
+            return said("There is nobody of that name.");
+        }
+        let answer = self.client.get(self.url(&format!("/v1/users/{who}")));
+        let answer = answer.timeout(Duration::from_secs(30)).send().await?;
+        if answer.status() == StatusCode::NOT_FOUND {
+            return said("There is nobody of that name.");
+        }
+        let person: Person = well(answer).await?.json().await?;
+        Ok((person.id, person.username))
+    }
+
+    /// Asks somebody by their user name, or accepts who asked.
+    pub async fn befriend(&self, username: &str) -> Result<()> {
+        let (id, _) = self.user(username.trim()).await?;
+        let request = self
+            .of_shared(Method::PUT, &format!("/v1/me/friends/{id}"))
+            .await?;
+        well(request.send().await?).await.map(drop)
+    }
+
+    pub async fn unfriend(&self, id: &str) -> Result<()> {
+        if !name(id) {
+            return said("There is nobody of that name.");
+        }
+        let request = self
+            .of_shared(Method::DELETE, &format!("/v1/me/friends/{id}"))
+            .await?;
+        well(request.send().await?).await.map(drop)
+    }
+
+    /// Says to friends that the launcher is open, or that it is not.
+    pub async fn appear(&self, now: Option<(&str, &str)>) -> Result<()> {
+        let request = match now {
+            Some((playing, code)) => {
+                let playing: String = playing.chars().take(80).collect();
+                let request = self.of_shared(Method::PUT, "/v1/me/presence").await?;
+                request.json(&json!({"playing": playing, "code": code}))
+            }
+            None => self.of_shared(Method::DELETE, "/v1/me/presence").await?,
+        };
+        well(request.send().await?).await.map(drop)
+    }
+
+    /// Whether somebody is signed in here, as far as is kept on this computer.
+    pub fn signed_in(&self) -> bool {
+        self.secrets.get(SESSION).is_some()
     }
 
     pub async fn skins(&self) -> Result<Vec<Skin>> {

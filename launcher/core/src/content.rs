@@ -28,7 +28,7 @@ pub enum Source {
 }
 
 impl Source {
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::ModKitsu => "modkitsu",
             Self::Modrinth => "modrinth",
@@ -704,7 +704,11 @@ impl Sites {
 
     /// Newer releases of what is in the instance.
     pub async fn updates(&self, instance: &Instance) -> Result<Vec<Update>> {
-        let known: Vec<&Item> = instance.items.iter().filter(|i| i.project.is_some()).collect();
+        let known: Vec<&Item> = instance
+            .items
+            .iter()
+            .filter(|i| i.project.is_some() && !i.pinned)
+            .collect();
         let mut updates = Vec::new();
         // One question for everything of other sites.
         let others: Vec<Value> = known

@@ -18,6 +18,7 @@
 	import Bar from './Bar.svelte';
 	import Confirm from './Confirm.svelte';
 	import Discover from './Discover.svelte';
+	import Friends from './Friends.svelte';
 	import { find } from './find.ts';
 	import Home from './Home.svelte';
 	import InstancePage from './InstancePage.svelte';
@@ -36,6 +37,7 @@
 	const pages = [
 		['home', 'Home', 'home'],
 		['discover', 'Discover', 'compass'],
+		['friends', 'Friends', 'people'],
 		['skins', 'Skins', 'person'],
 		['/library', 'Library', 'library'],
 		['/notifications', 'Inbox', 'inbox'],
@@ -201,6 +203,7 @@
 			onauxclick={leave}
 		>
 			{#if now.page === 'home'}<Home />
+			{:else if now.page === 'friends'}<Friends />
 			{:else if now.page === 'skins'}<Skins />
 			{:else if now.page === 'site'}<Site view={now} />
 			{:else if now.page === 'settings'}<Settings />

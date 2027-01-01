@@ -64,6 +64,7 @@ jobs:
           TARGET: ${{ matrix.target }}
           SIGN_UPDATES: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
           MODKITSU_MS_CLIENT_ID: ${{ vars.MODKITSU_MS_CLIENT_ID }}
+          MODKITSU_DISCORD_APP_ID: ${{ vars.MODKITSU_DISCORD_APP_ID }}
           MODKITSU_UPDATE_PUBKEY: ${{ vars.MODKITSU_UPDATE_PUBKEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'release' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'release' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}

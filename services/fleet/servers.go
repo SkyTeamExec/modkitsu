@@ -135,6 +135,52 @@ func (a *api) listVersions(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+func modLoader(r *http.Request) (string, error) {
+	switch loader := r.PathValue("id"); loader {
+	case "fabric", "quilt", "neoforge", "forge":
+		return loader, nil
+	}
+	return "", httpx.Invalid("unknown_loader", "only mod loaders have builds")
+}
+
+// loaderGames lists the released versions of the game that a mod loader is there for.
+func (a *api) loaderGames(w http.ResponseWriter, r *http.Request) error {
+	loader, err := modLoader(r)
+	if err != nil {
+		return err
+	}
+	versions, err := a.catalogue.versions(r.Context(), loader)
+	if err != nil {
+		return upstreamError(err)
+	}
+	items := []string{}
+	for _, v := range versions {
+		if v.Stable {
+			items = append(items, v.ID)
+		}
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": items, "next_cursor": nil})
+	return nil
+}
+
+// loaderBuild tells a modpack which build of a mod loader goes with a version of the game.
+func (a *api) loaderBuild(w http.ResponseWriter, r *http.Request) error {
+	loader, err := modLoader(r)
+	if err != nil {
+		return err
+	}
+	game := r.URL.Query().Get("game_version")
+	if game == "" || len(game) > 32 {
+		return errUnknownVersion
+	}
+	found, err := a.catalogue.resolve(r.Context(), loader, game)
+	if err != nil {
+		return upstreamError(err)
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"build": found.Build})
+	return nil
+}
+
 func upstreamError(err error) error {
 	if _, ok := errors.AsType[*httpx.Error](err); ok {
 		return err

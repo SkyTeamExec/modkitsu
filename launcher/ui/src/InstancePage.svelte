@@ -5,14 +5,19 @@
 	import Icon from '#web/lib/components/Icon.svelte';
 	import { menu } from '#web/lib/popup.ts';
 	import { toast } from '#web/lib/toast.svelte.ts';
-	import { api, type Kind, type Source } from './api.ts';
+	import { api, type Bisect as Search, type Kind, type Source } from './api.ts';
+	import Bisect from './Bisect.svelte';
 	import Confirm from './Confirm.svelte';
 	import Content from './Content.svelte';
 	import Export from './Export.svelte';
 	import Face from './Face.svelte';
+	import Lan from './Lan.svelte';
 	import Logs from './Logs.svelte';
 	import Options from './Options.svelte';
 	import PlayButton from './PlayButton.svelte';
+	import Restore from './Restore.svelte';
+	import Screenshots from './Screenshots.svelte';
+	import Share from './Share.svelte';
 	import { act, app, back, go, instanceOf, keep, reload } from './state.svelte.ts';
 	import Tabs from './Tabs.svelte';
 	import { duration, SITES, what } from './words.ts';
@@ -20,10 +25,50 @@
 	let { id }: { id: string } = $props();
 
 	let instance = $derived(instanceOf(id));
-	let tab = $state<'content' | 'worlds' | 'logs' | 'options'>('content');
+	let tab = $state<'content' | 'worlds' | 'screenshots' | 'logs' | 'options'>('content');
 	let kind = $state<Kind>(untrack(() => (instance?.loader === 'vanilla' ? 'resourcepack' : 'mod')));
 	let deleting = $state(false);
 	let exporting = $state(false);
+	let restoring = $state(false);
+	let sharing = $state(false);
+	let friends = $state(false);
+	/** The owner of the code it was copied from changed it since. */
+	let news = $state(false);
+	let followed = $derived(instance?.share);
+	$effect(() => {
+		const from = followed;
+		news = false;
+		if (!from) return;
+		// Without a connection, or once it is no longer shared, there is nothing to say.
+		api.shared({ code: from.code }).then(
+			({ entry }) => (news = entry.revision > from.revision),
+			() => {}
+		);
+	});
+	const follow = () =>
+		act(`install ${id}`, async () => {
+			keep(await api.adopt({ code: followed!.code, into: id }));
+			toast('Up to date');
+		});
+	let search = $state<Search | null>(null);
+	$effect(() => void api.bisect({ id }).then((found) => (search = found)));
+	const halve = () =>
+		act('bisect', async () => {
+			search = await api.bisectStart({ id });
+			keep(await api.instance({ id }));
+		});
+	const copy = () =>
+		act(`copy ${id}`, async () => {
+			const made = await api.duplicate({ id });
+			keep(made);
+			go({ page: 'instance', id: made.id });
+			toast('Instance copied');
+		});
+	const shortcut = () =>
+		act('shortcut', async () => {
+			await api.shortcut({ id });
+			toast('A shortcut is on your desktop');
+		});
 
 	// Files come and go without the launcher.
 	$effect(() => {
@@ -104,6 +149,11 @@
 			</div>
 			<div class="row">
 				<PlayButton {instance} />
+				{#if id in app.games}
+					<button type="button" onclick={() => (friends = true)}>
+						<Icon name="people" />Play with friends
+					</button>
+				{/if}
 				<button type="button" onclick={() => act('folder', () => api.openFolder({ id, folder: '' }))}>
 					<Icon name="folder" />Folder
 				</button>
@@ -111,37 +161,100 @@
 					<Icon name="more" />
 				</button>
 				<div id="instance-more" class="pop menu" popover="auto" ontoggle={menu}>
-					<button type="button" popovertarget="instance-more" onclick={repair}>
+					<button type="button" popovertarget="instance-more" popovertargetaction="hide" onclick={repair}>
 						<Icon name="check" />Check and repair files
 					</button>
-					<button type="button" popovertarget="instance-more" onclick={() => (exporting = true)}>
+					<button
+						type="button"
+						popovertarget="instance-more"
+						popovertargetaction="hide"
+						onclick={() => (exporting = true)}
+					>
 						<Icon name="upload" />Export as modpack
 					</button>
+					<button type="button" popovertarget="instance-more" popovertargetaction="hide" onclick={copy}>
+						<Icon name="copy" />Duplicate
+					</button>
+					<button
+						type="button"
+						popovertarget="instance-more"
+						popovertargetaction="hide"
+						onclick={() => (sharing = true)}
+					>
+						<Icon name="people" />Share with a code
+					</button>
+					<button type="button" popovertarget="instance-more" popovertargetaction="hide" onclick={shortcut}>
+						<Icon name="link" />Shortcut on the desktop
+					</button>
+					<button
+						type="button"
+						popovertarget="instance-more"
+						popovertargetaction="hide"
+						onclick={() => (restoring = true)}
+					>
+						<Icon name="history" />Restore points
+					</button>
+					{#if instance.items.some((i) => i.kind === 'mod')}
+						<button type="button" popovertarget="instance-more" popovertargetaction="hide" onclick={halve}>
+							<Icon name="search" />Find the mod that breaks it
+						</button>
+					{/if}
 					{#if instance.pack}
 						{const pack = $derived(instance.pack)}
-						<button type="button" popovertarget="instance-more" onclick={() => openPack(pack)}>
+						<button
+							type="button"
+							popovertarget="instance-more"
+							popovertargetaction="hide"
+							onclick={() => openPack(pack)}
+						>
 							<Icon name="modpack" />Its modpack on {SITES[pack.source]}
 						</button>
 					{/if}
-					<button type="button" popovertarget="instance-more" onclick={() => (deleting = true)}>
+					<button
+						type="button"
+						popovertarget="instance-more"
+						popovertargetaction="hide"
+						onclick={() => (deleting = true)}
+					>
 						<Icon name="trash" />Delete
 					</button>
 				</div>
 			</div>
 		</header>
+		{#if news}
+			<section class="panel news" role="status">
+				<p>What it was copied from has changed.</p>
+				<button
+					type="button"
+					class="primary"
+					disabled={id in app.games || app.busy[`install ${id}`]}
+					onclick={follow}
+				>
+					Get the changes
+				</button>
+			</section>
+		{/if}
+		<Bisect {instance} bind:search />
 		<Tabs
 			label="Parts of this instance"
 			bind:at={tab}
 			tabs={[
 				['content', 'Content', instance.items.length],
 				['worlds', 'Worlds'],
+				['screenshots', 'Screenshots'],
 				['logs', 'Logs'],
 				['options', 'Options']
 			]}
 		/>
 		{#if tab === 'content'}<Content {instance} bind:kind />
 		{:else if tab === 'worlds'}{#key worlds}<Worlds {instance} />{/key}
-		{:else if tab === 'logs'}<Logs {instance} />
+		{:else if tab === 'screenshots'}<Screenshots {instance} />
+		{:else if tab === 'logs'}<Logs
+				{instance}
+				onoptions={() => (tab = 'options')}
+				onrepair={repair}
+				onhalve={halve}
+			/>
 		{:else}<Options {instance} />{/if}
 	</div>
 	{#if tab !== 'options'}
@@ -163,10 +276,21 @@
 			undone.
 		</p>
 	</Confirm>
+	<Restore {instance} bind:open={restoring} />
+	{#if sharing}<Share {instance} bind:open={sharing} />{/if}
+	{#if friends}<Lan {id} bind:open={friends} />{/if}
 	{#if exporting}<Export {instance} bind:open={exporting} />{/if}
 {/if}
 
 <style>
+	.news {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding: 0.75rem 1rem;
+	}
 	header {
 		display: flex;
 		flex-wrap: wrap;

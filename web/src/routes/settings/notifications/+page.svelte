@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Field from '#lib/components/Field.svelte';
 	import Head from '#lib/components/Head.svelte';
 	import { enhance } from '$app/forms';
 	import Icon from '#lib/components/Icon.svelte';
@@ -15,7 +16,12 @@
 
 <Head title="Notification settings" />
 
-<form method="POST" class="panel setting" {@attach enhance(submit('Preferences saved'))}>
+<form
+	method="POST"
+	action="?/preferences"
+	class="panel setting"
+	{@attach enhance(submit('Preferences saved'))}
+>
 	<div class="about">
 		<h2>What you hear about</h2>
 		<p>
@@ -54,6 +60,34 @@
 		<div><button class="primary">Save preferences</button></div>
 	</div>
 </form>
+
+{#if data.webhook !== undefined}
+	<form method="POST" action="?/webhook" class="panel setting" {@attach enhance(submit('Webhook saved'))}>
+		<div class="about">
+			<h2>Webhook</h2>
+			<p>
+				A crash of a server or a silent node is also sent to this address: the webhook of a Discord or Slack
+				channel.
+			</p>
+		</div>
+		<div class="stack">
+			<Field label="Address" hint="Saving sends a test message. Empty it and save to stop.">
+				{#snippet control(own)}
+					<input
+						type="url"
+						name="url"
+						value={data.webhook}
+						placeholder="https://discord.com/api/webhooks/…"
+						maxlength="500"
+						autocomplete="off"
+						{...own}
+					/>
+				{/snippet}
+			</Field>
+			<div><button class="primary">Save webhook</button></div>
+		</div>
+	</form>
+{/if}
 
 <style>
 	ul {

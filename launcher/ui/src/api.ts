@@ -7,13 +7,22 @@ export type At = { source: Source; id: string };
 export type Kind = 'mod' | 'plugin' | 'modpack' | 'resourcepack' | 'datapack' | 'shader';
 export type Loader = 'vanilla' | 'fabric' | 'quilt' | 'neoforge' | 'forge';
 export type Theme = 'system' | 'light' | 'dark';
-export type Settings = { theme: Theme; tray: boolean; hide_in_game: boolean; renew: boolean };
+export type Settings = {
+	theme: Theme;
+	tray: boolean;
+	hide_in_game: boolean;
+	renew: boolean;
+	discord: boolean;
+	appear: boolean;
+};
 export type About = {
 	version: string;
 	os: 'windows' | 'osx' | 'linux';
 	/** Where ModKitsu is. */
 	site: string;
 	settings: Settings;
+	/** Whether this build can tell Discord what is played. */
+	discord: boolean;
 };
 export type Job = {
 	title: string;
@@ -48,6 +57,33 @@ export type Item = {
 	project: string | null;
 	release: string | null;
 	marks: string[];
+	/** Left out of updates. */
+	pinned: boolean;
+};
+/** A search for the mod that breaks the game, as in core/src/local.rs. */
+export type Bisect = { suspects: string[]; trying: string[]; found: string | null };
+export type Friend = {
+	user_id: string;
+	name: string;
+	state: 'friend' | 'asked' | 'asks';
+	online: boolean;
+	playing: string;
+	code: string;
+};
+export type Screenshot = { name: string; taken: number };
+/** A shared instance, as core/src/share.rs reads it. */
+export type Shared = {
+	id: string;
+	code: string;
+	name: string;
+	game: string;
+	loader: Loader;
+	revision: number;
+};
+export type Offer = {
+	entry: Shared;
+	contents: { options: string; items: { title: string }[]; missing: string[] };
+	mine: boolean;
 };
 export type Instance = {
 	id: string;
@@ -67,6 +103,11 @@ export type Instance = {
 	played: number | null;
 	played_seconds: number;
 	items: Item[];
+	group: string;
+	/** The shared instance it was copied from, or is shared as. */
+	share: { id: string; code: string; revision: number; mine: boolean } | null;
+	gamemode: boolean;
+	mangohud: boolean;
 	pack: {
 		source: Source;
 		project: string;
@@ -214,7 +255,10 @@ type One = { id: string };
 type OfFile = One & { kind: Kind; file: string };
 type OfProject = { source: Source; project: string; release?: string };
 type OfVersion = { game: string; loader: Loader; build: string | null };
-export type Options = Pick<Instance, 'name' | 'memory' | 'java_args' | 'java' | 'size' | 'picture'>;
+export type Options = Pick<
+	Instance,
+	'name' | 'memory' | 'java_args' | 'java' | 'size' | 'picture' | 'group' | 'gamemode' | 'mangohud'
+>;
 
 export const api = {
 	about: ask<About>('about'),
@@ -250,6 +294,36 @@ export const api = {
 		}),
 	/** Makes an instance out of a modpack. */
 	dropPack: (file: ArrayBuffer) => invoke<Instance>('drop_pack', file),
+	pin: ask<Instance, OfFile & { pinned: boolean }>('pin'),
+	duplicate: ask<Instance, One>('duplicate'),
+	/** Asks for the folder of an instance of another launcher. */
+	bring: ask<Instance | null>('bring'),
+	restorePoints: ask<number[], One>('restore_points'),
+	restore: ask<Instance, One & { at: number }>('restore'),
+	bisect: ask<Bisect | null, One>('bisect'),
+	bisectStart: ask<Bisect, One>('bisect_start'),
+	bisectAnswer: ask<Bisect, One & { breaks: boolean }>('bisect_answer'),
+	bisectStop: ask<void, One>('bisect_stop'),
+	screenshots: ask<Screenshot[], One>('screenshots'),
+	screenshot: ask<ArrayBuffer, One & { name: string }>('screenshot'),
+	removeScreenshot: ask<void, One & { name: string }>('remove_screenshot'),
+	/** Puts a shortcut on the desktop, and says where. */
+	shortcut: ask<string, One>('shortcut'),
+	/** Whether the key of a link to play is that of the instance. */
+	mayPlay: ask<boolean, One & { key: string }>('may_play'),
+	friends: ask<Friend[]>('friends'),
+	befriend: ask<void, { name: string }>('befriend'),
+	unfriend: ask<void, { id: string }>('unfriend'),
+	worldOpen: ask<string, One>('world_open'),
+	worldCode: ask<string | null, One>('world_code'),
+	worldClose: ask<void, One>('world_close'),
+	worldJoin: ask<void, One & { code: string; mode: AuthMode }>('world_join'),
+	share: ask<Instance, One>('share'),
+	unshare: ask<Instance, One>('unshare'),
+	myShared: ask<Shared[]>('my_shared'),
+	shared: ask<Offer, { code: string }>('shared'),
+	/** Makes an instance of a code, or brings one that was made of it up to date. */
+	adopt: ask<Instance, { code: string; into?: string }>('adopt'),
 	updates: ask<Update[], One>('updates'),
 	update: ask<Instance, One & { files?: string[] }>('update'),
 	search: remember(ask<Found, { query: Query }>('search')),

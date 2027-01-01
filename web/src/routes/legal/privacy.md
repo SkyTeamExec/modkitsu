@@ -17,7 +17,10 @@ We also store:
 - your two-factor secret, encrypted, if you turn two-factor on;
 - what you earned and withdrew. Where a withdrawal goes, such as an email address or a wallet, is kept until it is sent or refused, then only shortened so that you recognize it;
 - the machines you add as nodes, with their name, system and size, and your game servers: their settings, who may manage them and how much they use, for the last hour. Their files, worlds, snapshots and logs stay on your machine and only pass through when you open them. If you make a server public or give somebody its invitation, its page shows your user name, its country, its mods, and the names and heads of the players who are on it;
+- the address you give for a webhook, until you remove it. What we send there names your server or node and what happened to it, and the service behind the address receives it;
 - the logs of the game that you share from the launcher, for three months or until you delete them. Whoever has the link of one can read it. We leave out tokens, mail addresses, internet addresses and the name in your folders before we keep it;
+- the instances that you share with a code or keep for your other computers: their names, the versions of the game and of their projects, the names of your own files and your game settings, until you delete them. Whoever has the code of one can read it;
+- your friends in the launcher, and, only if you switch it on there, that you are online, which instance you play and the code of a world you opened. Your friends alone see it, and it is forgotten within minutes of the launcher closing or at once when you switch it off;
 - the plan you have and what you paid for it. You pay at PayPal, which tells us that you did, but not your card or bank account;
 - a record of security, moderation and money actions.
 
@@ -39,7 +42,7 @@ If you use our Discord bot, it asks ModKitsu which account your Discord account 
 
 # When you delete your account
 
-Your names, picture, skins, capes, email address, linked providers, two-factor key, API tokens, comments, shared logs and memberships are removed. Your projects stay online without your name. Open withdrawals are cancelled. The records of money and of security and moderation actions keep a number instead of a name.
+Your names, picture, skins, capes, email address, linked providers, two-factor key, API tokens, comments, shared logs, shared instances, friends and memberships are removed. Your projects stay online without your name. Open withdrawals are cancelled. The records of money and of security and moderation actions keep a number instead of a name.
 
 # Your rights
 

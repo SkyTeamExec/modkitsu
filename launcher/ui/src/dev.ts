@@ -20,6 +20,7 @@ const item = (kind: Item['kind'], title: string, more: Partial<Item> = {}): Item
 	project: title,
 	release: 'r',
 	marks: [],
+	pinned: false,
 	...more
 });
 const instance = (id: string, more: Partial<Instance> = {}): Instance => ({
@@ -39,6 +40,10 @@ const instance = (id: string, more: Partial<Instance> = {}): Instance => ({
 	played: null,
 	played_seconds: 0,
 	items: [],
+	group: '',
+	share: null,
+	gamemode: false,
+	mangohud: false,
 	pack: null,
 	server: null,
 	...more
@@ -49,6 +54,7 @@ let instances = empty
 	? []
 	: [
 			instance('Forest server', {
+				group: 'With friends',
 				played: Date.now() / 1000 - 7200,
 				played_seconds: 12_060,
 				items: [
@@ -185,8 +191,11 @@ mockIPC(async (command, args: any) => {
 					theme: 'system',
 					tray: true,
 					hide_in_game: true,
-					renew: !address.has('by-hand')
-				}
+					renew: !address.has('by-hand'),
+					discord: true,
+					appear: false
+				},
+				discord: true
 			};
 		case 'newer':
 			return address.has('newer') ? { version: '9.9.9', installs: true } : null;
@@ -308,6 +317,82 @@ mockIPC(async (command, args: any) => {
 		case 'switch':
 			one().items.find((i) => i.file === args.file)!.on = args.on;
 			return { ...one() };
+		case 'pin':
+			one().items.find((i) => i.file === args.file)!.pinned = args.pinned;
+			return { ...one() };
+		case 'duplicate':
+			instances = [{ ...one(), id: `${args.id} (2)`, name: `${one().name} (2)` }, ...instances];
+			return instances[0];
+		case 'bring':
+			return null;
+		case 'shortcut':
+			return 'C:/Desktop/sample.url';
+		case 'may_play':
+			return false;
+		case 'restore_points':
+			return [Date.now() - 3_600_000, Date.now() - 86_400_000];
+		case 'restore':
+			return one();
+		case 'bisect':
+			return null;
+		case 'bisect_start':
+			return { suspects: ['Sodium.jar', 'my-own-mod.jar'], trying: ['Sodium.jar'], found: null };
+		case 'bisect_answer':
+			return { suspects: ['Sodium.jar'], trying: [], found: 'Sodium.jar' };
+		case 'bisect_stop':
+		case 'remove_screenshot':
+			return;
+		case 'screenshots':
+			return [1, 2, 3].map((n) => ({ name: `2026-12-3${n}.png`, taken: Date.now() / 1000 - n * 3600 }));
+		case 'screenshot': {
+			const canvas = new OffscreenCanvas(320, 180);
+			const brush = canvas.getContext('2d')!;
+			brush.fillStyle = '#7aa7d9';
+			brush.fillRect(0, 0, 320, 180);
+			brush.fillStyle = '#5b8c3e';
+			brush.fillRect(0, 110, 320, 70);
+			return (await canvas.convertToBlob()).arrayBuffer();
+		}
+		case 'friends':
+			return [
+				{
+					user_id: 'a',
+					name: 'MintyFox',
+					state: 'friend',
+					online: true,
+					playing: 'Skyblock — 1.21.4',
+					code: 'Q7MX3KPD'
+				},
+				{ user_id: 'b', name: 'Bramble', state: 'friend', online: false, playing: '', code: '' },
+				{ user_id: 'c', name: 'newcomer', state: 'asks', online: false, playing: '', code: '' },
+				{ user_id: 'd', name: 'Sorrel', state: 'asked', online: false, playing: '', code: '' }
+			];
+		case 'befriend':
+		case 'unfriend':
+			return;
+		case 'world_code':
+			return null;
+		case 'world_open':
+			return 'Q7MX3KPD';
+		case 'world_close':
+		case 'world_join':
+			return;
+		case 'share':
+			one().share = { id: 's', code: 'KJ7M2Q9P', revision: 1, mine: true };
+			return { ...one() };
+		case 'unshare':
+			one().share = null;
+			return { ...one() };
+		case 'my_shared':
+			return [{ id: 's', code: 'KJ7M2Q9P', name: 'Skyblock', game: '1.21.4', loader: 'fabric', revision: 2 }];
+		case 'shared':
+			return {
+				entry: { id: 's', code: args.code, name: 'Skyblock', game: '1.21.4', loader: 'fabric', revision: 2 },
+				contents: { options: '', items: [{ title: 'Sodium' }, { title: 'Lithium' }], missing: ['own.jar'] },
+				mine: false
+			};
+		case 'adopt':
+			return instances[0];
 		case 'updates':
 			return [
 				{

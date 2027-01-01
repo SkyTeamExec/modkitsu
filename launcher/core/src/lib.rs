@@ -17,6 +17,7 @@ pub mod java;
 pub mod keys;
 pub mod launch;
 pub mod loader;
+pub mod local;
 pub mod loopback;
 pub mod meta;
 pub mod modkitsu;
@@ -26,6 +27,7 @@ pub mod relay;
 pub mod secrets;
 pub mod server;
 pub mod settings;
+pub mod share;
 pub mod versions;
 
 #[derive(Debug, thiserror::Error)]

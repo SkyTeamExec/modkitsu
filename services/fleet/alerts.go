@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -53,7 +54,12 @@ func (a *api) viewers(ctx context.Context, id uuid.UUID) []uuid.UUID {
 
 // crashed tells the owner and those who can start the server again, once.
 func (a *api) crashed(ctx context.Context, server uuid.UUID, reason string) error {
-	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+	var told []uuid.UUID
+	var name string
+	if reason != nodeproto.CrashMemory {
+		reason = nodeproto.CrashError
+	}
+	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		rows, _ := tx.Query(ctx, `WITH told AS (
 				UPDATE servers SET crash_told_at = now() WHERE id = $1 AND crash_told_at IS NULL RETURNING id, node_id, owner_id)
 			SELECT owner_id FROM told UNION SELECT m.user_id FROM told JOIN members m ON m.scope_id IN (told.id, told.node_id)
@@ -62,30 +68,50 @@ func (a *api) crashed(ctx context.Context, server uuid.UUID, reason string) erro
 		if err != nil || len(people) == 0 {
 			return err
 		}
-		if reason != nodeproto.CrashMemory {
-			reason = nodeproto.CrashError
+		if err := tx.QueryRow(ctx, "SELECT name FROM servers WHERE id = $1", server).Scan(&name); err != nil {
+			return err
 		}
+		told = people
 		_, err = event.Enqueue(ctx, tx, alertRaised, alert{Alert: alertCrashed, ServerID: &server, Reason: reason, UserIDs: people})
 		return err
 	})
+	if err == nil && told != nil {
+		why := "stopped with an error"
+		if reason == nodeproto.CrashMemory {
+			why = "ran out of memory"
+		}
+		a.notify(ctx, told, alertCrashed, fmt.Sprintf("Your server %s %s.", name, why))
+	}
+	return err
 }
 
 // tellOffline tells the owners of nodes that have said nothing for that long.
 func (a *api) tellOffline(ctx context.Context, silent time.Duration) error {
-	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+	type gone struct {
+		Owner uuid.UUID
+		Name  string
+	}
+	var quiet []gone
+	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		rows, _ := tx.Query(ctx, `UPDATE nodes SET offline_told = true WHERE revoked_at IS NULL AND NOT maintenance
-			AND NOT offline_told AND last_seen_at < now() - $1::interval RETURNING owner_id`, silent)
-		owners, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-		if err != nil {
+			AND NOT offline_told AND last_seen_at < now() - $1::interval RETURNING owner_id, name`, silent)
+		var err error
+		if quiet, err = pgx.CollectRows(rows, pgx.RowToStructByPos[gone]); err != nil {
 			return err
 		}
-		for _, owner := range owners {
-			if _, err := event.Enqueue(ctx, tx, alertRaised, alert{Alert: alertOffline, UserIDs: []uuid.UUID{owner}}); err != nil {
+		for _, node := range quiet {
+			if _, err := event.Enqueue(ctx, tx, alertRaised, alert{Alert: alertOffline, UserIDs: []uuid.UUID{node.Owner}}); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+	if err == nil {
+		for _, node := range quiet {
+			a.notify(ctx, []uuid.UUID{node.Owner}, alertOffline, fmt.Sprintf("Your node %s has gone quiet.", node.Name))
+		}
+	}
+	return err
 }
 
 // watch looks after what no request triggers, until ctx ends.

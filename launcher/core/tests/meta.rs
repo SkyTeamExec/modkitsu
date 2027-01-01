@@ -47,6 +47,7 @@ fn joining(meta: &Meta, platform: Platform, server: Option<&str>) -> Vec<String>
         size: Some((1280, 720)),
         world: None,
         server,
+        through: &[],
     };
     let who = Session {
         name: "Kit".into(),

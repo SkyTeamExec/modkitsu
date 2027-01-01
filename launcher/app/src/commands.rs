@@ -16,13 +16,13 @@ use modkitsu_core::{
     content::{Found, Kind, Project, Query, Release, Source, Tag, Update},
     download::{self, File, Progress, small},
     instance::{Dropped, Instance, Options, Pack, World, split},
-    launch::{Join, Launch, LaunchAuth, Play, explain},
+    launch::{AuthMode, Join, Launch, LaunchAuth, Play, explain},
     loader::{self, Build, Loader},
     meta::{Platform, Shared},
-    modkitsu::{Answered, Asked, Heard, Lines, Me, Skin},
+    modkitsu::{Answered, Asked, Friend, Heard, Lines, Me, Skin},
     offline::Status as LeaseStatus,
     pack,
-    relay::Door,
+    relay::{self, Door},
     server::{Asks, Home, by_hand, strangers},
     settings::Settings,
     versions::{self, Versions},
@@ -36,7 +36,11 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::{Notify, watch};
 
-use crate::state::{Answer, Crash, Game, Job, Launcher, Problem, lock};
+use crate::state::{Answer, Crash, Game, Hosted, Job, Launcher, Problem, lock};
+use crate::{
+    discord,
+    local::{self as here},
+};
 
 type Of<'a> = State<'a, Launcher>;
 
@@ -53,6 +57,32 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         versions_of_game,
         builds,
         instances,
+        here::pin,
+        here::duplicate,
+        here::bring,
+        here::restore_points,
+        here::restore,
+        here::bisect,
+        here::bisect_start,
+        here::bisect_answer,
+        here::bisect_stop,
+        here::screenshots,
+        here::screenshot,
+        here::remove_screenshot,
+        here::shortcut,
+        here::may_play,
+        world_open,
+        world_code,
+        world_close,
+        world_join,
+        friends,
+        befriend,
+        unfriend,
+        here::share,
+        here::unshare,
+        here::my_shared,
+        here::shared,
+        here::adopt,
         instance,
         create,
         change,
@@ -140,6 +170,8 @@ struct About {
     /// Where ModKitsu is.
     site: String,
     settings: Settings,
+    /// Whether this build can tell Discord what is played.
+    discord: bool,
 }
 
 #[tauri::command]
@@ -149,6 +181,7 @@ fn about(app: AppHandle, launcher: Of) -> About {
         os: Platform::here().os,
         site: launcher.modkitsu.site.clone(),
         settings: lock(&launcher.settings).clone(),
+        discord: discord::possible(),
     }
 }
 
@@ -212,10 +245,61 @@ async fn renew(app: AppHandle, launcher: Of<'_>) -> Answer<()> {
 }
 
 #[tauri::command(async)]
-fn set_settings(launcher: Of, settings: Settings) -> Answer<()> {
+fn set_settings(app: AppHandle, launcher: Of, settings: Settings) -> Answer<()> {
     settings.save(&launcher.dir)?;
-    *lock(&launcher.settings) = settings;
+    let was = std::mem::replace(&mut *lock(&launcher.settings), settings).appear;
+    if was != lock(&launcher.settings).appear {
+        tauri::async_runtime::spawn(async move { appear(&app.state(), true).await });
+    }
     Ok(())
+}
+
+/// Tells friends that the launcher is open and what is played, where that is switched on; with
+/// `changed`, also that it just was switched off. Nothing is lost if one of these does not arrive.
+async fn appear(launcher: &Launcher, changed: bool) {
+    let on = lock(&launcher.settings).appear;
+    if !launcher.modkitsu.signed_in() || !(on || changed) {
+        return;
+    }
+    let (playing, code) = {
+        let games = lock(&launcher.games);
+        let playing = games.keys().next();
+        let code = games
+            .values()
+            .find_map(|g| g.hosted.as_ref())
+            .map(|h| h.code.clone());
+        (playing.cloned(), code.unwrap_or_default())
+    };
+    let playing = playing
+        .and_then(|id| launcher.instances.get(&id).ok())
+        .map(|i| format!("{} — {}", i.name, i.game))
+        .unwrap_or_default();
+    let now = on.then_some((playing.as_str(), code.as_str()));
+    let _ = launcher.modkitsu.appear(now).await;
+}
+
+/// Once a minute, for as long as the launcher runs.
+pub async fn keep_appearing(app: AppHandle) {
+    let mut minute = tokio::time::interval(std::time::Duration::from_secs(60));
+    loop {
+        minute.tick().await;
+        appear(&app.state(), false).await;
+    }
+}
+
+#[tauri::command]
+async fn friends(launcher: Of<'_>) -> Answer<Vec<Friend>> {
+    Ok(launcher.modkitsu.friends().await?)
+}
+
+#[tauri::command]
+async fn befriend(launcher: Of<'_>, name: String) -> Answer<()> {
+    Ok(launcher.modkitsu.befriend(&name).await?)
+}
+
+#[tauri::command]
+async fn unfriend(launcher: Of<'_>, id: String) -> Answer<()> {
+    Ok(launcher.modkitsu.unfriend(&id).await?)
 }
 
 #[derive(Serialize)]
@@ -337,6 +421,7 @@ async fn move_to(
     let progress = Arc::<Progress>::default();
     let title = format!("Changing the version of {}", launcher.instances.get(&id)?.name);
     let work = async {
+        launcher.instances.restore_point(&id)?;
         launcher.instances.move_to(&id, game, loader, build)?;
         Ok(launcher.installer(&progress).install(&id, false).await?)
     };
@@ -462,10 +547,89 @@ async fn join_server(window: WebviewWindow, launcher: Of<'_>, request: Request<'
         .await
 }
 
+/// Lets friends into the world that this game opened to its network. Returns the code for them.
+#[tauri::command]
+async fn world_open(launcher: Of<'_>, id: String) -> Answer<String> {
+    if let Some(code) = world_code(launcher.clone(), id.clone()) {
+        return Ok(code);
+    }
+    let log = launcher.instances.log(&id, "logs/launcher.log")?;
+    let Some(port) = relay::lan_port(&log) else {
+        return Err(Problem(
+            "Open your world first: press Esc in the game, then Open to LAN.".into(),
+        ));
+    };
+    let hosting = relay::host(&launcher.modkitsu, port).await?;
+    let code = hosting.code.clone();
+    let task = tauri::async_runtime::spawn(hosting.keep());
+    let hosted = Hosted {
+        code: code.clone(),
+        task,
+    };
+    match lock(&launcher.games).get_mut(&id) {
+        Some(game) => game.hosted = Some(hosted),
+        None => return Err(Problem("The game is not running.".into())),
+    }
+    Ok(code)
+}
+
+/// The code under which friends can come in now, if they can.
+#[tauri::command]
+fn world_code(launcher: Of, id: String) -> Option<String> {
+    let games = lock(&launcher.games);
+    let hosted = games.get(&id)?.hosted.as_ref()?;
+    let open = !hosted.task.inner().is_finished();
+    open.then(|| hosted.code.clone())
+}
+
+#[tauri::command]
+fn world_close(launcher: Of, id: String) {
+    if let Some(game) = lock(&launcher.games).get_mut(&id) {
+        game.hosted = None;
+    }
+}
+
+/// Starts an instance in the world of a friend.
+#[tauri::command]
+async fn world_join(
+    window: WebviewWindow,
+    launcher: Of<'_>,
+    id: String,
+    code: String,
+    mode: AuthMode,
+) -> Answer<()> {
+    launcher.idle(&id)?;
+    let progress = Arc::<Progress>::default();
+    let work = async {
+        launcher.idle(&id)?;
+        let who = launcher.who(mode).await?;
+        let code = code.trim().to_ascii_uppercase();
+        let door = Door::open(&launcher.modkitsu, &format!("{}{code}", relay::WORLD)).await?;
+        let to = To::Server(door.address()?, Some(door));
+        begin(&window, &launcher, &id, &progress, &who, to).await
+    };
+    let title = "Joining a friend".into();
+    launcher.job(title, Some(&id), &progress, work).await
+}
+
 enum To {
     World(Option<String>),
     /// Where the game finds it, and the door that has to stay open for that.
     Server(String, Option<Door>),
+}
+
+/// What Linux can put before the game.
+fn through(instance: &Instance) -> Vec<&'static str> {
+    if !cfg!(target_os = "linux") {
+        return Vec::new();
+    }
+    [
+        (instance.gamemode, "gamemoderun"),
+        (instance.mangohud, "mangohud"),
+    ]
+    .into_iter()
+    .filter_map(|(on, program)| on.then_some(program))
+    .collect()
 }
 
 async fn begin(
@@ -501,6 +665,7 @@ async fn begin(
         size: instance.size,
         world: world.as_deref(),
         server: server.as_deref(),
+        through: &through(&instance),
     }
     .start(&who.session()?, log)?;
     instance.played = Some(now());
@@ -511,6 +676,7 @@ async fn begin(
         Game {
             started: now(),
             stop: stop.clone(),
+            hosted: None,
         },
     );
     tauri::async_runtime::spawn(watch(
@@ -536,6 +702,15 @@ async fn watch(
 ) {
     let started = now();
     let launcher = app.state::<Launcher>();
+    let shown = if lock(&launcher.settings).discord {
+        launcher
+            .instances
+            .get(&id)
+            .ok()
+            .and_then(|i| discord::show(format!("Minecraft {} — {}", i.game, i.name), started))
+    } else {
+        None
+    };
     let way = async {
         match door {
             Some(door) => door.keep(&launcher.modkitsu).await,
@@ -550,6 +725,7 @@ async fn watch(
         }
         never = way => match never {},
     };
+    drop(shown);
     let last = {
         let mut games = lock(&launcher.games);
         games.remove(&id);
@@ -727,6 +903,9 @@ async fn update(launcher: Of<'_>, id: String, files: Option<Vec<String>>) -> Ans
                 plan.into_iter()
                     .filter(|w| seen.insert(w.release.project.clone())),
             );
+        }
+        if !wanted.is_empty() {
+            launcher.instances.restore_point(&id)?;
         }
         Ok(launcher
             .instances

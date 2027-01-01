@@ -76,6 +76,7 @@
 					{#if data.members.length > 1}
 						<form method="POST" action="?/remove" {@attach enhance(submit('Removed from the organization'))}>
 							<button
+								class="danger"
 								name="user"
 								value={m.id}
 								data-confirm="Remove {m.name} from the organization? They lose their role in its projects."

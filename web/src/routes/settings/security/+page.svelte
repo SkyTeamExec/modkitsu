@@ -145,7 +145,7 @@
 						<Badge tone="ok">This device</Badge>
 					{:else}
 						<form method="POST" action="?/end" {@attach enhance(submit(`Signed out ${nameOf(session)}`))}>
-							<button name="id" value={session.id}>
+							<button class="danger" name="id" value={session.id}>
 								Sign out<span class="visually-hidden"> {nameOf(session)}</span>
 							</button>
 						</form>

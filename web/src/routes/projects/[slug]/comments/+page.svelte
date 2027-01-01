@@ -52,7 +52,7 @@
 							{#if c.mayRemove}
 								<form method="POST" action="?/remove" {@attach enhance(submit('Comment removed'))}>
 									<button
-										class="quiet"
+										class="quiet danger"
 										name="id"
 										value={c.id}
 										data-confirm="Remove this comment?"

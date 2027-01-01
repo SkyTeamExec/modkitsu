@@ -38,6 +38,7 @@
 		{@attach enhance(submit('Image removed'))}
 	>
 		<button
+			class="danger"
 			name="sha512"
 			value={sha512}
 			data-confirm="Remove this image from the project?"

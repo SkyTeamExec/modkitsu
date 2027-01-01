@@ -560,7 +560,7 @@
 				<li><button onclick={() => zip(chosen)}><Icon name="modpack" />Compress to a zip</button></li>
 			{/if}
 			<li>
-				<button onclick={() => (doomed = chosen.map((f) => f.name))}>
+				<button class="danger" onclick={() => (doomed = chosen.map((f) => f.name))}>
 					<Icon name="trash" />Delete<kbd>Del</kbd>
 				</button>
 			</li>
@@ -619,7 +619,7 @@
 		<div class="stack">
 			<p>You changed {leaving?.path} and did not save it.</p>
 			<div class="answers">
-				<button onclick={() => (leaving = null)}>Discard</button>
+				<button class="danger" onclick={() => (leaving = null)}>Discard</button>
 				<button
 					onclick={() => {
 						editing = leaving;

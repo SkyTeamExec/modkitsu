@@ -56,6 +56,7 @@
 				<form method="POST" action="?/cancel" {@attach enhance(submit('Withdrawal cancelled'))}>
 					<input type="hidden" name="id" value={e.payout_id} />
 					<button
+						class="danger"
 						data-confirm="Cancel this withdrawal of {formatMoney(
 							-e.amount_micros
 						)}? The money goes back to your balance."

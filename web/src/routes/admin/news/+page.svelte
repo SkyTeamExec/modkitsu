@@ -101,7 +101,7 @@
 						}}
 					>
 						<button
-							class="quiet"
+							class="quiet danger"
 							data-confirm="Delete {post.title}? Its address stops working."
 							data-action="Delete"
 						>

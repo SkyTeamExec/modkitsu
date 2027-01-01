@@ -102,7 +102,9 @@
 		<div>
 			<div class="row">
 				<button type="button" onclick={() => input.click()}><Icon name="upload" />Choose a picture</button>
-				{#if picture}<button type="button" class="quiet" onclick={() => (picture = '')}>Remove</button>{/if}
+				{#if picture}<button type="button" class="quiet danger" onclick={() => (picture = '')}>
+						Remove
+					</button>{/if}
 			</div>
 			<p class="muted">Only you see it. It stays on this computer, also when you export the instance.</p>
 		</div>

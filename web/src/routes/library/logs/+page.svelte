@@ -34,7 +34,7 @@
 					<Copy text="{page.url.origin}/logs/{log.id}" what="Link" label="Copy link" />
 					<form method="POST" {@attach enhance(submit('Log deleted'))}>
 						<button
-							class="quiet"
+							class="quiet danger"
 							name="id"
 							value={log.id}
 							data-tip="Delete"

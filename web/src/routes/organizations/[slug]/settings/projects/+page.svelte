@@ -43,6 +43,7 @@
 			{#snippet action(p)}
 				<form method="POST" action="?/take" {@attach enhance(submit(`${p.title} stands alone again`))}>
 					<button
+						class="danger"
 						name="project"
 						value={p.id}
 						data-confirm="Take {p.title} out of {o.name}? The members lose their roles in it."

@@ -48,7 +48,7 @@
 						{app.busy.site ? 'Go on in your browser' : 'Sign in to ModKitsu'}
 					</button>
 				{:else if share}
-					<button type="button" disabled={app.busy.share} onclick={stop}>Stop sharing</button>
+					<button class="danger" type="button" disabled={app.busy.share} onclick={stop}>Stop sharing</button>
 					<button type="button" class="primary" disabled={app.busy.share} onclick={send}>Send changes</button>
 				{:else}
 					<button type="button" onclick={() => (open = false)}>Cancel</button>

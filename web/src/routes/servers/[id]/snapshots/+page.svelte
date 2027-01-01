@@ -125,7 +125,11 @@
 						<td>
 							<div class="does">
 								{#if may.has('backup.restore') && data.twoFactor}
-									<button disabled={!!list.doing} onclick={() => (asked = { what: 'restore', shot })}>
+									<button
+										class="danger"
+										disabled={!!list.doing}
+										onclick={() => (asked = { what: 'restore', shot })}
+									>
 										<Icon name="history" />Restore<span class="visually-hidden"> {when(shot.at)}</span>
 									</button>
 								{/if}
@@ -142,7 +146,7 @@
 								{/if}
 								{#if may.has('backup.delete') && data.twoFactor}
 									<button
-										class="quiet"
+										class="quiet danger"
 										aria-label="Delete {when(shot.at)}"
 										data-tip="Delete"
 										onclick={() => (asked = { what: 'delete', shot })}

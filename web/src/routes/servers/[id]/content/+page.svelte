@@ -121,7 +121,12 @@
 								else e.currentTarget.checked = !enabled;
 							}}
 						/>
-						<button class="quiet" aria-label="Remove {name}" data-tip="Remove" onclick={() => (removing = i)}>
+						<button
+							class="quiet danger"
+							aria-label="Remove {name}"
+							data-tip="Remove"
+							onclick={() => (removing = i)}
+						>
 							<Icon name="trash" />
 						</button>
 					{:else if !i.enabled}

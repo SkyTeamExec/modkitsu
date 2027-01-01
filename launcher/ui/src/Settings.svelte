@@ -80,6 +80,7 @@
 							<Avatar name={account.name} /><strong>{account.name}</strong>
 						</label>
 						<button
+							class="danger"
 							type="button"
 							onclick={() =>
 								act('account', async () => (app.players = await api.forgetAccount({ uuid: account.uuid })))}

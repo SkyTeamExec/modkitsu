@@ -105,7 +105,7 @@
 						/>
 						<div class="row">
 							{#if p[kind]}
-								<button class="quiet" onclick={() => undraw(kind)}>
+								<button class="quiet danger" onclick={() => undraw(kind)}>
 									<Icon name="trash" />Remove<span class="visually-hidden"> {label.toLowerCase()}</span>
 								</button>
 							{/if}

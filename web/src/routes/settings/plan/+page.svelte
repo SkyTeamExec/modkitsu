@@ -161,7 +161,7 @@
 				</p>
 			</div>
 			{#if paid && data.plan.renews && data.plan.expires_at}
-				<button onclick={() => (stopping = true)}>Stop renewing</button>
+				<button class="danger" onclick={() => (stopping = true)}>Stop renewing</button>
 			{/if}
 		</div>
 		<dl>
@@ -286,7 +286,7 @@
 				<div class="answers">
 					<button onclick={() => (stopping = false)}>Go on renewing</button>
 					<button
-						class="primary"
+						class="destroy"
 						onclick={async () => {
 							if (await change(data.csrf, 'DELETE', '/v1/me/subscription')) stopping = false;
 						}}

@@ -77,7 +77,7 @@
 				</form>
 				{#if data.account.avatar_url}
 					<form method="POST" action="?/unpicture" {@attach enhance(submit('Picture removed'))}>
-						<button class="quiet" data-confirm="Remove your picture?" data-action="Remove">
+						<button class="quiet danger" data-confirm="Remove your picture?" data-action="Remove">
 							<Icon name="trash" />Remove picture
 						</button>
 					</form>

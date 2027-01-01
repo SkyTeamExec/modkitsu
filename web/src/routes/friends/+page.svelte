@@ -72,7 +72,7 @@
 			{/if}
 			<form method="POST" action="?/remove" {@attach enhance(submit('Removed'))}>
 				<button
-					class="quiet"
+					class="quiet danger"
 					name="id"
 					value={f.user_id}
 					data-confirm={f.state === 'friend'

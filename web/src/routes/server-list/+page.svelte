@@ -140,7 +140,7 @@
 							</button>
 							{#if data.mine}
 								{#if !l.verified}<button onclick={() => (proving = l)}>Verify</button>{/if}
-								<button onclick={() => remove(l.id)}>
+								<button class="danger" onclick={() => remove(l.id)}>
 									Remove<span class="visually-hidden"> {l.name}</span>
 								</button>
 							{/if}

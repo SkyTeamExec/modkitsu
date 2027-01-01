@@ -85,7 +85,7 @@
 					{/if}
 					<button
 						type="button"
-						class="quiet"
+						class="quiet danger"
 						onclick={() => change(() => api.unfriend({ id: f.user_id, via: f.via }))}
 					>
 						{f.state === 'asks' ? 'Decline' : f.state === 'asked' ? 'Take back' : 'Remove'}

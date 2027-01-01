@@ -211,6 +211,7 @@
 						</button>
 					{/if}
 					<button
+						class="danger"
 						type="button"
 						popovertarget="instance-more"
 						popovertargetaction="hide"

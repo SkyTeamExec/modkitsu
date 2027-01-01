@@ -19,9 +19,19 @@
 	let words = $state('');
 	let shown = $derived(arranged(people, tab, words));
 	const count = (which: Tab) => people.filter((p) => inTab(p, which)).length;
+	/** All is in two parts, the others are one. */
+	let parts = $derived<[title: string, P[]][]>(
+		tab === 'all'
+			? [
+					['Online', shown.filter((p) => p.online && p.state === 'friend')],
+					['Offline', shown.filter((p) => !(p.online && p.state === 'friend'))]
+				]
+			: [['', shown]]
+	);
 	const nothing: Record<Tab, string> = {
 		all: 'No friends yet. Add somebody you play with by their user name.',
 		online: 'Nobody is online right now.',
+		offline: 'Nobody is offline.',
 		requests: 'No requests waiting, from you or for you.'
 	};
 </script>
@@ -40,6 +50,7 @@
 		options={[
 			['all', 'All', count('all')],
 			['online', 'Online', count('online')],
+			['offline', 'Offline', count('offline')],
 			['requests', 'Requests', count('requests')]
 		]}
 	/>
@@ -49,21 +60,26 @@
 </div>
 
 {#if shown.length}
-	<ul>
-		{#each shown as p (p.key)}
-			<li class={['panel', { online: p.online && p.state === 'friend', asks: p.state === 'asks' }]}>
-				<div class="who">
-					<span class="face"><Avatar name={p.name || '?'} src={p.avatar} /></span>
-					<div>
-						{#if p.href}<a class="title" href={p.href}>{p.name}</a>
-						{:else}<strong>{p.name || 'Somebody'}</strong>{/if}
-						<span>{p.about}</span>
-					</div>
-				</div>
-				{#if p.state !== 'game'}<div class="answers">{@render actions(p)}</div>{/if}
-			</li>
-		{/each}
-	</ul>
+	{#each parts as [title, part] (title)}
+		{#if part.length}
+			{#if title}<h2>{title} ({part.length})</h2>{/if}
+			<ul>
+				{#each part as p (p.key)}
+					<li class={['panel', { online: p.online && p.state === 'friend', asks: p.state === 'asks' }]}>
+						<div class="who">
+							<span class="face"><Avatar name={p.name || '?'} src={p.avatar} /></span>
+							<div>
+								{#if p.href}<a class="title" href={p.href}>{p.name}</a>
+								{:else}<strong>{p.name || 'Somebody'}</strong>{/if}
+								<span>{p.about}</span>
+							</div>
+						</div>
+						{#if p.state !== 'game'}<div class="answers">{@render actions(p)}</div>{/if}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	{/each}
 {:else}
 	<p class="panel none">
 		<Icon name="people" />{words.trim() ? 'Nobody of that name here.' : nothing[tab]}
@@ -81,6 +97,10 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.75rem;
+	}
+	h2 {
+		font-size: 1rem;
+		color: var(--ink-2);
 	}
 	.tools {
 		display: grid;

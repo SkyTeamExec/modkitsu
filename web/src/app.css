@@ -1027,7 +1027,9 @@ form[aria-busy='true'] button {
 		display: none !important;
 	}
 }
-.danger {
+/* What removes or takes back; also where it is otherwise quiet. */
+.danger,
+.danger.quiet {
 	border-color: var(--bad);
 	color: var(--bad);
 }

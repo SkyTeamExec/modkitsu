@@ -17,12 +17,13 @@ const everybody = [
 ];
 const names = (list: Person[]) => list.map((x) => x.name);
 
-test('who asks comes first, then who is there, then the others, then who has not answered', () => {
-	expect(names(arranged(everybody, 'all', ''))).toEqual(['bo', 'cy', 'dee', 'zed', 'Amy']);
+test('all are the friends, those who are there first, and no requests', () => {
+	expect(names(arranged(everybody, 'all', ''))).toEqual(['cy', 'dee', 'zed']);
 });
 
 test('a tab and what is typed narrow the list', () => {
 	expect(names(arranged(everybody, 'online', ''))).toEqual(['cy']);
+	expect(names(arranged(everybody, 'offline', ''))).toEqual(['dee', 'zed']);
 	expect(names(arranged(everybody, 'requests', ''))).toEqual(['bo', 'Amy']);
-	expect(names(arranged(everybody, 'all', ' AM '))).toEqual(['Amy']);
+	expect(names(arranged(everybody, 'all', ' ZE '))).toEqual(['zed']);
 });

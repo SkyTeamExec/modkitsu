@@ -177,7 +177,7 @@
 				/>
 				<button
 					type="button"
-					class="quiet"
+					class="quiet danger"
 					disabled={waits}
 					title="Remove"
 					aria-label="Remove {item.title}"

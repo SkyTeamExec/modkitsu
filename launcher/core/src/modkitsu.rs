@@ -225,6 +225,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("season", &["GET"]),
     ("servers", &["GET", "POST"]),
     ("servers/*", &["GET", "PATCH", "DELETE"]),
+    ("servers/*/client-files", &["GET", "PUT"]),
     ("servers/*/console", &["POST"]),
     ("servers/*/content", &["GET", "POST", "PATCH", "DELETE"]),
     ("servers/*/content/updates", &["GET"]),

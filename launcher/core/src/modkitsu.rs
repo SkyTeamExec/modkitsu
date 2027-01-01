@@ -117,6 +117,8 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("followers", &["GET"]),
     ("logs", &["POST"]),
     ("logs/*", &["GET", "DELETE"]),
+    ("news", &["GET"]),
+    ("news/*", &["GET"]),
     ("me", &["GET", "PATCH", "DELETE"]),
     ("loaders", &["GET"]),
     ("loaders/*/versions", &["GET"]),

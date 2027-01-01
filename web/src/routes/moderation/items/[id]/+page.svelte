@@ -339,7 +339,7 @@
 			{:else}
 				<form method="POST" action="?/decide" class="stack" {@attach enhance(submit('Decision saved'))}>
 					<input type="hidden" name="kind" value={item.kind} />
-					<fieldset>
+					<fieldset class="verdicts">
 						<legend class="visually-hidden">Your decision</legend>
 						{#each choices as { value, label, effect } (value)}
 							<label>
@@ -520,37 +520,6 @@
 		align-items: center;
 		gap: 0.4rem;
 		color: var(--ok);
-	}
-	fieldset {
-		display: grid;
-		gap: 0.5rem;
-	}
-	label {
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
-		align-items: start;
-		gap: 0.75rem;
-		padding: 0.85rem 1rem;
-		border: 1px solid var(--line-strong);
-		border-radius: 0.85rem;
-		cursor: pointer;
-	}
-	label:hover {
-		background: var(--hover);
-	}
-	label:has(:checked) {
-		border-color: var(--chosen);
-		outline: 1px solid var(--chosen);
-	}
-	label:has(:disabled) {
-		color: var(--ink-2);
-		cursor: default;
-	}
-	label input {
-		margin-top: 0.3rem;
-	}
-	label strong {
-		display: block;
 	}
 	.quick {
 		display: flex;

@@ -41,6 +41,6 @@ export const actions = {
 				body: { decision: decision as 'accept', reason }
 			})
 		);
-		if (problem) return fail(problem.status, { id, problem, reason });
+		if (problem) return fail(problem.status, { id, problem, reason, decision });
 	}
 };

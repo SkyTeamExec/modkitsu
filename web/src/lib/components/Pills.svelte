@@ -60,4 +60,12 @@
 		font-size: 0.8rem;
 		font-weight: 600;
 	}
+	@media (max-width: 30rem) {
+		button {
+			padding-inline: 0.65rem;
+		}
+		b {
+			margin-left: 0.3rem;
+		}
+	}
 </style>

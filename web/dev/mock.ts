@@ -341,9 +341,11 @@ on('POST', '/v1/me/notifications/read', (call) => {
 on('GET', '/v1/me/notification-preferences', (call) => ({
 	items:
 		db.preferences.get(call.user().id) ??
-		(['new_version', 'comment', 'decision', 'security', 'revenue', 'server'] as const).map((kind) => ({
-			...{ kind, inbox: true, email: kind === 'security' }
-		}))
+		(['new_version', 'comment', 'decision', 'security', 'revenue', 'server', 'friend'] as const).map(
+			(kind) => ({
+				...{ kind, inbox: true, email: kind === 'security' }
+			})
+		)
 }));
 on('PUT', '/v1/me/notification-preferences', (call) => {
 	db.preferences.set(call.user().id, call.body.items);

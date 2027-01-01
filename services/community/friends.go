@@ -437,7 +437,8 @@ func (a *api) invite(w http.ResponseWriter, r *http.Request) error {
 	if !ok {
 		return nil
 	}
-	if !(in.Kind == "world" && len(in.Code) == 8 && worldCode.MatchString(in.Code)) && !(in.Kind == "server" && serverCode.MatchString(in.Code)) {
+	world := in.Kind == "world" && len(in.Code) == 8 && worldCode.MatchString(in.Code)
+	if !world && (in.Kind != "server" || !serverCode.MatchString(in.Code)) {
 		return httpx.Invalid("invalid_invitation", "kind is world or server, with its code")
 	}
 	other, err := a.friendOf(r)

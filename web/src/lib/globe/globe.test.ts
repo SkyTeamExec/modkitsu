@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { COUNTRIES } from '../payouts.ts';
-import { arc, blocks, middle, seen, turned } from './globe.ts';
+import { arc, blocks, middle, placesOf, seen, shownLinks, turned } from './globe.ts';
 import world from './world.json';
 
 const close = (got: readonly number[], want: number[]) =>
@@ -69,4 +69,26 @@ test('every country that can be chosen is on the map', () => {
 	const points: Record<string, number[]> = world.points;
 	expect(COUNTRIES.filter((c) => !points[c.value])).toEqual([]);
 	expect(points.SG).toEqual([103.8, 1.4]);
+});
+
+test('too many connections are drawn for one place at a time', () => {
+	const few = [{ from: 'ID', to: 'SG' }];
+	expect(shownLinks(few, null)).toEqual(few);
+	const many = Array.from({ length: 20 }, (_, i) => ({ from: 'ID', to: `X${i}` }));
+	many.push({ from: 'DE', to: 'US' });
+	expect(shownLinks(many, null)).toEqual([]);
+	expect(shownLinks(many, 'DE')).toEqual([{ from: 'DE', to: 'US' }]);
+});
+
+test('each country is one mark, good while every relay there works', () => {
+	const relays = [
+		{ country: 'ID', online: true },
+		{ country: 'ID', online: false },
+		{ country: 'DE', online: true },
+		{ country: '', online: true }
+	];
+	expect(placesOf(relays)).toEqual([
+		{ country: 'ID', good: false, label: 'Indonesia, 2 relays, not working' },
+		{ country: 'DE', good: true, label: 'Germany, working' }
+	]);
 });

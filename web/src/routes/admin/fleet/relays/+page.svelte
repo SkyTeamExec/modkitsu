@@ -270,6 +270,12 @@
 		padding: 0;
 		list-style: none;
 	}
+	/* Many relays scroll beside the globe, which stays in sight. */
+	.fleet ul {
+		max-height: min(40rem, 70svh);
+		overflow-y: auto;
+		padding: 0 0.25rem 0 0;
+	}
 	.sum {
 		display: flex;
 		align-items: baseline;

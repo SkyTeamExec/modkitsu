@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -24,16 +25,28 @@ type statusDay struct {
 	Up     int    `json:"up"`
 }
 
-type statusPeer struct {
-	Relay     int     `json:"relay"` // its number in this list, from 1
-	LatencyMS float64 `json:"latency_ms"`
+type relayStatus struct {
+	Country   string      `json:"country"`
+	Online    bool        `json:"online"`
+	Reaches   int         `json:"reaches"`    // how many of the other relays
+	LatencyMS float64     `json:"latency_ms"` // to those, the middle one; 0: not measured
+	Days      []statusDay `json:"days"`
 }
 
-type relayStatus struct {
-	Country string       `json:"country"`
-	Online  bool         `json:"online"`
-	Peers   []statusPeer `json:"peers"`
-	Days    []statusDay  `json:"days"`
+// countryLinks names each two countries once. With many relays the list of who reaches whom grows by
+// its square; the globe draws countries only.
+func countryLinks(pairs [][2]string) [][2]string {
+	links := [][2]string{}
+	for _, p := range pairs {
+		if p[0] > p[1] {
+			p[0], p[1] = p[1], p[0]
+		}
+		if p[0] != "" && p[0] != p[1] {
+			links = append(links, p)
+		}
+	}
+	slices.SortFunc(links, func(a, b [2]string) int { return slices.Compare(a[:], b[:]) })
+	return slices.Compact(links)
 }
 
 type partStatus struct {
@@ -41,8 +54,8 @@ type partStatus struct {
 	Days []statusDay `json:"days"`
 }
 
-// status is for the public status page: whether each relay is up, roughly where it is, which relays
-// it reaches, and how each relay and part of the site did lately. No name, address or load.
+// status is for the public status page: whether each relay is up, roughly where it is, how many it
+// reaches, and how each relay and part of the site did lately. No name, address or load.
 func (a *api) status(w http.ResponseWriter, r *http.Request) error {
 	found, err := a.relayIDs(r.Context())
 	if err != nil {
@@ -59,21 +72,28 @@ func (a *api) status(w http.ResponseWriter, r *http.Request) error {
 	}); err != nil {
 		return err
 	}
-	number := map[uuid.UUID]int{}
-	for i, one := range found {
-		number[one.ID] = i + 1
+	country := map[uuid.UUID]string{}
+	for _, one := range found {
+		country[one.ID] = one.Country
 	}
 	items := []relayStatus{}
+	pairs := [][2]string{}
 	a.hub.mu.Lock()
 	for _, one := range found {
-		s := relayStatus{Country: one.Country, Peers: []statusPeer{}, Days: days["relay:"+one.ID.String()]}
+		s := relayStatus{Country: one.Country, Days: days["relay:"+one.ID.String()]}
 		if l := a.hub.relays.links[one.ID]; l != nil {
 			s.Online = true
 			if f := l.figures; f != nil {
-				for i, other := range found {
-					if ms, ok := f.PeerMS[other.ID]; ok && a.hub.relays.links[other.ID] != nil {
-						s.Peers = append(s.Peers, statusPeer{i + 1, math.Round(bounded(ms, 60_000))})
+				var took []float64
+				for id, ms := range f.PeerMS {
+					if _, listed := country[id]; listed && a.hub.relays.links[id] != nil {
+						took = append(took, bounded(ms, 60_000))
+						pairs = append(pairs, [2]string{one.Country, country[id]})
 					}
+				}
+				if s.Reaches = len(took); s.Reaches > 0 {
+					slices.Sort(took)
+					s.LatencyMS = math.Round(took[len(took)/2])
 				}
 			}
 		}
@@ -90,7 +110,7 @@ func (a *api) status(w http.ResponseWriter, r *http.Request) error {
 			parts = append(parts, partStatus{part, of})
 		}
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"relays": items, "parts": parts})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"relays": items, "links": countryLinks(pairs), "parts": parts})
 	return nil
 }
 

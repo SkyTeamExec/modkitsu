@@ -3139,20 +3139,22 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [relays, parts]
+                required: [relays, links, parts]
                 properties:
+                  links:
+                    type: array
+                    description: each two countries whose relays reach each other
+                    items: {type: array, items: {type: string}, minItems: 2, maxItems: 2}
                   relays:
                     type: array
                     items:
                       type: object
-                      required: [country, online, peers, days]
+                      required: [country, online, reaches, latency_ms, days]
                       properties:
                         country: {type: string}
                         online: {type: boolean}
-                        peers:
-                          type: array
-                          description: relays it reaches, by their number in this list from 1
-                          items: {type: object, required: [relay, latency_ms], properties: {relay: {type: integer}, latency_ms: {type: number}}}
+                        reaches: {type: integer, description: how many of the other relays}
+                        latency_ms: {type: number, description: "to those, the middle one; 0 when not measured"}
                         days:
                           type: array
                           items: {type: object, required: [day, checks, up], properties: {day: {type: string, format: date}, checks: {type: integer}, up: {type: integer}}}

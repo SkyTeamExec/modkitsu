@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,8 +15,15 @@ func TestStatus(t *testing.T) {
 	a.open(t)
 	a.want(t, newAdmin(), "POST", "/v1/admin/fleet/relays", `{"name":"secret-box","address":"relay.example.net:25560"}`, 201, "")
 	r := a.want(t, nil, "GET", "/v1/status", "", 200, "")
-	if !strings.Contains(r.Raw, `{"country":"","online":false,"peers":[],"days":[`) || strings.Contains(r.Raw, "secret") || strings.Contains(r.Raw, "example") {
+	if !strings.Contains(r.Raw, `{"country":"","online":false,"reaches":0,"latency_ms":0,"days":[`) || strings.Contains(r.Raw, "secret") || strings.Contains(r.Raw, "example") {
 		t.Fatalf("status: %s", r.Raw)
+	}
+}
+
+func TestCountryLinks(t *testing.T) {
+	got := countryLinks([][2]string{{"SG", "ID"}, {"ID", "SG"}, {"ID", "ID"}, {"", "DE"}, {"DE", "ID"}})
+	if want := [][2]string{{"DE", "ID"}, {"ID", "SG"}}; !slices.Equal(got, want) {
+		t.Fatalf("links: %v", got)
 	}
 }
 

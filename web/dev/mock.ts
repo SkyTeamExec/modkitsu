@@ -546,10 +546,11 @@ const month = (bad: number) =>
 	}));
 on('GET', '/v1/status', () => ({
 	relays: [
-		{ country: 'ID', online: true, peers: [{ relay: 2, latency_ms: 182 }], days: month(-1) },
-		{ country: 'DE', online: true, peers: [{ relay: 1, latency_ms: 182 }], days: month(20) },
-		{ country: 'DE', online: false, peers: [], days: month(29) }
+		{ country: 'ID', online: true, reaches: 1, latency_ms: 182, days: month(-1) },
+		{ country: 'DE', online: true, reaches: 1, latency_ms: 182, days: month(20) },
+		{ country: 'DE', online: false, reaches: 0, latency_ms: 0, days: month(29) }
 	],
+	links: [['DE', 'ID']],
 	parts: [
 		{ part: 'catalog', days: month(-1) },
 		{ part: 'search', days: month(12) },

@@ -25,6 +25,7 @@ export async function load(event) {
 	return {
 		parts: kept.parts.map((p) => ({ ...p, days: days.get(p.key) ?? [] })),
 		checked: kept.at,
-		relays: hosting?.relays ?? []
+		relays: hosting?.relays ?? [],
+		links: hosting?.links ?? []
 	};
 }

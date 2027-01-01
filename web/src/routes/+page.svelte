@@ -2,6 +2,8 @@
 	import Head from '#lib/components/Head.svelte';
 	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
+	import Loading from '#lib/components/Loading.svelte';
+	import { placesOf } from '#lib/globe/globe.ts';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProjectList from '#lib/components/ProjectList.svelte';
 	import Ranking from '#lib/components/Ranking.svelte';
@@ -15,6 +17,10 @@
 	import { settle } from '#lib/motion.ts';
 
 	let { data } = $props();
+	let places = $derived(placesOf(data.relays));
+	let links = $derived(data.links.map(([from, to]) => ({ from: from!, to: to! })));
+	let chosen = $state<string | null>(null);
+	let working = $derived(data.relays.filter((r) => r.online).length);
 	/** What the control panel does with a server, each under the icon that stands for it. */
 	const panel = [
 		['code', 'Console', 'Read what the server says and type commands while it runs.'],
@@ -125,6 +131,32 @@
 		</p>
 		{#snippet art()}<Panel />{/snippet}
 	</Scene>
+
+	{#if places.length}
+		<section class="relays" aria-labelledby="relays">
+			<div>
+				<h2 id="relays">Play without opening a port</h2>
+				<p>
+					A relay carries players to your server, so your router stays as it is. Relays reach each other, and
+					another one takes over when one is gone.
+				</p>
+				<p class="muted">
+					{working} of {data.relays.length} relays working, in {places.length}
+					{places.length === 1 ? 'country' : 'countries'}.
+				</p>
+				<a class="button" href="/status">See how they are doing</a>
+			</div>
+			<div class="panel">
+				{#await import('#lib/globe/Globe.svelte')}
+					<Loading />
+				{:then { default: Globe }}
+					<Globe {places} {links} bind:chosen />
+				{:catch}
+					<p>The globe could not be loaded. The status page lists every relay.</p>
+				{/await}
+			</div>
+		</section>
+	{/if}
 
 	<section aria-labelledby="panel">
 		<h2 id="panel">Everything your server needs, in one panel</h2>
@@ -283,6 +315,25 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 1.75rem;
+	}
+	.relays {
+		align-items: center;
+		gap: 1.5rem 3rem;
+	}
+	.relays > div {
+		display: grid;
+		justify-items: start;
+		gap: 1rem;
+		margin: 0;
+	}
+	.relays > .panel {
+		justify-items: stretch;
+		padding: 1rem;
+	}
+	@media (min-width: 64rem) {
+		.relays {
+			grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+		}
 	}
 	.charts {
 		gap: 2.5rem 1.5rem;

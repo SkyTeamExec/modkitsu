@@ -128,3 +128,23 @@ export function middle(points: Point[]): View {
 	const [lon, lat] = point(sum as readonly [number, number, number]);
 	return { lon, lat: Math.max(-25, Math.min(25, lat)) };
 }
+
+/** All connections while they can be told apart, else only those of the place that was chosen. */
+export function shownLinks<L extends { from: string; to: string }>(links: L[], chosen: string | null): L[] {
+	if (links.length <= 12) return links;
+	return links.filter((l) => l.from === chosen || l.to === chosen);
+}
+
+const regions = new Intl.DisplayNames('en', { type: 'region' });
+export const placeName = (country: string) => (country ? regions.of(country)! : 'Place unknown');
+
+/** One mark for each country where relays are known to be. */
+export function placesOf(relays: { country: string; online: boolean }[]) {
+	return [...Map.groupBy(relays, (r) => r.country)]
+		.filter(([country]) => country)
+		.map(([country, there]) => {
+			const good = there.every((r) => r.online);
+			const many = there.length > 1 ? `, ${there.length} relays` : '';
+			return { country, good, label: `${placeName(country)}${many}, ${good ? 'working' : 'not working'}` };
+		});
+}

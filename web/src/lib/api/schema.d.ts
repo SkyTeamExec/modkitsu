@@ -10371,14 +10371,15 @@ export interface paths {
 					};
 					content: {
 						'application/json': {
+							/** @description each two countries whose relays reach each other */
+							links: string[][];
 							relays: {
 								country: string;
 								online: boolean;
-								/** @description relays it reaches, by their number in this list from 1 */
-								peers: {
-									relay: number;
-									latency_ms: number;
-								}[];
+								/** @description how many of the other relays */
+								reaches: number;
+								/** @description to those, the middle one; 0 when not measured */
+								latency_ms: number;
 								days: {
 									/** Format: date */
 									day: string;

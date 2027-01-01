@@ -5,37 +5,21 @@
 	import Loading from '#lib/components/Loading.svelte';
 	import Uptime from '#lib/components/Uptime.svelte';
 	import { millis } from '#lib/fleet.ts';
+	import { placeName, placesOf } from '#lib/globe/globe.ts';
 	import { poll } from '#lib/poll.ts';
 
 	let { data } = $props();
-	const regions = new Intl.DisplayNames('en', { type: 'region' });
-	const place = (country: string) => (country ? regions.of(country)! : 'Place unknown');
-
 	let partsDown = $derived(data.parts.filter((p) => !p.up).length);
 	let relaysDown = $derived(data.relays.filter((r) => !r.online).length);
 	let working = $derived(data.relays.length - relaysDown);
 
-	/** One mark for each country; it is good when every relay there is. */
-	let places = $derived(
-		[...Map.groupBy(data.relays, (r) => r.country)]
-			.filter(([country]) => country)
-			.map(([country, there]) => {
-				const good = there.every((r) => r.online);
-				const many = there.length > 1 ? `, ${there.length} relays` : '';
-				return { country, good, label: `${place(country)}${many}, ${good ? 'working' : 'not working'}` };
-			})
-	);
+	let places = $derived(placesOf(data.relays));
 	let chosen = $state<string | null>(null);
-	/** One line for each two countries whose relays reach each other. */
-	let links = $derived.by(() => {
-		const pairs = data.relays.flatMap((r) =>
-			r.peers.map((p) => [r.country, data.relays[p.relay - 1]?.country ?? ''].sort().join(' '))
-		);
-		return [...new Set(pairs)]
-			.map((pair) => pair.split(' ') as [string, string])
-			.filter(([from, to]) => from && to && from !== to)
-			.map(([from, to]) => ({ from, to }));
-	});
+	let links = $derived(data.links.map(([from, to]) => ({ from: from!, to: to! })));
+	/** With their numbers, and those that do not work first: nobody looks through a hundred for them. */
+	let listed = $derived(
+		data.relays.map((r, i) => ({ ...r, number: i + 1 })).sort((a, b) => Number(a.online) - Number(b.online))
+	);
 	$effect(() => poll(15_000));
 </script>
 
@@ -71,32 +55,32 @@
 						<p>The globe could not be loaded. The list has the same relays.</p>
 					{/await}
 				</div>
-				<ul>
-					{#each data.relays as relay, i (i)}
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls) -->
+				<ul tabindex="0" aria-label="Relays and how they did">
+					{#each listed as relay (relay.number)}
 						<li class={{ chosen: !!relay.country && chosen === relay.country }}>
 							{#if relay.country}<Flag code={relay.country} />{:else}<Icon name="globe" />{/if}
 							<span class="name">
-								Relay {i + 1}
-								<span class="muted">{place(relay.country)}</span>
+								Relay {relay.number}
+								<span class="muted">{placeName(relay.country)}</span>
 							</span>
 							<span class={relay.online ? 'up' : 'down'}>{relay.online ? 'Working' : 'Not working'}</span>
-							<span class="reaches muted">
-								{#each relay.peers as peer (peer.relay)}
-									<span>
-										<Icon name="link" />Relay {peer.relay}{peer.latency_ms
-											? `, ${millis(peer.latency_ms)}`
-											: ''}
-									</span>
-								{:else}
-									{#if data.relays.length > 1}<span>Not connected to another relay</span>{/if}
-								{/each}
-							</span>
+							{#if data.relays.length > 1}
+								<span class="reaches muted">
+									<Icon name="link" />
+									{relay.reaches
+										? `Connected to ${relay.reaches} of ${data.relays.length - 1} other relays${
+												relay.latency_ms ? `, ${millis(relay.latency_ms)}` : ''
+											}`
+										: 'Not connected to another relay'}
+								</span>
+							{/if}
 							<Uptime days={relay.days} now={data.checked} />
 							{#if relay.country}
 								<button
 									type="button"
 									aria-pressed={chosen === relay.country}
-									aria-label="Show relay {i + 1} on the globe"
+									aria-label="Show relay {relay.number} on the globe"
 									onclick={() => (chosen = chosen === relay.country ? null : relay.country)}
 								></button>
 							{/if}
@@ -181,6 +165,10 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
 		gap: 0.5rem;
+		align-content: start;
+		/* A long list scrolls by itself: the parts of the site stay within reach. */
+		max-height: 34rem;
+		overflow-y: auto;
 		padding: 0;
 	}
 	.relays li {
@@ -200,16 +188,12 @@
 	.reaches {
 		display: flex;
 		flex-basis: 100%;
-		flex-wrap: wrap;
-		gap: 0.25rem 1rem;
-		font-size: var(--small);
-	}
-	.reaches span {
-		display: inline-flex;
 		align-items: center;
 		gap: 0.35rem;
+		font-size: var(--small);
 	}
 	.reaches :global(svg) {
+		flex: none;
 		width: 0.9rem;
 		height: 0.9rem;
 	}

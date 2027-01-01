@@ -433,7 +433,7 @@
 		align-items: center;
 		gap: 0.7rem;
 		min-height: 2.75rem;
-		padding-inline: 0.7rem;
+		padding-inline: 0.5rem;
 		border-radius: 0.7rem;
 		color: inherit;
 		font-size: 1.25rem;

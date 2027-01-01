@@ -215,6 +215,12 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 	const appeal = (on: Page) => on.getByRole('listitem').filter({ hasText: title });
 	await open(first, '/moderation/appeals');
 	await shot(first, 'moderation-appeals');
+	// Closed when several wait.
+	const unfold = (on: Page) =>
+		appeal(on)
+			.locator('details')
+			.evaluate((d: HTMLDetailsElement) => (d.open = true));
+	await unfold(first);
 	await appeal(first)
 		.getByRole('radio', { name: /^Accept/ })
 		.check();
@@ -225,6 +231,7 @@ test('from a new project to a download, a rejection, an appeal and a report', as
 	await expect(appeal(first).getByRole('alert')).not.toBeEmpty();
 	const second = await moderator(browser, `modb${id}`);
 	await open(second, '/moderation/appeals');
+	await unfold(second);
 	await appeal(second)
 		.getByRole('radio', { name: /^Accept/ })
 		.check();

@@ -352,7 +352,30 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 		decision(dread, rejected, { reason: 'The archive holds a second mod that the page does not mention.' }),
 		decision(hidden, null, { decision: 'hidden', reason: 'The name belongs to another mod.', appeal: 'open' })
 	];
+	// One more of each kind, so that the appeals look like the list they are.
+	const more = (of: Project, v: Schemas['version'] | null, why: string, answer: string) => {
+		const what = v ? ('rejected' as const) : ('hidden' as const);
+		const made = decision(of, v, { decision: what, reason: why, appeal: 'open' });
+		decisions.push(made);
+		return {
+			...{ id: newId(), decision_id: made.id, user_id: rowan.id, project_id: of.id },
+			...{ version_id: made.version_id, decision: what, decision_reason: why },
+			...{ reason: answer, created_at: ago(1) }
+		};
+	};
 	const appeals: Schemas['appeal'][] = [
+		more(
+			waits,
+			earlier,
+			'The file does not start with the versions it names.',
+			'It starts on 1.21.1 here. The log is on the page now.'
+		),
+		more(
+			of('door-bells'),
+			null,
+			'The description does not say what the plugin does.',
+			'I wrote it out, with pictures of each bell.'
+		),
 		{
 			...{
 				id: newId(),

@@ -866,6 +866,56 @@ on('DELETE', '/v1/tags/{kind}/{tag_id}', (call) => {
 	}
 });
 
+const live = (p: Schemas['NewsPost']) => !!p.date && p.date <= now().slice(0, 10);
+const isAdmin = (call: { viewer?: Data['users'][number] }) => call.viewer?.role === 'admin';
+const newsList = (posts: Schemas['NewsPost'][]) => ({
+	items: posts.map((p) => ({ ...p, body: undefined })),
+	next_cursor: null
+});
+function newsPost(id = '') {
+	const found = db.news.find((p) => p.id === id);
+	if (!found) throw missing();
+	return found;
+}
+on('GET', '/v1/news', () => newsList(db.news.filter(live)));
+on('GET', '/v1/news/{slug}', (call) => {
+	const found = db.news.find((p) => p.slug === call.ids[0] && (live(p) || isAdmin(call)));
+	if (!found) throw missing();
+	return found;
+});
+on('GET', '/v1/admin/news', (call) => {
+	staff(call, 'admin');
+	return newsList(db.news);
+});
+on('POST', '/v1/admin/news', (call) => {
+	staff(call, 'admin');
+	const slug =
+		call.body.title
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, '-')
+			.replace(/^-|-$/g, '') || 'post';
+	const made = { ...call.body, id: newId(), slug, banner: '' };
+	db.news.unshift(made);
+	return made;
+});
+on('PUT', '/v1/admin/news/{id}', (call) => {
+	staff(call, 'admin');
+	return Object.assign(newsPost(call.ids[0]), call.body);
+});
+on('DELETE', '/v1/admin/news/{id}', (call) => {
+	staff(call, 'admin');
+	const { id } = newsPost(call.ids[0]);
+	db.news = db.news.filter((p) => p.id !== id);
+});
+on('PUT', '/v1/admin/news/{id}/banner', (call) => {
+	staff(call, 'admin');
+	const post = newsPost(call.ids[0]);
+	const data = call.body as unknown as Uint8Array;
+	db.blobs.set(hash(data), data);
+	post.banner = `/v1/news/${post.slug}/banner?v=${hash(data)}`;
+	return post;
+});
+
 type Period = Schemas['seasonPeriod'];
 const holds = ({ starts, ends }: Period, day: string) =>
 	starts <= ends ? starts <= day && day <= ends : day >= starts || day <= ends;
@@ -1611,6 +1661,10 @@ async function other(
 			(db.blobs.get(file.sha512) as Uint8Array<ArrayBuffer> | undefined) ?? 'Sample file of bun run dev.\n',
 			{ headers: { 'content-disposition': `attachment; filename*=UTF-8''${name}` } }
 		);
+	}
+	if (/^\/v1\/news\/[^/]+\/banner$/.test(pathname)) {
+		const blob = db.blobs.get(new URL(request.url).searchParams.get('v') ?? '');
+		return new Response(blob as Uint8Array<ArrayBuffer>, { status: blob ? 200 : 404 });
 	}
 	const face = /^\/v1\/users\/([^/]+)\/avatar$/.exec(pathname);
 	if (face) {
@@ -2671,7 +2725,8 @@ export async function handle(request: Request): Promise<Response> {
 		for (const [method, path, answer] of table) {
 			const match = method === request.method && path.exec(url.pathname);
 			if (!match) continue;
-			const picture = request.headers.get('content-type')?.startsWith('image/');
+			// A file as it is: its own type, or the one fleet.ts sends it with.
+			const picture = /^(image\/|application\/octet-stream)/.test(request.headers.get('content-type') ?? '');
 			const text = picture ? '' : await request.text();
 			const result = answer({
 				...{ query: url.searchParams, ids: match.slice(1).map(decodeURIComponent), origin: url.origin },

@@ -1,21 +1,26 @@
 <script lang="ts">
 	import { formatDate } from '#lib/content.ts';
-	// One post of the news in a list. The banner is drawn by dev/brand.ts, for every post.
-	type Item = { slug: string; date: string; title: string; summary: string };
+	import Banner from './Banner.svelte';
+	// One post of the news in a list. Without a picture of its own a landscape is drawn from its address.
+	type Item = { slug: string; date: string | null; title: string; summary: string; banner: string };
 	let { post, lead = false, level = 'h2' }: { post: Item; lead?: boolean; level?: 'h2' | 'h3' } = $props();
 </script>
 
 <article class={['panel', { lead }]}>
-	<img
-		src="/news/{post.slug}.png"
-		alt=""
-		width="1200"
-		height="630"
-		loading={lead ? 'eager' : 'lazy'}
-		decoding="async"
-	/>
+	{#if post.banner}
+		<img
+			src={post.banner}
+			alt=""
+			width="1200"
+			height="630"
+			loading={lead ? 'eager' : 'lazy'}
+			decoding="async"
+		/>
+	{:else}
+		<span class="drawn"><Banner seed={post.slug} /></span>
+	{/if}
 	<div>
-		<time class="muted" datetime={post.date}>{formatDate(post.date)}</time>
+		{#if post.date}<time class="muted" datetime={post.date}>{formatDate(post.date)}</time>{/if}
 		<svelte:element this={level} class="title"><a href="/news/{post.slug}">{post.title}</a></svelte:element>
 		<p>{post.summary}</p>
 	</div>
@@ -38,6 +43,11 @@
 		display: block;
 		width: 100%;
 		height: auto;
+	}
+	.drawn {
+		display: block;
+		overflow: hidden;
+		aspect-ratio: 1200 / 630;
 	}
 	div {
 		display: grid;

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Field from '#lib/components/Field.svelte';
+	import FileDrop from '#lib/components/FileDrop.svelte';
 	import Head from '#lib/components/Head.svelte';
 	import Problem from '#lib/components/Problem.svelte';
 	import { submit } from '#lib/form.ts';
@@ -37,7 +38,7 @@
 	>
 		<div class="needs-js">
 			<Field label="File" hint="logs/latest.log, or a crash report">
-				{#snippet control(own)}<input type="file" accept=".log,.txt" onchange={choose} {...own} />{/snippet}
+				{#snippet control(own)}<FileDrop accept=".log,.txt" onchange={choose} {...own} />{/snippet}
 			</Field>
 		</div>
 		<Field label="Title">

@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { upload, type Progress } from '#lib/upload.ts';
-	import { formatBytes } from '#lib/content.ts';
 	import { play } from '#lib/motion.ts';
-	import Icon from './Icon.svelte';
+	import FileDrop from './FileDrop.svelte';
 	import Field from './Field.svelte';
 	import Problem from './Problem.svelte';
 	let {
@@ -20,7 +19,6 @@
 	} = $props();
 
 	let files = $state<FileList>();
-	let over = $state(false);
 	let box: HTMLElement;
 	let chosen = $derived(files?.[0]);
 	let preview = $state('');
@@ -60,23 +58,8 @@
 <form class="needs-js" onsubmit={send} aria-busy={progress ? true : undefined}>
 	<Field {label} {hint}>
 		{#snippet control(attrs)}
-			<!-- The field covers the whole box, so a file can also be dropped anywhere on it. -->
-			<div class={['drop', { over }]} bind:this={box}>
-				<input
-					type="file"
-					{accept}
-					required
-					bind:files
-					{...attrs}
-					ondragenter={() => (over = true)}
-					ondragleave={() => (over = false)}
-					ondrop={() => (over = false)}
-				/>
-				{#if preview}<img src={preview} alt="" />{:else}<Icon name="upload" />{/if}
-				<span>
-					{#if chosen}<strong>{chosen.name}</strong> {formatBytes(chosen.size)}
-					{:else}<strong>Choose a file</strong> or drop it here{/if}
-				</span>
+			<div bind:this={box}>
+				<FileDrop {accept} required {preview} bind:files {...attrs} />
 			</div>
 		{/snippet}
 	</Field>
@@ -94,48 +77,6 @@
 	}
 	button {
 		justify-self: start;
-	}
-	.drop {
-		position: relative;
-		display: flex;
-		align-items: center;
-		gap: 0.9rem;
-		min-height: 5rem;
-		padding: 0.75rem 1.1rem;
-		border: 2px dashed var(--line-strong);
-		border-radius: var(--radius-lg);
-		background: var(--panel);
-		color: var(--ink-2);
-		overflow-wrap: anywhere;
-	}
-	.drop:hover,
-	.over {
-		border-color: var(--accent);
-		background: var(--hover);
-	}
-	.drop:has(:focus-visible) {
-		outline: var(--focus);
-		outline-offset: 2px;
-	}
-	.drop input {
-		position: absolute;
-		inset: 0;
-		height: 100%;
-		opacity: 0;
-		cursor: pointer;
-	}
-	.drop strong {
-		color: var(--ink);
-	}
-	.drop > :global(svg) {
-		width: 1.75rem;
-		height: 1.75rem;
-	}
-	img {
-		width: 3.5rem;
-		height: 3.5rem;
-		border-radius: var(--radius);
-		object-fit: cover;
 	}
 	[role='status']:empty {
 		position: absolute;

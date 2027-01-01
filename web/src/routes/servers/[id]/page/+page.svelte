@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Copy from '#lib/components/Copy.svelte';
 	import Field from '#lib/components/Field.svelte';
+	import FileDrop from '#lib/components/FileDrop.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import ServerArt from '#lib/components/ServerArt.svelte';
@@ -42,8 +43,9 @@
 	async function draw(kind: string, input: HTMLInputElement) {
 		const file = input.files?.[0];
 		if (!file) return;
-		if (await change(data.csrf, 'PUT', `/v1/servers/${s.id}/pictures/${kind}`, file)) toast('Picture saved');
+		// Emptied at once: the same file can be chosen again, and no name stays in the box.
 		input.value = '';
+		if (await change(data.csrf, 'PUT', `/v1/servers/${s.id}/pictures/${kind}`, file)) toast('Picture saved');
 	}
 	const undraw = (kind: string) => change(data.csrf, 'DELETE', `/v1/servers/${s.id}/pictures/${kind}`);
 	const renew = async () => {
@@ -71,14 +73,20 @@
 			<Copy text={link} what="Link" />
 			<a class="button" href="/play/{p.code}"><Icon name="open" />Open</a>
 			{#if may}
-				<button
-					class="quiet"
-					data-confirm="Make a new link? The one before stops working."
-					data-action="Make a new link"
-					onclick={renew}
+				<form
+					onsubmit={(e) => {
+						e.preventDefault();
+						void renew();
+					}}
 				>
-					New link
-				</button>
+					<button
+						class="quiet"
+						data-confirm="Make a new link? The one before stops working."
+						data-action="Make a new link"
+					>
+						New link
+					</button>
+				</form>
 			{/if}
 		</div>
 	</section>
@@ -90,16 +98,12 @@
 				{#each KINDS as { kind, label, hint } (kind)}
 					<div class="picture">
 						<div class={kind}><ServerArt {kind} id={p.id} name={p.title} src={p[kind]} /></div>
+						<FileDrop
+							accept="image/png,image/jpeg,image/gif"
+							what="the {label.toLowerCase()}"
+							onchange={(e) => draw(kind, e.currentTarget)}
+						/>
 						<div class="row">
-							<div class="button choose">
-								<Icon name="upload" />{label}
-								<input
-									type="file"
-									accept="image/png,image/jpeg,image/gif"
-									aria-label="Choose the {label.toLowerCase()}"
-									onchange={(e) => draw(kind, e.currentTarget)}
-								/>
-							</div>
 							{#if p[kind]}
 								<button class="quiet" onclick={() => undraw(kind)}>
 									<Icon name="trash" />Remove<span class="visually-hidden"> {label.toLowerCase()}</span>
@@ -235,21 +239,6 @@
 		max-width: 32rem;
 		aspect-ratio: 32 / 9;
 		border-radius: var(--radius-lg);
-	}
-	.choose {
-		position: relative;
-	}
-	.choose:has(:focus-visible) {
-		outline: var(--focus);
-		outline-offset: 2px;
-	}
-	.choose input {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		opacity: 0;
-		cursor: pointer;
 	}
 	@container (min-width: 44rem) {
 		.pictures {

@@ -2,6 +2,8 @@
 
 ### Added
 
+- Administrators write the [news](/news) on the site: drafts, posts for a later day and a picture for each.
+- The [status page](/status) shows the relays on a globe.
 - Bring instances over from Prism Launcher, MultiMC, CurseForge and GDLauncher.
 - Duplicate an instance, sort instances into groups, and make a shortcut on the desktop that starts one.
 - Keep a mod in its version, so that “Update all” leaves it alone.
@@ -27,12 +29,15 @@
 
 ### Changed
 
+- A new first picture on the home page, built of blocks, that changes with the season, and the home page now also tells how to run your own server.
+- Every place on the site that asks for a file is now a box to drop it on, or to press and choose it.
 - The figure that wears a skin is alive by itself: it breathes, looks at the pointer, waves, stretches, and hops when another skin is chosen. A new cape is shown from behind first. Whoever asked their device for less motion sees it stand still.
 - A season that an administrator turns on shows at once, on open pages and in the launcher.
 - A compass stands for Explore and Discover.
 
 ### Fixed
 
+- Making a new invitation link for a server now asks first.
 - Skins and the game account can be refreshed in the installed launcher.
 - The Members page of a server opens in the launcher, and Ask to join works there.
 - Simple Voice Chat also moves to the port of its server when the machine starts the server by itself. It counts from the next restart of the server.

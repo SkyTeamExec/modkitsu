@@ -1,6 +1,8 @@
 <script lang="ts">
+	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Head from '#lib/components/Head.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Notice from '#lib/components/Notice.svelte';
 	import Parts from '#lib/components/Parts.svelte';
 	import Post from '#lib/components/Post.svelte';
 
@@ -17,7 +19,12 @@
 		</div>
 		<a class="button" href="/changelog"><Icon name="calendar" />Changelog</a>
 	</header>
-	<Parts items={data.posts} name="page" size={10} label="Pages of news">
+	{#if data.posts === null}
+		<Notice><p>The news cannot be loaded right now. Try again in a few minutes.</p></Notice>
+	{:else if !data.posts.length}
+		<EmptyState title="Nothing has been published yet"><p>Look again later.</p></EmptyState>
+	{/if}
+	<Parts items={data.posts ?? []} name="page" size={10} label="Pages of news">
 		{#snippet children(shown)}
 			<ul>
 				{#each shown as post, n (post.slug)}

@@ -59,6 +59,7 @@
 					{ href: '/admin/users', label: 'People', icon: 'people' },
 					{ href: '/admin/fleet', label: 'Server platform', icon: 'server' },
 					{ href: '/admin/tags', label: 'Lists', icon: 'tag' },
+					{ href: '/admin/news', label: 'Write news', icon: 'edit' },
 					{ href: '/admin/seasons', label: 'Seasons', icon: 'leaf' },
 					{ href: '/admin/revenue', label: 'Share rates', icon: 'settings' },
 					{ href: '/admin/payouts', label: 'Withdrawals', icon: 'revenue' }

@@ -8,13 +8,22 @@
 	import type { Listed } from '#lib/server/projects.ts';
 	import Hero from '#lib/components/story/Hero.svelte';
 	import Pack, { pack } from '#lib/components/story/Pack.svelte';
-	import Play, { open } from '#lib/components/story/Play.svelte';
+	import Panel, { run } from '#lib/components/story/Panel.svelte';
 	import Scan, { scan } from '#lib/components/story/Scan.svelte';
 	import Scene from '#lib/components/story/Scene.svelte';
 	import { TYPES, type ProjectType } from '#lib/content.ts';
 	import { settle } from '#lib/motion.ts';
 
 	let { data } = $props();
+	/** What the control panel does with a server, each under the icon that stands for it. */
+	const panel = [
+		['code', 'Console', 'Read what the server says and type commands while it runs.'],
+		['folder', 'Files and settings', 'A file manager, and server.properties as a form.'],
+		['mod', 'Mods and plugins', 'Add them from the catalog and update them in place.'],
+		['history', 'Snapshots', 'Keep a copy of the world and go back to it.'],
+		['people', 'Shared with friends', 'Invite people to help, each with what they may do.'],
+		['globe', 'No open port', 'A relay carries players to your machine, voice chat included.']
+	] as const;
 	const about: Record<ProjectType, string> = {
 		mod: 'Change how the game plays, with Fabric, NeoForge, Forge or Quilt.',
 		plugin: 'Add features to a server. Players join without installing anything.',
@@ -26,8 +35,8 @@
 </script>
 
 <Head
-	title="ModKitsu: mods, plugins and packs for Minecraft: Java Edition"
-	about="Find, download and publish mods, plugins, modpacks, resource packs and data packs for Minecraft: Java Edition."
+	title="ModKitsu: mods for Minecraft: Java Edition, and a control panel for your server"
+	about="Find and publish mods, plugins and packs for Minecraft: Java Edition, and run your own server on your own machine from the browser."
 	data={{
 		'@graph': [
 			{
@@ -68,7 +77,7 @@
 {/snippet}
 
 <div class="home">
-	<Hero title="Find mods, plugins and packs for Minecraft: Java Edition">
+	<Hero title="Mods and servers for Minecraft: Java Edition">
 		<form action="/search" role="search">
 			<Icon name="search" />
 			<input
@@ -80,14 +89,19 @@
 			/>
 			<button>Search</button>
 		</form>
-		<a class="button" href="/search">Explore mods</a>
+		<div class="row">
+			<a class="button" href="/search">Explore mods</a>
+			<a class="button primary" href="/servers"><Icon name="server" />Run a server</a>
+		</div>
 	</Hero>
 
 	<section class="launcher" aria-labelledby="launcher">
 		<div>
 			<h2 id="launcher">ModKitsu Launcher</h2>
 			<p>
-				Play what you find here. Free and open source, for <strong>Windows</strong>, <strong>macOS</strong>
+				Play what you find here and join your friends’ servers. Free and open source, for <strong>
+					Windows
+				</strong>, <strong>macOS</strong>
 				and
 				<strong>Linux</strong>.
 			</p>
@@ -95,9 +109,41 @@
 		<a class="button primary" href="/launcher"><Icon name="download" />Download the launcher</a>
 	</section>
 
+	<Scene title="Run your server from your browser" build={run}>
+		<p>
+			Your server runs on your own Linux machine, and your worlds stay there. ModKitsu is the control panel:
+			it tells the machine what to do.
+		</p>
+		<ol>
+			<li>Add your machine as a node, with one command.</li>
+			<li>Make a server with Paper, Fabric, Forge and more.</li>
+			<li>Send your friends the link. The launcher installs its mods and joins.</li>
+		</ol>
+		<p class="row">
+			<a class="button primary" href="/servers">Make a server</a>
+			<a class="button" href="/status">See the relays</a>
+		</p>
+		{#snippet art()}<Panel />{/snippet}
+	</Scene>
+
+	<section aria-labelledby="panel">
+		<h2 id="panel">Everything your server needs, in one panel</h2>
+		<ul class="panel does">
+			{#each panel as [icon, name, text] (name)}
+				<li>
+					<Icon name={icon} />
+					<div>
+						<h3>{name}</h3>
+						<p>{text}</p>
+					</div>
+				</li>
+			{/each}
+		</ul>
+	</section>
+
 	<section aria-labelledby="types">
 		<h2 id="types">What are you looking for?</h2>
-		<ul {@attach settle}>
+		<ul class="types" {@attach settle}>
 			{#each Object.entries(TYPES) as [type, { many }] (type)}
 				<li>
 					<Icon name={type as ProjectType} />
@@ -147,16 +193,6 @@
 		</p>
 		<p><a class="button" href="/search?type=modpack">Browse modpacks</a></p>
 		{#snippet art()}<Pack />{/snippet}
-	</Scene>
-
-	<Scene title="Open it on your server and play together" build={open}>
-		<p>
-			Every version says whether it runs on the server, on the players’ computers or on both. Set it up,
-			invite your friends and lift the lid.
-		</p>
-		<p>ModKitsu does not host game servers: you bring your own.</p>
-		<p><a class="button" href="/search?type=plugin">Browse plugins for servers</a></p>
-		{#snippet art()}<Play />{/snippet}
 	</Scene>
 
 	<section class="makers">
@@ -219,13 +255,8 @@
 			padding-inline: 2.9rem 6.2rem;
 		}
 	}
-	form + a {
-		border-color: #1a0d05;
-		background: none;
-		color: inherit;
-	}
-	form + a:hover {
-		background: var(--blaze-2);
+	form {
+		filter: drop-shadow(var(--shadow));
 	}
 	h2 {
 		font-size: clamp(1.75rem, 1.2rem + 2vw, 2.75rem);
@@ -269,7 +300,7 @@
 	.head {
 		justify-content: space-between;
 	}
-	ul {
+	.types {
 		display: grid;
 		gap: 1px;
 		padding: 0;
@@ -278,7 +309,7 @@
 		border-radius: 1.25rem;
 		list-style: none;
 	}
-	li {
+	.types li {
 		position: relative;
 		display: grid;
 		align-content: start;
@@ -287,52 +318,87 @@
 		background: var(--ground);
 		box-shadow: 0 0 0 1px var(--line);
 	}
-	li:hover {
+	.types li:hover {
 		background: var(--hover);
 	}
-	li > :global(svg) {
+	.types li > :global(svg) {
 		width: 2rem;
 		height: 2rem;
 		margin-bottom: 1.75rem;
 		color: var(--link);
 		stroke-width: 1;
 	}
-	li p {
+	.types li p {
 		color: var(--ink-2);
 		font-size: var(--small);
 	}
-	h3 {
+	.types h3 {
 		font-size: 1.1875rem;
 		font-weight: 500;
 	}
-	h3 a {
+	.types h3 a {
 		color: inherit;
 		text-decoration: none;
 	}
-	h3 a::after {
+	.types h3 a::after {
 		content: '';
 		position: absolute;
 		inset: 0;
 	}
-	h3 a:focus-visible {
+	.types h3 a:focus-visible {
 		outline: none;
 	}
-	h3 a:focus-visible::after {
+	.types h3 a:focus-visible::after {
 		outline: var(--focus);
 		outline-offset: -3px;
 	}
 	@media (min-width: 40rem) and (max-width: 63.99rem) {
-		ul {
+		.types {
 			grid-template-columns: 1fr 1fr;
 		}
-		li:last-child {
+		.types li:last-child {
 			grid-column: 1 / -1;
 		}
 	}
 	@media (min-width: 64rem) {
-		ul {
+		.types {
 			grid-template-columns: repeat(5, 1fr);
 		}
+	}
+	ol {
+		display: grid;
+		gap: 0.5rem;
+		margin: 0;
+		padding-left: 1.25rem;
+	}
+	.does {
+		display: grid;
+		padding: 1.5rem;
+		list-style: none;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+		gap: 2rem 1.5rem;
+		overflow: visible;
+		margin: 0;
+	}
+	.does li {
+		display: flex;
+		gap: 1rem;
+		padding: 0;
+		background: none;
+		box-shadow: none;
+	}
+	.does li:hover {
+		background: none;
+	}
+	.does li > :global(svg) {
+		flex: none;
+		width: 1.75rem;
+		height: 1.75rem;
+		margin: 0;
+	}
+	.does h3 {
+		font-size: 1.0625rem;
+		font-weight: 600;
 	}
 	.makers {
 		justify-items: center;

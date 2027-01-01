@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
 	import Loading from '#lib/components/Loading.svelte';
+	import Logo from '#lib/components/Logo.svelte';
 	import { placesOf } from '#lib/globe/globe.ts';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProjectList from '#lib/components/ProjectList.svelte';
@@ -14,6 +15,7 @@
 	import Scan, { scan } from '#lib/components/story/Scan.svelte';
 	import Scene from '#lib/components/story/Scene.svelte';
 	import { TYPES, type ProjectType } from '#lib/content.ts';
+	import { TONES, type Tone } from '#lib/iso.ts';
 	import { settle } from '#lib/motion.ts';
 
 	let { data } = $props();
@@ -30,6 +32,15 @@
 		['people', 'Shared with friends', 'Invite people to help, each with what they may do.'],
 		['globe', 'No open port', 'A relay carries players to your machine, voice chat included.']
 	] as const;
+	/** The block of each kind of content. */
+	const tones: Record<ProjectType, Tone> = {
+		mod: 'orange',
+		plugin: 'moss',
+		modpack: 'wood',
+		resourcepack: 'slate',
+		datapack: 'plum',
+		shader: 'ochre'
+	};
 	const about: Record<ProjectType, string> = {
 		mod: 'Change how the game plays, with Fabric, NeoForge, Forge or Quilt.',
 		plugin: 'Add features to a server. Players join without installing anything.',
@@ -102,6 +113,8 @@
 	</Hero>
 
 	<section class="launcher" aria-labelledby="launcher">
+		<!-- The icon the app has on a desktop. -->
+		<span class="icon"><Logo /></span>
 		<div>
 			<h2 id="launcher">ModKitsu Launcher</h2>
 			<p>
@@ -178,9 +191,17 @@
 		<ul class="types" {@attach settle}>
 			{#each Object.entries(TYPES) as [type, { many }] (type)}
 				<li>
-					<Icon name={type as ProjectType} />
-					<h3><a href="/search?type={type}">{many}</a></h3>
-					<p>{about[type as ProjectType]}</p>
+					<span
+						class="block"
+						style:--top={TONES[tones[type as ProjectType]][0]}
+						style:--left={TONES[tones[type as ProjectType]][1]}
+					>
+						<Icon name={type as ProjectType} />
+					</span>
+					<div>
+						<h3><a href="/search?type={type}">{many}</a></h3>
+						<p>{about[type as ProjectType]}</p>
+					</div>
 				</li>
 			{/each}
 		</ul>
@@ -298,8 +319,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
-		gap: 1rem 2rem;
+		gap: 1rem 1.5rem;
 		padding: 1.5rem;
 		border: 1px solid var(--line);
 		border-radius: 1.25rem;
@@ -310,6 +330,22 @@
 	}
 	.launcher p {
 		margin: 0.25rem 0 0;
+	}
+	.launcher .icon {
+		display: grid;
+		flex: none;
+		place-items: center;
+		width: 5.5rem;
+		height: 5.5rem;
+		border-radius: 1.25rem;
+		background: #15222b;
+	}
+	.launcher .icon :global(svg) {
+		width: 4rem;
+		height: 4rem;
+	}
+	.launcher > div {
+		flex: 1 1 18rem;
 	}
 	section {
 		display: grid;
@@ -351,35 +387,50 @@
 	.head {
 		justify-content: space-between;
 	}
+	/* Six kinds: one, two or three beside each other, so that no row is left with a hole. */
 	.types {
 		display: grid;
-		gap: 1px;
+		gap: 0.75rem;
 		padding: 0;
-		overflow: hidden;
-		border: 1px solid var(--line);
-		border-radius: 1.25rem;
+		margin: 0;
 		list-style: none;
 	}
 	.types li {
 		position: relative;
-		display: grid;
-		align-content: start;
-		gap: 0.5rem;
-		padding: 1.5rem;
-		background: var(--ground);
-		box-shadow: 0 0 0 1px var(--line);
+		display: flex;
+		align-items: flex-start;
+		gap: 1rem;
+		padding: 1.25rem;
+		border: 1px solid var(--line);
+		border-radius: 1.25rem;
+		background: var(--panel);
 	}
 	.types li:hover {
+		border-color: var(--ink-2);
 		background: var(--hover);
 	}
-	.types li > :global(svg) {
-		width: 2rem;
-		height: 2rem;
-		margin-bottom: 1.75rem;
-		color: var(--link);
-		stroke-width: 1;
+	/* A block seen from the front, its top lit. The icon is drawn on a light plate to be read on any. */
+	.block {
+		display: grid;
+		flex: none;
+		place-items: end center;
+		width: 3.5rem;
+		height: 3.5rem;
+		padding-bottom: 0.4rem;
+		border-radius: 0.75rem;
+		background: linear-gradient(var(--top) 30%, var(--left) 0);
+	}
+	.block :global(svg) {
+		box-sizing: content-box;
+		width: 1.4rem;
+		height: 1.4rem;
+		padding: 0.25rem;
+		border-radius: 0.35rem;
+		background: #fffaf5;
+		color: #1d1917;
 	}
 	.types li p {
+		margin: 0.25rem 0 0;
 		color: var(--ink-2);
 		font-size: var(--small);
 	}
@@ -403,17 +454,14 @@
 		outline: var(--focus);
 		outline-offset: -3px;
 	}
-	@media (min-width: 40rem) and (max-width: 63.99rem) {
+	@media (min-width: 40rem) {
 		.types {
-			grid-template-columns: 1fr 1fr;
-		}
-		.types li:last-child {
-			grid-column: 1 / -1;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
-	@media (min-width: 64rem) {
+	@media (min-width: 70rem) {
 		.types {
-			grid-template-columns: repeat(5, 1fr);
+			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 	}
 	ol {

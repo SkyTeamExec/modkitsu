@@ -1,56 +1,111 @@
 <script lang="ts" module>
-	/** The mods come down from where they float, the lowest first; then the pack is strapped. */
+	/** The mods are listed one by one; then the pack is handed to everybody who plays. */
 	export function pack(timeline: gsap.core.Timeline) {
 		timeline
-			.from('.mod', {
-				x: (i) => [-46, 52, -20, 30, -58, 44, 8][i],
-				y: (i) => [-26, -34, -44, -20, -34, -40, -40][i],
-				duration: 1.4,
-				stagger: 0.3
-			})
-			.from('.straps', { opacity: 0, duration: 0.5 })
+			.from('.mod', { opacity: 0, x: -32, duration: 0.6, stagger: 0.35 })
+			.from('.same', { opacity: 0, y: 12, duration: 0.5 })
 			.to({}, { duration: 0.4 });
 	}
 </script>
 
 <script lang="ts">
-	import { at, EDGES, point, type Tone } from '#lib/iso.ts';
-	import Box from './Box.svelte';
-	import Crate from './Crate.svelte';
-	import Figure from './Figure.svelte';
-	// The block at the back of the lower layer is never seen, so it is left out.
-	const mods: { spot: [number, number, number]; tone?: Tone; sign?: string }[] = [
-		{ spot: [1, 0, 0], tone: 'slate', sign: 'M.3.3H.7V.7H.3Z' },
-		{ spot: [0, 1, 0], tone: 'ochre', sign: 'M.2.25H.8V.4H.2ZM.2.6H.8V.75H.2Z' },
-		{ spot: [1, 1, 0], tone: 'moss', sign: 'M.4.2H.6V.4H.8V.6H.6V.8H.4V.6H.2V.4H.4Z' },
-		{ spot: [0, 0, 1], tone: 'plum' },
-		{ spot: [1, 0, 1], tone: 'moss', sign: 'M.5.2.8.5.5.8.2.5Z' },
-		{ spot: [0, 1, 1], tone: 'slate', sign: 'M.25.25H.45V.45H.25ZM.55.55H.75V.75H.55Z' },
-		{ spot: [1, 1, 1] }
+	import Icon from '#lib/components/Icon.svelte';
+	import type { Tone } from '#lib/iso.ts';
+	import { TONES } from '#lib/iso.ts';
+	// What is inside a modpack, as a list: kinds of mods, not the names of any that exist.
+	const mods: [name: string, tone: Tone][] = [
+		['Faster drawing', 'slate'],
+		['A map in the corner', 'ochre'],
+		['New places to find', 'moss'],
+		['More to craft', 'plum']
 	];
 </script>
 
-<svg viewBox="-98 -84 190 170" aria-hidden="true">
-	<Box x={-0.7} y={-0.7} z={-0.25} w={3.4} d={3.4} h={0.25} tone="steel" />
-	{#each mods as { spot, tone, sign }, i (i)}
-		<g class="mod">
-			{#if tone}
-				<g transform={at(...spot)}>
-					<Box {tone} />
-					{#if sign}
-						<path fill="#fff" opacity=".8" transform="matrix(20 10 0 20 -20 -10)" d={sign} />
-						<path fill="#fff" opacity=".5" transform="matrix(20 -10 0 20 0 0)" d={sign} />
-					{/if}
-					<path fill="none" stroke="#1a1a1a" stroke-width=".9" d={EDGES} />
-				</g>
-			{:else}
-				<Crate x={spot[0]} y={spot[1]} z={spot[2]} strap />
-			{/if}
-		</g>
-	{/each}
-	<g class="straps" fill="none" stroke="var(--strap)" stroke-width="3">
-		<path d="M{point(0, 2, 2)}L{point(2, 2, 2)}L{point(2, 0, 2)}M{point(0, 2)}L{point(2, 2)}L{point(2, 0)}" />
-		<path d="M{point(0, 2)}L{point(0, 2, 2)}M{point(2, 2)}L{point(2, 2, 2)}M{point(2, 0)}L{point(2, 0, 2)}" />
-	</g>
-	<Figure x={0.6} y={4.1} z={-0.25} />
-</svg>
+<div class="pack" aria-hidden="true">
+	<div class="of">
+		<Icon name="modpack" />
+		<strong>Your modpack</strong>
+		<span>1.21.4</span>
+		<span>Fabric</span>
+	</div>
+	<ul>
+		{#each mods as [name, tone] (name)}
+			<li class="mod">
+				<i style:--top={TONES[tone][0]} style:--left={TONES[tone][1]}></i>
+				{name}
+				<span><Icon name="check" />Exact file</span>
+			</li>
+		{/each}
+	</ul>
+	<p class="same"><Icon name="people" />Everybody plays with the same files</p>
+</div>
+
+<style>
+	.pack {
+		width: min(100%, 26rem);
+		overflow: hidden;
+		border: 1px solid var(--line);
+		border-radius: 1rem;
+		background: var(--panel);
+		box-shadow: var(--shadow);
+		font-size: var(--small);
+		text-align: start;
+	}
+	/* Stronger than what a scene says of the drawing it shows. */
+	.pack :is(div, li span, p) > :global(svg) {
+		flex: none;
+		width: 1.1rem;
+		height: 1.1rem;
+	}
+	.of,
+	li,
+	.same {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.85rem 1rem;
+	}
+	.of {
+		flex-wrap: wrap;
+		border-bottom: 3px solid var(--strap);
+	}
+	.of strong {
+		flex: 1;
+		font-size: 1rem;
+	}
+	.of span {
+		padding: 0.15rem 0.6rem;
+		border: 1px solid var(--line);
+		border-radius: 99rem;
+	}
+	ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	li {
+		border-bottom: 1px solid var(--line);
+	}
+	/* A block of the mod, its top lit. */
+	i {
+		flex: none;
+		width: 1.75rem;
+		height: 1.75rem;
+		border-radius: 0.4rem;
+		background: linear-gradient(var(--top) 40%, var(--left) 0);
+	}
+	li span {
+		display: flex;
+		align-items: center;
+		gap: 0.3rem;
+		margin-inline-start: auto;
+		color: var(--ink-2);
+		white-space: nowrap;
+	}
+	.same {
+		justify-content: center;
+		margin: 0;
+		background: var(--ground);
+		color: var(--ink);
+	}
+</style>

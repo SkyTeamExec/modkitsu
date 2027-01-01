@@ -7,6 +7,7 @@
 	import Flag from '#lib/components/Flag.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Loading from '#lib/components/Loading.svelte';
+	import Pills from '#lib/components/Pills.svelte';
 	import RelaySetup from '#lib/components/RelaySetup.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import Status from '#lib/components/Status.svelte';
@@ -16,6 +17,7 @@
 	import { millis, send, watch, whereabouts } from '#lib/fleet.ts';
 	import { COUNTRIES } from '#lib/payouts.ts';
 	import { setup } from '#lib/relay.ts';
+	import { matching } from '#lib/relays.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 
 	let { data } = $props();
@@ -25,6 +27,10 @@
 	let fresh = $derived(data.relays.find((r) => r.id === added));
 	let chosen = $state<string | null>(null);
 	let online = $derived(data.relays.filter((r) => r.online));
+	let words = $state('');
+	let which = $state<'all' | 'online' | 'offline'>('all');
+	/** Of the list and the table; the globe keeps all. */
+	let found = $derived(matching(data.relays, words, which));
 	/** One mark for each country, however many relays are there. */
 	let places = $derived(
 		[...new Set(data.relays.map((r) => r.country).filter(Boolean))].map((country) => {
@@ -79,6 +85,27 @@
 	</div>
 </div>
 
+{#if data.relays.length > 1}
+	<div class="find needs-js">
+		<input
+			type="search"
+			aria-label="Search relays"
+			placeholder="Name, country or address"
+			bind:value={words}
+		/>
+		<Pills
+			label="Which relays"
+			bind:value={which}
+			options={[
+				['all', 'All', data.relays.length],
+				['online', 'Online', online.length],
+				['offline', 'Offline', data.relays.length - online.length]
+			]}
+		/>
+	</div>
+	<p class="visually-hidden" role="status">{found.length} of {data.relays.length} relays shown</p>
+{/if}
+
 {#if data.relays.length && data.globe}
 	<div class="split">
 		<section class="panel" aria-label="Globe">
@@ -95,8 +122,9 @@
 				<h2 id="fleet">Relays</h2>
 				<span class="muted">{online.length} of {data.relays.length} online</span>
 			</div>
+			{#if !found.length}<p class="muted">No relay like that.</p>{/if}
 			<ul>
-				{#each data.relays as r (r.id)}
+				{#each found as r (r.id)}
 					<li class={{ chosen: !!r.country && chosen === r.country }}>
 						<div class="who">
 							{#if r.country}<Flag code={r.country} />{:else}<Icon name="globe" />{/if}
@@ -160,7 +188,7 @@
 			'Nodes',
 			'Players'
 		]}
-		items={data.relays}
+		items={found}
 	>
 		{#snippet row(r)}
 			<td>
@@ -253,6 +281,16 @@
 <style>
 	.top {
 		justify-content: space-between;
+	}
+	.find {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.75rem;
+	}
+	.find input {
+		flex: 1 1 14rem;
+		max-width: 24rem;
 	}
 	.top p {
 		max-width: 38rem;

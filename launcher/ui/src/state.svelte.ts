@@ -87,7 +87,10 @@ export const go = (next: View) => void (free() && show(next));
 /** As `go`, for who has asked already. */
 export function show(next: View) {
 	// From the sidebar one starts anew; there is nothing to go back to.
-	if (['home', 'friends', 'skins', 'settings'].includes(next.page) || (next.page === 'discover' && !next.into))
+	if (
+		['home', 'friends', 'skins', 'settings'].includes(next.page) ||
+		(next.page === 'discover' && !next.into)
+	)
 		app.views = [next];
 	else app.views.push(next);
 }

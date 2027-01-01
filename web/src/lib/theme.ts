@@ -24,15 +24,25 @@ export function curtain(night: boolean): [from: string, to: string] {
 }
 
 /** The other theme, as a curtain of blocks. Back at the device's own, it follows that again. */
-export async function switchTheme() {
-	const root = document.documentElement;
+export function switchTheme() {
 	const next = theme() === 'dark' ? 'light' : 'dark';
-	const change = () => {
+	return behindCurtain(next === 'dark', () => {
 		const own = next === device();
-		root.dataset.theme = own ? '' : next;
+		document.documentElement.dataset.theme = own ? '' : next;
 		// hooks.server.ts reads it, for the first paint.
 		document.cookie = `theme=${own ? '' : next}; path=/; max-age=${own ? 0 : 31_536_000}; samesite=lax`;
-	};
+	});
+}
+
+/** Sets a theme as chosen, '' for the device's own; with the curtain where that changes what is seen. */
+export function chooseTheme(chosen: '' | 'light' | 'dark') {
+	const next = chosen || device();
+	const change = () => void (document.documentElement.dataset.theme = chosen);
+	return next === theme() ? change() : behindCurtain(next === 'dark', change);
+}
+
+async function behindCurtain(night: boolean, change: () => void) {
+	const root = document.documentElement;
 	if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches)
 		return change();
 	root.dataset.move = 'theme';
@@ -40,10 +50,10 @@ export async function switchTheme() {
 	try {
 		await transition.ready;
 		root.animate(
-			{ clipPath: curtain(next === 'dark') },
+			{ clipPath: curtain(night) },
 			{ duration: 800, easing: 'cubic-bezier(0.6, 0, 0.3, 1)', pseudoElement: '::view-transition-new(root)' }
 		);
-		const light = document.querySelector(next === 'dark' ? '.moon' : '.sun');
+		const light = document.querySelector(night ? '.moon' : '.sun');
 		if (light) play(light, { transform: ['translateY(70vh)', 'translateY(0vh)'] }, 'slow');
 	} catch {
 		// The browser skipped the picture, not the change.

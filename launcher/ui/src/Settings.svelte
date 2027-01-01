@@ -5,6 +5,7 @@
 	import { fox } from '#web/lib/fox/home.svelte.ts';
 	import Offline from './Offline.svelte';
 	import { api, type Settings, type Theme } from './api.ts';
+	import { chooseTheme } from '#web/lib/theme.ts';
 	import { enter, leaveSite, open as show } from './kit/pages.svelte.ts';
 	import { act, app, choose, microsoft, playsOffline } from './state.svelte.ts';
 
@@ -126,7 +127,7 @@
 							name="theme"
 							checked={app.settings.theme === value}
 							onchange={() => {
-								document.documentElement.dataset.theme = value === 'system' ? '' : value;
+								void chooseTheme(value === 'system' ? '' : value);
 								save({ theme: value });
 							}}
 						/>{name}

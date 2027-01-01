@@ -4,10 +4,10 @@ import { filter, menu, open, test } from './helpers.ts';
 
 const { SLUG = '' } = process.env;
 const scenes = [
-	'Find mods, plugins and packs for Minecraft: Java Edition',
+	'Mods and servers for Minecraft: Java Edition',
+	'Run your server from your browser',
 	'Every file is scanned first',
-	'Mods stack into a modpack',
-	'Open it on your server and play together'
+	'Mods stack into a modpack'
 ];
 const stories = ['/', '/about', '/creators'];
 const scene = (page: Page, i: number) =>

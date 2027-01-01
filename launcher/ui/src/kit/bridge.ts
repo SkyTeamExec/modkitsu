@@ -8,7 +8,7 @@ const real = window.fetch.bind(window);
 
 /** Pictures of people, skins and servers come as a path on the site. No text can hold this: its quotes are escaped. */
 export const whole = (json: string, site: string) =>
-	json.replace(/"(avatar_url|url|icon|banner)":"(?=\/v1\/)/g, `"$1":"${site}`);
+	json.replace(/"(avatar_url|url|icon|banner)":"(?=\/(v1|news)\/)/g, `"$1":"${site}`);
 
 /** A file on a server, which can be any bytes: `ask` only carries text. */
 const fileOf = (url: URL) => /^\/v1\/servers\/([^/]+)\/files\/content$/.exec(url.pathname)?.[1];

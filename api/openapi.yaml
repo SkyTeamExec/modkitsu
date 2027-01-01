@@ -1265,6 +1265,88 @@ paths:
         "409": {description: "the list has this id"}
         "422": {description: "invalid input"}
         default: {$ref: "#/components/responses/problem"}
+  /v1/news:
+    get:
+      summary: The published posts of the news, newest first, without their texts
+      security: []
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {$ref: "#/components/schemas/NewsPost"}}}}}}}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/news/{slug}:
+    parameters:
+      - {name: slug, in: path, required: true, schema: {type: string}}
+    get:
+      summary: One post; drafts and posts of a later day are for administrators only
+      security: [{}, {session: []}]
+      responses:
+        "200": {content: {application/json: {schema: {$ref: "#/components/schemas/NewsPost"}}}, description: the post}
+        "404": {description: not found or not published}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/news/{slug}/banner:
+    parameters:
+      - {name: slug, in: path, required: true, schema: {type: string}}
+    get:
+      summary: The picture of a post
+      security: [{}, {session: []}]
+      parameters: [{name: v, in: query, schema: {type: string}}]
+      responses:
+        "200": {description: a JPEG, content: {image/jpeg: {schema: {type: string, format: binary}}}}
+        "404": {description: no picture}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/news:
+    get:
+      summary: All posts, drafts first (administrator)
+      security: [{session: []}]
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object, required: [items, next_cursor], properties: {next_cursor: {type: [string, "null"]}, items: {type: array, items: {$ref: "#/components/schemas/NewsPost"}}}}}}}
+        default: {$ref: "#/components/responses/problem"}
+    post:
+      summary: Write a post (administrator)
+      security: [{session: []}]
+      parameters: [{$ref: "#/components/parameters/csrf"}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/NewsInput"}}}}
+      responses:
+        "201": {content: {application/json: {schema: {$ref: "#/components/schemas/NewsPost"}}}, description: the post}
+        "422": {description: invalid_post}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/news/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    put:
+      summary: Replace the words and the day of a post; its address stays (administrator)
+      security: [{session: []}]
+      parameters: [{$ref: "#/components/parameters/csrf"}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/NewsInput"}}}}
+      responses:
+        "200": {content: {application/json: {schema: {$ref: "#/components/schemas/NewsPost"}}}, description: the post}
+        "404": {description: not found}
+        "422": {description: invalid_post}
+        default: {$ref: "#/components/responses/problem"}
+    delete:
+      summary: Delete a post (administrator)
+      security: [{session: []}]
+      parameters: [{$ref: "#/components/parameters/csrf"}]
+      responses:
+        "204": {description: deleted}
+        "404": {description: not found}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/admin/news/{id}/banner:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    put:
+      summary: Set the picture of a post, cut to 1200 by 630 (administrator)
+      security: [{session: []}]
+      parameters: [{$ref: "#/components/parameters/csrf"}]
+      requestBody:
+        required: true
+        content:
+          image/*:
+            schema: {type: string, format: binary, description: "PNG, JPEG or GIF, at most 1 MiB and 4 megapixels"}
+      responses:
+        "200": {content: {application/json: {schema: {$ref: "#/components/schemas/NewsPost"}}}, description: the post}
+        "413": {description: body_too_large}
+        "422": {description: invalid_image}
+        default: {$ref: "#/components/responses/problem"}
   /v1/season:
     get:
       summary: What the pages are dressed as
@@ -3574,6 +3656,26 @@ paths:
         "404": {description: not found}
 components:
   schemas:
+    NewsPost:
+      type: object
+      required: [id, slug, title, summary, date, banner]
+      properties:
+        id: {type: string, format: uuid}
+        slug: {type: string}
+        title: {type: string}
+        summary: {type: string}
+        body: {type: string, description: "Markdown; left out of lists"}
+        date: {type: [string, "null"], format: date, description: "the day it is published from; null is a draft"}
+        banner: {type: string, description: "where the picture is; empty when there is none"}
+    NewsInput:
+      type: object
+      required: [title, summary, body, date]
+      additionalProperties: false
+      properties:
+        title: {type: string, maxLength: 120}
+        summary: {type: string, maxLength: 300}
+        body: {type: string, maxLength: 50000}
+        date: {type: [string, "null"], format: date}
     ServerAbout:
       type: object
       required: [public, title, description]

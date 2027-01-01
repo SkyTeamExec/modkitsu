@@ -138,7 +138,7 @@ static_resources:
                           route: {cluster: catalog, timeout: 30s}
                         - match: {safe_regex: {regex: "/v1/(auth|me|users)(/.*)?"}}
                           route: {cluster: identity, timeout: 30s}
-                        - match: {safe_regex: {regex: "/v1/(projects|versions|files|tags|season|organizations)(/.*)?"}}
+                        - match: {safe_regex: {regex: "/v1/(projects|versions|files|tags|season|news|admin/news|organizations)(/.*)?"}}
                           route: {cluster: catalog, timeout: 30s}
                         - match: {path_separated_prefix: /v1}
                           direct_response: {status: 404}

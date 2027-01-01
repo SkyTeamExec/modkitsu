@@ -6,14 +6,15 @@
 	import { formatDate } from '#lib/content.ts';
 
 	let { data } = $props();
-	let banner = $derived(`/news/${data.slug}.png`);
 </script>
 
 <Head
 	title={data.title}
 	about={data.summary}
 	type="article"
-	image={{ url: page.url.origin + banner, width: 1200, height: 630, alt: data.title }}
+	image={data.banner
+		? { url: page.url.origin + data.banner, width: 1200, height: 630, alt: data.title }
+		: undefined}
 	data={{
 		...{ '@type': 'BlogPosting', headline: data.title, description: data.summary },
 		...{ datePublished: data.date, author: { '@type': 'Organization', name: 'ModKitsu' } }
@@ -24,12 +25,13 @@
 	<div><a class="button" href="/news"><Icon name="left" />All news</a></div>
 	<div class="split">
 		<article class="panel">
-			<img src={banner} alt="" width="1200" height="630" />
+			{#if data.banner}<img src={data.banner} alt="" width="1200" height="630" />{/if}
 			<div class="text">
 				<header>
 					<h1>{data.title}</h1>
 					<p>{data.summary}</p>
-					<time class="muted" datetime={data.date}>{formatDate(data.date)}</time>
+					{#if data.date}<time class="muted" datetime={data.date}>{formatDate(data.date)}</time>
+					{:else}<span class="muted">Draft</span>{/if}
 				</header>
 				<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitized in lib/server/markdown.ts -->
 				<div class="prose">{@html data.body}</div>

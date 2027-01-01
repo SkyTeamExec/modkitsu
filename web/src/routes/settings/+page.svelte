@@ -5,6 +5,7 @@
 	import Danger from '#lib/components/Danger.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import Field from '#lib/components/Field.svelte';
+	import FileDrop from '#lib/components/FileDrop.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Problem from '#lib/components/Problem.svelte';
 	import { formatDate } from '#lib/content.ts';
@@ -65,17 +66,13 @@
 					bind:this={pictureForm}
 					{@attach enhance(submit('Picture saved'))}
 				>
-					<div class="button choose">
-						<Icon name="upload" />Choose a picture
-						<input
-							type="file"
-							name="picture"
-							accept="image/png,image/jpeg,image/gif"
-							aria-label="Choose a picture"
-							required
-							{onchange}
-						/>
-					</div>
+					<FileDrop
+						name="picture"
+						accept="image/png,image/jpeg,image/gif"
+						what="a picture"
+						required
+						{onchange}
+					/>
 					<button class="no-js">Save picture</button>
 				</form>
 				{#if data.account.avatar_url}
@@ -194,20 +191,5 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
 		gap: 1.25rem;
-	}
-	.choose {
-		position: relative;
-		overflow: hidden;
-	}
-	.choose input {
-		position: absolute;
-		inset: 0;
-		height: 100%;
-		opacity: 0;
-		cursor: pointer;
-	}
-	.choose:has(:focus-visible) {
-		outline: var(--focus);
-		outline-offset: 2px;
 	}
 </style>

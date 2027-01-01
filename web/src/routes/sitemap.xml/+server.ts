@@ -40,7 +40,7 @@ export async function GET(event) {
 		...pages.map((path) => ({ path })),
 		...Object.keys(TYPES).map((type) => ({ path: `/search?type=${type}` })),
 		...Object.keys(DOCS).map((doc) => ({ path: `/docs/${doc}` })),
-		...posts.map(({ slug, date }) => ({ path: `/news/${slug}`, changed: date })),
+		...((await posts(event)) ?? []).map(({ slug, date }) => ({ path: `/news/${slug}`, changed: date! })),
 		...(await projects.get(event))
 	];
 	return new Response(sitemap(event.url.origin, entries), {

@@ -491,7 +491,16 @@ map-pins|mod|Map Pins|Write short notes on maps and share them|neoforge|1.21.4`.
 
 	const linked = new Map<string, Set<Schemas['provider']>>();
 
+	const news: components['schemas']['NewsPost'][] = [
+		['new-look', 'A new look, and a fox', 'ModKitsu has a new design, in light and dark.'],
+		['one-account', 'One account, several ways to sign in', 'Link several providers to the same account.']
+	].map(([slug, title, summary]) => ({
+		...{ id: newId(), slug: slug!, title: title!, summary: summary!, date: '2026-12-26' },
+		...{ body: '# Sample\n\nA sample post of `bun run dev`.', banner: `/news/${slug}.png` }
+	}));
+
 	return {
+		news,
 		tags: sampleTags(),
 		season: {
 			...{ chosen: 'none', scheduled: false },

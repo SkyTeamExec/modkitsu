@@ -1,13 +1,16 @@
 import { error } from '@sveltejs/kit';
-import { post, posts } from '#lib/server/news.ts';
+import { api, attempt } from '#lib/server/api.ts';
+import { markdown } from '#lib/server/markdown.ts';
+import { posts } from '#lib/server/news.ts';
 
-export function load({ params }) {
-	const found = post(params.slug);
-	if (!found) error(404, 'Not found');
-	const { slug, title, date, summary, body } = found;
-	const more = posts
-		.filter((p) => p.slug !== slug)
-		.slice(0, 3)
-		.map(({ slug, date, title, summary }) => ({ slug, date, title, summary }));
-	return { slug, title, date, summary, body, more };
+export async function load(event) {
+	const path = { slug: event.params.slug };
+	const [{ data, problem }, all] = await Promise.all([
+		attempt(api(event).GET('/v1/news/{slug}', { params: { path } })),
+		posts(event)
+	]);
+	if (!data) error(problem?.status === 404 ? 404 : 503, 'Not available');
+	const { slug, title, date, summary, body = '', banner } = data;
+	const more = (all ?? []).filter((p) => p.slug !== slug).slice(0, 3);
+	return { slug, title, date, summary, banner, body: markdown(body), more };
 }

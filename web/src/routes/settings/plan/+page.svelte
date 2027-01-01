@@ -8,11 +8,13 @@
 	import Head from '#lib/components/Head.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import Pills from '#lib/components/Pills.svelte';
 	import Table from '#lib/components/Table.svelte';
 	import type { components } from '#lib/api/schema.d.ts';
 	import { formatDate } from '#lib/content.ts';
 	import { change, dollars, leaveFor, send } from '#lib/fleet.ts';
 	import { payWindow } from '#lib/pay.ts';
+	import { offer } from '#lib/plans.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 
 	let { data } = $props();
@@ -32,7 +34,10 @@
 	/** How many of what, as in "1 node". */
 	const amount = (label: string, n?: number) =>
 		(n === 1 ? label.replace(/^(\w+?)s\b/, '$1') : label).toLowerCase();
-	const period = (months: number) => (months === 1 ? 'a month' : `${months} months`);
+	const period = (months: number) =>
+		months === 1 ? 'a month' : months === 12 ? 'a year' : `${months} months`;
+	let billed = $state<'month' | 'year'>('month');
+	let byYear = $derived(billed === 'year');
 	let due = $derived(data.closed ? undefined : data.invoices.find((i) => i.status === 'open'));
 	let paid = $derived(!data.closed && !data.plan.is_default);
 	let buying = $state.raw<Plan | null>(null);
@@ -56,7 +61,8 @@
 	async function buy() {
 		const win = payWindow(leaveFor);
 		busy = true;
-		const answer = await send<Invoice>(data.csrf, 'POST', '/v1/me/subscription', { plan_id: buying!.id });
+		const body = { plan_id: buying!.id, yearly: offer(buying!, byYear).yearly };
+		const answer = await send<Invoice>(data.csrf, 'POST', '/v1/me/subscription', body);
 		busy = false;
 		if (!answer.ok) return win.close();
 		buying = null;
@@ -193,6 +199,18 @@
 		{#if !data.plan.payments}
 			<Notice><p>Paying is not set up on this site yet, so only the free plan can be chosen.</p></Notice>
 		{/if}
+		{#if data.plans.some((p) => p.year_price_cents)}
+			<div class="needs-js billed">
+				<Pills
+					label="Billed"
+					bind:value={billed}
+					options={[
+						['month', 'Monthly'],
+						['year', 'Yearly']
+					]}
+				/>
+			</div>
+		{/if}
 		<ul class="plans">
 			{#each data.plans as p (p.id)}
 				{const mine = $derived(p.id === data.plan.id)}
@@ -201,10 +219,27 @@
 						<h3>{p.name}</h3>
 						{#if mine}<Badge>Yours</Badge>{/if}
 					</div>
-					<p>
-						<strong>{p.price_cents ? dollars(p.price_cents) : 'Free'}</strong>
-						{#if p.price_cents}<span class="muted">for {period(p.period_months)}</span>{/if}
-					</p>
+					{const o = $derived(offer(p, byYear))}
+					<div>
+						<p class="price">
+							<strong>{o.cents ? dollars(o.cents) : 'Free'}</strong>
+							{#if o.cents < o.before}
+								<s class="muted"><span class="visually-hidden">Before </span>{dollars(o.before)}</s>
+							{/if}
+							{#if p.price_cents}<span class="muted">for {period(o.months)}</span>{/if}
+						</p>
+						{#if o.cents < o.before}
+							<p class="sale">
+								{p.discount_percent}% off{#if p.discount_until}
+									until {formatDate(p.discount_until)}{/if}
+							</p>
+						{/if}
+						{#if o.saved}
+							<p class="sale">{o.saved}% less than month by month</p>
+						{:else if byYear && p.price_cents && !o.yearly}
+							<p class="muted">Not sold by the year</p>
+						{/if}
+					</div>
 					<p class="muted">{p.description}</p>
 					<ul class="gives">
 						{#each LIMITS as [key, label] (key)}
@@ -255,9 +290,10 @@
 		>
 			{#if buying}
 				{const same = $derived(buying.id === data.plan.id)}
+				{const o = $derived(offer(buying, byYear))}
 				<div class="stack">
 					<p>
-						<strong>{dollars(buying.price_cents)}</strong> for {period(buying.period_months)}, paid at PayPal.
+						<strong>{dollars(o.cents)}</strong> for {period(o.months)}, paid at PayPal.
 						{#if same}It is added after what you have already paid for.
 						{:else if paid}It begins as soon as it is paid. What is left of your {data.plan.name} plan is turned
 							into time of this one, by its price.
@@ -374,6 +410,20 @@
 		display: grid;
 		grid-template-rows: auto auto auto 1fr auto;
 		gap: 0.75rem;
+	}
+	.billed {
+		display: grid;
+	}
+	.price {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.5rem;
+	}
+	.sale {
+		color: var(--ok);
+		font-size: var(--small);
+		font-weight: 500;
 	}
 	.mine {
 		border-color: var(--line-strong);

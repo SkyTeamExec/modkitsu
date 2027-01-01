@@ -2891,7 +2891,7 @@ paths:
       security: [{session: []}]
       requestBody:
         required: true
-        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 40}, description: {type: string, maxLength: 500}, price_cents: {type: integer, minimum: 0, description: US cents}, period_months: {type: integer, minimum: 1}, active: {type: boolean}, limits: {type: object, additionalProperties: {type: integer, minimum: 0}}}}}}
+        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 40}, description: {type: string, maxLength: 500}, price_cents: {type: integer, minimum: 0, description: US cents}, period_months: {type: integer, minimum: 1}, year_price_cents: {type: integer, minimum: 0}, discount_percent: {type: integer, minimum: 0, maximum: 90}, discount_until: {type: string, format: date-time, description: "counts only with discount_percent; without it the discount has no end"}, active: {type: boolean}, limits: {type: object, additionalProperties: {type: integer, minimum: 0}}}}}}
       responses:
         "201": {description: the plan}
         default: {$ref: "#/components/responses/problem"}
@@ -2903,7 +2903,7 @@ paths:
       security: [{session: []}]
       requestBody:
         required: true
-        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 40}, description: {type: string, maxLength: 500}, price_cents: {type: integer, minimum: 0, description: US cents}, period_months: {type: integer, minimum: 1}, active: {type: boolean}, limits: {type: object, additionalProperties: {type: integer, minimum: 0}}}}}}
+        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 40}, description: {type: string, maxLength: 500}, price_cents: {type: integer, minimum: 0, description: US cents}, period_months: {type: integer, minimum: 1}, year_price_cents: {type: integer, minimum: 0}, discount_percent: {type: integer, minimum: 0, maximum: 90}, discount_until: {type: string, format: date-time, description: "counts only with discount_percent; without it the discount has no end"}, active: {type: boolean}, limits: {type: object, additionalProperties: {type: integer, minimum: 0}}}}}}
       responses:
         "200": {description: ok}
         default: {$ref: "#/components/responses/problem"}
@@ -3592,7 +3592,7 @@ paths:
       security: [{session: []}]
       requestBody:
         required: true
-        content: {application/json: {schema: {type: object, required: [plan_id], properties: {plan_id: {type: string, format: uuid}}}}}
+        content: {application/json: {schema: {type: object, required: [plan_id], properties: {plan_id: {type: string, format: uuid}, yearly: {type: boolean}}}}}
       responses:
         "201":
           description: the invoice; an older open one is void
@@ -4165,7 +4165,7 @@ components:
         refunded_at: {type: [string, "null"], format: date-time}
     fleetPlan:
       type: object
-      required: [id, name, description, limits, is_default, active, price_cents, period_months]
+      required: [id, name, description, limits, is_default, active, price_cents, period_months, year_price_cents, discount_percent, discount_until, sale_cents, sale_year_cents]
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
@@ -4175,6 +4175,11 @@ components:
         active: {type: boolean}
         price_cents: {type: integer}
         period_months: {type: integer}
+        year_price_cents: {type: integer, description: "for twelve months; 0 is not sold by the year"}
+        discount_percent: {type: integer}
+        discount_until: {type: [string, "null"], format: date-time}
+        sale_cents: {type: integer, description: price_cents with the discount that holds today}
+        sale_year_cents: {type: integer}
         usage: {type: object, additionalProperties: {type: integer}}
         expires_at: {type: [string, "null"], format: date-time, description: only of your own plan}
         renews: {type: boolean, description: whether an invoice comes before it ends}

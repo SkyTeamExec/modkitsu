@@ -288,3 +288,36 @@ func TestInvoicesComeBeforeTheEnd(t *testing.T) {
 		t.Fatal("nobody was told")
 	}
 }
+
+func TestYearAndSale(t *testing.T) {
+	a, p := billed(t)
+	one, two, admin := newUser(), newUser(), newAdmin()
+	big := a.plan(t, admin, `{"name":"Big","price_cents":1000,"year_price_cents":9000,"discount_percent":25}`)
+	monthly := a.plan(t, admin, `{"name":"Monthly","price_cents":1000}`)
+	a.want(t, admin, "PATCH", "/v1/admin/fleet/plans/"+big, `{"discount_percent":91}`, 422, "invalid_discount")
+	a.want(t, one, "POST", "/v1/me/subscription", `{"plan_id":"`+monthly+`","yearly":true}`, 422, "invalid_period")
+
+	year := a.want(t, one, "POST", "/v1/me/subscription", `{"plan_id":"`+big+`","yearly":true}`, 201, "")
+	if year.Body["cents"] != 6750.0 || year.Body["period_months"] != 12.0 {
+		t.Fatalf("a year on sale: %s", year.Raw)
+	}
+	a.want(t, one, "POST", "/v1/me/invoices/"+year.S("id")+"/pay", "", 200, "")
+	p.agree("ORDER1")
+	a.want(t, one, "POST", "/v1/me/invoices/"+year.S("id")+"/capture", "", 200, "")
+	if d := a.days(t, one); d < "365" || d > "366" {
+		t.Fatalf("a year is %s days", d)
+	}
+	// Whoever paid a year is asked for a year again.
+	if _, err := a.Pool.Exec(t.Context(), "UPDATE user_plans SET expires_at = now() + interval '6 days' WHERE user_id = $1", one.ID); err != nil {
+		t.Fatal(err)
+	}
+	within10s(t, "no invoice for the next year", func() bool {
+		return a.Str(t, "SELECT count(*)::text FROM invoices WHERE user_id = $1 AND status = 'open' AND period_months = 12 AND cents = 6750", one.ID) == "1"
+	})
+
+	// A sale that is over changes nothing.
+	a.want(t, admin, "PATCH", "/v1/admin/fleet/plans/"+big, `{"discount_percent":25,"discount_until":"2000-01-01T00:00:00Z"}`, 200, "")
+	if r := a.want(t, two, "POST", "/v1/me/subscription", `{"plan_id":"`+big+`"}`, 201, ""); r.Body["cents"] != 1000.0 {
+		t.Fatalf("after the sale: %s", r.Raw)
+	}
+}

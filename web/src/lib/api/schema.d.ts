@@ -9306,6 +9306,13 @@ export interface paths {
 						/** @description US cents */
 						price_cents?: number;
 						period_months?: number;
+						year_price_cents?: number;
+						discount_percent?: number;
+						/**
+						 * Format: date-time
+						 * @description counts only with discount_percent; without it the discount has no end
+						 */
+						discount_until?: string;
 						active?: boolean;
 						limits?: {
 							[key: string]: number;
@@ -9363,6 +9370,13 @@ export interface paths {
 						/** @description US cents */
 						price_cents?: number;
 						period_months?: number;
+						year_price_cents?: number;
+						discount_percent?: number;
+						/**
+						 * Format: date-time
+						 * @description counts only with discount_percent; without it the discount has no end
+						 */
+						discount_until?: string;
 						active?: boolean;
 						limits?: {
 							[key: string]: number;
@@ -11973,6 +11987,7 @@ export interface paths {
 					'application/json': {
 						/** Format: uuid */
 						plan_id: string;
+						yearly?: boolean;
 					};
 				};
 			};
@@ -13585,6 +13600,14 @@ export interface components {
 			active: boolean;
 			price_cents: number;
 			period_months: number;
+			/** @description for twelve months; 0 is not sold by the year */
+			year_price_cents: number;
+			discount_percent: number;
+			/** Format: date-time */
+			discount_until: string | null;
+			/** @description price_cents with the discount that holds today */
+			sale_cents: number;
+			sale_year_cents: number;
 			usage?: {
 				[key: string]: number;
 			};

@@ -1828,19 +1828,23 @@ function fleet(): Fleet {
 	const limits = { nodes: 1, servers: 2, relay_players: 10 };
 	const plan = (name: string, description: string, more: Partial<Schemas['fleetPlan']>) => ({
 		...{ id: newId(), name, description, limits, is_default: false, active: true },
-		...{ price_cents: 0, period_months: 1, ...more }
+		...{ price_cents: 0, period_months: 1, year_price_cents: 0 },
+		...{ discount_percent: 0, discount_until: null, ...more }
 	});
 	const plans = [
 		plan('Free', 'One machine and a small group of friends', { is_default: true }),
 		plan('Village', 'For a community that is there every day', {
 			limits: { nodes: 3, servers: 10, relay_players: 40 },
-			price_cents: 500
+			price_cents: 500,
+			year_price_cents: 5000,
+			discount_percent: 20
 		}),
 		plan('City', 'For networks with several machines', {
 			limits: { nodes: 10, servers: 50, relay_players: 200 },
-			price_cents: 1500
+			price_cents: 1500,
+			year_price_cents: 15000
 		})
-	];
+	].map(priced);
 	f = {
 		...{ servers, nodes: [node], open: true, plans },
 		members: new Map([
@@ -2002,6 +2006,13 @@ on('GET', '/v1/me/plan', (call) => {
 	};
 });
 on('GET', '/v1/plans', () => all(fleet().plans.filter((p) => p.is_default || p.active)));
+/** With the prices of today, as the service works them out. */
+function priced(p: Omit<Schemas['fleetPlan'], 'sale_cents' | 'sale_year_cents'>): Schemas['fleetPlan'] {
+	const over = p.discount_until && Date.parse(p.discount_until) < Date.now();
+	const kept = over ? 100 : 100 - p.discount_percent;
+	const off = (cents: number) => Math.floor((cents * kept + 50) / 100);
+	return { ...p, sale_cents: off(p.price_cents), sale_year_cents: off(p.year_price_cents) };
+}
 on('GET', '/v1/me/invoices', (call) => (call.user(), all(fleet().invoices)));
 on('POST', '/v1/me/subscription', (call) => {
 	call.user();
@@ -2009,9 +2020,11 @@ on('POST', '/v1/me/subscription', (call) => {
 	const plan = f.plans.find((p) => p.id === call.body.plan_id && p.price_cents);
 	check(plan, 'invalid_plan', 'no such plan to buy');
 	for (const i of f.invoices) if (i.status === 'open') i.status = 'void';
+	const yearly = !!call.body.yearly;
 	const made = {
-		...{ id: newId(), plan_id: plan.id, plan: plan.name, cents: plan.price_cents },
-		...{ period_months: plan.period_months, status: 'open' as const },
+		...{ id: newId(), plan_id: plan.id, plan: plan.name },
+		cents: yearly ? plan.sale_year_cents : plan.sale_cents,
+		...{ period_months: yearly ? 12 : plan.period_months, status: 'open' as const },
 		...{ due_at: days(3), created_at: now(), paid_at: null }
 	};
 	f.invoices.unshift(made);
@@ -2594,16 +2607,17 @@ on('GET', '/v1/admin/fleet/plans', (call) => all(run(call).plans));
 on('POST', '/v1/admin/fleet/plans', (call) => {
 	const { plans } = run(call);
 	const fresh = { id: newId(), description: '', limits: {}, is_default: false, active: true };
-	const made = { ...fresh, price_cents: 0, period_months: 1, ...call.body } as Schemas['fleetPlan'];
+	const prices = { price_cents: 0, period_months: 1, year_price_cents: 0 };
+	const none = { discount_percent: 0, discount_until: null };
+	const made = priced({ ...fresh, ...prices, ...none, ...call.body } as Schemas['fleetPlan']);
 	plans.push(made);
 	return made;
 });
 on('PATCH', '/v1/admin/fleet/plans/{id}', (call) => {
 	run(call);
-	return Object.assign(
-		one((f) => f.plans, call),
-		call.body
-	);
+	const plan = one((f) => f.plans, call);
+	if ('discount_percent' in call.body) plan.discount_until = null;
+	return Object.assign(plan, priced({ ...plan, ...call.body }));
 });
 on('GET', '/v1/admin/fleet/relays', (call) => all(run(call).relays));
 on('GET', '/v1/admin/fleet/relays/{id}', (call) => {

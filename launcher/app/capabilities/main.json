@@ -33,6 +33,7 @@
 		"allow-may-play",
 		"allow-friends",
 		"allow-befriend",
+		"allow-game-friends",
 		"allow-unfriend",
 		"allow-world-open",
 		"allow-world-code",

@@ -89,6 +89,15 @@ pub struct Accounts {
     pub all: Vec<Account>,
 }
 
+/// A friend of one of the Microsoft accounts.
+#[derive(Clone, Debug, Serialize)]
+pub struct GameFriend {
+    pub uuid: String,
+    pub name: String,
+    /// The name of the account that knows them.
+    pub via: String,
+}
+
 /// Who plays online. Only made here, for an account that owns the game.
 #[derive(Clone, Debug)]
 pub struct Player {
@@ -449,6 +458,62 @@ impl Auth {
         let Some(account) = active.cloned() else {
             return said("Sign in with the Microsoft account that owns Minecraft: Java Edition.");
         };
+        self.play_as(account).await
+    }
+
+    /// Those added in the game, by every Microsoft account here, each once. Only reads: Mojang says
+    /// nothing officially about these addresses, so nothing is changed through them.
+    pub async fn friends(&self) -> Result<Vec<GameFriend>> {
+        #[derive(Deserialize)]
+        struct Named {
+            #[serde(rename = "profileId")]
+            uuid: String,
+            name: String,
+        }
+        #[derive(Deserialize)]
+        struct List {
+            friends: Vec<Named>,
+        }
+        let mut all: Vec<GameFriend> = Vec::new();
+        let (mut answered, mut problem) = (false, None);
+        for account in self.accounts().all {
+            let via = account.name.clone();
+            let read = async {
+                let player = self.play_as(account).await?;
+                if player.unchecked {
+                    return said("Friends of Minecraft need a connection.");
+                }
+                let url = format!("{}/friends", self.servers.minecraft);
+                let request = self.client.get(url).bearer_auth(&player.token);
+                let answer = request.send().await?.error_for_status()?;
+                Ok(answer.json::<List>().await?)
+            };
+            match read.await {
+                Ok(list) => {
+                    answered = true;
+                    for friend in list.friends {
+                        if !all.iter().any(|known| known.uuid == friend.uuid) {
+                            all.push(GameFriend {
+                                uuid: friend.uuid,
+                                name: friend.name,
+                                via: via.clone(),
+                            });
+                        }
+                    }
+                }
+                Err(e) => problem = Some(e),
+            }
+        }
+        match problem {
+            Some(problem) if !answered => Err(problem),
+            _ => {
+                all.sort_by_key(|f| f.name.to_lowercase());
+                Ok(all)
+            }
+        }
+    }
+
+    async fn play_as(&self, account: Account) -> Result<Player> {
         let fresh = self.fresh.lock().await.get(&account.uuid).cloned();
         if let Some((token, until)) = fresh {
             // Long enough to start the game.

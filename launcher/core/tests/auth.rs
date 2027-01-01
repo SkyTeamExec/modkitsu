@@ -29,6 +29,10 @@ fn world(owned: &'static str, profile: bool) -> impl Fn(&Request) -> Answer {
             r#"{"id":"abc","name":"Kit","skins":[{"state":"ACTIVE","url":"http://textures.minecraft.net/a"}]}"#,
         ),
         "/mc/entitlements/mcstore" => ok(owned),
+        "/mc/friends" => ok(
+            r#"{"friends":[{"profileId":"2","name":"zed"},{"profileId":"1","name":"Amy"}],
+                "incomingRequests":[{"profileId":"3","name":"bo"}],"outgoingRequests":[],"empty":false}"#,
+        ),
         "/names/users/profiles/minecraft/Kit" => {
             ok(r#"{"id":"0123456789abcdef0123456789abcdef","name":"Kit"}"#)
         }
@@ -268,4 +272,27 @@ async fn the_skin_of_a_player_comes_from_their_name() {
     assert!(auth.player_skin("../x").await.is_err());
     assert_eq!(asked.lock().unwrap().len(), before);
     assert!(auth.player_skin("Nobody").await.is_err());
+}
+
+#[tokio::test]
+async fn friends_of_the_game_are_those_of_every_microsoft_account() {
+    let dir = tempfile::tempdir().unwrap();
+    let (at, asked) = serve(world("", true)).await;
+    let client = reqwest::Client::new();
+    let auth = Auth::new(client, "id", servers(&at), dir.path(), Secrets::in_memory());
+    assert!(auth.friends().await.unwrap().is_empty());
+    auth.sign_in(browser).await.unwrap();
+
+    let friends = auth.friends().await.unwrap();
+    let seen: Vec<_> = friends
+        .iter()
+        .map(|f| (f.name.as_str(), f.via.as_str()))
+        .collect();
+    assert_eq!(seen, [("Amy", "Kit"), ("zed", "Kit")]);
+    // It only reads.
+    let asked = asked.lock().unwrap();
+    let of_friends: Vec<_> = asked.iter().filter(|r| r.path == "/mc/friends").collect();
+    assert_eq!(of_friends.len(), 1);
+    assert_eq!(of_friends[0].method, "GET");
+    assert_eq!(of_friends[0].header("authorization"), Some("Bearer mc"));
 }

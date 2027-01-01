@@ -12,7 +12,7 @@ use std::{
 
 use modkitsu_core::{
     self as core,
-    auth::{Account, Accounts, Worn},
+    auth::{Account, Accounts, GameFriend, Worn},
     content::{Found, Kind, Project, Query, Release, Source, Tag, Update},
     download::{self, File, Progress, small},
     instance::{Dropped, Instance, Options, Pack, World, split},
@@ -78,6 +78,7 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         world_join,
         friends,
         befriend,
+        game_friends,
         unfriend,
         here::share,
         here::unshare,
@@ -293,6 +294,11 @@ pub async fn keep_appearing(app: AppHandle) {
 #[tauri::command]
 async fn friends(launcher: Of<'_>) -> Answer<Vec<Friend>> {
     Ok(launcher.modkitsu.friends().await?)
+}
+
+#[tauri::command]
+async fn game_friends(launcher: Of<'_>) -> Answer<Vec<GameFriend>> {
+    Ok(launcher.auth.friends().await?)
 }
 
 #[tauri::command]

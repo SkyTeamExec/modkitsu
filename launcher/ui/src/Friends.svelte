@@ -176,7 +176,6 @@
 
 <style>
 	.page {
-		max-width: 60rem;
 		margin-inline: auto;
 	}
 	.box {

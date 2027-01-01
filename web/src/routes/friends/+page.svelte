@@ -77,7 +77,7 @@
 
 <Head title="Friends" />
 
-<div class="stack page">
+<div class="stack">
 	{#if form && !('name' in form)}<Problem problem={form.problem} />{/if}
 	{#if data.world}
 		<section class="panel invited">
@@ -278,11 +278,6 @@
 </div>
 
 <style>
-	.page {
-		width: 100%;
-		max-width: 60rem;
-		margin-inline: auto;
-	}
 	.invited {
 		display: flex;
 		flex-wrap: wrap;

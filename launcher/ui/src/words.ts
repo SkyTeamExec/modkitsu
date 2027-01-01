@@ -136,6 +136,11 @@ export function invited(link: string): string | undefined {
 	return code && `/play/${code}`;
 }
 
+/** The code of a `modkitsu://world/<code>` link: a world of a friend. The launcher asks before it joins. */
+export function invitedWorld(link: string): string | undefined {
+	return /^modkitsu:\/\/world\/([A-Z0-9]{8})\/?$/i.exec(link)?.[1];
+}
+
 /** The instance and key of a `modkitsu://play/<instance>/<key>` link, as a shortcut on the desktop has it. */
 export function playing(link: string): { id: string; key: string } | undefined {
 	const [, id, key] = /^modkitsu:\/\/play\/([\w-]{1,64})\/([\w-]{1,64})\/?$/i.exec(link) ?? [];

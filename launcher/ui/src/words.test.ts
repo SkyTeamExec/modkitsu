@@ -6,6 +6,7 @@ import {
 	filters,
 	inside,
 	invited,
+	invitedWorld,
 	playing,
 	join,
 	left,
@@ -172,4 +173,10 @@ test('a shortcut names an instance and its key', () => {
 	expect(playing('modkitsu://play/my-pack/aB3_-x')).toEqual({ id: 'my-pack', key: 'aB3_-x' });
 	for (const bad of ['modkitsu://play/my-pack', 'modkitsu://play/../x', 'modkitsu://play/a/b/c'])
 		expect(playing(bad)).toBeUndefined();
+});
+
+test('a link to a world of a friend gives its code and no more', () => {
+	expect(invitedWorld('modkitsu://world/Q7MX3KPD')).toBe('Q7MX3KPD');
+	for (const bad of ['modkitsu://world/short', 'modkitsu://world/Q7MX3KPD/x', 'modkitsu://server/Q7MX3KPD'])
+		expect(invitedWorld(bad)).toBeUndefined();
 });

@@ -84,6 +84,8 @@ fn main() {
         "me",
         "modkitsu_sign_in",
         "modkitsu_sign_out",
+        "modkitsu_accounts",
+        "modkitsu_switch",
         "ask",
         "send_file",
         "console",

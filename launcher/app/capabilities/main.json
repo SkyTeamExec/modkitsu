@@ -88,6 +88,8 @@
 		"allow-me",
 		"allow-modkitsu-sign-in",
 		"allow-modkitsu-sign-out",
+		"allow-modkitsu-accounts",
+		"allow-modkitsu-switch",
 		"allow-ask",
 		"allow-send-file",
 		"allow-console",

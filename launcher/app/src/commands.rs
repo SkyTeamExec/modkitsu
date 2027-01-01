@@ -19,7 +19,7 @@ use modkitsu_core::{
     launch::{AuthMode, Join, Launch, LaunchAuth, Play, explain},
     loader::{self, Build, Loader},
     meta::{Platform, Shared},
-    modkitsu::{Answered, Asked, Friend, Heard, Lines, Me, Skin},
+    modkitsu::{Answered, Asked, Friend, Heard, Lines, Me, Saved, Skin},
     offline::Status as LeaseStatus,
     pack,
     relay::{self, Door},
@@ -130,6 +130,8 @@ pub fn all() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         me,
         modkitsu_sign_in,
         modkitsu_sign_out,
+        modkitsu_accounts,
+        modkitsu_switch,
         ask,
         send_file,
         console,
@@ -294,13 +296,15 @@ async fn friends(launcher: Of<'_>) -> Answer<Vec<Friend>> {
 }
 
 #[tauri::command]
-async fn befriend(launcher: Of<'_>, name: String) -> Answer<()> {
-    Ok(launcher.modkitsu.befriend(&name).await?)
+async fn befriend(launcher: Of<'_>, name: String, via: Option<String>) -> Answer<()> {
+    let via = via.unwrap_or_default();
+    Ok(launcher.modkitsu.befriend(&name, &via).await?)
 }
 
 #[tauri::command]
-async fn unfriend(launcher: Of<'_>, id: String) -> Answer<()> {
-    Ok(launcher.modkitsu.unfriend(&id).await?)
+async fn unfriend(launcher: Of<'_>, id: String, via: Option<String>) -> Answer<()> {
+    let via = via.unwrap_or_default();
+    Ok(launcher.modkitsu.unfriend(&id, &via).await?)
 }
 
 #[derive(Serialize)]
@@ -1300,6 +1304,22 @@ async fn skin_picture(launcher: Of<'_>, url: String) -> Answer<Response> {
 #[tauri::command]
 async fn me(launcher: Of<'_>) -> Answer<Option<Me>> {
     Ok(launcher.modkitsu.me().await?)
+}
+
+#[tauri::command]
+fn modkitsu_accounts(launcher: Of) -> Vec<Saved> {
+    launcher.modkitsu.accounts()
+}
+
+#[tauri::command]
+async fn modkitsu_switch(launcher: Of<'_>, id: String) -> Answer<()> {
+    // The one before is no longer here for its friends.
+    if launcher.modkitsu.signed_in() {
+        let _ = launcher.modkitsu.appear(None).await;
+    }
+    launcher.modkitsu.switch(&id)?;
+    appear(&launcher, false).await;
+    Ok(())
 }
 
 #[tauri::command]

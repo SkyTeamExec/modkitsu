@@ -94,8 +94,7 @@
 				['/news', 'News'],
 				['/changelog', 'Changelog'],
 				['/help', 'Help'],
-				['/docs', 'Documentation'],
-				['https://discord.gg/uwvSB4zKtS', 'Discord']
+				['/docs', 'Documentation']
 			]
 		],
 		[
@@ -213,10 +212,7 @@
 				class="needs-js quiet theme"
 				aria-label="Switch between light and dark"
 				data-tip="Light or dark"
-				onclick={(e) => {
-					const box = e.currentTarget.getBoundingClientRect();
-					void switchTheme(box.left + box.width / 2, box.top + box.height / 2);
-				}}
+				onclick={() => void switchTheme()}
 			>
 				<Icon name="sun" /><Icon name="moon" />
 			</button>
@@ -307,21 +303,35 @@
 <div class="shell">
 	<main id="main" tabindex="-1" bind:this={main}>{@render children()}</main>
 	<footer>
-		<div class="columns">
-			{#each foot as [title, entries] (title)}
-				<div>
-					<h2>{title}</h2>
-					<ul>
-						{#each entries as [href, label] (href)}<li><a {href}>{label}</a></li>{/each}
-					</ul>
+		<div class="panel colophon">
+			<div class="about">
+				<a class="home-link" href="/"><Logo />ModKitsu</a>
+				<p>Mods and servers for Minecraft: Java Edition. Free and open source.</p>
+				<div class="row">
+					<a class="button" href="https://discord.gg/uwvSB4zKtS">Discord</a>
+					<a class="button" href="https://github.com/SkyTeamExec/modkitsu">GitHub</a>
 				</div>
-			{/each}
+			</div>
+			<div class="columns">
+				{#each foot as [title, entries] (title)}
+					<div>
+						<h2>{title}</h2>
+						<ul>
+							{#each entries as [href, label] (href)}
+								<li><a {href}>{label}</a></li>
+							{/each}
+						</ul>
+					</div>
+				{/each}
+			</div>
+			<div class="fine">
+				<p>© {new Date().getFullYear()} ModKitsu contributors. Free software under the GNU AGPL 3.0.</p>
+				<p>
+					ModKitsu is not an official Minecraft product. It is not approved by or associated with Mojang or
+					Microsoft.
+				</p>
+			</div>
 		</div>
-		<p>
-			ModKitsu is not an official Minecraft product. It is not approved by or associated with Mojang or
-			Microsoft.
-		</p>
-		<p>© 2026 ModKitsu contributors. Free software under the GNU AGPL 3.0.</p>
 	</footer>
 </div>
 
@@ -563,25 +573,44 @@
 		outline: none;
 	}
 	footer {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: 0.75rem;
 		width: 100%;
 		max-width: calc(var(--column) + 2 * var(--gutter));
 		margin-inline: auto;
 		padding: 1.5rem var(--gutter) 2.5rem;
 	}
+	/* On a card of its own: the hills and what falls over them do not run through the words. */
+	.colophon {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 2rem 3rem;
+		padding: clamp(1.25rem, 3vw, 2rem);
+	}
+	.about {
+		display: grid;
+		align-content: start;
+		gap: 0.75rem;
+		max-width: 20rem;
+	}
+	.home-link {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		color: var(--ink);
+		font-size: 1.25rem;
+		font-weight: 600;
+		text-decoration: none;
+	}
 	.columns {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+		align-content: start;
 		gap: 1.5rem 1rem;
-		max-width: 38rem;
-		margin-bottom: 0.75rem;
 	}
 	footer h2 {
 		margin-bottom: 0.25rem;
+		color: var(--ink-2);
 		font-size: var(--small);
-		font-weight: 600;
+		font-weight: 500;
 		letter-spacing: 0;
 	}
 	footer ul {
@@ -591,9 +620,9 @@
 	}
 	footer ul a {
 		display: inline-flex;
-		padding: 0;
 		align-items: center;
 		min-height: 2rem;
+		padding: 0;
 		color: var(--ink);
 		font-size: var(--small);
 		text-decoration: none;
@@ -602,9 +631,20 @@
 		text-decoration: underline;
 	}
 	footer p {
-		max-width: 38rem;
-		color: var(--ink);
 		font-size: var(--small);
+	}
+	.fine {
+		display: grid;
+		grid-column: 1 / -1;
+		gap: 0.25rem;
+		padding-top: 1.25rem;
+		border-top: 1px solid var(--line);
+		color: var(--ink-2);
+	}
+	@media (min-width: 56rem) {
+		.colophon {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+		}
 	}
 
 	.dock {

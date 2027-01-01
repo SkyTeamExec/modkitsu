@@ -1417,7 +1417,7 @@ form[aria-busy='true'] button {
 		translate: 0 2.5rem;
 	}
 }
-/* The other theme opens like a door from the switch (lib/theme.ts moves the circle). */
+/* The other theme comes like a curtain of blocks (lib/theme.ts moves its edge). */
 :root[data-move='theme'] :is(main, #nav, .top, .dock, .fox) {
 	view-transition-name: none !important;
 }

@@ -98,9 +98,6 @@ jobs:
       # The scanner tests run the real yara.
       - run: sudo apt-get update -q && sudo apt-get install -y -q yara
       - run: go test -race ./...
-      # Unsigned, no node would be offered the update. go run ./tools/versions signs where the key is.
-      - if: hashFiles('agent/release.json') != ''
-        run: go run ./agent/release check
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
@@ -140,6 +137,21 @@ jobs:
       id-token: write # the identity cosign signs with: no key to keep
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # The image of fleet carries the signature, and nodes take no agent without it. The key is in
+      # this step only. A fork has no key, and its fleet offers no update.
+      - name: Sign the agent
+        if: github.repository == 'SkyTeamExec/modkitsu'
+        env:
+          AGENT_KEY: ${{ secrets.MODKITSU_AGENT_KEY }}
+        run: |
+          if [ -z "$AGENT_KEY" ]; then
+            echo "::error::set the secret MODKITSU_AGENT_KEY, see docs/runbooks/agent-release.md"
+            exit 1
+          fi
+          printf '%s' "$AGENT_KEY" | go run ./agent/release sign /dev/stdin
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:

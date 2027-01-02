@@ -1,12 +1,12 @@
 # Release the agent of nodes
 
-Agents replace themselves only by a build that was signed with a key that is not on any server, so whoever breaks into
+Agents replace themselves only by a build that was signed with a key that is not on any server of ModKitsu, so whoever breaks into
 the site cannot put a program on the nodes. Without that key, agents never update themselves. The page of a node
 then shows the command that updates its agent in place, without a token: the node stays the one it was.
 
 ## Once: make the key
 
-On a computer that serves nothing, in this repository:
+In this repository:
 
     go run ./agent/release keygen <file outside the repository>
 
@@ -14,19 +14,24 @@ Put the line it prints (`var PublicKey = …`) in `agent/update/update.go` and c
 offline. If it is lost, nodes can only be updated by hand; if it is stolen, make a new one, and have every node
 updated by hand. Agents from before the key existed need that once too.
 
+## The key in CI
+
+CI signs the agent before it builds the image of `fleet`, with the secret `MODKITSU_AGENT_KEY` of the repository: the
+content of the key file. Set it once, from the computer that has the file:
+
+    gh secret set MODKITSU_AGENT_KEY < <key file>
+
+On PowerShell: `Get-Content <key file> -Raw | gh secret set MODKITSU_AGENT_KEY`.
+
+Whoever can change a workflow on a branch of the repository can use this key, and with it put a program on every node.
+Pull requests from forks get no secrets.
+
 ## For each version
 
-On the computer that has the key at `~/.modkitsu/agent.key` (or names it in `MODKITSU_AGENT_KEY`),
-`go run ./tools/versions` does both steps below by itself.
-
 1. `go run ./tools/versions` raises the version of the agent if what goes into it changed ([versions](versions.md)).
-2. `go run ./agent/release sign <file>` writes `agent/release.json`, with the Go version that the `Dockerfile` uses
-   for the agent too: the bytes have to be the same as those that the image builds.
-3. Commit both, and deploy `fleet`. It offers the update only if its builds are the ones
-   that were signed; otherwise its log says so.
-
-The bytes also change when a package that the agent shares does. CI warns when what is signed is not what is in the
-repository; `go run ./agent/release check` tells the same.
+2. Merge, then deploy `fleet`. CI has signed exactly what its image builds, with the Go version that the `Dockerfile`
+   uses for the agent: the bytes have to be the same. `fleet` offers the update only if they are; otherwise its log
+   says so.
 
 `fleet` asks a node to update when it connects, which it does again after each deployment, unless its owner switched
 that off on the page of the node; there is a button for it then. Agents up to version 3 ask by themselves. An agent that does not connect after an update goes back to the one before it. Servers keep

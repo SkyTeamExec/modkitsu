@@ -1,8 +1,7 @@
-// Command release signs a version of the agent, on a machine that serves nothing:
+// Command release signs a version of the agent:
 //
-//	go run ./agent/release keygen <key file>   once; the file never leaves that machine
-//	go run ./agent/release sign <key file>     writes agent/release.json, to be committed
-//	go run ./agent/release check               tells whether agent/release.json is of this source
+//	go run ./agent/release keygen <key file>   once
+//	go run ./agent/release sign <key file>     writes agent/release.json, as CI does before it builds fleet
 //
 // See docs/runbooks/agent-release.md.
 package main
@@ -14,7 +13,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,11 +33,8 @@ func main() {
 }
 
 func run(args []string) error {
-	if len(args) == 1 && args[0] == "check" {
-		return check()
-	}
 	if len(args) != 2 {
-		return errors.New("usage: release keygen <key file> | sign <key file> | check")
+		return errors.New("usage: release keygen <key file> | sign <key file>")
 	}
 	switch args[0] {
 	case "keygen":
@@ -71,29 +66,6 @@ func run(args []string) error {
 		return sign(ed25519.NewKeyFromSeed(seed))
 	}
 	return fmt.Errorf("unknown command %q", args[0])
-}
-
-func check() error {
-	b, err := os.ReadFile("agent/release.json")
-	if err != nil {
-		return err
-	}
-	var r update.Release
-	if err := json.Unmarshal(b, &r); err != nil {
-		return err
-	}
-	signed, err := r.Open(update.PublicKey)
-	if err != nil {
-		return err
-	}
-	built, err := build()
-	if err != nil {
-		return err
-	}
-	if signed.Version != built.Version || !maps.Equal(signed.SHA256, built.SHA256) {
-		return fmt.Errorf("the agent changed since version %s was signed: run go run ./tools/versions and sign it, or nodes get no update", signed.Version)
-	}
-	return nil
 }
 
 func build() (m update.Manifest, err error) {

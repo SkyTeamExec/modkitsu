@@ -12,3 +12,6 @@ web/.svelte-kit/
 test-results/
 playwright-report/
 *.out
+
+# written by CI before it builds fleet
+agent/release.json

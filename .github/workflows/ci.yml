@@ -1,7 +1,7 @@
 name: ci
 
 on:
-  pull_request: # all of them: main asks for these checks, and one that is skipped never arrives
+  pull_request: # all of them: main asks for these checks; the gate job decides what runs
   push:
     branches: [main]
     paths-ignore: ["**.md"]
@@ -21,7 +21,54 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # What has to run. A job that is skipped by its own "if" counts as passed for the branch rules.
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      go: ${{ steps.what.outputs.go }}
+      web: ${{ steps.what.outputs.web }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # Every change to what goes into a build needs a new version: the images below are built by it.
+      - run: go run ./tools/versions check
+      - id: what
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # A squash of a pull request that was up to date has the very files that were just
+          # tested: do not test them again.
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0].head.sha // empty')
+            if [ -n "$head" ] &&
+              [ "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$head" --jq .tree.sha)" = "$(git rev-parse 'HEAD^{tree}')" ] &&
+              [ "$(gh run list --workflow ci --commit "$head" --status success --json databaseId --jq length)" -gt 0 ]; then
+              printf 'go=false\nweb=false\n' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          # Without a base to compare with, everything runs.
+          changed=$(git diff --name-only "$BASE...HEAD" 2>/dev/null) || changed=.github
+          # Skipped only if nothing but these changed. Go tests read api/ and Dockerfile; web tests read
+          # docs/, brand/, deploy/, api/ and the launcher's README.
+          go=false web=false
+          grep -qvE '^(web|brand|launcher|docs)/|\.md$' <<< "$changed" && go=true
+          grep -qvE '^(services|agent|platform|relay|tools)/' <<< "$changed" && web=true
+          printf 'go=%s\nweb=%s\n' "$go" "$web" >> "$GITHUB_OUTPUT"
+
   check:
+    needs: gate
+    if: needs.gate.outputs.go == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -51,9 +98,9 @@ jobs:
       # The scanner tests run the real yara.
       - run: sudo apt-get update -q && sudo apt-get install -y -q yara
       - run: go test -race ./...
-      # Not a failure: whoever holds the key signs, and until then nodes only stay as they are.
+      # Unsigned, no node would be offered the update. go run ./tools/versions signs where the key is.
       - if: hashFiles('agent/release.json') != ''
-        run: go run ./agent/release check || echo "::warning::The agent is not the one that was signed, so nodes are offered no update. See docs/runbooks/agent-release.md"
+        run: go run ./agent/release check
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
@@ -61,6 +108,8 @@ jobs:
       - run: for f in deploy/values/*.yaml; do helm lint deploy/chart -f "$f"; done
 
   web:
+    needs: gate
+    if: needs.gate.outputs.web == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -80,32 +129,25 @@ jobs:
       - run: bun run build
 
   images:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, web]
+    # Also after tests that were skipped, never after ones that failed.
+    if: ${{ !cancelled() && !failure() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [gate, check, web]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
       packages: write
-      actions: read # which run succeeded last
       id-token: write # the identity cosign signs with: no key to keep
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build, scan, push and sign changed services
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Build, scan, push and sign what has a new version
         run: |
-          # Compare with the last commit that got all its images, not with the last push:
-          # that one may have failed. Empty if there is none.
-          BEFORE=$(gh run list --workflow ci --branch main --event push --status success --limit 1 --json headSha --jq '.[].headSha')
           mkdir sbom
           trivy() {
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$RUNNER_TEMP/trivy:/root/.cache" \
@@ -115,7 +157,7 @@ jobs:
           again() {
             "$@" || { sleep 10 && "$@"; } || { sleep 30 && "$@"; }
           }
-          # publish <name> <image>: nothing with a known, fixable hole is pushed.
+          # publish <name> <image> <version>: nothing with a known, fixable hole is pushed.
           # Chained with &&, because set -e is off in a function called before ||.
           publish() {
             trivy --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$2" &&
@@ -124,31 +166,28 @@ jobs:
               digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$2") &&
               again cosign sign --yes "$digest" &&
               again cosign attest --yes --type cyclonedx --predicate "sbom/$1.cdx.json" "$digest" &&
-              # What deploy/docker runs unless TAG is set; unchanged services keep theirs.
-              docker tag "$2" "${2%:*}:latest" && again docker push "${2%:*}:latest"
+              # latest is what deploy/docker runs unless TAG is set. The version comes last: once
+              # it is there, this is not built again.
+              docker tag "$2" "${2%:*}:latest" && again docker push "${2%:*}:latest" &&
+              docker tag "$2" "${2%:*}:$3" && again docker push "${2%:*}:$3"
           }
           # One bad image does not keep the others from being published.
           failed=
-          # Shared code changed, or no previous commit to compare with: build everything.
-          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null ||
-            ! git diff --quiet "$BEFORE" HEAD -- api platform go.mod Dockerfile .github/workflows/ci.yml; then
-            services="$(ls services) relay"
-          else
-            services=$(git diff --name-only "$BEFORE" HEAD -- services | cut -d/ -f2 | sort -u)
-            # fleet hands out the agent, and the relay shares its code.
-            git diff --quiet "$BEFORE" HEAD -- agent relay || services=$(printf '%s\n' "$services" fleet relay | sort -u)
-          fi
-          for s in $services; do
-            [ "$s" = relay ] || [ -f "services/$s/main.go" ] || continue # deleted, or only tests (pipeline)
-            image=ghcr.io/${GITHUB_REPOSITORY,,}/$s:$GITHUB_SHA
-            file=Dockerfile
+          # The agent and its link are not images: fleet hands them out.
+          for s in $(jq -r 'keys[] | select(. != "agent" and . != "link")' versions.json); do
+            version=v$(jq -r --arg s "$s" '.[$s].version' versions.json)
+            repo=ghcr.io/${GITHUB_REPOSITORY,,}/$s
+            if docker manifest inspect "$repo:$version" > /dev/null 2>&1; then
+              echo "$s $version is published already"
+              continue
+            fi
+            context=. file=Dockerfile
             [ ! -f "services/$s/Dockerfile" ] || file=services/$s/Dockerfile
-            { docker build -f "$file" --build-arg SERVICE="$s" --build-arg VERSION="${GITHUB_SHA::7}" -t "$image" . && publish "$s" "$image"; } || failed="$failed $s"
+            [ "$s" != web ] || context=web file=web/Dockerfile
+            { docker build -f "$file" --build-arg SERVICE="$s" --build-arg VERSION="$version" \
+              --label org.opencontainers.image.version="$version" -t "$repo:$GITHUB_SHA" "$context" &&
+              publish "$s" "$repo:$GITHUB_SHA" "$version"; } || failed="$failed $s"
           done
-          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null || ! git diff --quiet "$BEFORE" HEAD -- web .github/workflows/ci.yml; then
-            image=ghcr.io/${GITHUB_REPOSITORY,,}/web:$GITHUB_SHA
-            { docker build -t "$image" web && publish web "$image"; } || failed="$failed web"
-          fi
           if [ -n "$failed" ]; then
             echo "::error::not published:$failed"
             exit 1
@@ -157,3 +196,4 @@ jobs:
         with:
           name: sbom
           path: sbom
+          if-no-files-found: ignore

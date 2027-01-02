@@ -68,6 +68,7 @@ func (a *api) routes() []route {
 		{"GET /v1/nodes/{id}", user, a.getNode},
 		{"PATCH /v1/nodes/{id}", user, a.patchNode},
 		{"DELETE /v1/nodes/{id}", user, a.deleteNode},
+		{"POST /v1/nodes/{id}/update", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.updateNode},
 		{"POST /v1/nodes/{id}/diagnostics", &auth.Rule{Role: auth.RoleUser, PerIP: 20}, a.diagnoseNode},
 		{"GET /v1/nodes/{id}/metrics", user, a.nodeMetrics},
 		{"GET /v1/servers/{id}/metrics", user, a.serverMetrics},

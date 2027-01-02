@@ -24,6 +24,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/UnknowUser0/modkitsu/agent/link"
+	"github.com/UnknowUser0/modkitsu/agent/players"
 	"github.com/UnknowUser0/modkitsu/platform/nodeproto"
 )
 
@@ -233,7 +234,7 @@ func TestRelay(t *testing.T) {
 			_, _ = voice.WriteTo(b[:n], from)
 		}
 	}()
-	node := &link.Client{State: state, Hello: hello, Heartbeat: 100 * time.Millisecond,
+	node := &link.Client{State: state, Hello: hello, Heartbeat: 100 * time.Millisecond, Routes: linkOf(ctx, state),
 		Handle: func(context.Context, nodeproto.Command) (any, error) { return nil, nil },
 		Usage: func() nodeproto.Usage {
 			mu.Lock()
@@ -438,4 +439,10 @@ func TestRelay(t *testing.T) {
 	}
 	a.want(t, nil, "POST", "/v1/relay/enroll", `{"token":"`+other+enroll, 201, "")
 	within10s(t, "the machine before goes on", func() bool { return !listens(first) })
+}
+
+// linkOf is the relay link of a node, which on a real one is a program of its own.
+func linkOf(ctx context.Context, s link.State) func(players.Routes) {
+	l := &players.Link{Key: s.Sign}
+	return func(r players.Routes) { l.Use(ctx, r) }
 }

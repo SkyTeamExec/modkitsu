@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -48,12 +49,14 @@ type node struct {
 	Servers     int             `json:"servers"`
 	Allocated   allocation      `json:"allocated" db:"-"`
 	Update      *agentUpdate    `json:"update" db:"-"`
+	AutoUpdate  bool            `json:"auto_update"` // whether ModKitsu asks it to by itself
 }
 
 // agentUpdate is there while the agent of a node is older than the one of this ModKitsu.
 type agentUpdate struct {
 	Version string `json:"version"`
-	Command string `json:"command"` // to run on the machine; empty if the agent does it by itself
+	Command string `json:"command"` // to run on the machine; empty if the agent can do it itself
+	Button  bool   `json:"button"`  // it can be told to; older agents update themselves unasked
 }
 
 func (a *api) updateOf(info json.RawMessage) *agentUpdate {
@@ -64,12 +67,14 @@ func (a *api) updateOf(info json.RawMessage) *agentUpdate {
 	u := &agentUpdate{Version: update.Version}
 	if !h.Updates || !a.offered() {
 		u.Command = "curl -fsSL " + a.publicURL + "/agent.sh | sudo sh -s -- --url " + a.publicURL
+	} else {
+		u.Button = update.Newer(h.Version, "3") // the first that waits to be told
 	}
 	return u
 }
 
 const nodeColumns = `id, name, location, country, description, maintenance, last_seen_at, created_at, info, usage,
-	(SELECT count(*) FROM servers s WHERE s.node_id = nodes.id) AS servers`
+	(SELECT count(*) FROM servers s WHERE s.node_id = nodes.id) AS servers, agent_auto_update AS auto_update`
 
 // sane bounds what a node says about itself before it is stored and shown.
 func sane(h nodeproto.Hello) bool {
@@ -254,6 +259,7 @@ func (a *api) patchNode(w http.ResponseWriter, r *http.Request) error {
 		Location    *string `json:"location"`
 		Description *string `json:"description"`
 		Maintenance *bool   `json:"maintenance"`
+		AutoUpdate  *bool   `json:"auto_update"`
 	}](w, r)
 	if !ok {
 		return nil
@@ -270,8 +276,8 @@ func (a *api) patchNode(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		rows, _ := tx.Query(ctx, `UPDATE nodes SET name = coalesce($2, name), location = coalesce($3, location),
-			description = coalesce($4, description), maintenance = coalesce($5, maintenance)
-			WHERE id = $1 AND revoked_at IS NULL RETURNING `+nodeColumns, n.ID, in.Name, in.Location, in.Description, in.Maintenance)
+			description = coalesce($4, description), maintenance = coalesce($5, maintenance), agent_auto_update = coalesce($6, agent_auto_update)
+			WHERE id = $1 AND revoked_at IS NULL RETURNING `+nodeColumns, n.ID, in.Name, in.Location, in.Description, in.Maintenance, in.AutoUpdate)
 		online, given, newer := n.Online, n.Allocated, n.Update
 		if n, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[node]); err != nil {
 			return err
@@ -282,7 +288,57 @@ func (a *api) patchNode(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if in.AutoUpdate != nil && *in.AutoUpdate {
+		a.autoUpdate(ctx, n.ID)
+	}
 	httpx.WriteJSON(w, http.StatusOK, n)
+	return nil
+}
+
+// autoUpdate asks the agent of a node to update, if its owner wants that and there is
+// something for it to take. The agent checks the signature itself.
+func (a *api) autoUpdate(ctx context.Context, node uuid.UUID) {
+	ctx = context.WithoutCancel(ctx)
+	if a.hub.conn(node) == nil {
+		return // it is asked when it connects
+	}
+	var info json.RawMessage
+	var wanted bool
+	err := a.pool.QueryRow(ctx, "SELECT info, agent_auto_update FROM nodes WHERE id = $1", node).Scan(&info, &wanted)
+	if u := a.updateOf(info); err == nil && wanted && u != nil && u.Button {
+		var cmd nodeproto.Command
+		if err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) (err error) {
+			cmd, err = queue(ctx, tx, node, nil, uuid.Nil, nodeproto.AgentUpdate, nil, 10*time.Minute)
+			return err
+		}); err == nil {
+			a.deliver(ctx, node, cmd)
+		}
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "agent not asked to update", "node", node, "error", err)
+	}
+}
+
+// updateNode is the owner pressing the button.
+func (a *api) updateNode(w http.ResponseWriter, r *http.Request) error {
+	n, err := a.myNode(r)
+	if err != nil {
+		return err
+	}
+	switch {
+	case n.Update == nil:
+		return httpx.Conflict("up_to_date", "the agent of this node is up to date")
+	case !n.Update.Button:
+		return httpx.Conflict("by_hand", "this agent cannot be told to update from here")
+	}
+	res, err := a.ask(r.Context(), n.ID, caller(r).UserID, nodeproto.AgentUpdate, nil, 45*time.Second)
+	if err != nil {
+		return err
+	}
+	if res.Error != "" {
+		return httpx.Conflict("node_error", clip(res.Error, 500))
+	}
+	w.WriteHeader(http.StatusAccepted)
 	return nil
 }
 

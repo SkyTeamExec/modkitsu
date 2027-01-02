@@ -302,7 +302,7 @@ func TestRelayMesh(t *testing.T) {
 	var mu sync.Mutex
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
-	node := &link.Client{State: state, Hello: hello, Heartbeat: 100 * time.Millisecond,
+	node := &link.Client{State: state, Hello: hello, Heartbeat: 100 * time.Millisecond, Routes: linkOf(ctx, state),
 		Handle: func(context.Context, nodeproto.Command) (any, error) { return nil, nil },
 		Usage: func() nodeproto.Usage {
 			mu.Lock()

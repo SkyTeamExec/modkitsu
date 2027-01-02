@@ -124,6 +124,7 @@ func (a *api) agent(w http.ResponseWriter, r *http.Request) error {
 	}()
 	a.deliverQueued(ctx, node, c)
 	a.tellRelayed(ctx, node)
+	a.autoUpdate(ctx, node)
 
 	for {
 		var m nodeproto.Message

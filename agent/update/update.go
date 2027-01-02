@@ -20,7 +20,6 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
-	"math/rand/v2"
 	"net/http"
 	"os"
 	"os/exec"
@@ -29,11 +28,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
-
-// Version of the agent. Raise it for a release; see docs/runbooks/agent-release.md.
-var Version = "3"
 
 // PublicKey is what releases are checked with, in base64. Without one the agent never
 // updates itself. Its private half must not be on a server.
@@ -44,7 +41,6 @@ const (
 	largest  = 200 << 20
 	patience = 2 * time.Minute // for a new agent to connect
 	pause    = 24 * time.Hour  // before one that failed is tried again
-	spread   = time.Minute     // over which the nodes of a restarted ModKitsu ask
 	unit     = "modkitsu-agent-update"
 )
 
@@ -370,75 +366,82 @@ func (c Client) Able(ctx context.Context) bool {
 	return ok && a.status == http.StatusUnprocessableEntity // without the updater there is no such path
 }
 
-// Check installs what ModKitsu has, if it is newer and signed.
-func (c Client) Check(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
+// ErrNothing means that ModKitsu has no newer agent.
+var ErrNothing = errors.New("there is no newer signed agent")
+
+// Start checks that there is a newer signed agent that this machine takes, and installs
+// it in the background: the installation restarts the agent, which could then not answer.
+func (c Client) Start(ctx context.Context) error {
+	look, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	r, b, err := c.offer(look)
+	if err != nil {
+		return err
+	}
+	if !busy.CompareAndSwap(false, true) {
+		return nil // already on its way
+	}
+	go func() {
+		defer busy.Store(false)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Minute)
+		defer cancel()
+		if err := c.install(ctx, r, b); err != nil {
+			slog.WarnContext(ctx, "the agent was not updated", "error", err)
+		}
+	}()
+	return nil
+}
+
+var busy atomic.Bool
+
+// offer is the release of ModKitsu, if it is signed, newer and wanted here.
+func (c Client) offer(ctx context.Context) (m Manifest, b []byte, err error) {
 	res, err := c.do(ctx, c.Web, http.MethodGet, c.URL+"/agent/release.json", nil, nil)
 	if a, ok := errors.AsType[answered](err); ok && a.status == http.StatusNotFound {
-		return nil // there is none
+		return m, nil, ErrNothing
 	}
 	if err != nil {
-		return err
+		return m, nil, err
 	}
-	b, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	b, err = io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	_ = res.Body.Close()
 	if err != nil {
-		return err
+		return m, nil, err
 	}
 	var r Release
 	if err := json.Unmarshal(b, &r); err != nil {
-		return err
+		return m, nil, err
 	}
-	// Mostly it is the version that runs, which is no news.
-	m, err := r.Open(PublicKey)
-	if err != nil || !Newer(m.Version, Version) {
-		return err
+	if m, err = r.Open(PublicKey); err != nil {
+		return m, nil, err
+	}
+	if !Newer(m.Version, Version) {
+		return m, nil, ErrNothing
 	}
 	wanted, err := c.do(ctx, c.Helper, http.MethodPost, "http://helper/update/wanted", nil, bytes.NewReader(b))
 	if err != nil {
-		return err
+		return m, nil, err
 	}
-	_ = wanted.Body.Close()
+	return m, b, wanted.Body.Close()
+}
+
+// install carries the program over to the helper.
+func (c Client) install(ctx context.Context, m Manifest, release []byte) error {
 	program, err := c.do(ctx, c.Web, http.MethodGet, c.URL+"/agent/"+File(runtime.GOARCH), nil, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = program.Body.Close() }()
-	flat, err := json.Marshal(r)
-	if err != nil {
+	var flat bytes.Buffer
+	if err := json.Compact(&flat, release); err != nil {
 		return err
 	}
 	slog.InfoContext(ctx, "updating the agent", "from", Version, "to", m.Version)
-	done, err := c.do(ctx, c.Helper, http.MethodPut, "http://helper/update", http.Header{"Release": {string(flat)}}, program.Body)
+	done, err := c.do(ctx, c.Helper, http.MethodPut, "http://helper/update", http.Header{"Release": {flat.String()}}, program.Body)
 	if err != nil {
 		return err
 	}
 	return done.Body.Close()
-}
-
-// Keep checks after each connection, as a new release comes with a restart of ModKitsu, and a few
-// times a day, until ctx ends.
-func (c Client) Keep(ctx context.Context, connected <-chan struct{}, every time.Duration) {
-	if PublicKey == "" {
-		return
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(every):
-		case <-connected:
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(rand.N(spread)):
-			}
-		}
-		if err := c.Check(ctx); err != nil && ctx.Err() == nil {
-			slog.WarnContext(ctx, "the agent was not updated", "error", err)
-		}
-	}
 }
 
 // Available reads the release in dir, and checks that the builds beside it are the ones

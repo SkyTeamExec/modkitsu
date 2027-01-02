@@ -51,6 +51,7 @@ const (
 // Command kinds.
 const (
 	Diagnose      = "diagnose"
+	AgentUpdate   = "agent.update"   // the node looks for a newer signed agent
 	ServerApply   = "server.apply"   // payload: Apply
 	ServerPower   = "server.power"   // payload: Power
 	ServerDelete  = "server.delete"  // payload: Power without an action

@@ -2975,7 +2975,7 @@ paths:
       security: [{session: []}]
       requestBody:
         required: true
-        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 60}, location: {type: string, maxLength: 60}, description: {type: string, maxLength: 500}, maintenance: {type: boolean}}}}}
+        content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 60}, location: {type: string, maxLength: 60}, description: {type: string, maxLength: 500}, maintenance: {type: boolean}, auto_update: {type: boolean, description: Ask the agent to update as soon as there is a newer one}}}}}
       responses:
         "200": {description: ok}
         default: {$ref: "#/components/responses/problem"}
@@ -2984,6 +2984,15 @@ paths:
       security: [{session: []}]
       responses:
         "204": {description: removed}
+        default: {$ref: "#/components/responses/problem"}
+  /v1/nodes/{id}/update:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Have the agent of the node update itself now
+      security: [{session: []}]
+      responses:
+        "202": {description: the update is on its way}
         default: {$ref: "#/components/responses/problem"}
   /v1/nodes/{id}/diagnostics:
     parameters:
@@ -4032,7 +4041,7 @@ components:
         latency_ms: {type: [number, "null"], description: to ModKitsu}
     fleetNode:
       type: object
-      required: [id, name, location, country, description, maintenance, last_seen_at, created_at, info, usage, online, servers, allocated]
+      required: [id, name, location, country, description, maintenance, auto_update, last_seen_at, created_at, info, usage, online, servers, allocated]
       properties:
         country: {type: string, description: "where it connects from, two letters, or empty"}
         allocated:
@@ -4054,10 +4063,12 @@ components:
         update:
           description: there while the agent is older than the one of this site
           type: [object, "null"]
-          required: [version, command]
+          required: [version, command, button]
           properties:
             version: {type: string}
-            command: {type: string, description: to run on the machine; empty if the agent does it by itself}
+            command: {type: string, description: to run on the machine; empty if the agent can do it itself}
+            button: {type: boolean, description: the agent can be told to update from the control plane}
+        auto_update: {type: boolean, description: whether the agent is asked to update by itself}
     amounts:
       type: object
       required: [memory_mb, cpu_percent, disk_mb]

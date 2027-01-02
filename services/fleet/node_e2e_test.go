@@ -91,6 +91,12 @@ func boot(t *testing.T, runtime, version, key string) machine {
 	}
 	builds := t.TempDir()
 	build(t, builds, version, key)
+	if key != "" {
+		// A release from the start: fleet looks once whether its image carries one.
+		if err := os.WriteFile(filepath.Join(builds, "release.json"), []byte(`{"manifest":"e30=","signature":""}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	a := startWith(t, func(s *settings) { s.Sources, s.AgentDir = upstream, builds })
 	a.open(t)
 	admin := newAdmin()
@@ -180,7 +186,7 @@ func TestRealNodeUpdate(t *testing.T) {
 	t.Parallel()
 	public, private, _ := ed25519.GenerateKey(nil)
 	key := base64.StdEncoding.EncodeToString(public)
-	m := boot(t, "native", "1", key)
+	m := boot(t, "native", "3.1", key)
 	offer := func(version string) {
 		t.Helper()
 		of := update.Manifest{Version: version, SHA256: map[string]string{}}
@@ -199,25 +205,28 @@ func TestRealNodeUpdate(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(m.builds, "release.json"), b, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		m.run(t, "systemctl", "restart", "modkitsu-agent") // it looks a minute later
+		m.run(t, "systemctl", "restart", "modkitsu-agent") // fleet asks it to update when it connects
 	}
 	hash := func() string { return m.run(t, "sha256sum", "/usr/local/bin/modkitsu-agent") }
 	first := hash()
 	m.run(t, "systemd-run", "--unit=modkitsu-stand-in", "sleep", "infinity")
 	started := m.run(t, "systemctl", "show", "-P", "ExecMainPID", "modkitsu-stand-in")
+	// What carries players is not restarted by an update.
+	link := func() string { return m.run(t, "systemctl", "show", "-P", "ExecMainPID", "modkitsu-link") }
+	carries := link()
 
 	for _, name := range agentBuilds {
 		if err := os.WriteFile(filepath.Join(m.builds, name), []byte("#!/bin/sh\nexit 1\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	offer("2")
+	offer("3.2")
 	until(t, 2*time.Minute, "the broken agent was not tried", func() bool { return hash() != first })
-	until(t, 3*time.Minute, "the broken agent was not undone", func() bool { return hash() == first && m.online(t) == "1" })
+	until(t, 3*time.Minute, "the broken agent was not undone", func() bool { return hash() == first && m.online(t) == "3.1" })
 
-	build(t, m.builds, "3", key)
-	offer("3")
-	until(t, 2*time.Minute, "the working agent was not installed", func() bool { return m.online(t) == "3" })
+	build(t, m.builds, "3.3", key)
+	offer("3.3")
+	until(t, 2*time.Minute, "the working agent was not installed", func() bool { return m.online(t) == "3.3" })
 	until(t, 30*time.Second, "the update was not settled", func() bool {
 		_, err := exec.Command("docker", "exec", m.name, "test", "-e", "/var/lib/modkitsu/update/pending").CombinedOutput()
 		return err != nil
@@ -228,11 +237,14 @@ func TestRealNodeUpdate(t *testing.T) {
 
 	// By hand, as for agents from before the key: the machine stays the node it was.
 	at := m.run(t, "sh", "-c", "sed 's/.*\"url\":\"\\([^\"]*\\)\".*/\\1/' /var/lib/modkitsu-agent/state.json")
-	build(t, m.builds, "4", key)
+	build(t, m.builds, "3.4", key)
 	t.Log(m.run(t, "sh", "-c", "curl -fsSL "+at+"/agent.sh | sh -s -- --url "+at))
-	until(t, 30*time.Second, "the agent was not updated by hand", func() bool { return m.online(t) == "4" })
+	until(t, 30*time.Second, "the agent was not updated by hand", func() bool { return m.online(t) == "3.4" })
 	if now := m.run(t, "systemctl", "show", "-P", "ExecMainPID", "modkitsu-stand-in"); now != started {
 		t.Fatalf("updating by hand restarted another unit: %q, then %q", started, now)
+	}
+	if now := link(); now != carries || carries == "0" {
+		t.Fatalf("the relay link was restarted: %q, then %q", carries, now)
 	}
 }
 

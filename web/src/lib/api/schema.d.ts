@@ -9693,6 +9693,8 @@ export interface paths {
 						location?: string;
 						description?: string;
 						maintenance?: boolean;
+						/** @description Ask the agent to update as soon as there is a newer one */
+						auto_update?: boolean;
 					};
 				};
 			};
@@ -9707,6 +9709,45 @@ export interface paths {
 				default: components['responses']['problem'];
 			};
 		};
+		trace?: never;
+	};
+	'/v1/nodes/{id}/update': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Have the agent of the node update itself now */
+		post: {
+			parameters: {
+				query?: never;
+				header?: never;
+				path: {
+					id: string;
+				};
+				cookie?: never;
+			};
+			requestBody?: never;
+			responses: {
+				/** @description the update is on its way */
+				202: {
+					headers: {
+						[name: string]: unknown;
+					};
+					content?: never;
+				};
+				default: components['responses']['problem'];
+			};
+		};
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 	'/v1/nodes/{id}/diagnostics': {
@@ -13526,9 +13567,13 @@ export interface components {
 			/** @description there while the agent is older than the one of this site */
 			update?: {
 				version: string;
-				/** @description to run on the machine; empty if the agent does it by itself */
+				/** @description to run on the machine; empty if the agent can do it itself */
 				command: string;
+				/** @description the agent can be told to update from the control plane */
+				button: boolean;
 			} | null;
+			/** @description whether the agent is asked to update by itself */
+			auto_update: boolean;
 		};
 		amounts: {
 			memory_mb: number;

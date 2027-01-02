@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -27,6 +28,7 @@ import (
 	"github.com/coder/websocket/wsjson"
 	"github.com/google/uuid"
 
+	"github.com/UnknowUser0/modkitsu/agent/players"
 	"github.com/UnknowUser0/modkitsu/platform/nodeproto"
 )
 
@@ -149,16 +151,37 @@ type Client struct {
 	ids  []uuid.UUID                     // oldest first, to forget
 	last map[uuid.UUID]chan struct{}     // closed when the latest command of a server is done
 
-	ports  map[uuid.UUID]int // of the servers here
-	relays relays
+	// Routes is told what to carry players to, for the program that does (agent/players).
+	Routes func(players.Routes)
+
+	ports   map[uuid.UUID]int // of the servers here; nil until the first heartbeat
+	relayed *nodeproto.Relayed
+	routes  players.Routes // as last told
+}
+
+// publish tells the routes, once both halves of them are known.
+func (c *Client) publish() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.Routes == nil || c.relayed == nil || c.ports == nil {
+		return
+	}
+	now := players.Routes{Servers: map[uuid.UUID]int{}}
+	for _, r := range c.relayed.Relays {
+		now.Relays = append(now.Relays, players.Relay(r))
+	}
+	for _, id := range c.relayed.Servers {
+		now.Servers[id] = c.ports[id]
+	}
+	if !reflect.DeepEqual(now, c.routes) {
+		c.routes = now
+		c.Routes(now)
+	}
 }
 
 // Run connects, and reconnects with growing pauses, until ctx ends or the node is
 // removed.
 func (c *Client) Run(ctx context.Context) error {
-	// The tunnels outlive a lost connection to ModKitsu: players stay in.
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
 	for attempt := 0; ; attempt++ {
 		started := time.Now()
 		err := c.serve(ctx)
@@ -180,8 +203,8 @@ func (c *Client) Run(ctx context.Context) error {
 	}
 }
 
-func (c *Client) serve(tunnels context.Context) error {
-	ctx, cancel := context.WithCancel(tunnels)
+func (c *Client) serve(parent context.Context) error {
+	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	dial, done := context.WithTimeout(ctx, 20*time.Second)
 	defer done()
@@ -233,7 +256,10 @@ func (c *Client) serve(tunnels context.Context) error {
 			}
 		}
 		if m.Type == nodeproto.TypeRelays && m.Relayed != nil {
-			c.relay(tunnels, *m.Relayed)
+			c.mu.Lock()
+			c.relayed = m.Relayed
+			c.mu.Unlock()
+			c.publish()
 		}
 		if m.Type == nodeproto.TypeCommand && m.Command != nil {
 			// Taken here, in the order the commands arrive.
@@ -305,6 +331,7 @@ func (c *Client) beat(ctx context.Context, conn *websocket.Conn) {
 			c.mu.Lock()
 			c.ports = ports
 			c.mu.Unlock()
+			c.publish()
 		}
 		if wsjson.Write(ctx, conn, nodeproto.Message{Type: nodeproto.TypeHeartbeat, Usage: &usage}) != nil {
 			return

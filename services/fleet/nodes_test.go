@@ -6,6 +6,8 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -150,6 +152,7 @@ func TestOldAgentsAreShown(t *testing.T) {
 		{"current", update.Version, true, true, false, false},
 		{"unknown", "test", true, true, false, false},
 		{"does it by itself", "1", true, true, true, false},
+		{"is asked to", "3.9.0", true, true, true, false},
 		{"cannot", "1", false, true, true, true},
 		{"nothing signed to take", "1", true, false, true, true},
 	} {
@@ -159,4 +162,68 @@ func TestOldAgentsAreShown(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, u)
 		}
 	}
+}
+
+// The control plane decides when an agent looks for its newer version: on its own for a node
+// that wants that, and otherwise when its owner presses the button.
+func TestTheOwnerDecidesWhenAnAgentIsUpdated(t *testing.T) {
+	dir := t.TempDir()
+	_, key, _ := ed25519.GenerateKey(rand.Reader)
+	release, err := update.Sign(key, update.Manifest{Version: update.Version})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(release)
+	if err := os.WriteFile(filepath.Join(dir, "release.json"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := startWith(t, func(s *settings) { s.AgentDir = dir })
+	a.open(t)
+	one := mfaUser()
+	ctx := context.Background()
+	old := func() nodeproto.Hello {
+		h := hello()
+		h.Version, h.Updates = "3.9.0", true
+		return h
+	}
+	state, err := link.Enroll(ctx, a.URL, a.token(t, one), old())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/v1/nodes/" + state.NodeID.String()
+	if r := a.want(t, one, "PATCH", path, `{"auto_update":false}`, 200, ""); r.Body["auto_update"] != false {
+		t.Fatalf("not switched off: %s", r.Raw)
+	}
+	asked := make(chan struct{}, 10)
+	c := &link.Client{State: state, Hello: old, Heartbeat: 100 * time.Millisecond,
+		Handle: func(_ context.Context, cmd nodeproto.Command) (any, error) {
+			if cmd.Kind == nodeproto.AgentUpdate {
+				asked <- struct{}{}
+			}
+			return nil, nil
+		}}
+	run, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() { _ = c.Run(run) }()
+	within10s(t, "node did not come online", func() bool {
+		return a.want(t, one, "GET", path, "", 200, "").Body["online"] == true
+	})
+	select {
+	case <-asked:
+		t.Fatal("updated although its owner switched that off")
+	case <-time.After(time.Second):
+	}
+	wait := func(why string) {
+		t.Helper()
+		select {
+		case <-asked:
+		case <-time.After(5 * time.Second):
+			t.Fatal(why)
+		}
+	}
+	a.want(t, newUser(), "POST", path+"/update", "", 404, "")
+	a.want(t, one, "POST", path+"/update", "", 202, "")
+	wait("the button did not reach the node")
+	a.want(t, one, "PATCH", path, `{"auto_update":true}`, 200, "")
+	wait("switching it on did not update the node")
 }

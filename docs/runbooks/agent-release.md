@@ -16,7 +16,10 @@ updated by hand. Agents from before the key existed need that once too.
 
 ## For each version
 
-1. Raise `Version` in `agent/update/update.go`.
+On the computer that has the key at `~/.modkitsu/agent.key` (or names it in `MODKITSU_AGENT_KEY`),
+`go run ./tools/versions` does both steps below by itself.
+
+1. `go run ./tools/versions` raises the version of the agent if what goes into it changed ([versions](versions.md)).
 2. `go run ./agent/release sign <file>` writes `agent/release.json`, with the Go version that the `Dockerfile` uses
    for the agent too: the bytes have to be the same as those that the image builds.
 3. Commit both, and deploy `fleet`. It offers the update only if its builds are the ones
@@ -25,8 +28,11 @@ updated by hand. Agents from before the key existed need that once too.
 The bytes also change when a package that the agent shares does. CI warns when what is signed is not what is in the
 repository; `go run ./agent/release check` tells the same.
 
-Nodes ask within a minute after they connect, which they do again after each deployment of `fleet`, and a few times a day. An agent that does not connect after an update goes back to the one before it. Servers keep
-running meanwhile. The owner of a machine can switch updates off with `"auto_update": false` in
+`fleet` asks a node to update when it connects, which it does again after each deployment, unless its owner switched
+that off on the page of the node; there is a button for it then. Agents up to version 3 ask by themselves. An agent that does not connect after an update goes back to the one before it. Servers keep
+running meanwhile, and so do players: those who come through a relay are carried by `modkitsu-link.service`, which is
+not restarted. It moves to a newer version by itself once nobody plays through it. The one exception is the update
+from version 3, where the agent still carried them itself. The owner of a machine can switch updates off with `"auto_update": false` in
 `/etc/modkitsu/policy.json`.
 
 ## Running your own ModKitsu

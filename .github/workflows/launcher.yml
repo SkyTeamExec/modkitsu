@@ -1,11 +1,10 @@
 name: launcher
 
+# Not again on main: the pull request built the same files. A release builds them with its version.
 on:
   pull_request:
-    paths: &paths [launcher/**, web/src/**, web/dev/**, LICENSE, .github/workflows/launcher.yml]
-  push:
-    branches: [main]
-    paths: *paths
+    # Of web/, the launcher takes only the shared pages and styles.
+    paths: [launcher/**, web/src/lib/**, web/src/app.css, LICENSE, .github/workflows/launcher.yml]
   release:
     types: [published]
 

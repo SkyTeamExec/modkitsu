@@ -6,6 +6,9 @@
 //	go run ./tools/versions check           fails if versions.json is not of this source
 //	go run ./tools/versions files fleet     lists what goes into a build
 //
+// Where the key of agent releases is (MODKITSU_AGENT_KEY, or ~/.modkitsu/agent.key), the agent
+// is signed right away.
+//
 // A version that is in the registry already is not built again (.github/workflows/ci.yml).
 package main
 
@@ -20,6 +23,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -55,11 +59,9 @@ func run(args []string, minor string) error {
 		fmt.Println(strings.Join(append(files, modules...), "\n"))
 		return err
 	}
-	now := map[string]string{}
-	for _, name := range names {
-		if now[name], err = hash(name); err != nil {
-			return fmt.Errorf("%s: %w", name, err)
-		}
+	now, err := hashes(names)
+	if err != nil {
+		return err
 	}
 	was := map[string]entry{}
 	b, err := os.ReadFile(file)
@@ -95,18 +97,75 @@ func run(args []string, minor string) error {
 	if len(args) != 0 {
 		return fmt.Errorf("unknown command %q", args[0])
 	}
+	if err := write(out); err != nil {
+		return err
+	}
+	// After the version is stamped, as it is part of the program. The image of fleet carries
+	// the signature, so its hash is taken again.
+	if signed, err := sign(); err != nil {
+		return err
+	} else if signed {
+		if now, err = hashes(names); err != nil {
+			return err
+		}
+		out = bump(was, now, raise)
+		if err := write(out); err != nil {
+			return err
+		}
+	}
 	for _, name := range names {
 		if out[name] != was[name] {
 			fmt.Printf("%s %s -> v%s\n", name, was[name].Version, out[name].Version)
 		}
 	}
-	if b, err = json.MarshalIndent(out, "", "\t"); err != nil {
+	return nil
+}
+
+func hashes(names []string) (map[string]string, error) {
+	now := map[string]string{}
+	for _, name := range names {
+		h, err := hash(name)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		now[name] = h
+	}
+	return now, nil
+}
+
+func write(out map[string]entry) error {
+	b, err := json.MarshalIndent(out, "", "\t")
+	if err != nil {
 		return err
 	}
 	if err := os.WriteFile(file, append(b, '\n'), 0o644); err != nil { //nolint:gosec // public
 		return err
 	}
 	return os.WriteFile(stamp, stamped(out), 0o644) //nolint:gosec // source
+}
+
+// sign signs the agent if what is signed is not what is here, and this computer has the key.
+func sign() (bool, error) {
+	key := os.Getenv("MODKITSU_AGENT_KEY")
+	if key == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return false, err
+		}
+		key = filepath.Join(home, ".modkitsu", "agent.key")
+	}
+	if _, err := os.Stat(key); errors.Is(err, os.ErrNotExist) {
+		return false, nil // whoever has it signs; CI says so
+	}
+	if exec.Command("go", "run", "./agent/release", "check").Run() == nil {
+		return false, nil
+	}
+	out, err := command(nil, "go", "run", "./agent/release", "sign", key)
+	if err != nil {
+		return false, fmt.Errorf("sign the agent: %w", err)
+	}
+	fmt.Printf("agent signed: %s", out)
+	return true, nil
 }
 
 // bump gives what changed the next version.
@@ -177,7 +236,7 @@ func inputs(name string) (files, modules []string, err error) {
 	case "relay":
 		packages, files = []string{"./relay"}, []string{"Dockerfile"}
 	case "fleet": // its image hands out the agent too
-		packages, trees, files = []string{"./services/fleet", "./agent"}, []string{"services/fleet"}, []string{"Dockerfile"}
+		packages, trees, files = []string{"./services/fleet", "./agent"}, []string{"services/fleet"}, []string{"Dockerfile", "agent/release.json"}
 	default:
 		packages, trees, files = []string{"./services/" + name}, []string{"services/" + name}, []string{"Dockerfile"}
 		if _, err := os.Stat("services/" + name + "/Dockerfile"); err == nil {

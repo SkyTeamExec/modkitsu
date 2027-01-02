@@ -16,6 +16,9 @@ updated by hand. Agents from before the key existed need that once too.
 
 ## For each version
 
+On the computer that has the key at `~/.modkitsu/agent.key` (or names it in `MODKITSU_AGENT_KEY`),
+`go run ./tools/versions` does both steps below by itself.
+
 1. `go run ./tools/versions` raises the version of the agent if what goes into it changed ([versions](versions.md)).
 2. `go run ./agent/release sign <file>` writes `agent/release.json`, with the Go version that the `Dockerfile` uses
    for the agent too: the bytes have to be the same as those that the image builds.

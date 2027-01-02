@@ -24,6 +24,11 @@ connects outwards, and does only what is in `platform/nodeproto`. A **relay** (`
 that no port was opened for. Relays connect to each other, so a player can enter at one and leave at another, and goes
 on over a third when one of them is gone (`platform/tunnel/session.go`).
 
+On a node the agent is two programs in one file. `modkitsu-agent run` takes the commands and writes down which relays
+to connect to; `modkitsu-agent link` (`agent/players/`) carries the players. Replacing the agent restarts the first
+and not the second, which moves to a newer version only when nobody plays through it. The Minecraft servers are units
+of their own and notice neither.
+
 Who joins a server with the launcher gets the mods it has. Its owner can also give players its scripts and settings
 (`config`, `defaultconfigs`, `scripts` and the client side of `kubejs`). It is off until switched on. The agent zips
 them and keeps back files that look like they hold a secret (`agent/host/share.go`); the launcher takes only those

@@ -1,3 +1,14 @@
+## 2027-01-02
+
+### Added
+
+- An “Update now” button on the page of a node, and a switch for updating its agent automatically.
+
+### Changed
+
+- Updating the agent of a node no longer touches players who come through a relay: what carries them runs on its own. The first update to this version still reconnects them once.
+- The relay and the agent have version numbers of their own, such as v0.17.0.
+
 ## 2027-01-01
 
 ### Added

@@ -5,13 +5,23 @@
 	import HostIcon from '#lib/components/HostIcon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import Status from '#lib/components/Status.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import { hour, now } from '#lib/beats.svelte.ts';
 	import { formatAgo, formatDate } from '#lib/content.ts';
-	import { cores, size, software } from '#lib/fleet.ts';
+	import { cores, send, size, software } from '#lib/fleet.ts';
+	import { toast } from '#lib/toast.svelte.ts';
 
 	let { data } = $props();
 	let n = $derived(now(data.node));
 	let samples = $derived(hour(n.id, data.samples));
+	let updating = $state(false);
+
+	async function update() {
+		updating = true;
+		if ((await send(data.csrf, 'POST', `/v1/nodes/${n.id}/update`)).ok)
+			toast('The agent is updating. Its new version shows here in a minute.');
+		else updating = false;
+	}
 	const mb = (value: number | undefined) => size((value ?? 0) * 2 ** 20);
 	let given = $derived([
 		['Memory', n.allocated.memory_mb, n.info?.memory_mb ?? 0, mb],
@@ -24,7 +34,20 @@
 		samples.map((s) => ({ at: s.at, value: s[key] }));
 </script>
 
-{#if n.update?.command}
+{#if n.update?.button}
+	<Notice>
+		<div class="update">
+			<p>
+				<strong>Agent v{n.update.version} is available.</strong> This node runs v{n.info?.version}. Servers
+				keep running and players stay connected.
+				{#if !n.online}It can be updated when the node is online.{:else if n.auto_update}It updates by itself.{/if}
+			</p>
+			<button class="primary" disabled={updating || !n.online} onclick={update}>
+				<Icon name="download" />{updating ? 'Updating…' : 'Update now'}
+			</button>
+		</div>
+	</Notice>
+{:else if n.update?.command}
 	<Notice>
 		<div class="update">
 			<p>
@@ -112,9 +135,11 @@
 				['Can run servers with', (n.info?.runtimes ?? []).join(', ')],
 				[
 					'Agent',
-					n.update && !n.update.command
-						? `${n.info?.version}, updates itself to ${n.update.version}`
-						: (n.info?.version ?? 'Not known')
+					!n.info?.version
+						? 'Not known'
+						: n.update && !n.update.command && !n.update.button
+							? `v${n.info.version}, updates itself to v${n.update.version}`
+							: `v${n.info.version}`
 				],
 				...(n.location ? ([['Place', n.location]] as [string, string][]) : []),
 				...(!n.online && n.last_seen_at

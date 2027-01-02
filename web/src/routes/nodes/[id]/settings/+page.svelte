@@ -18,7 +18,8 @@
 		const body = {
 			name: form.get('name'),
 			location: form.get('location'),
-			maintenance: form.get('maintenance') === 'on'
+			maintenance: form.get('maintenance') === 'on',
+			auto_update: form.get('auto_update') === 'on'
 		};
 		if (await change(data.csrf, 'PATCH', `/v1/nodes/${n.id}`, body)) toast('Saved');
 	}
@@ -46,6 +47,16 @@
 					<span class="muted">No server can be made or started here. Those that run keep running.</span>
 				</span>
 				<input type="checkbox" role="switch" name="maintenance" checked={n.maintenance} />
+			</label>
+			<label>
+				<span>
+					<strong>Update the agent automatically</strong>
+					<span class="muted">
+						As soon as there is a newer one. Off: you press Update on the overview. Servers and players are
+						not interrupted.
+					</span>
+				</span>
+				<input type="checkbox" role="switch" name="auto_update" checked={n.auto_update} />
 			</label>
 			<div class="row"><button class="primary">Save changes</button></div>
 		</form>

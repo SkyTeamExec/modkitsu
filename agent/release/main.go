@@ -91,7 +91,7 @@ func check() error {
 		return err
 	}
 	if signed.Version != built.Version || !maps.Equal(signed.SHA256, built.SHA256) {
-		return fmt.Errorf("the agent changed since version %s was signed: raise Version and sign it, or nodes get no update", signed.Version)
+		return fmt.Errorf("the agent changed since version %s was signed: run go run ./tools/versions and sign it, or nodes get no update", signed.Version)
 	}
 	return nil
 }

@@ -1,0 +1,70 @@
+{
+	"agent": {
+		"version": "4.0.0",
+		"source": "a6334d0b7d82f48f"
+	},
+	"analytics": {
+		"version": "0.1.0",
+		"source": "ea83a7b97d158e1f"
+	},
+	"catalog": {
+		"version": "0.18.0",
+		"source": "012efae49f15d479"
+	},
+	"community": {
+		"version": "0.19.0",
+		"source": "97cb9188dfbafbd1"
+	},
+	"file": {
+		"version": "0.5.3",
+		"source": "16321ddc1daaa26d"
+	},
+	"fleet": {
+		"version": "0.20.0",
+		"source": "0aefa321ee22c55e"
+	},
+	"identity": {
+		"version": "0.19.0",
+		"source": "3575e118bceb603e"
+	},
+	"link": {
+		"version": "1.0.0",
+		"source": "aaa1408539953ed2"
+	},
+	"moderation": {
+		"version": "0.4.0",
+		"source": "a727165fee426a11"
+	},
+	"notification": {
+		"version": "0.19.0",
+		"source": "cc27ba78dc37c974"
+	},
+	"ping": {
+		"version": "0.1.0",
+		"source": "73585eab0fc3ba5e"
+	},
+	"realtime": {
+		"version": "0.16.0",
+		"source": "bc0940ca63cb9a9e"
+	},
+	"relay": {
+		"version": "0.17.0",
+		"source": "40a179c1040cfd30"
+	},
+	"revenue": {
+		"version": "0.4.0",
+		"source": "ebecec238c799c5a"
+	},
+	"scan": {
+		"version": "0.1.0",
+		"source": "df2fe523ba2d63dc"
+	},
+	"search": {
+		"version": "0.16.0",
+		"source": "7c93d5a064a8a11c"
+	},
+	"web": {
+		"version": "0.20.0",
+		"source": "5318e2973bfd84d9"
+	}
+}

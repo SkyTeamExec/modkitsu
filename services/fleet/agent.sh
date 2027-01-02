@@ -23,8 +23,9 @@ done
 [ -d /run/systemd/system ] || die "this machine does not run systemd"
 
 if [ -n "$uninstall" ]; then
-	systemctl disable --now modkitsu-agent.service modkitsu-helper.service 2>/dev/null || true
+	systemctl disable --now modkitsu-agent.service modkitsu-helper.service modkitsu-link.service 2>/dev/null || true
 	rm -f /etc/systemd/system/modkitsu-agent.service /etc/systemd/system/modkitsu-helper.service \
+		/etc/systemd/system/modkitsu-link.service /var/lib/modkitsu-agent/relays.json \
 		/usr/local/bin/modkitsu-agent /var/lib/modkitsu-agent/state.json
 	rm -rf /var/lib/modkitsu/update
 	systemctl daemon-reload
@@ -112,6 +113,8 @@ while [ ! -S /run/modkitsu/helper.sock ]; do
 done
 [ -z "$token" ] || runuser -u modkitsu-agent -- /usr/local/bin/modkitsu-agent enroll --url "$url" --token "$token"
 systemctl restart modkitsu-agent.service
+# The helper started it. Enrolled anew, it has to read the new keys; otherwise it is left alone.
+[ -z "$token" ] || systemctl restart modkitsu-link.service
 if [ -z "$token" ]; then
 	echo "The agent is updated to version $(/usr/local/bin/modkitsu-agent version)."
 	exit 0

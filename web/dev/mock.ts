@@ -1757,9 +1757,10 @@ const newNode = (name: string): Schemas['fleetNode'] => ({
 		online: true,
 		servers: 0
 	},
-	...{ last_seen_at: now(), created_at: now(), allocated: { ...none, free: none }, update: null },
+	...{ last_seen_at: now(), created_at: now(), allocated: { ...none, free: none }, auto_update: false },
+	update: { version: '4.0.0', command: '', button: true },
 	info: {
-		...{ version: '1', os: 'debian 13', arch: 'amd64', cpus: 4, memory_mb: 16384 },
+		...{ version: '3.9.0', os: 'debian 13', arch: 'amd64', cpus: 4, memory_mb: 16384 },
 		runtimes: ['native', 'podman', 'docker']
 	},
 	usage: {
@@ -1808,8 +1809,7 @@ function fleet(): Fleet {
 	if (f) return f;
 	const [kitsune, player, , , maple, rowan] = db.users as [Person, Person, Person, Person, Person, Person];
 	const node = newNode('Home box');
-	const command = 'curl -fsSL https://modkitsu.com/agent.sh | sudo sh -s -- --url https://modkitsu.com';
-	node.update = { version: '2', command };
+	node.update = { version: '4.0.0', command: '', button: true };
 	const servers = [
 		newServer(kitsune.id, node.id, {
 			...{ name: 'Kebun', properties: { motd: 'Hello' }, relay: true },
@@ -2408,6 +2408,12 @@ on('POST', '/v1/nodes/enrollments', (call) => {
 	return { command, token: 'sample', expires_at: days(0.01) } as Answer<'/v1/nodes/enrollments', 'POST'>;
 });
 on('PATCH', '/v1/nodes/{id}', (call) => Object.assign(node(call), call.body));
+on('POST', '/v1/nodes/{id}/update', (call) => {
+	const n = node(call);
+	if (n.info) n.info.version = n.update?.version ?? n.info.version;
+	n.update = null;
+	return undefined as never;
+});
 on('DELETE', '/v1/nodes/{id}', (call) => {
 	const { id } = node(call);
 	const f = fleet();

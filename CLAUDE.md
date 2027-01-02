@@ -12,6 +12,7 @@ Open source platform for Minecraft: Java Edition content. License AGPL-3.0.
 
     go build ./... && go vet ./...          # local
     scripts/sbx.sh 'go test -race ./...'    # tests need Docker: run in the cloud sandbox
+    go run ./tools/versions                # after changing what a service is built from
 
 ## Layout
 

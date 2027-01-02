@@ -31,6 +31,9 @@ import (
 	"github.com/UnknowUser0/modkitsu/platform/telemetry"
 )
 
+// Version of this service, from versions.json; set when built.
+var Version = "dev"
+
 // Service is what differs between services.
 type Service struct {
 	Name       string
@@ -95,7 +98,7 @@ func run(s Service, args []string) error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	slog.Info("listening", "addr", ln.Addr().String())
+	slog.Info("listening", "addr", ln.Addr().String(), "version", Version)
 	return Serve(ctx, cfg, ln, s)
 }
 

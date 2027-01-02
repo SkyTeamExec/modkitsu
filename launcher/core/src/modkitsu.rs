@@ -196,6 +196,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("nodes/*/members", &["GET", "POST"]),
     ("nodes/*/members/*", &["PATCH", "DELETE"]),
     ("nodes/*/metrics", &["GET"]),
+    ("nodes/*/update", &["POST"]),
     ("organizations", &["POST"]),
     ("organizations/*", &["GET", "PATCH", "DELETE"]),
     ("organizations/*/members", &["PUT"]),

@@ -197,6 +197,12 @@ impl Launch<'_> {
             .arguments(self.platform, &features, self.java_args.is_empty());
         let fill = |word: String| fill(&word, &values);
         let mut all = vec![text(self.java), format!("-Xmx{}M", self.memory)];
+        // Where Windows refuses Java's Unix sockets, no world opens ("Unable to establish loopback
+        // connection"). Below a file no socket can be made, so Java 16 and later take TCP instead.
+        if self.platform.os == "windows" {
+            let nowhere = text(&self.java.join("none"));
+            all.push(format!("-Djdk.net.unixdomain.tmpdir={nowhere}"));
+        }
         all.extend(self.java_args.iter().cloned());
         all.extend(java.into_iter().map(fill));
         if let Some((argument, file)) = self.meta.log(self.shared)? {

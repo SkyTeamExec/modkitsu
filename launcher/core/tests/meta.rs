@@ -83,9 +83,10 @@ fn an_old_version_is_told_what_it_needs() {
     let words = command(&meta, WINDOWS).join(" ").replace('\\', "/");
     assert_eq!(
         words,
-        "java -Xmx2048M -Djava.library.path=/d/natives -cp /d/libraries/a/lib/1/lib-1.jar;/d/versions/1.8/1.8.jar \
+        "java -Xmx2048M -Djdk.net.unixdomain.tmpdir=java/none -Djava.library.path=/d/natives -cp /d/libraries/a/lib/1/lib-1.jar;/d/versions/1.8/1.8.jar \
          Main --username Kit --accessToken secret --width 1280 --height 720"
     );
+    assert!(!command(&meta, LINUX).join(" ").contains("unixdomain"));
     let shared = Shared::of(Path::new("/d"));
     let natives = |p| {
         meta.natives(&shared, p)
